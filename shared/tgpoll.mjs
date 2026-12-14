@@ -2,7 +2,9 @@
 // используют воркер go (workers/go/src/tgposts.mjs), команда poll и тесты. По образцу shared/tgtext.mjs (строка автора поста).
 // Вопрос и варианты идут в канал простым текстом (юзербот собирает InputMediaPoll без разметки), поэтому тегов <tg-emoji> и токенов
 // {eN} здесь нет, а любой эмодзи — отказ (правило Тёмы 07.12.2026: эмодзи вне набора в канале не используем вообще).
+// Отказ правила — код и параметры (shared/refusal.mjs), а не фраза: фразы — в shared/phrases/ru/refusals/tgpoll.mjs.
 import { BASIS_LIMIT, BASIS_MIN, checkBasis } from "./tgtext.mjs";
+import { refuse } from "./refusal.mjs";
 
 /** Вопрос: до скольки знаков (лимит Telegram — 300, у нас строже по решению дизайна). */
 export const QUESTION_LIMIT = 255;
@@ -27,53 +29,47 @@ const clean = (s) =>
 /** Вопрос без различий в регистре, ё/е и пробелах: так ищем повтор и повтор вариантов. */
 export const foldPoll = (s) => clean(s).toLowerCase().replace(/ё/g, "е");
 
-const emojiError = (what) =>
-  `${what}: эмодзи в опросе нельзя — вопрос и варианты идут простым текстом, премиум-эмодзи в нём не рисуются, а обычные вне набора в канале запрещены`;
+const emojiError = (field) => refuse("tgpoll.emoji", { field });
 
 /**
- * Проверка входа команды poll → { errors, poll: { question, options } | null, basis }.
+ * Проверка входа команды poll → { errors, poll: { question, options } | null, basis }; errors — отказы кодами.
  * Отказы по порядку: викторина и множественный выбор, вопрос (1–255 знаков, одна строка, без эмодзи), варианты (2–10, каждый 1–100,
  * без повторов без учёта регистра, без эмодзи), основание (от 20 знаков, как у post_text).
  */
 export function checkPoll(input = {}) {
   const errors = [];
-  if (input.quiz === true || input.quiz === "true")
-    errors.push("quiz: викторины в канале не ставим — только обычный опрос без правильного ответа");
-  if (input.multiple_choice === true || input.multiple_choice === "true")
-    errors.push("multiple_choice: множественного выбора нет — один ответ на человека");
+  if (input.quiz === true || input.quiz === "true") errors.push(refuse("tgpoll.quiz"));
+  if (input.multiple_choice === true || input.multiple_choice === "true") errors.push(refuse("tgpoll.multiple_choice"));
   const raw = String(input.question ?? "");
-  if (/[\r\n]/.test(raw.trim())) errors.push("question: одна строка, без переносов");
+  if (/[\r\n]/.test(raw.trim())) errors.push(refuse("tgpoll.question_multiline"));
   const question = clean(raw);
-  if (!question) errors.push("question: вопрос опроса, не пустой");
+  if (!question) errors.push(refuse("tgpoll.question_required"));
   else if (question.length > QUESTION_LIMIT)
-    errors.push(`question: не длиннее ${QUESTION_LIMIT} знаков (сейчас ${question.length})`);
+    errors.push(refuse("tgpoll.question_too_long", { max: QUESTION_LIMIT, now: question.length }));
   else if (EMOJI.test(question) || MARKUP.test(question)) errors.push(emojiError("question"));
   const list = Array.isArray(input.options) ? input.options : null;
   const options = [];
-  if (!list) errors.push(`options: список из ${OPTIONS_MIN}–${OPTIONS_MAX} вариантов ответа`);
+  if (!list) errors.push(refuse("tgpoll.options_required", { min: OPTIONS_MIN, max: OPTIONS_MAX }));
   else {
     if (list.length < OPTIONS_MIN || list.length > OPTIONS_MAX)
-      errors.push(`options: от ${OPTIONS_MIN} до ${OPTIONS_MAX} вариантов, сейчас ${list.length}`);
+      errors.push(refuse("tgpoll.options_count", { min: OPTIONS_MIN, max: OPTIONS_MAX, now: list.length }));
     const seen = new Map();
     list.forEach((o, i) => {
       const text = clean(o),
-        n = i + 1;
-      if (typeof o !== "string" || !text) return errors.push(`options[${n}]: вариант — непустая строка`);
-      if (/[\r\n]/.test(o.trim())) return errors.push(`options[${n}]: одна строка, без переносов`);
+        index = i + 1;
+      if (typeof o !== "string" || !text) return errors.push(refuse("tgpoll.option_empty", { index }));
+      if (/[\r\n]/.test(o.trim())) return errors.push(refuse("tgpoll.option_multiline", { index }));
       if (text.length > OPTION_LIMIT)
-        return errors.push(`options[${n}]: не длиннее ${OPTION_LIMIT} знаков (сейчас ${text.length})`);
-      if (EMOJI.test(text) || MARKUP.test(text)) return errors.push(emojiError(`options[${n}]`));
+        return errors.push(refuse("tgpoll.option_too_long", { index, max: OPTION_LIMIT, now: text.length }));
+      if (EMOJI.test(text) || MARKUP.test(text)) return errors.push(emojiError(`options[${index}]`));
       const key = foldPoll(text);
-      if (seen.has(key))
-        return errors.push(
-          `options[${n}]: повторяет вариант ${seen.get(key)} («${text}») — варианты без повторов, регистр не различаем`,
-        );
-      seen.set(key, n);
+      if (seen.has(key)) return errors.push(refuse("tgpoll.option_repeated", { index, first: seen.get(key), text }));
+      seen.set(key, index);
       options.push(text);
     });
   }
   const why = checkBasis(input.basis);
-  if (why.error) errors.push(why.error);
+  if (why.error) errors.push(why);
   return { errors, poll: errors.length ? null : { question, options }, basis: why.basis ?? null };
 }
 

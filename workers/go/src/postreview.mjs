@@ -5,6 +5,7 @@
 // отдаёт юзерботу согласованные тексты; юзербот публикует свой черновик, только если текст в фиде совпал с его текстом знак в знак.
 import { messageHistory } from "./inbox.mjs";
 import { mayAct } from "./grants.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const DRAFTS_KIND = "post-drafts";
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
@@ -67,25 +68,28 @@ export function draftsModel(latest, decided) {
   };
 }
 
-/** Решение по черновику: проверки по порядку — кто, что, есть ли такой черновик сейчас, не решён ли он уже. */
+/** Решение по черновику: проверки по порядку — кто, что, есть ли такой черновик сейчас, не решён ли он уже. Отказ — код и
+ *  параметры (shared/refusal.mjs); три первые причины — те же, что у автопоста, и коды у них его (tgposts). */
 export async function decide(env, input) {
   const by = String(input?.actor_id ?? "");
   if (!(POST_APPROVERS.includes(by) || (await mayAct(env, by, "post_approve", { scope: "all" })).ok))
     return {
       status: 403,
-      error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)`,
+      ...refuse("tgposts.approve_denied", { first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
     };
   const id = String(input?.id ?? ""),
     verdict = String(input?.verdict ?? "");
-  if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
+  if (!VERDICTS.includes(verdict)) return { status: 400, ...refuse("tgposts.verdict_invalid") };
   const reason = oneLine(input?.reason, REASON_LIMIT);
-  if (verdict === "no" && !reason) return { status: 400, error: "reason: почему нет — одной строкой" };
+  if (verdict === "no" && !reason) return { status: 400, ...refuse("tgposts.reason_required") };
   const latest = await latestDrafts(env);
   const draft = latest?.drafts.find((d) => d.id === id);
   if (!draft)
     return {
       status: 404,
-      error: `черновика ${id} нет среди ждущих (последний файл юзербота: ${latest?.received_at ?? "ещё не приходил"})`,
+      ...(latest?.received_at == null
+        ? refuse("postreview.draft_not_found_no_file", { id })
+        : refuse("postreview.draft_not_found", { id, received_at: latest.received_at })),
     };
   const at = new Date().toISOString();
   // INSERT … ON CONFLICT DO NOTHING: решение одно и окончательное, параллельный второй ответ его не перепишет
@@ -97,7 +101,15 @@ export async function decide(env, input) {
     .first();
   if (!saved) {
     const was = await env.DB.prepare("SELECT verdict, by, at FROM post_reviews WHERE id = ?1").bind(id).first();
-    return { status: 409, error: `по черновику ${id} уже решено: ${was?.verdict} (${was?.by}, ${was?.at})` };
+    return {
+      status: 409,
+      ...refuse("postreview.already_decided", {
+        id,
+        verdict: String(was?.verdict),
+        by: String(was?.by),
+        at: String(was?.at),
+      }),
+    };
   }
   return { status: 201, review: saved };
 }
@@ -107,5 +119,5 @@ export async function handlePostReviews(request, env) {
   if (request.method === "GET") return json(draftsModel(await latestDrafts(env), await decisions(env)));
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const r = await decide(env, await request.json().catch(() => null));
-  return r.review ? json({ ok: true, review: r.review }, r.status) : json({ error: r.error }, r.status);
+  return r.review ? json({ ok: true, review: r.review }, r.status) : json(refuse(r.error, r.params), r.status);
 }

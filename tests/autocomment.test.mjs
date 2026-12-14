@@ -34,7 +34,7 @@ test("выключенный флаг → пробный режим, ничег�
   const off = { ...BANK, enabled: { youtube: false, instagram: false } };
   const d = decide({ network: "youtube", bank: off, video: video("a"), canComment: true, now: NOW });
   assert.equal(d.action, "dry-run");
-  assert.match(d.reason, /enabled\.youtube = false/);
+  assert.deepEqual(d.reason, { error: "socialcomment.disabled", params: { network: "youtube" } });
   assert.equal(d.question.n, 1);
 });
 
@@ -47,10 +47,13 @@ test("пустой банк → пропуск, даже если включен
 test("нет права на комментарий → пробный режим с подсказкой, как дать право", () => {
   const d = decide({ network: "youtube", bank: on, video: video("a"), canComment: false, now: NOW });
   assert.equal(d.action, "dry-run");
-  assert.match(d.reason, /youtube\.force-ssl.*\/login\/youtube\?comments=1/);
-  assert.match(
-    decide({ network: "instagram", bank: on, video: video("a"), canComment: null, now: NOW }).reason,
-    /instagram_manage_comments/,
+  assert.deepEqual(d.reason, {
+    error: "socialcomment.no_scope",
+    params: { scope: "https://www.googleapis.com/auth/youtube.force-ssl", login: "/login/youtube?comments=1" },
+  });
+  assert.deepEqual(
+    decide({ network: "instagram", bank: on, video: video("a"), canComment: null, now: NOW }).reason.params,
+    { scope: "instagram_manage_comments", login: "/login/instagram" },
   );
 });
 
@@ -71,7 +74,7 @@ test("один комментарий на ролик: после публика
     now: NOW + 3600_000,
   });
   assert.equal(again.action, "skip");
-  assert.match(again.reason, /один на ролик/);
+  assert.deepEqual(again.reason, { error: "socialcomment.already_commented", params: { at: iso(NOW) } });
   assert.equal(
     decide({ network: "youtube", bank: on, state, video: video("b"), canComment: true, now: NOW }).action,
     "post",
@@ -82,7 +85,10 @@ test("дата публикации не разобралась — пропус
   for (const published_at of [undefined, null, "", "вчера", "not-a-date"]) {
     const d = decide({ network: "youtube", bank: on, video: { id: "x", published_at }, canComment: true, now: NOW });
     assert.equal(d.action, "skip", `published_at=${published_at}`);
-    assert.match(d.reason, /даты публикации/);
+    assert.deepEqual(d.reason, {
+      error: "socialcomment.no_published_at",
+      params: { published_at: JSON.stringify(published_at ?? null) },
+    });
     assert.equal(
       decide({
         network: "youtube",
@@ -191,6 +197,11 @@ test("журнал: пробный режим и ошибка — понятна
     e.note,
     /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «объясни тёме 🤔 что тут вообще произошло\? — лучшее объяснение закреплю» \(вопрос 1\)/,
   );
+  // строку журнала воркер пишет сам: причина в ней — фразой, а не кодом
+  assert.match(
+    e.note,
+    / · нет права https:\/\/www\.googleapis\.com\/auth\/youtube\.force-ssl: вход заново \/login\/youtube\?comments=1$/,
+  );
   const bad = logEntry({
     network: "youtube",
     video: video("a"),
@@ -200,4 +211,15 @@ test("журнал: пробный режим и ошибка — понятна
   });
   assert.equal(bad.ok, false);
   assert.equal(bad.error, "403");
+  const refused = logEntry({
+    network: "youtube",
+    video: video("a"),
+    decision: { ...d, action: "post" },
+    at: iso(NOW),
+    error: { error: "socialcomment.network_unsupported", params: { network: "youtube" } },
+  });
+  assert.deepEqual(
+    [refused.ok, refused.error, refused.params],
+    [false, "socialcomment.network_unsupported", { network: "youtube" }],
+  );
 });

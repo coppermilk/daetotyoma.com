@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
-import { REFUSALS, refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
+import { REFUSALS, refusalPhrase, spoken, phraseOf } from "../shared/phrases/refusals.mjs";
 import { placeholders, LOCALES } from "../shared/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,6 +100,31 @@ test("край: в ответе воркера у каждого отказа с
     assert.equal(spoken(same), same);
   // своё поле code у ответа (номер, статус) край не затирает
   assert.equal(spoken({ ...body, code: 400 }).code, 400);
+  // отказ со списком причин: в его фразе — фразы причин через «; », а не их коды
+  const problems = [refuse("tgtext.arrow_down"), refuse("tgtext.too_many_emoji", { max: 12, now: 13 })];
+  const listed = spoken({
+    ...refuse("tgposts.text_rules", { problems: problems.map((p) => p.error).join("; ") }),
+    problems,
+  });
+  assert.equal(
+    listed.error,
+    "text: стрелки вниз (⬇️) в строке автора нет: её под названием ставит сайт; эмодзи в тексте автора не больше 12, сейчас 13",
+  );
+  assert.equal(listed.code, "tgposts.text_rules");
+  assert.deepEqual(
+    listed.problems.map((p) => p.code),
+    ["tgtext.arrow_down", "tgtext.too_many_emoji"],
+  );
+});
+
+test("слова отказа для воркера, который сам пишет человеку: фраза кода, прежний текст как есть", () => {
+  assert.equal(
+    phraseOf(refuse("competitors.cards_full", { max: 200 })),
+    "Карточек уже 200: сначала дополните существующие",
+  );
+  assert.equal(phraseOf({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
+  assert.equal(phraseOf("plain"), "plain");
+  assert.equal(phraseOf(null), null);
 });
 
 // ---------- the catalog and the code ----------
@@ -243,6 +268,15 @@ test("каталог — только фразы: строка или формы
 /** @type {Record<string, string>} */
 const WORKER_EDGES = {
   "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+  "workers/go/src/connections.mjs":
+    "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text",
+  "workers/social/src/autocomment.mjs": "the line of the journal about a decision of the autocomment, with its reason",
+  "workers/social/src/autopost.mjs":
+    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal",
+  "workers/social/src/index.mjs":
+    "the pages of a login, the message of «Обновить» and the lines of the journal it composes from several reasons",
+  "workers/social/src/publish.mjs":
+    "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
 };
 
 test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
@@ -257,44 +291,37 @@ test("воркеры не знают фраз: каталог импортиру
 // stays after it is content the workers write themselves (notes, messages, prompts) and waits for its own steps. The number
 // of a file may only go down: lower it here when a phrase leaves, never raise it.
 const RUSSIAN_LEFT = {
-  "workers/go/src/ask.mjs": 21,
+  "workers/go/src/ask.mjs": 8,
   "workers/go/src/behavior.mjs": 10,
-  "workers/go/src/board.mjs": 14,
+  "workers/go/src/board.mjs": 13,
   "workers/go/src/brief.mjs": 20,
   "workers/go/src/catchup.mjs": 3,
   "workers/go/src/competitors.mjs": 2,
   "workers/go/src/connections.mjs": 5,
-  "workers/go/src/events.mjs": 13,
+  "workers/go/src/events.mjs": 11,
   "workers/go/src/flow.mjs": 1,
-  "workers/go/src/gateway.mjs": 2,
-  "workers/go/src/grants.mjs": 9,
+  "workers/go/src/grants.mjs": 2,
   "workers/go/src/hiring.mjs": 8,
-  "workers/go/src/inbox.mjs": 41,
-  "workers/go/src/index.mjs": 47,
-  "workers/go/src/limit.mjs": 21,
-  "workers/go/src/mcpcalls.mjs": 1,
+  "workers/go/src/inbox.mjs": 8,
+  "workers/go/src/index.mjs": 36,
+  "workers/go/src/limit.mjs": 11,
   "workers/go/src/names.mjs": 1,
-  "workers/go/src/oauth.mjs": 46,
+  "workers/go/src/oauth.mjs": 9,
   "workers/go/src/postlinks.mjs": 3,
-  "workers/go/src/postreview.mjs": 6,
+  "workers/go/src/postreview.mjs": 1,
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
-  "workers/go/src/tasks.mjs": 11,
   "workers/go/src/team.mjs": 17,
-  "workers/go/src/tgedits.mjs": 19,
-  "workers/go/src/tgposts.mjs": 80,
+  "workers/go/src/tgedits.mjs": 1,
+  "workers/go/src/tgposts.mjs": 22,
   "workers/go/src/tgreact.mjs": 7,
-  "workers/go/src/tokens.mjs": 2,
-  "workers/go/src/traffic.mjs": 5,
-  "workers/go/src/versions.mjs": 4,
-  "workers/go/src/wake.mjs": 35,
-  "workers/social/src/autocomment.mjs": 15,
-  "workers/social/src/autopost.mjs": 46,
-  "workers/social/src/events.mjs": 3,
-  "workers/social/src/index.mjs": 66,
+  "workers/go/src/tokens.mjs": 1,
+  "workers/go/src/wake.mjs": 33,
+  "workers/social/src/autocomment.mjs": 5,
+  "workers/social/src/autopost.mjs": 4,
+  "workers/social/src/index.mjs": 41,
   "workers/social/src/lib.mjs": 9,
-  "workers/social/src/publish.mjs": 52,
-  "workers/social/src/threads.mjs": 9,
+  "workers/social/src/publish.mjs": 2,
 };
 const russianLines = (file) =>
   read(file)

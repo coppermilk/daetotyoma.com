@@ -7,17 +7,81 @@
 // phrase is named by a service, and the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
+import ask from "./ru/refusals/ask.mjs";
+import autopost from "./ru/refusals/autopost.mjs";
 import board from "./ru/refusals/board.mjs";
 import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
+import event_rules from "./ru/refusals/event_rules.mjs";
+import events from "./ru/refusals/events.mjs";
+import gateway from "./ru/refusals/gateway.mjs";
+import go from "./ru/refusals/go.mjs";
+import grants from "./ru/refusals/grants.mjs";
 import hiring from "./ru/refusals/hiring.mjs";
+import inbox from "./ru/refusals/inbox.mjs";
+import limit from "./ru/refusals/limit.mjs";
+import mcpcalls from "./ru/refusals/mcpcalls.mjs";
+import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
+import postreview from "./ru/refusals/postreview.mjs";
+import publish from "./ru/refusals/publish.mjs";
+import slots from "./ru/refusals/slots.mjs";
+import social from "./ru/refusals/social.mjs";
+import socialcomment from "./ru/refusals/socialcomment.mjs";
+import socialevents from "./ru/refusals/socialevents.mjs";
+import tasks from "./ru/refusals/tasks.mjs";
 import team from "./ru/refusals/team.mjs";
+import tgedits from "./ru/refusals/tgedits.mjs";
+import tgpoll from "./ru/refusals/tgpoll.mjs";
+import tgposts from "./ru/refusals/tgposts.mjs";
+import tgtext from "./ru/refusals/tgtext.mjs";
+import threads from "./ru/refusals/threads.mjs";
+import tokens from "./ru/refusals/tokens.mjs";
+import traffic from "./ru/refusals/traffic.mjs";
+import versions from "./ru/refusals/versions.mjs";
+import wake from "./ru/refusals/wake.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
-export const REFUSALS = { ru: { board, brief, catchup, competitors, hiring, org, team } };
+export const REFUSALS = {
+  ru: {
+    ask,
+    autopost,
+    board,
+    brief,
+    catchup,
+    competitors,
+    event_rules,
+    events,
+    gateway,
+    go,
+    grants,
+    hiring,
+    inbox,
+    limit,
+    mcpcalls,
+    oauth,
+    org,
+    postreview,
+    publish,
+    slots,
+    social,
+    socialcomment,
+    socialevents,
+    tasks,
+    team,
+    tgedits,
+    tgpoll,
+    tgposts,
+    tgtext,
+    threads,
+    tokens,
+    traffic,
+    versions,
+    wake,
+  },
+};
 
 /**
  * The phrase of a refusal, or null when the catalog has no such code (a worker newer than the site, an error in plain
@@ -41,9 +105,38 @@ export function refusalPhrase(code, params = {}, locale = DEFAULT_LOCALE) {
 }
 
 /**
+ * The words for a refusal, or for anything else in the place of one: the phrase of a code of the catalog, the text as it
+ * came (an older error in plain words, a third party's message), a non-object as it is. For a worker that writes for a
+ * person itself (WORKER_EDGES in tests/refusals.test.mjs): a line of a journal, a page, a task.
+ * @param {unknown} refusal
+ * @param {unknown} [locale]
+ */
+export function phraseOf(refusal, locale = DEFAULT_LOCALE) {
+  if (!refusal || typeof refusal !== "object") return refusal;
+  const { error, params } = /** @type {{ error?: unknown, params?: Record<string, unknown> }} */ (refusal);
+  return refusalPhrase(error, params, locale) ?? error;
+}
+
+/**
+ * The parameters of a refusal that lists several problems, each a refusal of its own ({ error, params, problems: [...] },
+ * the rules of the text of a post or of a poll): the parameter `problems` becomes their phrases joined by "; " — the
+ * worker put their codes there, the person reads the words. Any other refusal keeps its parameters.
+ * @param {Record<string, unknown>} refusal — its problems already spoken
+ */
+function paramsOf(refusal) {
+  const params = /** @type {Record<string, unknown> | undefined} */ (refusal.params);
+  if (!Array.isArray(refusal.problems) || !params || typeof params !== "object" || !("problems" in params))
+    return params;
+  const words = refusal.problems.map((/** @type {unknown} */ p) =>
+    String(/** @type {{ error?: unknown }} */ (p)?.error ?? p),
+  );
+  return { ...params, problems: words.join("; ") };
+}
+
+/**
  * A worker's answer as the edge shows it: every refusal in it — an object whose `error` is a code of the catalog — gets its
- * phrase in `error` and keeps the code in `code`. Anything else stays as it came; an answer that already went through here
- * is left alone.
+ * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Anything
+ * else stays as it came; an answer that already went through here is left alone.
  * @template T
  * @param {T} data
  * @param {unknown} [locale]
@@ -68,7 +161,7 @@ export function spoken(data, locale = DEFAULT_LOCALE) {
     if (next !== value) (out ??= { ...source })[key] = next;
   }
   if (source.code === undefined) {
-    const phrase = refusalPhrase(source.error, /** @type {Record<string, unknown>} */ (source.params), locale);
+    const phrase = refusalPhrase(source.error, paramsOf(out ?? source), locale);
     if (phrase !== null) out = { ...(out ?? source), code: source.error, error: phrase };
   }
   return /** @type {T} */ (out ?? data);

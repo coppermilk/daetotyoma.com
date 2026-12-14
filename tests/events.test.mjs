@@ -16,6 +16,8 @@ import { emit, tick, CHECKS, handleSignals } from "../workers/go/src/events.mjs"
 import { memoryStore } from "../workers/go/src/wake.mjs";
 import { wakeText, EVENT_NAMES, RANK } from "../shared/wake.mjs";
 import { TOKENS_VAR } from "../shared/wake.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -148,10 +150,17 @@ test("валидатор ловит битые правила: повтор id �
 test("whyNotMatch и keyOf: сеть из списка, поля непустые, время — ISO; ключ — сеть и id ролика", () => {
   const r = EVENT_RULES[0];
   assert.equal(whyNotMatch(r, VIDEO()), null);
-  assert.match(whyNotMatch(r, VIDEO({ network: "myspace" })), /network/);
-  assert.match(whyNotMatch(r, VIDEO({ id: " " })), /id/);
-  assert.match(whyNotMatch(r, VIDEO({ published_at: "вчера" })), /published_at/);
-  assert.match(whyNotMatch(r, null), /объект/);
+  // the reason is a code with parameters; the edge puts the phrase in, word for word as before
+  const network = whyNotMatch(r, VIDEO({ network: "myspace" }));
+  assert.deepEqual([network.error, network.params.field], ["event_rules.field_not_allowed", "network"]);
+  assert.equal(spoken(network).error, `поле network: допустимо ${network.params.values}`);
+  assert.deepEqual(whyNotMatch(r, VIDEO({ id: " " })), refuse("event_rules.field_not_string", { field: "id" }));
+  assert.deepEqual(
+    whyNotMatch(r, VIDEO({ published_at: "вчера" })),
+    refuse("event_rules.field_not_time", { field: "published_at" }),
+  );
+  assert.deepEqual(whyNotMatch(r, null), refuse("event_rules.payload_not_object"));
+  assert.equal(spoken(whyNotMatch(r, null)).error, "нагрузка — объект");
   assert.equal(keyOf(r, VIDEO()), "tiktok:7400000000000000001");
 });
 
@@ -315,8 +324,16 @@ test(
     assert.equal((await s.emit("urgent_task_overdue", { no: "12" })).results[0].state, "skipped");
     assert.equal(s.fires.length, 0);
     assert.equal(rows(s.env).length, 0);
-    assert.match((await s.emit("nope", {})).error, /неизвестное событие/);
-    assert.equal((await s.emit("video_fresh", { network: "tiktok" })).results[0].state, "rejected");
+    const unknown = await s.emit("nope", {});
+    assert.deepEqual([unknown.error, unknown.params], ["events.unknown_event", { event: "nope" }]);
+    assert.equal(spoken(unknown).error, "неизвестное событие nope");
+    const rejected = (await s.emit("video_fresh", { network: "tiktok" })).results[0];
+    assert.equal(rejected.state, "rejected");
+    assert.equal(
+      rejected.detail.error,
+      "event_rules.field_not_string",
+      "the detail of a rejected payload is a refusal",
+    );
     assert.equal(rows(s.env).length, 0);
   },
 );
@@ -332,7 +349,8 @@ test("вход POST /api/signals и /api/signals/tick: только POST, бит
       json,
     );
   assert.equal((await call("PUT", ["api", "signals"])).status, 405);
-  assert.equal((await call("POST", ["api", "signals"], { nope: 1 })).status, 400);
+  const broken = await call("POST", ["api", "signals"], { nope: 1 });
+  assert.deepEqual([broken.status, (await broken.json()).error], [400, "events.body_required"]);
   assert.equal((await call("POST", ["api", "signals"], { event: "zzz" })).status, 400);
   assert.equal((await call("POST", ["api", "signals", "zzz"], {})).status, 404);
   const ok = await call("POST", ["api", "signals"], {

@@ -464,7 +464,7 @@ test(
       // кривой адрес: отказ, прежний остаётся
       u = await updateRole(env, "director", { routine: "https://evil.example/routines/" + NEW });
       assert.equal(u.status, 400);
-      assert.match(u.body.error, /Адрес рутины/);
+      assert.equal(u.body.error, "wake.routine_invalid");
       assert.equal((await getRole(env, "director")).routine, NEW);
       // GET /api/wake: токены есть, самих адресов и токенов в ответе нет
       const j = await (

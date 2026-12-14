@@ -64,6 +64,11 @@ import {
 } from "../../../shared/auth.mjs";
 import { loginQuery, loginUrl } from "../../../shared/connections.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+// A refusal is a code with parameters (shared/refusal.mjs); the phrase is put together at the edge. This worker writes for a
+// person itself in a few places — the pages of a login, the message of «Обновить», the lines of the journal it composes from
+// several reasons — and there it takes the phrase from the catalog (said).
+import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -173,11 +178,10 @@ async function ttToken(env, params) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || !data.access_token) {
-    const hint =
-      data.error === "invalid_client"
-        ? " Проверьте, что ключ и секрет приложения TikTok в настройках воркера из одного окружения (Sandbox или Production)."
-        : "";
-    throw new Error(`TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim() + hint);
+    const message = `TikTok token: ${data.error || res.status} ${data.error_description || ""}`.trim();
+    // a key and a secret from different environments: our hint follows TikTok's own words
+    if (data.error === "invalid_client") throw new Refused("social.tiktok_invalid_client", { message });
+    throw new Error(message);
   }
   const now = Date.now();
   return {
@@ -199,7 +203,7 @@ async function ttRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (tokens.expires_at - now > 3_600_000) return tokens;
   if (!tokens.refresh_token || (tokens.refresh_expires_at && tokens.refresh_expires_at <= now))
-    throw new Error("Токен TikTok истёк: откройте /login/tiktok ещё раз");
+    throw new Refused("social.tiktok_token_expired");
   const fresh = await ttToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
   await kvPut(env, "tiktok:tokens", fresh);
   return fresh;
@@ -407,7 +411,7 @@ async function igExchange(env, request, code) {
 async function igRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (!tokens.expires_at || tokens.expires_at - now > 30 * DAY) return tokens;
-  if (tokens.expires_at <= now) throw new Error("Токен Instagram истёк: откройте /login/instagram ещё раз");
+  if (tokens.expires_at <= now) throw new Refused("social.instagram_token_expired");
   try {
     const fresh = {
       ...tokens,
@@ -592,7 +596,7 @@ async function pinRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (tokens.expires_at - now > 7 * DAY) return tokens;
   if (!tokens.refresh_token || (tokens.refresh_expires_at && tokens.refresh_expires_at <= now))
-    throw new Error("Токен Pinterest истёк: откройте /login/pinterest ещё раз");
+    throw new Refused("social.pinterest_token_expired");
   const fresh = await pinToken(env, {
     grant_type: "refresh_token",
     refresh_token: tokens.refresh_token,
@@ -765,13 +769,9 @@ const ytGet = (token, url, params) =>
 
 async function ytExchange(env, request, code) {
   const t = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("youtube") });
-  if (!t.refresh_token)
-    throw new Error("Google не выдал постоянный доступ (refresh-токен): откройте /login/youtube ещё раз");
+  if (!t.refresh_token) throw new Refused("social.google_no_refresh_token");
   const ch = (await ytGet(t.access_token, `${YT_API}/channels`, { part: "id", mine: "true" })).items?.[0];
-  if (!ch)
-    throw new Error(
-      "У этого аккаунта Google нет канала YouTube: при входе выберите аккаунт или бренд-аккаунт канала Тёмы",
-    );
+  if (!ch) throw new Refused("social.youtube_no_channel");
   return { ...t, channel_id: ch.id };
 }
 
@@ -782,8 +782,7 @@ async function ytRefreshIfNeeded(env, tokens) {
   try {
     fresh = await ytToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
   } catch (err) {
-    if (/invalid_grant|expired|revoked/i.test(err.message))
-      throw new Error("Доступ к YouTube отозван или истёк: откройте /login/youtube ещё раз");
+    if (/invalid_grant|expired|revoked/i.test(err.message)) throw new Refused("social.youtube_access_revoked");
     throw err;
   }
   fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
@@ -808,7 +807,7 @@ async function ytFeed(env, tokens) {
   const token = tokens.access_token;
   const ch = (await ytGet(token, `${YT_API}/channels`, { part: "snippet,statistics,contentDetails", mine: "true" }))
     .items?.[0];
-  if (!ch) throw new Error("Канал YouTube не найден");
+  if (!ch) throw new Refused("social.youtube_channel_not_found");
   const uploads = ch.contentDetails?.relatedPlaylists?.uploads;
   const ids = [];
   let pageToken = "";
@@ -881,12 +880,9 @@ async function ytCaptionsSync(env) {
   const save = (status, items = prev.items) =>
     kvPut(env, "youtube:captions", { fetched_at: at, status: { at, ...status }, items });
   let tokens = await kvGet(env, "youtube:tokens");
-  if (!tokens) return save({ ok: false, error: "YouTube не подключён: откройте /login/youtube" });
+  if (!tokens) return save({ ok: false, ...refuse("social.youtube_not_connected") });
   if (!String(tokens.scope || "").includes(YT_CAPTIONS_SCOPE))
-    return save({
-      ok: false,
-      error: "Нет права на субтитры (youtube.force-ssl): откройте /login/youtube?comments=1 и разрешите доступ",
-    });
+    return save({ ok: false, ...refuse("social.captions_scope_missing") });
   const feed = await kvGet(env, "youtube:feed");
   const videos = feed?.items || [];
   const queue = captionQueue(videos, prev, Date.now(), {
@@ -897,7 +893,7 @@ async function ytCaptionsSync(env) {
   try {
     tokens = await ytRefreshIfNeeded(env, tokens);
   } catch (err) {
-    return save({ ok: false, error: err.message });
+    return save({ ok: false, ...refusalOf(err) });
   }
   for (const v of queue) {
     counts.checked++;
@@ -922,9 +918,9 @@ async function ytCaptionsSync(env) {
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok)
-        throw new Error(
-          `captions.download ${res.status}${res.status === 403 ? " (дорожка закрыта для скачивания)" : ""}`,
-        );
+        throw res.status === 403
+          ? new Refused("social.captions_download_closed")
+          : new Error(`captions.download ${res.status}`);
       const vtt = (await res.text()).slice(0, 400_000);
       items[v.id] = {
         status: "ok",
@@ -938,11 +934,13 @@ async function ytCaptionsSync(env) {
       counts.ok++;
     } catch (err) {
       // квота кончилась — дальше в этом запуске смысла нет
+      const failure = refusalOf(err);
       items[v.id] = {
         ...was,
         status: was.status === "ok" ? "ok" : "error",
         checked_at: at,
-        error: String(err.message).slice(0, 300),
+        error: failure.error.slice(0, 300),
+        ...(failure.params ? { params: failure.params } : {}),
       };
       counts.error++;
       if (/quota/i.test(err.message)) break;
@@ -1169,7 +1167,7 @@ const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа:
 // свежие); LINK_DOMAIN (shared/site.mjs) — домен коротких ссылок, по нему у ссылок постов ставится флаг short (трекабельная)
 async function tgFeed(env) {
   const channel = TELEGRAM_CHANNEL;
-  if (!channel) throw new Error("В data/links.json не задан адрес канала Telegram (поле telegram)");
+  if (!channel) throw new Refused("social.telegram_channel_missing");
   const base = (env.TELEGRAM_BASE || "https://t.me").replace(/\/$/, "");
   const pages = Math.min(Math.max(Number(env.TELEGRAM_PAGES) || 10, 1), 30);
   const opts = { linkDomain: LINK_DOMAIN };
@@ -1181,7 +1179,7 @@ async function tgFeed(env) {
       headers: { "accept-language": "ru,en;q=0.8", "user-agent": "Mozilla/5.0 (compatible; daetotyoma-social/1.0)" },
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) throw new Error(`t.me ответил ${res.status}`);
+    if (!res.ok) throw new Refused("social.telegram_answered", { status: res.status });
     const { subscribers: subs, posts, more } = parseTelegramPage(await res.text(), channel, opts);
     if (subs != null && subscribers == null) subscribers = subs;
     let added = 0;
@@ -1239,14 +1237,14 @@ async function syncPlatform(env, platform, source) {
       await setStatus(env, platform, status);
       return status;
     } catch (err) {
-      const status = { ok: false, source, error: err.message, ms: Date.now() - t0 };
+      const status = { ok: false, source, ...refusalOf(err), ms: Date.now() - t0 };
       await setStatus(env, platform, status);
       return status;
     }
   }
   const adapter = adapters[platform];
   let tokens = await kvGet(env, `${platform}:tokens`);
-  if (!tokens) return { ok: false, source, error: `Не подключено: откройте /login/${platform}` };
+  if (!tokens) return { ok: false, source, ...refuse("social.not_connected", { platform }) };
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
@@ -1267,7 +1265,7 @@ async function syncPlatform(env, platform, source) {
       // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
       // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка
       const verdict = insightsVerdict(feed, await kvGet(env, "instagram:feed"));
-      if (verdict.fatal) throw new Error(verdict.error);
+      if (verdict.fatal) throw new Refused(verdict.error.error, verdict.error.params);
       if (verdict.warning) warnings.push(verdict.warning);
       const accErrors = Object.entries(feed.account?.errors || {});
       if (accErrors.length) warnings.push(`инсайты аккаунта: ${accErrors.map(([k, v]) => `${k} — ${v}`).join("; ")}`);
@@ -1303,7 +1301,7 @@ async function syncPlatform(env, platform, source) {
     await setStatus(env, platform, status);
     return status;
   } catch (err) {
-    const status = { ok: false, source, error: err.message, ms: Date.now() - t0 };
+    const status = { ok: false, source, ...refusalOf(err), ms: Date.now() - t0 };
     await setStatus(env, platform, status);
     return status;
   }
@@ -1391,7 +1389,7 @@ async function postComment(env, platform, tokens, videoId, text) {
     );
     return r.id || null;
   }
-  throw new Error(`сеть ${platform} без автокомментария`);
+  throw new Refused("socialcomment.network_unsupported", { network: platform });
 }
 
 /**
@@ -1420,15 +1418,15 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
       ...(dry ? { maxAgeHours: Infinity } : {}),
     });
     if (dry && decision.action === "post")
-      decision = { ...decision, action: "dry-run", reason: "просмотр: всё включено, здесь не публикуем" };
-    let error = null;
+      decision = { ...decision, action: "dry-run", reason: refuse("social.preview_no_post") };
+    let error = null; // the network's own words, or our refusal: { error, params }
     if (decision.action === "post") {
       try {
         const commentId = await postComment(env, platform, tokens, video.id, decision.text);
         state = remember(state, video.id, decision.question, at, { comment_id: commentId });
         await kvPut(env, key, state);
       } catch (err) {
-        error = err.message;
+        error = refusalOf(err);
       }
     }
     const entry = logEntry({ network: platform, video, decision, at, error, source });
@@ -1439,7 +1437,7 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
       reason: decision.reason,
       question: decision.question?.n ?? null,
       text: decision.text ?? null,
-      ...(error ? { error } : {}),
+      ...(error ?? {}),
     });
   }
   return out;
@@ -1453,7 +1451,7 @@ async function sendFreshEvents(env, skip) {
     const kv = eventsKv(env),
       r = await flushFresh(env, kv, { skip });
     const error = r.errors.length
-      ? `событие «ролик вышел» не дошло до go, повторю в следующем запуске: ${r.errors.join("; ")}`
+      ? `событие «ролик вышел» не дошло до go, повторю в следующем запуске: ${r.errors.map((e) => `${e.event}: ${said(e)}`).join("; ")}`
       : null;
     if (await shouldLogError(kv, error))
       await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events", ok: false, error });
@@ -1468,7 +1466,7 @@ async function eventsTick(env) {
   try {
     const r = await tickEvents(env),
       kv = eventsKv(env),
-      error = r.ok ? null : `контроль событий: ${r.error}`;
+      error = r.ok ? null : `контроль событий: ${said(r)}`;
     if (await shouldLogError(kv, error))
       await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events-tick", ok: false, error });
   } catch (err) {
@@ -1491,7 +1489,7 @@ async function freshCheck(env, reason) {
       if (!fresh.length) continue;
       const st = await syncPlatform(env, p, reason);
       if (st.ok) found.push(`${PLATFORM_NAME[p]} +${fresh.length}`);
-      else errors.push(`${PLATFORM_NAME[p]}: ${st.error}`);
+      else errors.push(`${PLATFORM_NAME[p]}: ${said(st)}`);
       // сначала сообщить go (до автокомментария: он ходит в сеть и может занять время), название и время — из только что синхронизированного фида
       if (st.ok) {
         const queued = await queueFresh(eventsKv(env), videoEvents(p, await kvGet(env, `${p}:feed`), fresh)).then(
@@ -1505,10 +1503,10 @@ async function freshCheck(env, reason) {
       }
       if (st.ok)
         await autoComment(env, p, tokens, fresh, { source: reason }).catch((err) =>
-          errors.push(`${PLATFORM_NAME[p]} автокомментарий: ${err.message}`),
+          errors.push(`${PLATFORM_NAME[p]} автокомментарий: ${said(refusalOf(err))}`),
         );
     } catch (err) {
-      errors.push(`${PLATFORM_NAME[p]}: ${err.message}`);
+      errors.push(`${PLATFORM_NAME[p]}: ${said(refusalOf(err))}`);
     }
   }
   await sendFreshEvents(env, tried); // хвост очереди: что не ушло в прошлый запуск (go не отвечал)
@@ -1539,7 +1537,10 @@ async function googleAccess(env) {
 }
 /** Проверка Диска — в журнал (platform autopost), когда что-то пришло или сломалось по-новому: одна и та же ошибка каждый час журнал не засоряет. */
 async function logDriveCheck(env, last, prev = null) {
-  if (!last.added.length && (last.ok || last.error === prev?.error)) return;
+  // the same refusal is the same code with the same parameters
+  const same =
+    last.error === prev?.error && JSON.stringify(last.params ?? null) === JSON.stringify(prev?.params ?? null);
+  if (!last.added.length && (last.ok || same)) return;
   await logEvent(env, {
     at: last.at,
     platform: "autopost",
@@ -1547,7 +1548,7 @@ async function logDriveCheck(env, last, prev = null) {
     ok: last.ok,
     items: last.added.length,
     ...(last.added.length ? { note: `с Диска в очередь: ${last.added.join(", ")}` } : {}),
-    ...(last.error ? { error: last.error } : {}),
+    ...(last.error ? { error: last.error, ...(last.params ? { params: last.params } : {}) } : {}),
   });
 }
 const autopostDeps = (env) => ({
@@ -1606,7 +1607,7 @@ async function instagramAccess(env) {
 }
 /**
  * Страница Facebook для Reels: её id — из прав входа Meta (к каким страницам выдано pages_manage_posts), токен страницы — у
- * самой страницы. Вход тот же, что у Instagram: отдельного входа Facebook нет. Нет входа — null, нет права — { error } словами.
+ * самой страницы. Вход тот же, что у Instagram: отдельного входа Facebook нет. Нет входа — null, нет права — отказ кодом { error, params }.
  */
 async function facebookAccess(env) {
   const tokens = await kvGet(env, "instagram:tokens");
@@ -1622,13 +1623,9 @@ async function facebookAccess(env) {
       )
     ).data || {};
   const pageId = (debug.granular_scopes || []).find((g) => g.scope === FB_PAGE_SCOPE)?.target_ids?.[0];
-  if (!pageId)
-    return {
-      error: `У входа Meta нет права публиковать на странице Facebook (${FB_PAGE_SCOPE}): добавьте права страницы в конфигурацию входа и войдите через /login/instagram, отметив страницу`,
-    };
+  if (!pageId) return refuse("social.facebook_page_scope_missing", { scope: FB_PAGE_SCOPE });
   const page = await fetchJson(igUrl(pageId, { fields: "access_token", ...(await igAuth(env, user.access_token)) }));
-  if (!page.access_token)
-    return { error: "Meta не выдала токен страницы Facebook: войдите через /login/instagram и отметьте страницу" };
+  if (!page.access_token) return refuse("social.facebook_page_token_missing");
   return { id: String(pageId), token: page.access_token, auth: await igAuth(env, page.access_token) };
 }
 /** Публикация того, чьё время пришло; итог — в журнал (platform autopost): что вышло со ссылками и что не вышло. */
@@ -1674,7 +1671,7 @@ async function triggerDeploy(env, title) {
       platform: "deploy",
       source: title,
       ok: res.ok,
-      ...(res.ok ? {} : { error: `deploy hook ответил ${res.status}` }),
+      ...(res.ok ? {} : refuse("social.deploy_hook_answered", { status: res.status })),
     });
     return res.ok;
   } catch (err) {
@@ -1741,7 +1738,7 @@ async function handleThreadsCallback(env, request) {
   try {
     tokens = await threadsExchange(env, redirectUri("threads"), code);
   } catch (err) {
-    return page(500, "Не получилось", esc(err.message), env);
+    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
   }
   const owner = await kvGet(env, "threads:owner");
   if (owner && owner.id !== tokens.user_id)
@@ -1770,14 +1767,14 @@ async function handleCallback(env, request, platform, ctx) {
   try {
     tokens = await adapter.exchange(env, request, code);
   } catch (err) {
-    return page(500, "Не получилось", esc(err.message), env);
+    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
   }
   // Привязка к первому аккаунту: чужой вход ничего не перезапишет
   let ownerId;
   try {
     ownerId = await adapter.owner(tokens);
   } catch (err) {
-    return page(500, "Не получилось", esc(err.message), env);
+    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
   }
   if (!adapter.scopeOk(tokens)) {
     return page(
@@ -1803,7 +1800,7 @@ async function handleCallback(env, request, platform, ctx) {
     return page(
       500,
       "Подключено, но фид не получена",
-      `${esc(status.error)}. Токен сохранён, попробуем снова ночью.`,
+      `${esc(said(status))}. Токен сохранён, попробуем снова ночью.`,
       env,
     );
   ctx.waitUntil(triggerDeploy(env, `${platform} connected`));
@@ -1855,17 +1852,17 @@ async function serve(request, env, ctx, internal = false) {
   // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
   if (head === "refresh") {
     // Отказы тоже в журнал (platform refresh): нажатая в админке кнопка не должна пропадать бесследно
-    const refused = async (error, status, extra = {}) => {
-      await logEvent(env, { at: new Date().toISOString(), platform: "refresh", source: "manual", ok: false, error });
-      return json({ error }, status, extra);
+    // why: an English error word ("method") or a refusal with a code ({ error, params })
+    const refused = async (why, status, extra = {}) => {
+      const body = typeof why === "string" ? { error: why } : why;
+      await logEvent(env, { at: new Date().toISOString(), platform: "refresh", source: "manual", ok: false, ...body });
+      return json(body, status, extra);
     };
     if (request.method !== "POST") return refused("method", 405);
     const gate = await closed({ machine: true });
     if (gate)
       return refused(
-        gate.status === 429
-          ? "слишком много неверных попыток входа с этого адреса, час отказа"
-          : "пароль сайта не принят (DASHBOARD_PASSWORD воркера и проекта Pages должны совпадать)",
+        gate.status === 429 ? refuse("social.refresh_locked") : refuse("social.refresh_password_rejected"),
         gate.status,
         Object.fromEntries(gate.headers),
       );
@@ -1894,7 +1891,7 @@ async function serve(request, env, ctx, internal = false) {
       for (const p of targets) {
         const st = await syncPlatform(env, p, "manual");
         results.push(
-          `${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : st.error}`,
+          `${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : said(st)}`,
         );
       }
       const deployed = results.some((r) => r.includes("ок ("))
@@ -1939,8 +1936,8 @@ async function serve(request, env, ctx, internal = false) {
     if (network === "threads")
       return threadsConfigured(env)
         ? json(loginStart(env, asked, "threads", threadsAuthorize), 200, noStore)
-        : json({ error: "В воркере нет ключей приложения Threads" }, 409, noStore);
-    if (!PLATFORMS.includes(network)) return json({ error: "Нет такой сети со входом" }, 400, noStore);
+        : json(refuse("social.threads_not_configured"), 409, noStore);
+    if (!PLATFORMS.includes(network)) return json(refuse("social.no_login_network"), 400, noStore);
     return json(loginStart(env, asked, network), 200, noStore);
   }
   if (request.method !== "GET") return json({ error: "method" }, 405);
@@ -1966,12 +1963,9 @@ async function serve(request, env, ctx, internal = false) {
       // token — только даты (когда войти заново) для «Подключений» в админке сайта; сам токен наружу не идёт
       out[p] = st
         ? { ...st, token: tokenDates(p, await kvGet(env, `${p}:tokens`)) }
-        : { ok: false, error: `Не подключено: откройте /login/${p}` };
+        : { ok: false, ...refuse("social.not_connected", { platform: p }) };
     }
-    out.telegram = (await kvGet(env, "telegram:status")) || {
-      ok: false,
-      error: "Ещё не синхронизировано (ночью или кнопкой «Обновить»)",
-    };
+    out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, ...refuse("social.telegram_not_synced") };
     out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
     out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
     out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // последний сбор субтитров YouTube (ytCaptionsSync)
@@ -2038,7 +2032,7 @@ async function serve(request, env, ctx, internal = false) {
             : null,
         };
       } catch (err) {
-        out.networks[p] = { connected: true, error: err.message };
+        out.networks[p] = { connected: true, ...refusalOf(err) };
       }
     }
     return json(out);
@@ -2057,7 +2051,7 @@ async function serve(request, env, ctx, internal = false) {
     const items = Object.fromEntries(
       Object.entries(caps.items || {})
         .filter(([, x]) => x.status === "ok")
-        .map(([id, { error, ...x }]) => [id, x]),
+        .map(([id, { error, params, ...x }]) => [id, x]),
     );
     return json({ fetched_at: caps.fetched_at, status: caps.status, items }, 200, {
       "Cache-Control": "public, max-age=300",

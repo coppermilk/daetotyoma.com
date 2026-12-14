@@ -4,6 +4,7 @@
 // Деньги — оценка по прайсу API (shared/tokens.mjs): подписка токены в доллары не переводит. Сроков хранения нет: строка — сумма
 // сессии, её размер не растёт с длиной переписки (политика /privacy/: суммы по дням — без срока).
 import { costUsd, totals } from "../../../shared/tokens.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const TOKENS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS agent_tokens (session_id TEXT PRIMARY KEY, actor TEXT NOT NULL, day TEXT NOT NULL, started_at TEXT, last_at TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '', turns INTEGER NOT NULL DEFAULT 0, ctx_max INTEGER NOT NULL DEFAULT 0, models TEXT NOT NULL)",
@@ -189,14 +190,7 @@ const json = (data, status = 200) =>
 export async function handleTokens(request, env, url) {
   if (request.method === "POST") {
     const report = parseReport(await request.json().catch(() => null));
-    if (!report)
-      return json(
-        {
-          error:
-            "Нужен JSON { session_id, actor, models: { модель: { turns, input, output, cache_read, cache_create } }, turns, effort?, ctx_max?, started_at?, ended_at? }",
-        },
-        400,
-      );
+    if (!report) return json(refuse("tokens.body_required"), 400);
     await recordReport(env, report);
     return json({ ok: true }, 201);
   }

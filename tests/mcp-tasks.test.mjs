@@ -21,6 +21,7 @@ import {
 import { onRequest as mcp } from "../functions/mcp.js";
 import { forgetRoles } from "../functions/_lib/mcp-tokens.mjs";
 import { COMMANDS, callWorker } from "../functions/_lib/commands.mjs";
+import { refuse } from "../shared/refusal.mjs";
 
 const ORIGIN = "https://daetotyoma.com";
 const GO = "https://go.test";
@@ -284,6 +285,28 @@ test("воркер go: задача видна только тому, кто з�
     (await createTask({ ...goEnv, MCP_TASKS: undefined }, { who: "analyst", command: "sync_links", call })).status,
     503,
   );
+  // a refusal is a code (shared/refusal.mjs); the site puts the phrase together
+  assert.deepEqual((await getTask(goEnv, id, "analyst")).body, refuse("tasks.not_found"));
+  assert.deepEqual((await cancelTask(goEnv, id, "analyst")).body, refuse("tasks.not_found"));
+  assert.deepEqual(
+    (await createTask(goEnv, { who: "analyst", command: "sync_links", call: { ...call, method: "DELETE" } })).body,
+    refuse("tasks.call_not_allowed"),
+  );
+  assert.deepEqual(
+    (await createTask({ ...goEnv, MCP_TASKS: undefined }, { who: "analyst", command: "sync_links", call })).body,
+    refuse("tasks.not_connected"),
+  );
+  // a failed task: the words of the Workflow's error stay as they are, our own reason is a code
+  const failing = (await createTask(goEnv, { who: "analyst", command: "sync_links", call })).body.task.id;
+  Object.assign(goEnv.MCP_TASKS.inst.get(failing), {
+    status: "errored",
+    error: { name: "Error", message: "HTTP 503" },
+  });
+  assert.equal((await getTask(goEnv, failing, "analyst")).body.task.error, "HTTP 503");
+  const silent = (await createTask(goEnv, { who: "analyst", command: "sync_links", call })).body.task.id;
+  Object.assign(goEnv.MCP_TASKS.inst.get(silent), { status: "errored" });
+  const failed = (await getTask(goEnv, silent, "analyst")).body.task;
+  assert.deepEqual([failed.status, failed.error, failed.params], ["failed", "tasks.step_failed", {}]);
 });
 
 test("MCP: клиент с задачами получает задачу, итог — через tasks/get тем же оформлением; чужой — «нет такой»; отмена", async () => {

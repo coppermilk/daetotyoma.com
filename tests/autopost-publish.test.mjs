@@ -30,6 +30,7 @@ import { NETWORK, PUBLISH_IDS } from "../shared/networks.mjs";
 import { queueView, publications } from "../functions/_lib/publish.mjs";
 import { connectionsBody } from "../functions/_lib/connections.mjs";
 import { loginUrl } from "../shared/connections.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const NOW = Date.parse("2026-12-03T16:00:30Z"); // четверг, 17:00 по Вене — начало слота
 const AT = "2026-12-03T16:00:00.000Z";
@@ -384,8 +385,8 @@ test("Threads: не подключён и ролик длиннее 5 минут
   ]);
   const post = bad.queue()[0].posts.threads;
   assert.deepEqual(
-    [post.status, post.ref, post.error],
-    ["pending", null, "Threads не обработал ролик: FAILED_DOWNLOADING_VIDEO"],
+    [post.status, post.ref, post.error, post.params],
+    ["pending", null, "publish.processing_failed", { network: "Threads", reason: "FAILED_DOWNLOADING_VIDEO" }],
     "забракованный ролик — с начала следующим запуском",
   );
 });
@@ -397,7 +398,10 @@ test("ошибка сети — повтор следующим запуском
   ]);
   let [item] = ctx.queue();
   assert.deepEqual([item.status, item.posts.youtube.status, item.posts.youtube.tries], ["publishing", "pending", 1]);
-  assert.match(item.posts.youtube.error, /backendError/);
+  assert.deepEqual(
+    [item.posts.youtube.error, item.posts.youtube.params],
+    ["publish.upload_start_failed", { network: "YouTube", message: "backendError" }],
+  );
   assert.equal(first.calls.length, 1, "в одном запуске после ошибки заново не бьёмся");
   assert.equal(ctx.r2.size, 1);
   await run(ctx, YT_OK, { now: NOW + 3_600_000 });
@@ -460,7 +464,8 @@ test("сбой во время ожидания не выкладывает ро
   );
   const post = bad.queue()[0].posts.facebook;
   assert.deepEqual([post.status, post.ref, post.tries], ["pending", null, 1]);
-  assert.match(post.error, /Unsupported codec/);
+  assert.equal(post.error, "publish.processing_failed");
+  assert.match(post.params.reason, /Unsupported codec/);
 });
 
 test("обработка дольше одного запуска: ролик остаётся «публикуется», следующий запуск доводит без новой загрузки", async () => {
@@ -559,7 +564,10 @@ test("Pinterest: нет входа или права на запись — ош�
     { access: { pinterest: async () => ({ token: "T", scope: "pins:write" }) } },
   );
   const post = bad.queue()[0].posts.pinterest;
-  assert.match(post.error, /VIDEO_TOO_SHORT/);
+  assert.deepEqual(
+    [post.error, post.params],
+    ["publish.processing_failed", { network: "Pinterest", reason: "VIDEO_TOO_SHORT" }],
+  );
   assert.equal(post.ref, null, "забракованный ролик — повтор с начала");
 });
 
@@ -574,7 +582,7 @@ test("сети, в которые сервис ещё не умеет, — «п�
   const [mix, none] = ctx.queue();
   assert.deepEqual([mix.status, mix.posts.snapchat.status, mix.posts.x.status], ["published", "skipped", "skipped"]);
   assert.equal(none.status, "error");
-  assert.match(none.error, /публиковать ещё не умеет/);
+  assert.equal(none.error, "publish.no_network_supported");
   assert.deepEqual(settle({ networks: ["youtube"], posts: {} }), { status: "publishing" });
 });
 
@@ -914,7 +922,9 @@ test("включение publish: запись, созданная до вклю
   assert.equal(ctx.queue().find((x) => x.id === "old").status, "ready", "старая остаётся ready, в сеть не ушла");
   assert.notEqual(ctx.queue().find((x) => x.id === "new").status, "ready", "новая взята в работу");
   const view = workerQueueView(ctx.env, await readQueue(ctx.env), { settings: await readSettings(ctx.env) });
-  assert.match(view.items.find((x) => x.id === "old").hold, /до включения/);
+  const hold = view.items.find((x) => x.id === "old").hold;
+  assert.deepEqual(hold, { error: "publish.held_before_publish", params: {} });
+  assert.match(spoken(hold).error, /до включения/, "на краю — фраза");
   assert.equal(view.items.find((x) => x.id === "new").hold, undefined);
   assert.equal(out.idle, undefined);
 });

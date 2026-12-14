@@ -38,6 +38,7 @@ import {
 } from "../../../shared/tgpoll.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
+import { refuse, Refused } from "../../../shared/refusal.mjs";
 
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
 export const POST_APPROVERS = ["admin", "audience-head"];
@@ -90,6 +91,15 @@ const parse = (s, fallback) => {
     return fallback;
   }
 };
+/** A refusal that lists several problems, each a refusal of its own (the rules of shared/tgtext.mjs and shared/tgpoll.mjs): the
+ *  wrapping code takes them as the parameter `problems` — here their codes — and the answer carries the refusals themselves
+ *  under `problems`; the edge reads their phrases in the sentence (spoken, at the edge). */
+export const listed = (code, problems) => ({
+  ...refuse(code, { problems: problems.map((p) => p.error).join("; ") }),
+  problems,
+});
+/** The body of a refusal out of a result { status, error, params, problems? }: the code, its parameters, the listed problems. */
+const refused = (r) => ({ ...refuse(r.error, r.params), ...(r.problems ? { problems: r.problems } : {}) });
 
 /** Пост фида сайта, как он нужен сборке: id, название, https-ссылки известных сетей, обложка. Не пост — null. */
 export function feedPost(p) {
@@ -153,7 +163,7 @@ export async function postsModel(env) {
   };
 }
 
-/** Решение по посту: проверки по порядку — кто, что, тот ли текст. «Нет» окончательное, «да» до выхода поста снимает revoke
+/** Решение по посту: проверки по порядку — кто, что, тот ли текст; отказ — { status, error, params } кодом (shared/refusal.mjs). «Нет» окончательное, «да» до выхода поста снимает revoke
  *  (post_revoke); «да» — только на текст, который согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью,
  *  нужно перечитать. */
 export async function decide(env, input, now = Date.now()) {
@@ -161,35 +171,34 @@ export async function decide(env, input, now = Date.now()) {
   if (!(await maySign(env, by, "post_approve")))
     return {
       status: 403,
-      error: `согласует пост только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)`,
+      ...refuse("tgposts.approve_denied", { first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
     };
   const id = String(input?.id ?? ""),
     verdict = String(input?.verdict ?? ""),
     rev = String(input?.rev ?? "");
-  if (!VERDICTS.includes(verdict)) return { status: 400, error: "verdict: yes или no" };
+  if (!VERDICTS.includes(verdict)) return { status: 400, ...refuse("tgposts.verdict_invalid") };
   const reason = oneLine(input?.reason, REASON_LIMIT);
-  if (verdict === "no" && !reason) return { status: 400, error: "reason: почему нет — одной строкой" };
+  if (verdict === "no" && !reason) return { status: 400, ...refuse("tgposts.reason_required") };
   const row = await env.DB.prepare("SELECT status, text, by, decided_at FROM tg_posts WHERE id = ?1").bind(id).first();
-  if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
+  if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
   if (row.status !== "pending")
     return {
       status: 409,
-      error:
-        `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` +
-        (row.status === "yes" ? ": «да» до выхода поста снимает post_revoke" : ""),
+      ...refuse(row.status === "yes" ? "tgposts.already_decided_yes" : "tgposts.already_decided", {
+        id,
+        status: row.status,
+        by: row.by,
+        at: row.decided_at,
+      }),
     };
-  if (verdict === "yes" && rev !== revOf(row.text))
-    return {
-      status: 409,
-      error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev`,
-    };
+  if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
   // WHERE status и text: параллельное второе решение и правка текста между чтением и записью ничего не перепишут
   const saved = await env.DB.prepare(
     "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5 WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
   )
     .bind(id, verdict, reason || null, by, new Date(now).toISOString(), row.text)
     .first();
-  if (!saved) return { status: 409, error: `пост ${id} изменился, пока шло решение: перечитай post_drafts` };
+  if (!saved) return { status: 409, ...refuse("tgposts.changed_while_deciding", { id }) };
   return { status: 201, review: { ...rowOut(saved), verdict } };
 }
 
@@ -204,19 +213,18 @@ export async function setText(env, input) {
   if (!(await maySign(env, by, "post_text")))
     return {
       status: 403,
-      error: `текст поста правит только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_text»)`,
+      ...refuse("tgposts.text_denied", { first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
     };
   const id = String(input?.id ?? ""),
     rev = String(input?.rev ?? "");
   const line = normalizeAuthorText(input?.text);
-  if (!line) return { status: 400, error: "text: текст поста, не пустой" };
+  if (!line) return { status: 400, ...refuse("tgposts.text_required") };
   const shown = visibleAuthorText(line).length; // адреса ссылок «[подпись](адрес)» в лимит знаков не идут: читатель видит подпись
   if (shown > AUTHOR_TEXT_LIMIT)
-    return { status: 400, error: `text: не длиннее ${AUTHOR_TEXT_LIMIT} знаков, сейчас ${shown}` };
+    return { status: 400, ...refuse("tgposts.text_too_long", { max: AUTHOR_TEXT_LIMIT, now: shown }) };
   if (line.split("\n").length > AUTHOR_LINES_MAX)
-    return { status: 400, error: `text: не больше ${AUTHOR_LINES_MAX} строк вместе с пустыми` };
-  if (!splitAuthorText(line).head)
-    return { status: 400, error: "text: первая строка — заголовок поста, она не пустая" };
+    return { status: 400, ...refuse("tgposts.text_too_many_lines", { max: AUTHOR_LINES_MAX }) };
+  if (!splitAuthorText(line).head) return { status: 400, ...refuse("tgposts.text_head_required") };
   const tokens = expandTokens(line);
   const why = checkBasis(input?.basis);
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
@@ -224,41 +232,29 @@ export async function setText(env, input) {
   const own = checkLinks(tokens.text, Object.values(parse(row?.links, {})));
   const rules = checkAuthorLine(own.text);
   const errors = [...tokens.errors, ...own.errors, ...rules.errors, ...checkDuration(visibleAuthorText(tokens.text))];
-  if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
-  if (why.error) return { status: 400, error: why.error };
-  if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди ждущих решения` };
-  if (row.kind === "poll")
-    return {
-      status: 409,
-      error: `${id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll`,
-    };
-  if (row.kind === "text")
-    return {
-      status: 409,
-      error: `${id} — текстовый пост без ролика: его текст не правится, отклони его (post_approve → no) и положи новый командой post_own`,
-    };
+  if (errors.length) return { status: 400, ...listed("tgposts.text_rules", errors) };
+  if (why.error) return { status: 400, ...why };
+  if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
+  if (row.kind === "poll") return { status: 409, ...refuse("tgposts.text_of_poll", { id }) };
+  if (row.kind === "text") return { status: 409, ...refuse("tgposts.text_of_own", { id }) };
   if (row.status !== "pending")
-    return { status: 409, error: `по посту ${id} уже решено: ${row.status} (${row.by}, ${row.decided_at})` };
-  if (rev !== revOf(row.text))
     return {
       status: 409,
-      error: `текст поста ${id} изменился или rev не передан: перечитай post_drafts и передай его rev`,
+      ...refuse("tgposts.already_decided", { id, status: row.status, by: row.by, at: row.decided_at }),
     };
+  if (rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
   const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
   const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
   const seen = plainOf(text).length;
   if (seen > POST_PLAIN_LIMIT)
-    return {
-      status: 400,
-      error: `text: пост целиком выходит ${seen} знаков, а подпись к обложке — не длиннее ${POST_PLAIN_LIMIT}: сократи текст`,
-    };
+    return { status: 400, ...refuse("tgposts.post_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
   const picks = JSON.stringify(next);
   const saved = await env.DB.prepare(
     "UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *",
   )
     .bind(id, text, picks, row.text)
     .first();
-  if (!saved) return { status: 409, error: `пост ${id} изменился, пока шла правка: перечитай post_drafts` };
+  if (!saved) return { status: 409, ...refuse("tgposts.changed_while_editing", { id }) };
   return { status: 201, draft: rowOut(saved), author_html: renderAuthorLine(tokens.text) };
 }
 
@@ -303,11 +299,20 @@ export async function approvedFeed(env, now = Date.now()) {
   };
 }
 
-async function readJson(fetchFn, url, what) {
+/** The two feeds the worker reads: the code thrown when one answers, but not with 200 (the status is its parameter). */
+const POSTS_FEED = "tgposts.posts_feed_status",
+  CHANNEL_FEED = "tgposts.channel_feed_status";
+async function readJson(fetchFn, url, feed) {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`${what}: ответ ${res.status}`);
+  if (!res.ok) throw new Refused(feed, { status: res.status });
   return res.json();
 }
+/** A feed that could not be read, as the refusal of a command: our own reason (the feed answered with a status) is one
+ *  code, a third party's message (the network, a broken answer) is another and travels as text. */
+const feedDown = (err, byStatus, byMessage) =>
+  err instanceof Refused
+    ? refuse(byStatus, { status: err.params.status })
+    : refuse(byMessage, { message: String(err?.message || err) });
 
 const noteText = (p) =>
   `Пост о новом ролике «${p.title}» собран и ждёт решения (id ${p.id}).\n` +
@@ -354,7 +359,7 @@ async function notify(env, notes, o) {
  * же фразой и эмодзи. Решённые посты не трогаются. Пост, чьи ссылки уже есть у другого поста, — тот же ролик под новым id: пропущен.
  */
 export async function syncPosts(env, o) {
-  const feed = await readJson(o.fetchFn, `${SITE_URL}/posts.json`, "фид постов");
+  const feed = await readJson(o.fetchFn, `${SITE_URL}/posts.json`, POSTS_FEED);
   const posts = (Array.isArray(feed?.posts) ? feed.posts : []).map(feedPost).filter(Boolean);
   // опросы в сверке фида роликов не участвуют: без них «пустая таблица» остаётся первым запуском, а выбор фраз — историей постов
   const known = (
@@ -434,7 +439,7 @@ export async function markPublishedNow(env, row, o = {}) {
   if (!row || row.published_at || row.status !== "yes") return row;
   let channel;
   try {
-    channel = await readJson(o.fetchFn ?? fetch, `${SOCIAL_URL}/telegram/feed.json`, "фид канала");
+    channel = await readJson(o.fetchFn ?? fetch, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   } catch {
     return row;
   }
@@ -460,7 +465,7 @@ export async function markPublishedNow(env, row, o = {}) {
 export async function checkPublished(env, o) {
   const waiting = await unpublished(env);
   if (!waiting.length) return { published: [], stuck: [] };
-  const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала");
+  const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   const fetched = Date.parse(channel?.fetched_at ?? "");
   const published = [],
     stuck = [];
@@ -500,41 +505,41 @@ export async function revoke(env, input, o = {}) {
   if (!(await maySign(env, by, "post_approve")))
     return {
       status: 403,
-      error: `отзывает «да» только ${POST_APPROVERS.join(" или ")} (или роль с выданным «post_approve»)`,
+      ...refuse("tgposts.revoke_denied", { first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
     };
   const id = String(input?.id ?? "");
   const reason = oneLine(input?.reason, REASON_LIMIT);
-  if (!reason) return { status: 400, error: "reason: почему отзываем — одной строкой" };
+  if (!reason) return { status: 400, ...refuse("tgposts.revoke_reason_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
-  if (!row || row.status === "baseline") return { status: 404, error: `поста ${id} нет среди согласованных` };
+  if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_approved", { id }) };
   if (row.status !== "yes")
     return {
       status: 409,
-      error:
-        `по посту ${id} нет «да» (статус ${row.status}): отзывать нечего` +
-        (row.status === "pending" ? "; «нет» ждущему ставит post_approve" : ""),
+      ...refuse(row.status === "pending" ? "tgposts.no_yes_pending" : "tgposts.no_yes", { id, status: row.status }),
     };
-  const gone = `пост ${id} уже вышел в канал: удаление — пакетом tgedit, не отзывом`;
-  if (row.published_at) return { status: 409, error: gone };
+  if (row.published_at) return { status: 409, ...refuse("tgposts.already_published", { id }) };
   const now = o.now ?? Date.now(),
     fetchFn = o.fetchFn ?? fetch;
   let channel;
   try {
-    channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала");
+    channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   } catch (err) {
     return {
       status: 502,
-      error: `снимок канала недоступен (${err?.message || err}): без него не проверить, что пост ещё не вышел — повтори позже`,
+      ...feedDown(err, "tgposts.channel_down_revoke_status", "tgposts.channel_down_revoke"),
     };
   }
   const hits = inChannel(row, channel);
   if (hits.length)
     return {
       status: 409,
-      error: `${gone} (пост канала ${hits
-        .map((p) => p.id)
-        .sort((a, b) => a - b)
-        .join(", ")})`,
+      ...refuse("tgposts.already_published_as", {
+        id,
+        posts: hits
+          .map((p) => p.id)
+          .sort((a, b) => a - b)
+          .join(", "),
+      }),
     };
   const at = new Date(now).toISOString();
   const saved = await env.DB.prepare(
@@ -542,8 +547,7 @@ export async function revoke(env, input, o = {}) {
   )
     .bind(id, reason, by, at)
     .first();
-  if (!saved)
-    return { status: 409, error: `пост ${id} изменился, пока шёл отзыв (возможно, уже вышел): перечитай post_drafts` };
+  if (!saved) return { status: 409, ...refuse("tgposts.changed_while_revoking", { id }) };
   const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
@@ -567,9 +571,10 @@ export async function revoke(env, input, o = {}) {
  */
 export async function createPoll(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
-  if (!POLL_CREATORS.includes(by)) return { status: 403, error: `опрос ставит только ${POLL_CREATORS.join(" или ")}` };
+  if (!POLL_CREATORS.includes(by))
+    return { status: 403, ...refuse("tgposts.poll_denied", { first: POLL_CREATORS[0], second: POLL_CREATORS[1] }) };
   const checked = checkPoll(input);
-  if (checked.errors.length) return { status: 400, error: checked.errors.join("; ") };
+  if (checked.errors.length) return { status: 400, ...listed("tgposts.poll_rules", checked.errors) };
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const since = new Date(now - DUPLICATE_DAYS * 86_400_000).toISOString();
@@ -585,17 +590,14 @@ export async function createPoll(env, input, o = {}) {
   if (twin)
     return {
       status: 409,
-      error: `такой вопрос уже ставили ${twin.created_at.slice(0, 10)}: опрос ${twin.id} — повторять вопрос можно не раньше чем через ${DUPLICATE_DAYS} дней`,
+      ...refuse("tgposts.poll_duplicate", { date: twin.created_at.slice(0, 10), id: twin.id, days: DUPLICATE_DAYS }),
       duplicate_of: twin.id,
     };
   const inLast = (ms) => recent.filter((r) => Date.parse(r.created_at) > now - ms).length;
   if (inLast(86_400_000) >= POLLS_PER_DAY)
-    return {
-      status: 429,
-      error: `не больше ${POLLS_PER_DAY} опроса в сутки: следующий можно ставить через сутки после предыдущего`,
-    };
+    return { status: 429, ...refuse("tgposts.polls_per_day", { max: POLLS_PER_DAY }) };
   if (inLast(7 * 86_400_000) >= POLLS_PER_WEEK)
-    return { status: 429, error: `не больше ${POLLS_PER_WEEK} опросов за семь дней` };
+    return { status: 429, ...refuse("tgposts.polls_per_week", { max: POLLS_PER_WEEK }) };
   const id = pollId(o.rand),
     text = canonicalPoll(checked.poll);
   const saved = await env.DB.prepare(
@@ -603,7 +605,7 @@ export async function createPoll(env, input, o = {}) {
   )
     .bind(id, checked.poll.question, text, JSON.stringify({ basis: checked.basis, by }), at)
     .first();
-  if (!saved) return { status: 409, error: "не удалось занять номер опроса: повтори вызов" };
+  if (!saved) return { status: 409, ...refuse("tgposts.poll_id_taken") };
   const n = { ref: `tg-post:${id}`, text: pollNoteText(saved, checked.poll) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
@@ -631,23 +633,24 @@ const textNoteText = (r) =>
 export async function createTextPost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
   if (!TEXT_CREATORS.includes(by))
-    return { status: 403, error: `текстовый пост кладёт только ${TEXT_CREATORS.join(" или ")}` };
+    return { status: 403, ...refuse("tgposts.own_denied", { first: TEXT_CREATORS[0], second: TEXT_CREATORS[1] }) };
   const line = normalizeAuthorText(input?.text);
-  if (!line) return { status: 400, error: "text: пустой текст" };
+  if (!line) return { status: 400, ...refuse("tgposts.own_text_required") };
   const tokens = expandTokens(line);
   const rules = checkAuthorLine(tokens.text);
   const errors = [...tokens.errors, ...rules.errors];
-  if (line.split("\n").length > AUTHOR_LINES_MAX) errors.push(`не больше ${AUTHOR_LINES_MAX} строк вместе с пустыми`);
-  if (errors.length) return { status: 400, error: `text: ${errors.join("; ")}` };
+  if (line.split("\n").length > AUTHOR_LINES_MAX)
+    errors.push(refuse("tgposts.too_many_lines", { max: AUTHOR_LINES_MAX }));
+  if (errors.length) return { status: 400, ...listed("tgposts.text_rules", errors) };
   const text = renderAuthorLine(tokens.text),
     seen = plainOf(text).length;
   if (seen > POST_PLAIN_LIMIT)
-    return { status: 400, error: `text: пост выходит ${seen} знаков, не длиннее ${POST_PLAIN_LIMIT}: сократи текст` };
+    return { status: 400, ...refuse("tgposts.own_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
   const why = checkBasis(input?.basis);
-  if (why.error) return { status: 400, error: why.error };
+  if (why.error) return { status: 400, ...why };
   const draftMsg = input?.draft_msg_id == null ? null : Number(input.draft_msg_id);
   if (draftMsg !== null && !(Number.isSafeInteger(draftMsg) && draftMsg > 0))
-    return { status: 400, error: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля" };
+    return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const since = new Date(now - 86_400_000).toISOString();
@@ -656,8 +659,7 @@ export async function createTextPost(env, input, o = {}) {
   )
     .bind(since)
     .first();
-  if (day)
-    return { status: 429, error: `не больше ${TEXT_POSTS_PER_DAY} текстового поста в сутки: сегодня уже ${day.id}` };
+  if (day) return { status: 429, ...refuse("tgposts.own_per_day", { max: TEXT_POSTS_PER_DAY, id: day.id }) };
   const id = `own-${(o.rand ?? (() => crypto.randomUUID().replace(/-/g, "").slice(0, 8)))()}`;
   const title = oneLine(plainOf(splitAuthorText(text).head), 300);
   const saved = await env.DB.prepare(
@@ -671,7 +673,7 @@ export async function createTextPost(env, input, o = {}) {
       at,
     )
     .first();
-  if (!saved) return { status: 409, error: "не удалось занять номер поста: повтори вызов" };
+  if (!saved) return { status: 409, ...refuse("tgposts.own_id_taken") };
   const n = { ref: `tg-post:${id}`, text: textNoteText(saved) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
@@ -697,18 +699,18 @@ export async function createTextPost(env, input, o = {}) {
 export async function archivePost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
   if (!POST_APPROVERS.includes(by))
-    return { status: 403, error: `черновик из архива собирает только ${POST_APPROVERS.join(" или ")}` };
+    return {
+      status: 403,
+      ...refuse("tgposts.archive_denied", { first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
+    };
   const why = checkBasis(input?.basis);
-  if (why.error) return { status: 400, error: why.error };
+  if (why.error) return { status: 400, ...why };
   const id = String(input?.id ?? "");
   const row = await env.DB.prepare("SELECT id, status, kind FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.kind === "poll" || row.kind === "text")
-    return { status: 404, error: `ролика ${id} нет среди записанных из фида (posts_feed)` };
+    return { status: 404, ...refuse("tgposts.archive_not_recorded", { id }) };
   if (row.status !== "baseline")
-    return {
-      status: 409,
-      error: `${id} уже не из архива: статус ${row.status} — черновик из архива собирается только для baseline`,
-    };
+    return { status: 409, ...refuse("tgposts.archive_not_baseline", { id, status: row.status }) };
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString(),
     fetchFn = o.fetchFn ?? fetch;
@@ -720,24 +722,24 @@ export async function archivePost(env, input, o = {}) {
   ).results.filter((r) => (r.kind ?? "post") === "post");
   const day = live.filter((r) => Date.parse(parse(r.picks, {}).archive?.at ?? "") > now - 86_400_000);
   if (day.length >= ARCHIVE_PER_DAY)
-    return { status: 429, error: `не больше ${ARCHIVE_PER_DAY} черновика из архива в сутки: сегодня уже ${day[0].id}` };
+    return { status: 429, ...refuse("tgposts.archive_per_day", { max: ARCHIVE_PER_DAY, id: day[0].id }) };
   let feed, channel;
   try {
-    feed = await readJson(fetchFn, `${SITE_URL}/posts.json`, "фид постов");
+    feed = await readJson(fetchFn, `${SITE_URL}/posts.json`, POSTS_FEED);
   } catch (err) {
-    return { status: 502, error: `фид роликов сайта недоступен (${err?.message || err}): повтори позже` };
+    return { status: 502, ...feedDown(err, "tgposts.posts_feed_down_status", "tgposts.posts_feed_down") };
   }
   const p = (Array.isArray(feed?.posts) ? feed.posts : [])
     .map(feedPost)
     .filter(Boolean)
     .find((x) => x.id === id);
-  if (!p) return { status: 404, error: `ролика ${id} нет в фиде постов (posts_feed): собирать нечего` };
+  if (!p) return { status: 404, ...refuse("tgposts.archive_not_in_feed", { id }) };
   try {
-    channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, "фид канала");
+    channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   } catch (err) {
     return {
       status: 502,
-      error: `снимок канала недоступен (${err?.message || err}): без него нельзя проверить, что ролика там нет`,
+      ...feedDown(err, "tgposts.channel_down_archive_status", "tgposts.channel_down_archive"),
     };
   }
   const links = new Set(Object.values(p.links));
@@ -745,10 +747,13 @@ export async function archivePost(env, input, o = {}) {
   if (out)
     return {
       status: 409,
-      error: `ссылка ролика уже в посте канала ${out.id ?? ""}`.trim() + `: ${id} вышел, черновик не нужен`,
+      // a post of the channel without a number reads without it: another wording, another code
+      ...(out.id == null || out.id === ""
+        ? refuse("tgposts.archive_in_channel", { id })
+        : refuse("tgposts.archive_in_channel_post", { post: out.id, id })),
     };
   const taken = live.find((r) => Object.values(parse(r.links, {})).some((u) => links.has(u)));
-  if (taken) return { status: 409, error: `ссылка ролика уже в посте ${taken.id}: тот же ролик собран под другим id` };
+  if (taken) return { status: 409, ...refuse("tgposts.archive_link_taken", { post: taken.id }) };
   // история выбора фраз — как у обхода фида: свежие посты первыми, только настоящие (с picks)
   const history = (
     await env.DB.prepare(
@@ -764,7 +769,7 @@ export async function archivePost(env, input, o = {}) {
   )
     .bind(id, p.title, JSON.stringify(p.links), p.cover, composePost(p, picks), JSON.stringify(picks), at)
     .first();
-  if (!saved) return { status: 409, error: `${id} изменился, пока шла сборка: перечитай post_drafts` };
+  if (!saved) return { status: 409, ...refuse("tgposts.changed_while_archiving", { id }) };
   const n = { ref: `tg-post:${id}`, text: archiveNoteText(saved) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
@@ -784,7 +789,9 @@ export async function tgPostsTick(env, opts = {}) {
   const o = { fetchFn: fetch, now: Date.now(), rng: Math.random, ...opts };
   const safe = (step, what) =>
     step(env, o).catch((err) => {
-      console.error(`go: автопост: ${what}: ${err?.message || err}`);
+      // a feed that answered with a status is thrown as a code: the log line carries it with its parameters
+      const why = err instanceof Refused ? `${err.code} ${JSON.stringify(err.params)}` : err?.message || err;
+      console.error(`go: автопост: ${what}: ${why}`);
       return null;
     });
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
@@ -798,30 +805,30 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   const body = await request.json().catch(() => null);
   if (body?.archive === true) {
     const a = await archivePost(env, body, opts);
-    return a.draft ? json({ ok: true, draft: a.draft }, a.status) : json({ error: a.error }, a.status);
+    return a.draft ? json({ ok: true, draft: a.draft }, a.status) : json(refused(a), a.status);
   }
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
-    return v.review ? json({ ok: true, review: v.review }, v.status) : json({ error: v.error }, v.status);
+    return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
   }
   if (body?.own === true) {
     const t = await createTextPost(env, body, opts);
     return t.draft
       ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status)
-      : json({ error: t.error }, t.status);
+      : json(refused(t), t.status);
   }
   if (body && "question" in body) {
     const p = await createPoll(env, body);
     return p.draft
       ? json({ ok: true, draft: p.draft }, p.status)
-      : json({ error: p.error, ...(p.duplicate_of ? { duplicate_of: p.duplicate_of } : {}) }, p.status);
+      : json({ ...refused(p), ...(p.duplicate_of ? { duplicate_of: p.duplicate_of } : {}) }, p.status);
   }
   if (body && "text" in body) {
     const t = await setText(env, body);
     return t.draft
       ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status)
-      : json({ error: t.error }, t.status);
+      : json(refused(t), t.status);
   }
   const r = await decide(env, body);
-  return r.review ? json({ ok: true, review: r.review }, r.status) : json({ error: r.error }, r.status);
+  return r.review ? json({ ok: true, review: r.review }, r.status) : json(refused(r), r.status);
 }

@@ -29,13 +29,22 @@ test("вход tg-drafts: ключ машины, в базу — msg_id, at, tex
 test("вход tg-drafts: пределы и мусор — 400 с причиной", () => {
   const many = (n) => Array.from({ length: n }, (_, i) => ({ ...MSG, msg_id: i + 1 }));
   assert.equal(check({ ...BODY, messages: many(TG_DRAFTS_MAX) }).ok, true);
-  assert.match(check({ ...BODY, messages: many(TG_DRAFTS_MAX + 1) }).error, /до 30/);
-  assert.match(check({ ...BODY, messages: [{ ...MSG, msg_id: 0 }] }).error, /msg_id/);
-  assert.match(check({ ...BODY, messages: [MSG, MSG] }).error, /повторяется/);
-  assert.match(check({ ...BODY, messages: [{ ...MSG, text: "я".repeat(TG_DRAFT_TEXT_LIMIT + 1) }] }).error, /text/);
-  assert.match(check({ ...BODY, messages: [{ ...MSG, media: "да" }] }).error, /media/);
-  assert.match(check({ ...BODY, messages: [{ ...MSG, grouped_id: "abc" }] }).error, /grouped_id/);
-  assert.match(check({ ...BODY, messages: [{ ...MSG, text: "  ", media: false }] }).error, /без текста и без медиа/);
+  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  const refused = (messages) => {
+    const { error, params } = check({ ...BODY, messages });
+    return [error, params];
+  };
+  const at = "body.messages[0]";
+  assert.deepEqual(refused(many(TG_DRAFTS_MAX + 1)), ["inbox.messages_invalid", { max: 30 }]);
+  assert.deepEqual(refused([{ ...MSG, msg_id: 0 }]), ["inbox.message_id_invalid", { at }]);
+  assert.deepEqual(refused([MSG, MSG]), ["inbox.message_id_repeated", {}]);
+  assert.deepEqual(refused([{ ...MSG, text: "я".repeat(TG_DRAFT_TEXT_LIMIT + 1) }]), [
+    "inbox.message_text_invalid",
+    { at, max: TG_DRAFT_TEXT_LIMIT },
+  ]);
+  assert.deepEqual(refused([{ ...MSG, media: "да" }]), ["inbox.message_media_invalid", { at }]);
+  assert.deepEqual(refused([{ ...MSG, grouped_id: "abc" }]), ["inbox.message_group_invalid", { at }]);
+  assert.deepEqual(refused([{ ...MSG, text: "  ", media: false }]), ["inbox.message_empty", { at }]);
   assert.equal(validateMessage({ body: BODY }, "ifttt", "tg-drafts", "ifttt").status, 422, "ключ IFTTT не подходит");
 });
 

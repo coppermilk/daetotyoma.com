@@ -3,6 +3,10 @@
 // Здесь только чистые решения — что писать, писать ли вообще и почему нет; запросы к сетям и KV — в index.mjs.
 // Публикует только при трёх условиях сразу: в банке enabled.<сеть> = true, банк не пуст, у токена есть право на комментарий.
 // Иначе — пробный режим (dry-run): решение и текст в журнал feeds_log, в сеть ничего не уходит.
+// The reason of a decision is a code with parameters (shared/refusal.mjs, area socialcomment: "autocomment.json" is an address
+// of the worker); the line of the journal is written here, for a person, with the phrase from the catalog.
+import { refuse } from "../../../shared/refusal.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOCOMMENT_NETWORKS = ["youtube", "instagram"];
 /** Права на комментарий от владельца: у фида они не спрашиваются, чтобы не ломать его проверку прав (scopeOk). */
@@ -42,6 +46,7 @@ export function pickQuestion(bank, used = {}, now = Date.now()) {
  * canComment — есть ли у токена право на комментарий (null — не знаем: значит, нет). maxAgeHours — возраст ролика, старше — пропуск;
  * дата публикации не разобралась — тоже пропуск: публикуем только под заведомо свежим роликом.
  * Возвращает { action: "post" | "dry-run" | "skip", reason, question?, text? } — «post» только при включённом флаге и праве.
+ * The reason is a code with parameters: { error, params } (the phrase is in the catalog).
  */
 export function decide({
   network,
@@ -52,37 +57,37 @@ export function decide({
   now = Date.now(),
   maxAgeHours = FRESH_MAX_HOURS,
 }) {
-  if (!AUTOCOMMENT_NETWORKS.includes(network)) return { action: "skip", reason: `сеть ${network} без автокомментария` };
-  if (!video?.id) return { action: "skip", reason: "нет id ролика" };
+  if (!AUTOCOMMENT_NETWORKS.includes(network))
+    return { action: "skip", reason: refuse("socialcomment.network_unsupported", { network }) };
+  if (!video?.id) return { action: "skip", reason: refuse("socialcomment.no_video_id") };
   if (state.done?.[video.id])
-    return { action: "skip", reason: `уже был комментарий ${state.done[video.id].at} (один на ролик)` };
+    return { action: "skip", reason: refuse("socialcomment.already_commented", { at: state.done[video.id].at }) };
   const published = Date.parse(video.published_at || "");
   if (!Number.isFinite(published))
     return {
       action: "skip",
-      reason: `нет даты публикации (published_at: ${JSON.stringify(video.published_at ?? null)}) — возраст не проверить`,
+      reason: refuse("socialcomment.no_published_at", { published_at: JSON.stringify(video.published_at ?? null) }),
     };
-  if (now - published > maxAgeHours * 3600_000) return { action: "skip", reason: `ролик старше ${maxAgeHours} ч` };
-  if (!questionsOf(bank).length) return { action: "skip", reason: "банк пуст (data/comment-bank.json)" };
+  if (now - published > maxAgeHours * 3600_000)
+    return { action: "skip", reason: refuse("socialcomment.too_old", { hours: maxAgeHours }) };
+  if (!questionsOf(bank).length) return { action: "skip", reason: refuse("socialcomment.bank_empty") };
   const question = pickQuestion(bank, state.used || {}, now);
   if (!question)
-    return { action: "skip", reason: `все вопросы банка были за последние ${bank.repeat_days || 30} дней` };
+    return { action: "skip", reason: refuse("socialcomment.questions_used", { days: bank.repeat_days || 30 }) };
   const text = commentText(bank, question);
   if (bank?.enabled?.[network] !== true)
-    return {
-      action: "dry-run",
-      reason: `выключено: enabled.${network} = false в data/comment-bank.json`,
-      question,
-      text,
-    };
+    return { action: "dry-run", reason: refuse("socialcomment.disabled", { network }), question, text };
   if (!canComment)
     return {
       action: "dry-run",
-      reason: `нет права ${COMMENT_SCOPES[network]}: вход заново /login/${network}${network === "youtube" ? "?comments=1" : ""}`,
+      reason: refuse("socialcomment.no_scope", {
+        scope: COMMENT_SCOPES[network],
+        login: `/login/${network}${network === "youtube" ? "?comments=1" : ""}`,
+      }),
       question,
       text,
     };
-  return { action: "post", reason: "включено, право есть", question, text };
+  return { action: "post", reason: refuse("socialcomment.post_ready"), question, text };
 }
 
 /** Память после опубликованного комментария: ролик помечен, вопрос — со временем. Пробный режим память не трогает. */
@@ -93,7 +98,7 @@ export function remember(state = {}, videoId, question, at, extra = {}) {
   };
 }
 
-/** Строка журнала feeds_log (platform: autocomment) по решению. */
+/** Строка журнала feeds_log (platform: autocomment) по решению. error: the network's words or our refusal ({ error, params }). */
 export function logEntry({ network, video, decision, at, error = null, source = "fresh" }) {
   const mode = error
     ? "ошибка"
@@ -103,7 +108,7 @@ export function logEntry({ network, video, decision, at, error = null, source = 
         ? "пробный режим"
         : "пропуск";
   const where = video?.url || video?.id || "?";
-  const note = `${network} · ${where} · ${mode}${decision.text ? ` · «${decision.text}» (вопрос ${decision.question.n})` : ""} · ${decision.reason}`;
+  const note = `${network} · ${where} · ${mode}${decision.text ? ` · «${decision.text}» (вопрос ${decision.question.n})` : ""} · ${said(decision.reason)}`;
   return {
     at,
     platform: "autocomment",
@@ -111,6 +116,6 @@ export function logEntry({ network, video, decision, at, error = null, source = 
     ok: !error,
     items: decision.action === "post" && !error ? 1 : 0,
     note,
-    ...(error ? { error } : {}),
+    ...(error ? (typeof error === "object" ? error : { error }) : {}),
   };
 }

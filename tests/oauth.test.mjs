@@ -23,6 +23,8 @@ import {
   epochPw,
 } from "../workers/go/src/oauth.mjs";
 import { tokenHash } from "../workers/go/src/team.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 import {
   redirectAllowed,
   canonicalResource,
@@ -173,7 +175,12 @@ test("регистрация: чужой адрес возврата — отк�
   const bad = await register(env, { redirect_uris: ["https://evil.example/cb"] });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.error, "invalid_redirect_uri");
-  assert.match(bad.body.error_description, /не в списке разрешённых/);
+  // error stays the code of RFC 6749; error_description is our refusal with a code, its phrase is put in at the edge
+  assert.deepEqual(
+    bad.body.error_description,
+    refuse("oauth.redirect_not_allowed", { uri: "https://evil.example/cb" }),
+  );
+  assert.match(spoken(bad.body).error_description.error, /не в списке разрешённых.*https:\/\/evil\.example\/cb/);
   const pub = await client(env);
   assert.ok(pub.client_id.startsWith("dtcl_"));
   assert.equal(pub.client_secret, undefined);
@@ -220,8 +227,8 @@ test("экран входа: клиент и адрес возврата про�
     name: "Claude",
     redirect_host: "claude.ai",
   });
-  assert.match((await checkRedirect(env, c.client_id, "https://claude.com/other")).error, /не совпадает/);
-  assert.match((await checkRedirect(env, "dtcl_nope", CB)).error, /не зарегистрирован/);
+  assert.equal((await checkRedirect(env, c.client_id, "https://claude.com/other")).error, "oauth.redirect_mismatch");
+  assert.equal((await checkRedirect(env, "dtcl_nope", CB)).error, "oauth.client_unknown");
 });
 
 test("клиент по адресу (CIMD): документ скачивается, client_id сверяется, без «Разрешить» не кэшируется; IP и http — не скачиваются", async () => {
@@ -249,9 +256,12 @@ test("клиент по адресу (CIMD): документ скачивает
   );
   const liar = async () =>
     new Response(JSON.stringify({ ...doc, client_id: "https://other.example/c.json" }), { status: 200 });
-  assert.match((await resolveClient(env, "https://app2.example/c.json", { fetcher: liar })).error, /не совпадает/);
+  assert.equal(
+    (await resolveClient(env, "https://app2.example/c.json", { fetcher: liar })).error,
+    "oauth.cimd_id_mismatch",
+  );
   const big = async () => new Response("x".repeat(20_000), { status: 200 });
-  assert.match((await resolveClient(env, "https://app3.example/c.json", { fetcher: big })).error, /16 КБ/);
+  assert.equal((await resolveClient(env, "https://app3.example/c.json", { fetcher: big })).error, "oauth.cimd_too_big");
   const never = async () => {
     throw new Error("не должен скачиваться");
   };
@@ -336,7 +346,7 @@ test("обмен кода: verifier, redirect_uri, клиент, resource и с�
     "повтор кода погасил подключение",
   );
   const late = await issue(Date.now() - CODE_TTL_MS - 1000);
-  assert.match((await tok(late)).body.error_description, /просрочен/);
+  assert.deepEqual((await tok(late)).body.error_description, refuse("oauth.code_expired"));
   assert.equal((await tok("dtc_nope")).body.error, "invalid_grant");
   assert.equal((await token(env, { grant_type: "password" })).body.error, "unsupported_grant_type");
 });
@@ -557,7 +567,7 @@ test("CIMD: тело в 8 МБ обрывается на 16 КБ, а не ска
   const r = await resolveClient(env, "https://big.example/c.json", {
     fetcher: async () => new Response(body, { status: 200 }),
   });
-  assert.match(r.error, /16 КБ/);
+  assert.equal(r.error, "oauth.cimd_too_big");
   assert.ok(seen.bytes <= 16_384 + 4096 * 2, `прочитано ${seen.bytes} байт`);
 });
 

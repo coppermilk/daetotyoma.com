@@ -30,11 +30,12 @@ test("вход tg-comments: ключ машины, в базу — только 
   for (const posts of [{ 1175: -1 }, { 1175: 1.5 }, { abc: 1 }, { 1175: "2" }, { 1175: 1e300 }, []]) {
     const r = validateMessage({ body: { ...BODY, posts } }, "minion2-nas", "tg-comments");
     assert.equal(r.status, 400, JSON.stringify(posts));
-    assert.match(r.error, /posts/);
+    // отказ — код (shared/refusal.mjs): не объект — один, мусор в счёте — другой
+    assert.equal(r.error, Array.isArray(posts) ? "inbox.posts_invalid" : "inbox.post_count_invalid");
   }
-  assert.match(
+  assert.equal(
     validateMessage({ body: { ...BODY, discussion: "yes" } }, "minion2-nas", "tg-comments").error,
-    /discussion/,
+    "inbox.discussion_invalid",
   );
   assert.equal(
     validateMessage({ body: BODY }, "ifttt", "tg-comments", "ifttt").status,
@@ -150,9 +151,11 @@ test("вход tg-comment-texts: пределы — 200 комментариев
     comments: Array.from({ length: n }, (_, i) => ({ post: post(i), id: i + 1, text: "a" })),
   });
   assert.equal(validateMessage({ body: mk(200) }, "minion2-nas", "tg-comment-texts").ok, true);
-  assert.match(validateMessage({ body: mk(201) }, "minion2-nas", "tg-comment-texts").error, /200/);
+  const tooMany = validateMessage({ body: mk(201) }, "minion2-nas", "tg-comment-texts");
+  assert.deepEqual([tooMany.error, tooMany.params], ["inbox.comments_invalid", { max: 200 }]);
   assert.equal(validateMessage({ body: mk(30, (i) => i + 1) }, "minion2-nas", "tg-comment-texts").ok, true);
-  assert.match(validateMessage({ body: mk(31, (i) => i + 1) }, "minion2-nas", "tg-comment-texts").error, /30 постами/);
+  const tooWide = validateMessage({ body: mk(31, (i) => i + 1) }, "minion2-nas", "tg-comment-texts");
+  assert.deepEqual([tooWide.error, tooWide.params], ["inbox.comments_too_many_posts", { max: 30 }]);
   for (const c of [
     { post: 1, id: 1, text: "   " },
     { post: "x", id: 1, text: "a" },

@@ -37,10 +37,13 @@ import {
   tgPostsTick,
   feedPost,
   POST_APPROVERS,
+  POLL_CREATORS,
+  TEXT_CREATORS,
   STUCK_MS,
   DECIDED_LIMIT,
   FEED_LIMIT,
 } from "../workers/go/src/tgposts.mjs";
+import { POST_APPROVERS as DRAFT_APPROVERS } from "../workers/go/src/postreview.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -611,7 +614,8 @@ test(
     } finally {
       console.error = orig;
     }
-    assert.ok(logged.some((l) => l.includes("автопост: фид постов: фид постов: ответ 502")));
+    // причина в журнале — код отказа и его параметры (фид ответил, но не 200)
+    assert.ok(logged.some((l) => l.includes('автопост: фид постов: tgposts.posts_feed_status {"status":502}')));
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM tg_posts").get().n, 1);
   },
 );
@@ -734,21 +738,39 @@ test("пост целиком помещается в подпись к обло
 const PREMIUM = '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji>';
 
 test("строка автора: эмодзи только из набора, без ⬇️ и тегов не по форме", () => {
+  // отказ правила — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  const hint = { token: "{eN}", example: "{e3}" };
   assert.deepEqual(checkAuthorLine(`${PREMIUM} новый скетч, смотри где удобно`).errors, []);
-  assert.match(checkAuthorLine("🤭 новый скетч").errors[0], /обычный эмодзи 🤭.*docs:\/\/tg-emoji/);
-  assert.match(checkAuthorLine("смотри ⬇️").errors[0], /стрелки вниз/);
-  assert.match(checkAuthorLine('смотри <tg-emoji emoji-id="1">🤭</tg-emoji>').errors[0], /нет в наборе/);
-  assert.match(checkAuthorLine('<tg-emoji emoji-id="5411491272055627986">⬇️</tg-emoji>').errors[0], /стрелка вниз/);
-  assert.match(checkAuthorLine("<tg-emoji emoji-id=5413397065008981625>🤭</tg-emoji>").errors.join(), /не по форме/);
+  assert.deepEqual(checkAuthorLine("🤭 новый скетч").errors[0], {
+    error: "tgtext.plain_emoji",
+    params: { emoji: "🤭", ...hint },
+  });
+  assert.equal(checkAuthorLine("смотри ⬇️").errors[0].error, "tgtext.arrow_down");
+  assert.deepEqual(checkAuthorLine('смотри <tg-emoji emoji-id="1">🤭</tg-emoji>').errors[0], {
+    error: "tgtext.emoji_not_in_set",
+    params: { id: "1", ...hint },
+  });
+  assert.deepEqual(checkAuthorLine('<tg-emoji emoji-id="5411491272055627986">⬇️</tg-emoji>').errors[0], {
+    error: "tgtext.emoji_is_arrow_down",
+    params: { id: "5411491272055627986" },
+  });
+  assert.ok(
+    checkAuthorLine("<tg-emoji emoji-id=5413397065008981625>🤭</tg-emoji>").errors.some(
+      (e) => e.error === "tgtext.emoji_tag_malformed",
+    ),
+  );
   assert.deepEqual(
     checkAuthorLine(PREMIUM.repeat(AUTHOR_EMOJI_MAX)).errors,
     [],
     "длинный пост по скиллу personal-channel-style — до 12 эмодзи",
   );
-  assert.match(checkAuthorLine(PREMIUM.repeat(AUTHOR_EMOJI_MAX + 1)).errors[0], /не больше 12/);
-  assert.match(
+  assert.deepEqual(checkAuthorLine(PREMIUM.repeat(AUTHOR_EMOJI_MAX + 1)).errors[0], {
+    error: "tgtext.too_many_emoji",
+    params: { max: 12, now: 13 },
+  });
+  assert.deepEqual(
     checkAuthorLine(PREMIUM.repeat(4), 3).errors[0],
-    /не больше 3/,
+    { error: "tgtext.too_many_emoji", params: { max: 3, now: 4 } },
     "правка одной строки вышедшего поста — прежний лимит",
   );
   assert.deepEqual(checkAuthorLine("я <я> & ты").errors, [], "простые знаки < > & — не разметка");
@@ -778,14 +800,15 @@ test("текст автора блоками: переводы строк сох
 test("токены {eN}: собираются в тег набора, неизвестный номер — ошибка, обычный эмодзи — подсказка {eN}", () => {
   assert.equal(expandTokens("{e3} новый скетч").text, `${PREMIUM} новый скетч`);
   assert.deepEqual(expandTokens("{e3} {e3}").errors, []);
-  assert.match(expandTokens("{e999} х").errors[0], /нет карточки 999/);
-  assert.match(checkAuthorLine("🤭 х").errors[0], /используй \{eN\}/);
+  assert.deepEqual(expandTokens("{e999} х").errors[0], { error: "tgtext.card_unknown", params: { n: "999" } });
+  const plain = checkAuthorLine("🤭 х").errors[0];
+  assert.deepEqual([plain.error, plain.params.token], ["tgtext.plain_emoji", "{eN}"]);
 });
 
 test("основание: пустое и общее — отказ, нормальное принимается", () => {
-  assert.match(checkBasis("  ").error, /обязательно/);
-  assert.match(checkBasis("по правилам").error, /слишком коротко/);
-  assert.match(checkBasis("я".repeat(1001)).error, /не длиннее/);
+  assert.deepEqual(checkBasis("  "), { error: "tgtext.basis_required", params: {} });
+  assert.deepEqual(checkBasis("по правилам"), { error: "tgtext.basis_too_short", params: { length: 11, min: 20 } });
+  assert.deepEqual(checkBasis("я".repeat(1001)), { error: "tgtext.basis_too_long", params: { max: 1000 } });
   assert.equal(checkBasis(BASIS).basis, BASIS);
 });
 
@@ -804,7 +827,7 @@ test("хронометраж в тексте о ролике: «60 секунд�
     "ждал минуту",
   ])
     assert.deepEqual(durationIn(ok), [], ok);
-  assert.match(checkDuration("60 секунд")[0], /длину ролика в тексте не пишем/);
+  assert.deepEqual(checkDuration("60 секунд"), [{ error: "tgtext.duration", params: { found: "60 секунд" } }]);
   assert.deepEqual(checkDuration("новый скетч"), []);
 });
 
@@ -866,33 +889,54 @@ test("опрос, правила кодом: вопрос 1–255 знаков �
   assert.deepEqual(ok.errors, []);
   assert.deepEqual(ok.poll, { question: Q.question, options: Q.options });
   assert.equal(ok.basis, BASIS);
-  const bad = (patch) => checkPoll({ ...Q, ...patch }).errors.join("; ");
-  assert.match(bad({ question: "  " }), /question: вопрос опроса/);
-  assert.match(bad({ question: "я".repeat(QUESTION_LIMIT + 1) }), /question: не длиннее 255/);
+  // отказы — коды с параметрами (shared/refusal.mjs), каждый своей причиной; фразы по ним собирает сайт
+  const bad = (patch) => checkPoll({ ...Q, ...patch }).errors;
+  const one = (error, params = {}) => [{ error, params }];
+  assert.deepEqual(bad({ question: "  " }), one("tgpoll.question_required"));
+  assert.deepEqual(
+    bad({ question: "я".repeat(QUESTION_LIMIT + 1) }),
+    one("tgpoll.question_too_long", { max: 255, now: 256 }),
+  );
   assert.equal(checkPoll({ ...Q, question: "я".repeat(QUESTION_LIMIT) }).errors.length, 0, "255 знаков — можно");
-  assert.match(bad({ question: "раз\nдва" }), /одна строка/);
-  assert.match(bad({ question: "Снять скетч? 🤭" }), /question: эмодзи в опросе нельзя/);
-  assert.match(bad({ question: "{e3} снять скетч?" }), /question: эмодзи/);
-  assert.match(bad({ question: '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji> да?' }), /question: эмодзи/);
-  assert.match(bad({ options: ["один"] }), /от 2 до 10 вариантов, сейчас 1/);
-  assert.match(bad({ options: Array.from({ length: OPTIONS_MAX + 1 }, (_, i) => `в${i}`) }), /от 2 до 10/);
+  assert.deepEqual(bad({ question: "раз\nдва" }), one("tgpoll.question_multiline"));
+  assert.deepEqual(bad({ question: "Снять скетч? 🤭" }), one("tgpoll.emoji", { field: "question" }));
+  assert.deepEqual(bad({ question: "{e3} снять скетч?" }), one("tgpoll.emoji", { field: "question" }));
+  assert.deepEqual(
+    bad({ question: '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji> да?' }),
+    one("tgpoll.emoji", { field: "question" }),
+  );
+  assert.deepEqual(bad({ options: ["один"] }), one("tgpoll.options_count", { min: 2, max: 10, now: 1 }));
+  assert.deepEqual(
+    bad({ options: Array.from({ length: OPTIONS_MAX + 1 }, (_, i) => `в${i}`) }),
+    one("tgpoll.options_count", { min: 2, max: 10, now: 11 }),
+  );
   assert.equal(
     checkPoll({ ...Q, options: Array.from({ length: OPTIONS_MAX }, (_, i) => `в${i}`) }).errors.length,
     0,
     "10 вариантов — можно",
   );
-  assert.match(bad({ options: "да, нет" }), /options: список/);
-  assert.match(bad({ options: ["да", " "] }), /options\[2\]: вариант — непустая/);
-  assert.match(bad({ options: ["да", "я".repeat(OPTION_LIMIT + 1)] }), /options\[2\]: не длиннее 100/);
-  assert.match(bad({ options: ["Да", "нет", " ДА "] }), /options\[3\]: повторяет вариант 1/);
-  assert.match(bad({ options: ["ёжик", "ЕЖИК"] }), /повторяет вариант 1/, "ё и е — одно и то же");
-  assert.match(bad({ options: ["да", "нет 👍"] }), /options\[2\]: эмодзи/);
-  assert.match(bad({ options: ["да", 42] }), /options\[2\]: вариант — непустая строка/);
-  assert.match(bad({ quiz: true }), /quiz: викторины/);
-  assert.match(bad({ multiple_choice: true }), /multiple_choice: множественного выбора нет/);
+  assert.deepEqual(bad({ options: "да, нет" }), one("tgpoll.options_required", { min: 2, max: 10 }));
+  assert.deepEqual(bad({ options: ["да", " "] }), one("tgpoll.option_empty", { index: 2 }));
+  assert.deepEqual(
+    bad({ options: ["да", "я".repeat(OPTION_LIMIT + 1)] }),
+    one("tgpoll.option_too_long", { index: 2, max: 100, now: 101 }),
+  );
+  assert.deepEqual(
+    bad({ options: ["Да", "нет", " ДА "] }),
+    one("tgpoll.option_repeated", { index: 3, first: 1, text: "ДА" }),
+  );
+  assert.deepEqual(
+    bad({ options: ["ёжик", "ЕЖИК"] }),
+    one("tgpoll.option_repeated", { index: 2, first: 1, text: "ЕЖИК" }),
+    "ё и е — одно и то же",
+  );
+  assert.deepEqual(bad({ options: ["да", "нет 👍"] }), one("tgpoll.emoji", { field: "options[2]" }));
+  assert.deepEqual(bad({ options: ["да", 42] }), one("tgpoll.option_empty", { index: 2 }));
+  assert.deepEqual(bad({ quiz: true }), one("tgpoll.quiz"));
+  assert.deepEqual(bad({ multiple_choice: true }), one("tgpoll.multiple_choice"));
   assert.equal(checkPoll({ ...Q, quiz: false, multiple_choice: false }).errors.length, 0);
-  assert.match(bad({ basis: "коротко" }), /basis: слишком коротко/);
-  assert.match(bad({ basis: "" }), /basis: основание обязательно/);
+  assert.deepEqual(bad({ basis: "коротко" }), one("tgtext.basis_too_short", { length: 7, min: 20 }));
+  assert.deepEqual(bad({ basis: "" }), one("tgtext.basis_required"));
   assert.equal(checkPoll({ question: "", options: [], basis: "" }).poll, null, "с ошибками опроса нет");
 });
 
@@ -1016,7 +1060,7 @@ test(
       };
       assert.deepEqual((await tick(approvedAt + 2 * H)).channel.published, [made.id]);
       const edit = await addEdit(env, { id: made.id, old: "скетч", new: "ролик", basis: BASIS, actor_id: "admin" });
-      assert.deepEqual([edit.status, /опрос/.test(edit.error)], [400, true]);
+      assert.deepEqual([edit.status, edit.error, edit.params], [400, "tgedits.is_poll", { id: made.id }]);
     });
   },
 );
@@ -1412,7 +1456,7 @@ test(
     await tick(T0);
     const { createTextPost } = await import("../workers/go/src/tgposts.mjs");
     const bad = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: "x" });
-    assert.match(bad.error, /draft_msg_id/);
+    assert.equal(bad.error, "tgposts.draft_msg_invalid");
     const made = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: 41 });
     assert.equal(made.status, 201, made.error);
     assert.deepEqual(made.draft.draft, { chat: "draft_tg", msg_id: 41 });
@@ -1554,4 +1598,9 @@ test("composePost: текста автора нет — заготовка из 
     'Кот\n\n<a href="https://tiktok.daetotyoma.com/kot">Смотреть видео</a>',
   );
   assert.equal(composePost({ title: "Кот", links }, { announce: "КОТ\nтело" }), "КОТ\nтело");
+});
+
+test("отказ «только {first} или {second}»: в каждом списке тех, кто решает, ровно две роли — фраза каталога на двоих", () => {
+  for (const list of [POST_APPROVERS, POLL_CREATORS, TEXT_CREATORS, DRAFT_APPROVERS])
+    assert.equal(list.length, 2, list.join());
 });

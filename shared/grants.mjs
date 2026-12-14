@@ -3,6 +3,7 @@
 // отказа. Хранит и проверяет их воркер go (workers/go/src/grants.mjs), в tools/list их учитывает visible() (functions/_lib/access.mjs).
 // Выдаёт и снимает только страница «Команда» → «Доступы» под паролем Тёмы: команды реестра для этого нет нарочно — роль не должна
 // уметь выдать права себе (AGENTS.md, правило 11). По умолчанию закрыто: нет строки — нет права.
+import { refuse } from "./refusal.mjs";
 
 /** Области от узкой к широкой: own — объекты, где автор сама роль; dept — её отдела; all — любые. Пустая область = самая узкая. */
 export const SCOPES = Object.freeze(["own", "dept", "all"]);
@@ -43,21 +44,26 @@ export function isForbidden(action, { adminCommands = [] } = {}) {
 
 const ROLE_ID = /^[a-z][a-z0-9_-]{1,31}$/;
 
+// A refusal is { ok: false, error, params }: a code with parameters (shared/refusal.mjs), the phrase is put together at the edge.
 /** Проверка выдачи перед записью: { ok: true, scope } или { ok: false, error }. Пустая область — самая узкая из допустимых. */
 export function checkGrant({ roleId, action, scope, expiresAt = null }, { adminCommands = [], now = Date.now() } = {}) {
-  if (!ROLE_ID.test(String(roleId))) return { ok: false, error: "role_id: id роли штата" };
+  if (!ROLE_ID.test(String(roleId))) return { ok: false, ...refuse("grants.role_id_invalid") };
   if (isForbidden(action, { adminCommands }))
+    return { ok: false, ...refuse("grants.action_forbidden", { action: String(action) }) };
+  const def = ACTIONS[action];
+  if (!def)
     return {
       ok: false,
-      error: `«${action}» выдать нельзя никому: это запретный список (права, токены, найм, бриф, доступы, приёмка)`,
+      ...refuse("grants.action_unknown", { action: String(action), actions: Object.keys(ACTIONS).join(", ") }),
     };
-  const def = ACTIONS[action];
-  if (!def) return { ok: false, error: `нет такого действия «${action}»: ${Object.keys(ACTIONS).join(", ")}` };
   const sc = scope === undefined || scope === null || scope === "" ? def.scopes[0] : String(scope);
   if (!SCOPES.includes(sc) || !def.scopes.includes(sc))
-    return { ok: false, error: `область «${sc}» для «${action}» недопустима: ${def.scopes.join(", ")}` };
+    return {
+      ok: false,
+      ...refuse("grants.scope_invalid", { scope: sc, action: String(action), scopes: def.scopes.join(", ") }),
+    };
   if (expiresAt !== null && expiresAt !== undefined && !(Date.parse(expiresAt) > now))
-    return { ok: false, error: "expires_at: дата в будущем (ISO) или пусто" };
+    return { ok: false, ...refuse("grants.expires_invalid") };
   return { ok: true, scope: sc };
 }
 

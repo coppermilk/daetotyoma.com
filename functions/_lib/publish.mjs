@@ -209,7 +209,7 @@ export function publications({
             : autopost.publishing === false
               ? "файл в хранилище; публикация в сети выключена"
               : "",
-          x.hold,
+          x.hold?.error, // a refusal of the worker: its phrase (shared/phrases/refusals.mjs, put in by call())
         ]
           .filter(Boolean)
           .join("; "),
@@ -288,7 +288,7 @@ export function publications({
         ...base,
         status: "published",
         at: last,
-        note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason ? `; последний ролик — ${a.preview.reason.replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`,
+        note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason?.error ? `; последний ролик — ${a.preview.reason.error.replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`,
         link: a.preview?.video?.url || null,
       });
   }
@@ -496,10 +496,18 @@ export const driveLogin = (conn = {}) => {
   const base = conn.youtube?.login_url || loginUrl("youtube");
   return `${base}${base.includes("?") ? "&" : "?"}drive=1`;
 };
-/** Нужен ли вход с правом Диска: права нет или последняя проверка упёрлась в него. Одно определение — для строки сети и для блока. */
+/** Refusals of a Drive check that a new login of Google with the right of the Drive cures (codes of the worker social). */
+const DRIVE_LOGIN_CODES = new Set([
+  "autopost.google_not_connected",
+  "autopost.drive_scope_missing",
+  "autopost.drive_read_denied",
+  "autopost.google_token_rejected",
+]);
+/** Нужен ли вход с правом Диска: права нет или последняя проверка упёрлась в него. Одно определение — для строки сети и для блока.
+ *  By the code: of the check itself or of the copy of one of its files (failed). */
 export const driveNeed = (d) =>
   d?.access === false ||
-  (!!d?.last && !d.last.ok && /войдите|нет права|права читать|Google не подключён/i.test(String(d.last.error || "")));
+  (!!d?.last && !d.last.ok && [d.last, ...(d.last.failed || [])].some((x) => DRIVE_LOGIN_CODES.has(x?.code)));
 export const driveWhy = (text) => why(text);
 
 export function driveHtml({ q, conn = {} }) {

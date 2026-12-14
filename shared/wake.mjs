@@ -14,6 +14,7 @@
 
 import { SITE_URL } from "./site.mjs";
 import { TIME_ZONE, dateFormat } from "./i18n.mjs";
+import { refuse } from "./refusal.mjs";
 
 /** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
 export const ROUTINES = {
@@ -63,12 +64,8 @@ export function parseRoutine(input) {
   const m = text.match(
     /^(?:https:\/\/(?:claude\.ai\/code|api\.anthropic\.com\/v1\/claude_code)\/routines\/)?(trig_[A-Za-z0-9_-]{6,80})(?:\/fire)?\/?(?:[?#].*)?$/,
   );
-  return m
-    ? { trig: m[1] }
-    : {
-        error:
-          "Адрес рутины: id вида trig_… или ссылка на неё (claude.ai/code/routines/trig_…); пустое поле — стартовый адрес",
-      };
+  // a refusal is a code with parameters (shared/refusal.mjs); the phrase is put together at the edge
+  return m ? { trig: m[1] } : refuse("wake.routine_invalid");
 }
 /** Адрес рутины роли: из карточки (база: role.routine) или стартовый (ROUTINES) → { trig, source: "card" | "start" | null }. */
 export function routineFor(role) {
@@ -118,19 +115,14 @@ export function parseWakeCron(input) {
     .replace(/\s+/g, " ");
   if (!cron) return { cron: null };
   const f = cron.split(" ");
-  const how = "Расписание — cron по Вене из пяти полей «минута час * * дни», например «0 9,15 * * 1-5»";
-  if (f.length !== 5) return { error: how };
+  if (f.length !== 5) return refuse("wake.cron_fields");
   const minute = /^\d{1,2}$/.test(f[0]) ? Number(f[0]) : NaN;
-  if (!(minute % WAKE_STEP_MIN === 0 && minute < 60))
-    return {
-      error: `Минута — одно число из 0, 15, 30, 45: обход будильника идёт раз в ${WAKE_STEP_MIN} минут, плановый запуск — не чаще раза в час`,
-    };
-  if (f[2] !== "*" || f[3] !== "*")
-    return { error: "День месяца и месяц — только *: расписание повторяется по часам и дням недели" };
+  if (!(minute % WAKE_STEP_MIN === 0 && minute < 60)) return refuse("wake.cron_minute", { step: WAKE_STEP_MIN });
+  if (f[2] !== "*" || f[3] !== "*") return refuse("wake.cron_month");
   const hours = cronField(f[1], FIELD.hour),
     days = cronField(f[4], FIELD.dow);
-  if (!hours) return { error: "Часы — 0–23: *, число, диапазон 9-18, шаг */2 или список 9,13,17" };
-  if (!days) return { error: "Дни недели — 0–7 (0 и 7 — воскресенье): *, 1-5 или список 1,3,5" };
+  if (!hours) return refuse("wake.cron_hours");
+  if (!days) return refuse("wake.cron_days");
   return { cron, minute, hours, days: [...new Set(days.map((d) => d % 7))] };
 }
 const viennaParts = (ms) =>
@@ -165,9 +157,7 @@ export function parseModel(input) {
     .replace(/\s+/g, " ");
   if (!model) return { model: null };
   if ([...model].length > MODEL_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} .()\[\]_\/-]*$/u.test(model))
-    return {
-      error: `Модель — название из селектора рутины или маршрут шлюза (провайдер/модель), до ${MODEL_MAX} знаков: буквы, цифры, пробел, точка, дефис, косая черта`,
-    };
+    return refuse("wake.model_invalid", { max: MODEL_MAX });
   return { model };
 }
 
@@ -175,6 +165,7 @@ export const TOKENS_VAR = "WAKE_TOKENS";
 /** Разбор файла токенов (значение секрета WAKE_TOKENS) → { present, error, tokens: Map(id роли → токен), bad: [id или ключи не того вида] }.
  *  Пустые значения пропускаются (строка роли заведена, токена ещё нет). Сами токены наружу не выводятся нигде, кроме Map для запуска. */
 export function parseTokens(raw) {
+  // `error` is a refusal code (with `params`), not a phrase: the edge or the script that prints it puts the phrase in
   const text = String(raw ?? "").trim();
   const out = { present: text !== "", error: null, tokens: new Map(), bad: [] };
   if (!out.present) return out;
@@ -182,12 +173,10 @@ export function parseTokens(raw) {
   try {
     data = JSON.parse(text);
   } catch {
-    out.error = 'не JSON: нужен объект {"id роли": "токен"} — проверьте запятые и кавычки';
-    return out;
+    return Object.assign(out, refuse("wake.tokens_not_json"));
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    out.error = 'нужен объект {"id роли": "токен"}';
-    return out;
+    return Object.assign(out, refuse("wake.tokens_not_object"));
   }
   for (const [key, value] of Object.entries(data)) {
     const role = key.trim().toLowerCase();

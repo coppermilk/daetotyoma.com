@@ -11,7 +11,7 @@ import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, unreachableProblem
 import { mayArchive, isService, SERVICE_NOTE_KINDS, TASK_TYPES } from "../../../shared/org.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
-import { stopNow, STOP_REPLY } from "./limit.mjs";
+import { stopNow } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
 import { pluralForm } from "../../../shared/i18n.mjs";
 
@@ -422,8 +422,6 @@ export async function relatedOf(env, board, nos) {
 
 /** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf).
  *  Соль — только секрет VISITOR_SALT: без него кода нет (null), а не слабый хеш с публичной солью или паролем админки в роли ключа. */
-export const SALT_WARNING =
-  "Секрет VISITOR_SALT не задан: коды людей не считаются (переходы и события пишутся без них, доска не принимает заметки). Задайте длинную случайную строку в настройках воркера.";
 export async function visitorCode(env, ip, ua) {
   if (!env.VISITOR_SALT) return null;
   const day = new Date().toISOString().slice(0, 10);
@@ -1288,7 +1286,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     // стоп запусков (limit.mjs): роль, пришедшая сама (mark=1 — её первый вызов запуска), получает короткий отказ и заканчивает,
     // не тратя ходов; Тёма смотрит catchup любой роли и во время стопа
     if (url.searchParams.get("mark") === "1" && (await stopNow(env)))
-      return json({ error: STOP_REPLY, stopped: true }, 423);
+      return json({ ...refuse("limit.stopped"), stopped: true }, 423);
     const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
     if (r?.denied) return json(r.denied, 403);
     return r ? json(r) : json(refuse("team.role_not_found"), 404);

@@ -8,6 +8,8 @@
 // Секрет CF_API_TOKEN (права: Account Analytics Read, Zone Analytics Read), переменные CF_ACCOUNT_ID, CF_ZONE_ID, CF_SITE_TAG.
 // Для тестов адрес API подменяется переменной CF_API_BASE.
 
+import { refuse } from "../../../shared/refusal.mjs";
+
 const API = (env) => (env.CF_API_BASE || "https://api.cloudflare.com/client/v4").replace(/\/$/, "");
 const RECENT_DAYS = 3; // сколько последних дней перечитывать каждый раз (Cloudflare дописывает данные с задержкой)
 const BACKFILL_ZONE = 365; // при пустом архиве: сколько дней зоны можно забрать назад (столько хранит Cloudflare)
@@ -145,13 +147,27 @@ async function fetchNotFound(env, from, to) {
   return out;
 }
 
+/**
+ * The refusal for the sources that gave nothing (zone — the network, rum — Web Analytics): the code names which of them
+ * failed, the words of Cloudflare are parameters; a source that failed without words has a code of its own.
+ * @param {{ zone?: string, rum?: string }} failed
+ */
+function failure({ zone, rum }) {
+  if (rum === undefined)
+    return zone ? refuse("traffic.zone_failed", { message: zone }) : refuse("traffic.zone_failed_silent");
+  if (zone === undefined)
+    return rum ? refuse("traffic.rum_failed", { message: rum }) : refuse("traffic.rum_failed_silent");
+  if (zone && rum) return refuse("traffic.both_failed", { zone, rum });
+  if (rum) return refuse("traffic.both_failed_zone_silent", { rum });
+  if (zone) return refuse("traffic.both_failed_rum_silent", { zone });
+  return refuse("traffic.both_failed_silent");
+}
+
+// The status of a sync carries a refusal as a code in error (and params), a warning as a refusal object in `warning`
+// (shared/refusal.mjs); the edge puts the phrases in.
 /** Забрать свежие дни (и всё, что можно, если архив пуст или просят backfill) и сохранить; ничего не удаляется. */
 export async function syncTraffic(env, { backfill = false } = {}) {
-  if (!configured(env))
-    return {
-      ok: false,
-      error: "Не настроено: нужны CF_API_TOKEN, CF_ACCOUNT_ID, CF_ZONE_ID (и CF_SITE_TAG для Web Analytics)",
-    };
+  if (!configured(env)) return { ok: false, ...refuse("traffic.not_configured") };
   const now = Date.now();
   const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM traffic_days").first())?.n || 0;
   const to = ymd(now);
@@ -162,6 +178,8 @@ export async function syncTraffic(env, { backfill = false } = {}) {
   const spansZone = full ? [BACKFILL_ZONE, 180, 90, 30, RECENT_DAYS] : [RECENT_DAYS];
   const spansRum = full ? [BACKFILL_RUM, 7, RECENT_DAYS] : [RECENT_DAYS];
   const status = { at: new Date(now).toISOString(), ok: true, backfill: full, zone: null, rum: null, days: 0 };
+  // what each source that gave nothing said: the words of Cloudflare, or "" when it said none
+  const failed = {};
   const attempt = async (name, spans, fetcher) => {
     let lastErr = null;
     for (const span of spans) {
@@ -173,18 +191,17 @@ export async function syncTraffic(env, { backfill = false } = {}) {
       }
     }
     status.ok = false;
-    status.error = `${status.error ? status.error + "; " : ""}${name}: ${lastErr?.message || "ошибка"}`;
+    failed[name] = String(lastErr?.message || "");
     return {};
   };
-  const zone = await attempt("сеть", spansZone, fetchZone);
+  const zone = await attempt("zone", spansZone, fetchZone);
   status.zone = Object.keys(zone).length;
-  const rum = await attempt("Web Analytics", spansRum, fetchRum);
+  const rum = await attempt("rum", spansRum, fetchRum);
   status.rum = Object.keys(rum).length;
+  if (!status.ok) Object.assign(status, failure(failed));
   // Пустой ответ Web Analytics — не ошибка API, но и не ноль визитов: чаще всего это не тот CF_SITE_TAG. Говорим прямо.
-  if (!env.CF_SITE_TAG) status.warning = "Web Analytics пропущен: у воркера нет CF_SITE_TAG";
-  else if (status.ok && status.rum === 0 && status.zone > 0)
-    status.warning =
-      "Web Analytics не отдал ни одного дня при живой сети: проверьте CF_SITE_TAG (site tag сайта, не токен маячка) и право Account Analytics Read у CF_API_TOKEN";
+  if (!env.CF_SITE_TAG) status.warning = refuse("traffic.rum_skipped");
+  else if (status.ok && status.rum === 0 && status.zone > 0) status.warning = refuse("traffic.rum_empty");
   // 404 по путям — только к дням, у которых есть сетевая статистика (иначе затёрли бы полный день пустым)
   const nf = await fetchNotFound(env, from(RECENT_DAYS), to).catch(() => ({}));
   for (const d of Object.keys(nf)) if (zone[d]) zone[d].notFound = nf[d];
