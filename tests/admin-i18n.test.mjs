@@ -36,6 +36,7 @@ import { SECTIONS, PAGES, SUBPAGES, SUBPAGE_NAMES, navName } from "../functions/
 import { when, fmtN } from "../functions/_lib/html.mjs";
 import { keysOfObject } from "./setup/source.mjs";
 import { adminFiles, russianLines, codeWords } from "../scripts/lib/admin-i18n.mjs";
+import { isClientArea } from "../functions/_lib/client-phrases.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -107,6 +108,7 @@ test("каждая фраза каталога кому-то нужна: клю�
   for (const [key] of phrases()) {
     const area = key.slice(0, key.indexOf("."));
     if (Object.hasOwn(BY_ID, area)) continue;
+    if (isClientArea(area)) continue; // the client scripts ask for these: tests/admin-i18n-client.test.mjs
     assert.ok(code.includes(`"${key}"`), `${key}: в коде админки нет ни одного "${key}"`);
   }
   assert.deepEqual(

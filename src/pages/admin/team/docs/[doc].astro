@@ -1,5 +1,5 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
 import { mirrorAll, docHref } from '../../../../lib/docs';
 import type { MirrorDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
@@ -22,7 +22,7 @@ const { doc, prev, next } = Astro.props;
     <meta name="robots" content="noindex" />
     <title>{doc.title} — документация админки daetotyoma.com</title>
     <meta name="description" content={`Документ репозитория сайта: ${doc.file}.`} />
-    <Fragment set:html={HEAD_ASSETS} />
+    <Fragment set:html={headAssets()} />
   </head>
   <body>
     <Fragment set:html={header('team.docs')} />

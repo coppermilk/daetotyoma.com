@@ -491,7 +491,7 @@ roles: { id роли: { команда: true|false } } }`, ключ `access:log`
 пишет фразы каталога транслитерацией в скобках («[Dóská]»), числа и даты — по-английски; что осталось кириллицей вне заметок,
 названий и имён (содержимое показывается как есть) — зашито в код и ждёт переноса. Перенос фразы проверяется снимком:
 `node scripts/admin-snapshot.mjs --out /tmp/a` до правки и `--out /tmp/b` после — `diff -r /tmp/a /tmp/b` пустой; `--lang qps` снимает
-те же 42 страницы на псевдоязыке. Мерки переноса — `tests/admin-i18n.test.mjs` (`tests/fixtures/admin-*-left.json`, числа только вниз).
+те же 42 страницы на псевдоязыке. Мерки переноса — `tests/admin-i18n.test.mjs` (`tests/fixtures/admin-*-left.json`, числа только вниз). Скрипты страниц (`public/admin/*.js`, скрипт оболочки) пишут слова через `phrase("clientОбласть.ключ")`: области `client…` приходят файлом `/admin/phrases.<язык>.js`, который `headAssets()` подключает раньше скрипта оболочки.
 
 `npm run build`, затем `npx wrangler pages dev dist` (порт по умолчанию 8788) с `.dev.vars`: `DASHBOARD_PASSWORD`
 (токены MCP — роли из «Команды» локальной админки, `docs/MCP.md`), при желании `SOCIAL_URL` и `GO_URL` на локальные воркеры (`npx wrangler dev` в `workers/go` и

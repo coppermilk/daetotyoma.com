@@ -77,6 +77,7 @@ import { limitInput } from "../_lib/limit.mjs";
 import { commandsGet, commandsPost } from "../_lib/commands-page.mjs";
 import { planPage, planPost } from "../_lib/plan-page.mjs";
 import { loadPlan, followersNow } from "../_lib/plan.mjs";
+import { phrasesResponse } from "../_lib/client-phrases.mjs";
 
 const STATIC =
   /^\/(content\/video|team\/docs|videos\.csv|videos\.json|data\.json|links\.json|posts\.json|audience\.json|docs\.json|docs-index\.json|docs\.js|more\.js|board\.js|staff\.js|access\.js|autopost\.js|plan\.js|limit\.js|mention\.js|md\.js|subtitles\.json|subtitles)(\/.*)?$/;
@@ -273,6 +274,14 @@ async function handle({ request, env, waitUntil }) {
   // Общие файлы оболочки (/admin/assets/admin.css, admin.js, шрифты): без пароля — их подключают экран входа и публичная /developers/;
   // секретов в них нет. Адрес с версией (?v=) кэшируется надолго, без версии — на пять минут.
   if (sub.startsWith("/assets/")) return shellAsset(request, env, url, sub);
+  // Phrases of the client scripts (/admin/phrases.<language>.js, client-phrases.mjs): before the password too, as the shell
+  // files are, since the sign-in screen loads them; words of the interface only, no data
+  const phrasesFile = sub.match(/^\/phrases\.([a-z]{2,3})\.js$/);
+  if (phrasesFile && (request.method === "GET" || request.method === "HEAD"))
+    return (
+      phrasesResponse(phrasesFile[1], { pseudo: env.ADMIN_PSEUDO === "1", versioned: url.searchParams.has("v") }) ??
+      text("not found", 404)
+    );
   // Вход через Google и выход (№332): до пароля — сюда приходят ещё без входа
   const login = await handleGoogleLogin(request, env, sub);
   if (login) return login;
