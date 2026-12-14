@@ -3,12 +3,13 @@
 // кого она своя; стили всех — public/admin/assets/admin.css, раздел 4. Модуль зависит только от html.mjs: его берут и отрисовщики,
 // которые импортирует реестр команд (иначе круг импортов).
 import { esc, fmtN, when, plain } from "./html.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Чип статуса: слово и точка; tone — ok · bad · warn · info · off (без заливки) или пусто. Цвет — не единственный признак. */
 export const st = (label, tone = "") => `<span class="st${tone ? ` ${tone}` : ""}">${esc(label)}</span>`;
 /** Блок «Для разработчика»: пути к файлам, JSON-адреса и имена функций — свёрнуто, основной текст пишется для человека. html — готовая разметка. */
 export const devNote = (html) =>
-  html ? `<details class="dev"><summary>Для разработчика</summary><div>${html}</div></details>` : "";
+  html ? `<details class="dev"><summary>${t("components.dev")}</summary><div>${html}</div></details>` : "";
 /** Ссылка на JSON-двойник страницы для блока «Для разработчика». */
 export const jsonLink = (command) => `JSON — <a href="/admin/api/${command}">/admin/api/${command}</a>`;
 /** Шапка страницы: заголовок, одна фраза для человека, действия справа, «← назад» и свёрнутое «Для разработчика». */
@@ -24,22 +25,36 @@ export const empty = (title, text = "", action = null) =>
 export const blockError = (what, error, retry = "") =>
   alertBox(
     "bad",
-    `${what}: не получилось`,
-    esc(error || "нет ответа"),
-    retry ? `<a class="btn ghost" href="${esc(retry)}">Повторить</a>` : "",
+    t("components.blockFailed", { what }),
+    esc(error || t("components.noAnswer")),
+    retry ? `<a class="btn ghost" href="${esc(retry)}">${t("components.retry")}</a>` : "",
   );
 /** Вкладки внутри страницы: items — [[адрес, подпись, число?]], cur — адрес текущей. */
-export const tabs = (items, cur, label = "Вид страницы") =>
+export const tabs = (items, cur, label = t("components.tabsLabel")) =>
   `<nav class="tabs" aria-label="${esc(label)}">${items.map(([to, name, n]) => `<a href="${esc(to)}"${to === cur ? ' class="cur" aria-current="page"' : ""}>${esc(name)}${n != null ? `<span class="n">${fmtN(n)}</span>` : ""}</a>`).join("")}</nav>`;
+/** The text of staleNote: each block and the time of its copy, then why. */
+const staleText = (stale) => {
+  const items = stale
+    .map((x) =>
+      t("components.staleItem", {
+        name: esc(x.name),
+        at: when(x.at, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+      }),
+    )
+    .join("; ");
+  return stale[0].error
+    ? t("components.staleTextError", { items, error: esc(plain(stale[0].error).slice(0, 200)) })
+    : t("components.staleText", { items });
+};
 /** Плашка «показана копия»: какие блоки пришли не живьём (сервис не ответил) и от какого времени копия (cache.mjs); stale —
  *  [{ name, at, error }], retry — адрес «Обновить» (страница с ?fresh=1 спрашивает сервисы заново). */
 export const staleNote = (stale = [], retry = "") =>
   stale.length
     ? alertBox(
         "warn",
-        "Часть данных — последняя удачная копия",
-        `${stale.map((x) => `${esc(x.name)} — от ${when(x.at, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`).join("; ")}. Сервис не ответил${stale[0].error ? `: ${esc(plain(stale[0].error).slice(0, 200))}` : ""}.`,
-        retry ? `<a class="btn ghost" href="${esc(retry)}">Обновить</a>` : "",
+        t("components.staleTitle"),
+        staleText(stale),
+        retry ? `<a class="btn ghost" href="${esc(retry)}">${t("components.refresh")}</a>` : "",
       )
     : "";
 
@@ -52,7 +67,13 @@ export const staleNote = (stale = [], retry = "") =>
 export const bodyOf = (_title, body) => body;
 const PH =
   /<div class="ph"><div><h1>[\s\S]*?<\/h1>(?:<p class="lead">([\s\S]*?)<\/p>)?<\/div>(?:<div class="ph-act">([\s\S]*?)<\/div>)?<\/div>/;
-const DEV = /<details class="dev"><summary>Для разработчика<\/summary><div>([\s\S]*?)<\/div><\/details>/g;
+const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** devNote's block, found by its summary in the language of the page. */
+const devBlock = () =>
+  new RegExp(
+    `<details class="dev"><summary>${literal(t("components.dev"))}<\\/summary><div>([\\s\\S]*?)<\\/div><\\/details>`,
+    "g",
+  );
 /**
  * Блок объединённой страницы: { html, dev }. id — якорь (на него ведут редиректы со старых адресов), title — заголовок блока,
  * html — тело прежней страницы; open — раскрыт ли (свёрнутый открывается сам, когда на него пришли по якорю: admin.js),
@@ -61,7 +82,7 @@ const DEV = /<details class="dev"><summary>Для разработчика<\/sum
 export function block(id, title, html, { open = true, note = "", lead = true } = {}) {
   const dev = [];
   const body = String(html || "")
-    .replace(DEV, (_, d) => {
+    .replace(devBlock(), (_, d) => {
       dev.push(d);
       return "";
     })
