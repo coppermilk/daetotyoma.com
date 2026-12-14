@@ -1,5 +1,6 @@
 // Команды реестра — канал Telegram: черновики и согласование постов, опросы, правки канала. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
+import { t } from "../../../shared/phrases/admin.mjs";
 import {
   readReports,
   splitFeed,
@@ -24,8 +25,9 @@ import { problem, workerError, workerFailed } from "./errors.mjs";
  * Как планировать выход поста (задача №641): одна памятка в описаниях post_own, post_text, post_approve, post_drafts и post_revoke,
  * чтобы правило было видно в самом инструменте у любой роли.
  */
-const PUBLISH_AT_HELP =
-  "Планирование (publish_at): время выхода по Вене, ГГГГ-ММ-ДДTЧЧ:ММ, например «2026-12-18T18:00» — пятница 18 декабря, 18:00 по Вене; не раньше «сейчас» и не дальше 180 дней вперёд, иначе 400. Согласованный пост со статусом scheduled («ждёт даты») в фид юзерботу не попадает, пока время не пришло, потом выходит как обычный. Перенести время нельзя правкой: снять «да» post_revoke и положить новый пост (post_own или post_text) с новым publish_at. Лимит «1 личный пост в сутки» считается по дню publish_at по Вене (без него — по дню создания), поэтому посты на разные дни кладутся вперёд при лежащем в очереди первом; слоты по дням недели те же: пн и чт — посты о роликах, остальные дни — личные.";
+const PUBLISH_AT_HELP = t("channel.publishAtHelp");
+/** Подпись поля publish_at у post_own, post_text и post_approve. */
+const PUBLISH_AT_FIELD = t("channel.publishAtField");
 
 export const commands = [
   {
@@ -66,12 +68,7 @@ export const commands = [
       verdict: z.enum(["yes", "no"]).describe("yes — публиковать, no — нет"),
       rev: z.string().describe("rev поста из post_drafts (обязателен при yes)").optional(),
       reason: z.string().describe("Почему нет (обязательно при no), до 300 знаков").optional(),
-      publish_at: z
-        .string()
-        .describe(
-          "Когда выйти не раньше, по Вене: ГГГГ-ММ-ДДTЧЧ:ММ (например 2026-12-20T18:00; с поясом тоже можно, 2026-12-20T17:00Z). Не раньше «сейчас» и не дальше 180 дней вперёд, иначе отказ. Без поля пост выходит сразу после «да»",
-        )
-        .optional(),
+      publish_at: z.string().describe(PUBLISH_AT_FIELD).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
@@ -144,12 +141,7 @@ export const commands = [
         .describe(
           "Основание: какая живая деталь в строке и откуда она (транскрипт, video, номер поста Тёмы), какой пост Тёмы взят за образец",
         ),
-      publish_at: z
-        .string()
-        .describe(
-          "Когда выйти не раньше, по Вене: ГГГГ-ММ-ДДTЧЧ:ММ (например 2026-12-20T18:00; с поясом тоже можно, 2026-12-20T17:00Z). Не раньше «сейчас» и не дальше 180 дней вперёд, иначе отказ. Без поля пост выходит сразу после «да»",
-        )
-        .optional(),
+      publish_at: z.string().describe(PUBLISH_AT_FIELD).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
@@ -266,12 +258,7 @@ export const commands = [
         .min(1)
         .describe("id сообщения с фото или файлом из tg_drafts: пост выйдет с этим медиа (необязательно)")
         .optional(),
-      publish_at: z
-        .string()
-        .describe(
-          "Когда выйти не раньше, по Вене: ГГГГ-ММ-ДДTЧЧ:ММ (например 2026-12-20T18:00; с поясом тоже можно, 2026-12-20T17:00Z). Не раньше «сейчас» и не дальше 180 дней вперёд, иначе отказ. Без поля пост выходит сразу после «да»",
-        )
-        .optional(),
+      publish_at: z.string().describe(PUBLISH_AT_FIELD).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
