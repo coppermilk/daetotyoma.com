@@ -34,7 +34,7 @@ import { pinNames, pinnedNames, nameTarget } from "./names.mjs";
 import { handleEvents, behaviorStats, visitorEvents } from "./behavior.mjs";
 import { handleBrief } from "./brief.mjs";
 import { campaignOf } from "./campaign.mjs"; // метка размещения из хвоста адреса (чистится от мусора)
-import { handleBoard, visitorCode, SALT_WARNING } from "./board.mjs";
+import { handleBoard, visitorCode } from "./board.mjs";
 import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
@@ -63,6 +63,7 @@ import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/; // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/; // имя ролика в базе: папка сети и хеш от id
@@ -262,8 +263,9 @@ const PAGE_HEADERS = {
 
 // Перебор пароля и токена — gate.mjs: замок, счётчик в auth_fail и его ключ (IP или зона сайта у его подзапросов).
 const tooMany = () => json({ error: "too many attempts" }, 429, { "Retry-After": String(LOCK_SECONDS) });
+// the warning is a refusal with a code under its own field: the edge puts the phrase in there too
 /** Предупреждение в ответы аналитики, пока не задан секрет соли: без него коды людей не считаются (board.mjs → visitorCode). */
-const saltWarning = (env) => (env.VISITOR_SALT ? {} : { warning: SALT_WARNING });
+const saltWarning = (env) => (env.VISITOR_SALT ? {} : { warning: refuse("go.salt_missing") });
 
 // ---------- переходы ----------
 
@@ -572,18 +574,13 @@ async function createLink(env, input) {
   try {
     const raw = String(input.url || "").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("protocol");
-    if (isGoAddress(raw))
-      return {
-        error:
-          "Адрес на служебном хосте go. не заводим: короткая ссылка не начинается с go. — укажите адрес, куда она ведёт (ролик, страница, профиль), а не адрес сокращателя",
-      };
+    if (isGoAddress(raw)) return refuse("go.go_host_address");
     t = parseTarget(await expandShort(raw));
   } catch {
-    return { error: "Нужен адрес вида https://…" };
+    return refuse("go.url_invalid");
   }
   let slug = slugOf(input.slug);
-  if (slug && (!isSlug(slug) || RESERVED.has(slug)))
-    return { error: "Имя — латиница, цифры и дефис, до 40 знаков (api и _admin заняты)" };
+  if (slug && (!isSlug(slug) || RESERVED.has(slug))) return refuse("go.slug_invalid");
   const main = await env.DB.prepare("SELECT slug, url, note, created_at FROM links WHERE source = ?")
     .bind(t.source)
     .first();
@@ -1354,8 +1351,7 @@ async function outsideGate(env, request, url) {
 const unconfigured = (env) => env.API_PASSWORD !== "off" && !env.DASHBOARD_PASSWORD && !env.BUILD_KEY;
 
 async function api(request, env, url, ctx = null, internal = false) {
-  if (!internal && unconfigured(env))
-    return json({ error: "Воркер не настроен: нет пароля для входа (где он задаётся — в README воркера)" }, 503); // имена секретов неаутентифицированному клиенту не называем
+  if (!internal && unconfigured(env)) return json(refuse("go.not_configured"), 503); // имена секретов неаутентифицированному клиенту не называем
   await ensureSchema(env);
   if (!internal) {
     const refused = await outsideGate(env, request, url);
@@ -1411,7 +1407,7 @@ async function api(request, env, url, ctx = null, internal = false) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
     const list = Array.isArray(body?.links) ? body.links : null;
-    if (!list) return json({ error: 'Нужен JSON {"links": [{slug, url, note?, source?, created_at?}]}' }, 400);
+    if (!list) return json(refuse("go.links_body_required"), 400);
     const existing = new Set((await env.DB.prepare("SELECT slug FROM links").all()).results.map((r) => r.slug));
     const sources = new Set(
       (await env.DB.prepare("SELECT source FROM links WHERE source IS NOT NULL").all()).results.map((r) => r.source),
@@ -1502,13 +1498,9 @@ async function api(request, env, url, ctx = null, internal = false) {
   if (wantCsv && slug) return exportCsv(env, slug);
   if (request.method === "POST" && !slug) {
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object")
-      return json(
-        { error: 'Нужен JSON: {"url": "https://…", "slug"?: "имя", "note"?: "заметка", "reuse"?: false}' },
-        400,
-      );
+    if (!body || typeof body !== "object") return json(refuse("go.link_body_required"), 400);
     const r = await createLink(env, body);
-    if (r.error) return json({ error: r.error }, 400);
+    if (r.error) return json(refuse(r.error, r.params), 400);
     return json({ short: await short(r.slug, r.source, r.url), ...r }, r.existing || r.updated ? 200 : 201);
   }
   if (request.method === "GET" && !slug && url.searchParams.get("url")) {
@@ -1518,7 +1510,7 @@ async function api(request, env, url, ctx = null, internal = false) {
         ? json({ short: await short(link.slug, link.source, link.url), ...link, existing: true })
         : json({ error: "not found", source }, 404);
     } catch {
-      return json({ error: "Нужен адрес вида https://…" }, 400);
+      return json(refuse("go.url_invalid"), 400);
     }
   }
   if (request.method === "GET" && !slug) {
@@ -1705,6 +1697,7 @@ async function addressSlug(env, raw) {
 }
 
 /** Ссылки базы, которые ведут не туда: адрес не разбирается, либо у ссылки ролика адрес или имя — не от её ролика. [{ slug, why }] */
+// `why` is a refusal with a code (shared/refusal.mjs): the site puts its phrase in.
 async function brokenLinks(rows) {
   const out = [];
   for (const r of rows) {
@@ -1715,13 +1708,13 @@ async function brokenLinks(rows) {
       t = null;
     }
     if (!t) {
-      out.push({ slug: r.slug, why: "адрес не разбирается" });
+      out.push({ slug: r.slug, why: refuse("go.link_unparsable") });
       continue;
     }
     if (!r.source || !VIDEO_SLUG_RE.test(r.slug)) continue;
-    if (t.source !== r.source) out.push({ slug: r.slug, why: "адрес ведёт не на свой ролик" });
+    if (t.source !== r.source) out.push({ slug: r.slug, why: refuse("go.link_wrong_video") });
     else if (r.slug !== (await hashName(r.source, r.slug.split("/")[1].length)))
-      out.push({ slug: r.slug, why: "имя выведено не из этого ролика" });
+      out.push({ slug: r.slug, why: refuse("go.link_wrong_name") });
   }
   return out;
 }
@@ -1754,9 +1747,7 @@ export async function linksUpkeep(env, o = {}) {
 /** Необработанное исключение (сбой базы на холодном старте, обрыв origin у проходного поддомена) — 503 с Retry-After и строка в Workers Logs,
  *  а не код 1101 без текста. В тексте ответа нет «D1», «limit» и «exceeded»: админка (workerProblem → platformLimit) приняла бы такой ответ за
  *  лимит Cloudflare и увела бы не туда. */
-const UNAVAILABLE =
-  "Временный сбой воркера: повторите через несколько секунд, причина записана в Workers Logs воркера.";
-
+// The answer is the code go.unavailable; its phrase in the catalog of the area go holds none of those words.
 async function serve(request, env, ctx, internal = false) {
   try {
     return await route(request, env, ctx, internal);
@@ -1765,7 +1756,7 @@ async function serve(request, env, ctx, internal = false) {
     console.error(`go: ${request.method} ${pathname}: ${err?.stack || err?.message || err}`);
     const retry = { "Retry-After": "5" };
     return pathname === "/api" || pathname.startsWith("/api/")
-      ? json({ error: UNAVAILABLE }, 503, retry)
+      ? json(refuse("go.unavailable"), 503, retry)
       : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
   }
 }

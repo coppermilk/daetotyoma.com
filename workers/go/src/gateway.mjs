@@ -6,6 +6,8 @@
 // Секрет CF_API_TOKEN (Account Analytics Read) и переменная CF_ACCOUNT_ID — те же, что у архива посещаемости (traffic.mjs, docs/SECRETS.md).
 // Нет настройки или ответ не получен — ошибка пишется рядом с прежним числом, а стоп не включается: сбой чтения не должен останавливать команду.
 
+import { Refused } from "../../../shared/refusal.mjs";
+
 export const GATEWAY = { key: "team_gateway", capUsd: 20, refreshMs: 50 * 60_000, timeoutMs: 25_000 };
 
 const API = (env) => (env.CF_API_BASE || "https://api.cloudflare.com/client/v4").replace(/\/$/, "");
@@ -21,9 +23,10 @@ export const nextMonthStart = (ms) => {
 };
 export const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
 
+// Our own reason is thrown as Refused with a code (shared/refusal.mjs); the words of Cloudflare stay an Error with text.
 /** Запрос к Cloudflare: сумма оценки стоимости за месяц, доллары. Бросает Error с понятной строкой. */
 export async function fetchGatewaySpend(env, now = Date.now()) {
-  if (!env?.CF_API_TOKEN || !env?.CF_ACCOUNT_ID) throw new Error("не настроено: нужны CF_API_TOKEN и CF_ACCOUNT_ID");
+  if (!env?.CF_API_TOKEN || !env?.CF_ACCOUNT_ID) throw new Refused("gateway.not_configured");
   const from = new Date(monthStart(now)).toISOString(),
     to = new Date(now).toISOString();
   const query = `{ viewer { accounts(filter: { accountTag: ${JSON.stringify(String(env.CF_ACCOUNT_ID))} }) { aiGatewayRequestsAdaptiveGroups(limit: 100, filter: { datetime_geq: ${JSON.stringify(from)}, datetime_leq: ${JSON.stringify(to)} }) { sum { cost } } } } }`;
@@ -43,7 +46,7 @@ export async function fetchGatewaySpend(env, now = Date.now()) {
         .slice(0, 200)}`,
     );
   const groups = data?.data?.viewer?.accounts?.[0]?.aiGatewayRequestsAdaptiveGroups;
-  if (!Array.isArray(groups)) throw new Error("в ответе нет данных шлюза (аккаунт или право токена)");
+  if (!Array.isArray(groups)) throw new Refused("gateway.no_data");
   const usd = groups.reduce((sum, g) => sum + (Number(g?.sum?.cost) || 0), 0);
   return Math.round(usd * 10_000) / 10_000;
 }
@@ -98,7 +101,8 @@ export async function refreshGateway(env, now = Date.now(), { fetchFn } = {}) {
       month: keep?.month ?? null,
       fetched_at: keep?.fetched_at ?? null,
       checked_at: stamp,
-      error: String(e?.message || e).slice(0, 240),
+      // our own reason is stored as its code (the edge puts the phrase in), a third party's message stays text
+      error: (e instanceof Refused ? e.code : String(e?.message || e)).slice(0, 240),
     };
   }
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")

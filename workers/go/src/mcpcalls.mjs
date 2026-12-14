@@ -4,6 +4,8 @@
 // в день, поэтому это сумма по дням, как traffic_daily, и хранится без срока (политика /privacy/: суммы по дням — без срока).
 // Данные человека сюда не попадают: actor — id роли команды или вид входа (owner), не IP и не токен.
 
+import { refuse } from "../../../shared/refusal.mjs";
+
 export const MCP_CALLS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS mcp_calls (day TEXT NOT NULL, tool TEXT NOT NULL, actor TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, last_at TEXT NOT NULL, PRIMARY KEY (day, tool, actor))",
 ];
@@ -71,7 +73,7 @@ const json = (data, status = 200) =>
 export async function handleMcpCalls(request, env, url) {
   if (request.method === "POST") {
     const call = parseCall(await request.json().catch(() => null));
-    if (!call) return json({ error: "Нужен JSON { tool, actor, ok }: tool и actor — имена из реестра и команды" }, 400);
+    if (!call) return json(refuse("mcpcalls.body_required"), 400);
     await recordCall(env, call);
     return json({ ok: true }, 201);
   }

@@ -15,6 +15,7 @@ import {
 import { linkMatches } from "../shared/linksearch.mjs";
 import { command } from "../functions/_lib/commands.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
+import { refuse } from "../shared/refusal.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -227,7 +228,8 @@ test(
         .fetch(new Request("https://go.daetotyoma.com/api/sync", { method: "POST", headers: AUTH }), t.env, {})
         .then((r) => r.json());
       // синхронизация по фиду сама возвращает ссылке ролика верный адрес, поэтому неверной остаётся только «bitaya»
-      assert.deepEqual(bad.check.broken, [{ slug: "bitaya", why: "адрес не разбирается" }]);
+      // why is a refusal with a code (shared/refusal.mjs); the site puts the phrase together
+      assert.deepEqual(bad.check.broken, [{ slug: "bitaya", why: refuse("go.link_unparsable") }]);
       assert.deepEqual(bad.check.missing, [{ post: 1162, href: "https://tiktok.daetotyoma.com/zzzzzz9" }]);
       assert.equal(bad.check.ok, false);
       assert.equal(

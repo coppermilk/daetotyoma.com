@@ -29,6 +29,7 @@ import {
 } from "../../../shared/oauth.mjs";
 import { safeEqual } from "../../../shared/auth.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const OWNER_ID = "admin";
 export const MAX_DCR_CLIENTS = 200; // регистрация открыта (её ждёт claude.ai), поэтому строк не больше этого: старые без подключений вытесняются
@@ -56,6 +57,8 @@ const line = (s, max) =>
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .trim()
     .slice(0, max);
+// error — the code of RFC 6749 the client reads; error_description — our reason as a refusal with a code (shared/refusal.mjs),
+// which the site turns into the phrase before the client gets it (functions/_lib/oauth.mjs), or a plain English line
 const err = (status, error, error_description) => ({ status, body: { error, error_description } });
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
@@ -121,17 +124,13 @@ async function ownerPwOk(env, g, given = "") {
 /** Регистрация клиента (RFC 7591). Публичный клиент (none) — без секрета; client_secret_* — секрет выдаётся один раз, хранится хеш. */
 export async function register(env, meta, { now = Date.now() } = {}) {
   if (!meta || typeof meta !== "object" || Array.isArray(meta))
-    return err(400, "invalid_client_metadata", "Тело — JSON-объект метаданных клиента (RFC 7591)");
+    return err(400, "invalid_client_metadata", refuse("oauth.metadata_not_object"));
   const uris = meta.redirect_uris;
   if (!Array.isArray(uris) || !uris.length || uris.length > 10 || uris.some((u) => typeof u !== "string"))
-    return err(400, "invalid_redirect_uri", "redirect_uris — от одного до десяти адресов");
+    return err(400, "invalid_redirect_uri", refuse("oauth.redirect_uris_count"));
   const bad = uris.filter((u) => !redirectAllowed(u));
   if (bad.length)
-    return err(
-      400,
-      "invalid_redirect_uri",
-      `Адрес возврата не в списке разрешённых (колбэки claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): ${line(bad[0], 120)}. Добавить клиента — PR в shared/oauth.mjs`,
-    );
+    return err(400, "invalid_redirect_uri", refuse("oauth.redirect_not_allowed", { uri: line(bad[0], 120) }));
   const method = meta.token_endpoint_auth_method ?? "client_secret_basic"; // умолчание RFC 7591
   if (!AUTH_METHODS.includes(method))
     return err(400, "invalid_client_metadata", `token_endpoint_auth_method: ${AUTH_METHODS.join(", ")}`);
@@ -141,8 +140,7 @@ export async function register(env, meta, { now = Date.now() } = {}) {
   const responses = meta.response_types ?? ["code"];
   if (!Array.isArray(responses) || responses.some((r) => r !== "code"))
     return err(400, "invalid_client_metadata", "response_types: code");
-  if (!(await makeRoom(env, now)))
-    return err(503, "temporarily_unavailable", "Слишком много регистраций, попробуйте через несколько минут");
+  if (!(await makeRoom(env, now))) return err(503, "temporarily_unavailable", refuse("oauth.too_many_registrations"));
   const id = randomToken("dtcl_", 16);
   const secret = method === "none" ? null : randomToken("dts_");
   const name = line(meta.client_name, 100) || "без имени";
@@ -249,7 +247,7 @@ async function readCapped(res, max) {
 /** Документ клиента по адресу (CIMD): только https, без IP, localhost и своей зоны, 5 секунд, тело обрывается на 16 КБ, без редиректов; client_id — тот же адрес. */
 async function fetchCimd(id, fetcher) {
   let res;
-  const unavailable = { error: "документ клиента недоступен по этому адресу" }; // без статуса и текста ошибки: экран входа — не разведчик чужих адресов
+  const unavailable = refuse("oauth.cimd_unavailable"); // без статуса и текста ошибки: экран входа — не разведчик чужих адресов
   try {
     res = await fetcher(id, {
       headers: { Accept: "application/json" },
@@ -265,22 +263,22 @@ async function fetchCimd(id, fetcher) {
   }
   const text = await readCapped(res, CIMD_MAX_BYTES).catch(() => undefined);
   if (text === undefined) return unavailable;
-  if (text === null) return { error: "документ клиента больше 16 КБ" };
+  if (text === null) return refuse("oauth.cimd_too_big");
   let doc;
   try {
     doc = JSON.parse(text);
   } catch {
-    return { error: "документ клиента — не JSON" };
+    return refuse("oauth.cimd_not_json");
   }
-  if (!doc || doc.client_id !== id) return { error: "client_id в документе не совпадает с его адресом" };
+  if (!doc || doc.client_id !== id) return refuse("oauth.cimd_id_mismatch");
   if (
     !Array.isArray(doc.redirect_uris) ||
     !doc.redirect_uris.length ||
     doc.redirect_uris.some((u) => typeof u !== "string")
   )
-    return { error: "в документе клиента нет redirect_uris" };
+    return refuse("oauth.cimd_no_redirect_uris");
   const method = doc.token_endpoint_auth_method ?? "none";
-  if (method !== "none") return { error: "клиент по адресу — только публичный (token_endpoint_auth_method: none)" };
+  if (method !== "none") return refuse("oauth.cimd_not_public");
   return {
     doc: {
       name: line(doc.client_name, 100) || new URL(id).host,
@@ -289,6 +287,7 @@ async function fetchCimd(id, fetcher) {
   };
 }
 
+// { error, params } below is a refusal with a code (shared/refusal.mjs): the site puts its phrase in.
 /**
  * Клиент по client_id: зарегистрированный (DCR) или по адресу (CIMD, документ кэшируется на час). { client } или { error }.
  * Документ CIMD пишется в базу только с persist (код после «Разрешить») или поверх уже записанного: экран входа открыт без пароля,
@@ -296,12 +295,12 @@ async function fetchCimd(id, fetcher) {
  */
 export async function resolveClient(env, clientId, { now = Date.now(), fetcher = fetch, persist = false } = {}) {
   const id = String(clientId || "");
-  if (!id || id.length > 512) return { error: "нет client_id" };
+  if (!id || id.length > 512) return refuse("oauth.client_id_missing");
   const row = await env.DB.prepare("SELECT * FROM oauth_clients WHERE id = ?").bind(id).first();
   if (row && (row.kind === "dcr" || now - (row.fetched_at || 0) < CIMD_TTL_MS)) return { client: clientShape(row) };
-  if (!isCimdId(id)) return { error: "клиент не зарегистрирован: начните подключение заново" };
+  if (!isCimdId(id)) return refuse("oauth.client_unknown");
   const got = await fetchCimd(id, fetcher);
-  if (got.error) return { error: got.error };
+  if (got.error) return refuse(got.error, got.params);
   if (persist || row)
     await env.DB.prepare(
       `INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, created_at, fetched_at) VALUES (?1, 'cimd', ?2, ?3, 'none', ?4, ?4)
@@ -324,9 +323,8 @@ export async function resolveClient(env, clientId, { now = Date.now(), fetcher =
 export async function checkRedirect(env, clientId, redirectUri, opts) {
   const r = await resolveClient(env, clientId, opts);
   if (r.error) return r;
-  if (!r.client.redirect_uris.includes(String(redirectUri)))
-    return { error: "redirect_uri не совпадает ни с одним адресом клиента" };
-  if (!redirectAllowed(redirectUri)) return { error: "адрес возврата не в списке разрешённых (shared/oauth.mjs)" };
+  if (!r.client.redirect_uris.includes(String(redirectUri))) return refuse("oauth.redirect_mismatch");
+  if (!redirectAllowed(redirectUri)) return refuse("oauth.redirect_not_listed");
   return {
     client: { id: r.client.id, kind: r.client.kind, name: r.client.name, redirect_host: redirectHost(redirectUri) },
   };
@@ -335,10 +333,10 @@ export async function checkRedirect(env, clientId, redirectUri, opts) {
 /** Проверка клиента на /token: публичному секрет не нужен, конфиденциальному — тот, что выдан при регистрации. */
 async function clientAuth(env, clientId, secret, opts) {
   const r = await resolveClient(env, clientId, opts);
-  if (r.error) return { error: err(401, "invalid_client", r.error) };
+  if (r.error) return { error: err(401, "invalid_client", refuse(r.error, r.params)) };
   if (r.client.auth_method !== "none") {
     if (!secret || (await tokenHash(secret)) !== r.client.secret_hash)
-      return { error: err(401, "invalid_client", "Неверный client_secret") };
+      return { error: err(401, "invalid_client", refuse("oauth.secret_invalid")) };
   }
   return { client: r.client };
 }
@@ -358,12 +356,12 @@ async function principalOk(env, principal) {
 /** Код после «Разрешить» (пароль сайт уже проверил). Клиент, адрес возврата, PKCE и resource проверяются здесь же ещё раз. */
 export async function issueCode(env, input, { now = Date.now(), fetcher } = {}) {
   const ok = await checkRedirect(env, input.client_id, input.redirect_uri, { now, fetcher, persist: true });
-  if (ok.error) return err(400, "invalid_request", ok.error);
+  if (ok.error) return err(400, "invalid_request", refuse(ok.error, ok.params));
   if (input.code_challenge_method !== "S256" || !CHALLENGE_RE.test(String(input.code_challenge || "")))
-    return err(400, "invalid_request", "нужен PKCE: code_challenge с методом S256");
-  if (!input.resource) return err(400, "invalid_target", "нет resource");
+    return err(400, "invalid_request", refuse("oauth.pkce_required"));
+  if (!input.resource) return err(400, "invalid_target", refuse("oauth.resource_missing"));
   const who = await principalOk(env, input.principal);
-  if (!who) return err(400, "invalid_request", "От имени этой роли подключиться нельзя: она не нанята или уволена");
+  if (!who) return err(400, "invalid_request", refuse("oauth.principal_invalid"));
   const code = randomToken("dtc_");
   await env.DB.prepare(
     "INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, resource, principal, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -396,7 +394,7 @@ export async function token(env, input, opts = {}) {
   const now = opts.now ?? Date.now();
   if (input.grant_type === "authorization_code") return exchange(env, input, { ...opts, now });
   if (input.grant_type === "refresh_token") return refresh(env, input, { ...opts, now });
-  return err(400, "unsupported_grant_type", "grant_type: authorization_code или refresh_token");
+  return err(400, "unsupported_grant_type", refuse("oauth.grant_type_invalid"));
 }
 
 async function exchange(env, input, opts) {
@@ -404,28 +402,29 @@ async function exchange(env, input, opts) {
   const code = await env.DB.prepare("SELECT * FROM oauth_codes WHERE hash = ?")
     .bind(await tokenHash(String(input.code || "")))
     .first();
-  if (!code) return err(400, "invalid_grant", "Код не найден");
+  if (!code) return err(400, "invalid_grant", refuse("oauth.code_not_found"));
   if (code.used) {
     // повтор кода — признак перехвата: гасим выданное по нему (RFC 6749, 4.1.2)
     if (code.grant_id) await revokeGrant(env, code.grant_id, { now });
-    return err(400, "invalid_grant", "Код уже использован");
+    return err(400, "invalid_grant", refuse("oauth.code_used"));
   }
-  if (code.expires_at < now) return err(400, "invalid_grant", "Код просрочен: войдите заново");
-  if (String(input.client_id || "") !== code.client_id) return err(400, "invalid_grant", "Код выдан другому клиенту");
+  if (code.expires_at < now) return err(400, "invalid_grant", refuse("oauth.code_expired"));
+  if (String(input.client_id || "") !== code.client_id)
+    return err(400, "invalid_grant", refuse("oauth.code_other_client"));
   const auth = await clientAuth(env, code.client_id, input.client_secret, opts);
   if (auth.error) return auth.error;
   if (String(input.redirect_uri || "") !== code.redirect_uri)
-    return err(400, "invalid_grant", "redirect_uri не тот, что при входе");
+    return err(400, "invalid_grant", refuse("oauth.redirect_changed"));
   if (!VERIFIER_RE.test(String(input.code_verifier || "")) || (await s256(input.code_verifier)) !== code.challenge)
-    return err(400, "invalid_grant", "PKCE: code_verifier не подходит");
+    return err(400, "invalid_grant", refuse("oauth.verifier_invalid"));
   if (input.resource && input.resource !== code.resource)
-    return err(400, "invalid_target", "resource не тот, что при входе");
+    return err(400, "invalid_target", refuse("oauth.resource_changed"));
   const who = await principalOk(env, code.principal);
-  if (!who) return err(400, "invalid_grant", "Роль уволена или не нанята");
+  if (!who) return err(400, "invalid_grant", refuse("oauth.role_gone"));
   const won = await env.DB.prepare("UPDATE oauth_codes SET used = 1 WHERE hash = ?1 AND used = 0")
     .bind(code.hash)
     .run();
-  if (won.meta?.changes !== 1) return err(400, "invalid_grant", "Код уже использован");
+  if (won.meta?.changes !== 1) return err(400, "invalid_grant", refuse("oauth.code_used"));
   const id = randomToken("g_", 9);
   const access = randomToken("dto_"),
     refreshTok = randomToken("dtr_");
@@ -478,24 +477,23 @@ async function refresh(env, input, opts) {
   let g = await env.DB.prepare("SELECT * FROM oauth_grants WHERE refresh_hash = ?").bind(h).first();
   if (!g) {
     const prev = await env.DB.prepare("SELECT * FROM oauth_grants WHERE prev_refresh_hash = ?").bind(h).first();
-    if (!prev) return err(400, "invalid_grant", "refresh_token не найден");
+    if (!prev) return err(400, "invalid_grant", refuse("oauth.refresh_not_found"));
     if (prev.revoked_at || now - (prev.refreshed_at || 0) > REUSE_GRACE_MS) {
       // старый refresh всплыл позже — утечка: гасим подключение
       await revokeGrant(env, prev.id, { now });
-      return err(400, "invalid_grant", "refresh_token уже заменён: подключение отключено, войдите заново");
+      return err(400, "invalid_grant", refuse("oauth.refresh_reused"));
     }
     g = prev; // сетевой повтор в первые две минуты — выдаём новую пару ещё раз
   }
   if (String(input.client_id || "") !== g.client_id)
-    return err(400, "invalid_grant", "refresh_token выдан другому клиенту");
+    return err(400, "invalid_grant", refuse("oauth.refresh_other_client"));
   const auth = await clientAuth(env, g.client_id, input.client_secret, opts);
   if (auth.error) return auth.error;
-  if (g.revoked_at) return err(400, "invalid_grant", "Подключение отключено: войдите заново");
-  if ((g.refresh_expires || 0) < now) return err(400, "invalid_grant", "refresh_token просрочен: войдите заново");
+  if (g.revoked_at) return err(400, "invalid_grant", refuse("oauth.grant_revoked"));
+  if ((g.refresh_expires || 0) < now) return err(400, "invalid_grant", refuse("oauth.refresh_expired"));
   if (input.resource && input.resource !== g.resource)
-    return err(400, "invalid_target", "resource не тот, что при входе");
-  if (!(await stillValid(env, g, now, opts.epoch)))
-    return err(400, "invalid_grant", "Подключение больше не действует: войдите заново");
+    return err(400, "invalid_target", refuse("oauth.resource_changed"));
+  if (!(await stillValid(env, g, now, opts.epoch))) return err(400, "invalid_grant", refuse("oauth.grant_invalid"));
   const access = randomToken("dto_"),
     refreshTok = randomToken("dtr_");
   const won = await env.DB.prepare(
@@ -512,7 +510,7 @@ async function refresh(env, input, opts) {
       g.refresh_hash,
     )
     .run();
-  if (won.meta?.changes !== 1) return err(400, "invalid_grant", "refresh_token уже заменён");
+  if (won.meta?.changes !== 1) return err(400, "invalid_grant", refuse("oauth.refresh_replaced"));
   return { status: 200, body: tokenBody(access, refreshTok) };
 }
 
@@ -655,7 +653,7 @@ export async function handleOAuth(request, env, url, parts, { fetcher = fetch } 
   if (sub === "register") return out(await register(env, body));
   if (sub === "client") {
     const r = await checkRedirect(env, body.client_id, body.redirect_uri, { fetcher });
-    return r.error ? json({ error: r.error }, 400) : json(r);
+    return r.error ? json(refuse(r.error, r.params), 400) : json(r);
   }
   if (sub === "code") return out(await issueCode(env, body, { fetcher }));
   if (sub === "token") return out(await token(env, body, { fetcher, epoch }));
@@ -664,6 +662,6 @@ export async function handleOAuth(request, env, url, parts, { fetcher = fetch } 
   if (sub === "grants" && parts[3] && parts[4] === "revoke")
     return (await revokeGrant(env, parts[3]))
       ? json({ ok: true, id: parts[3] })
-      : json({ error: "Нет такого живого подключения" }, 404);
+      : json(refuse("oauth.grant_not_found"), 404);
   return json({ error: "not found" }, 404);
 }

@@ -5,7 +5,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   LIMIT,
-  STOP_REPLY,
   parseLimit,
   limitStop,
   applyLimit,
@@ -18,6 +17,7 @@ import { failFor, rpcBody } from "../scripts/usage-hook.mjs";
 import { dispatch, sweep, memoryStore } from "../workers/go/src/wake.mjs";
 import { ROUTINES, TOKENS_VAR } from "../shared/wake.mjs";
 import { viennaIso } from "../functions/_lib/commands.mjs";
+import { spoken, refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const NOW = Date.parse("2026-12-01T10:00:00Z"),
   H = 3_600_000;
@@ -90,10 +90,20 @@ test("applyLimit: проверяет ввод, пустой процент уб�
   assert.equal(kept.stop_all, true);
   assert.equal(applyLimit(kept, { five_hour: "" }, NOW).state.five_hour, null, "пусто — окно убрано");
   assert.equal(applyLimit(kept, { stop_all: "0" }, NOW).state.stop_all, false);
-  assert.match(applyLimit(null, { five_hour: 120, five_hour_resets: NOW + H }, NOW).error, /0 до 100/);
-  assert.match(applyLimit(null, { five_hour: 80 }, NOW).error, /время сброса/);
-  assert.match(applyLimit(null, { five_hour: 80, five_hour_resets: NOW - H }, NOW).error, /прошло/);
-  assert.match(applyLimit(null, { five_hour: 80, five_hour_resets: NOW + 6 * H }, NOW).error, /дальше/);
+  // a refusal is a code (shared/refusal.mjs); the site puts the phrase together
+  assert.equal(
+    applyLimit(null, { five_hour: 120, five_hour_resets: NOW + H }, NOW).error,
+    "limit.five_hour_pct_invalid",
+  );
+  assert.equal(applyLimit(null, { five_hour: 80 }, NOW).error, "limit.five_hour_reset_required");
+  assert.equal(
+    applyLimit(null, { five_hour: 80, five_hour_resets: NOW - H }, NOW).error,
+    "limit.five_hour_reset_passed",
+  );
+  assert.equal(
+    applyLimit(null, { five_hour: 80, five_hour_resets: NOW + 6 * H }, NOW).error,
+    "limit.five_hour_reset_too_far",
+  );
   assert.equal(
     applyLimit(null, { seven_day: "76,5", seven_day_resets: NOW + 6 * 24 * H }, NOW).state.seven_day.pct,
     76.5,
@@ -170,7 +180,10 @@ test("sweep при стопе событий не ищет и не будит", 
 });
 
 test("агент о лимите не знает: отказ роли без процента и слова «лимит»; заметка для сведения (не задача Тёме) — одна на окно и сброс", () => {
-  assert.doesNotMatch(STOP_REPLY, /лимит|%|процент|токен/i);
+  // the refusal of a role that comes during the stop is the code limit.stopped; its phrase is what the role reads
+  const reply = refusalPhrase("limit.stopped");
+  assert.ok(reply, "the catalog has the phrase");
+  assert.doesNotMatch(reply, /лимит|%|процент|токен/i);
   const t = ownerStopTask({ reason: "five_hour", resets_at: NOW + H });
   assert.equal(t.kind, "note");
   assert.ok(!t.assignee && !t.level && !t.expect, "информация: ни исполнителя, ни уровня, ни «готово, когда»");
@@ -323,9 +336,9 @@ test("шлюз AI: ввод потолка и порога проверяетс�
     { cap_usd: 30.5, stop_pct: 60 },
     "другой ввод потолок не стирает",
   );
-  assert.match(applyLimit(null, { gateway_cap_usd: 0 }, NOW).error, /потолок/);
-  assert.match(applyLimit(null, { gateway_cap_usd: "много" }, NOW).error, /потолок/);
-  assert.match(applyLimit(null, { gateway_stop_pct: 120 }, NOW).error, /0 до 100/);
+  assert.equal(applyLimit(null, { gateway_cap_usd: 0 }, NOW).error, "limit.gateway_cap_invalid");
+  assert.equal(applyLimit(null, { gateway_cap_usd: "много" }, NOW).error, "limit.gateway_cap_invalid");
+  assert.equal(applyLimit(null, { gateway_stop_pct: 120 }, NOW).error, "limit.gateway_stop_pct_invalid");
   const stop = {
     reason: "gateway",
     resets_at: Date.parse("2027-01-01T00:00:00Z"),
@@ -366,7 +379,7 @@ test("шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refre
     assert.match(body, /aiGatewayRequestsAdaptiveGroups/);
     assert.match(body, /accountTag: "acc"/);
     assert.match(body, /datetime_geq: "2026-12-01T00:00:00\.000Z"/, "с начала месяца (окно меньше 32 дней)");
-    await assert.rejects(fetchGatewaySpend({}, NOW), /не настроено/);
+    await assert.rejects(fetchGatewaySpend({}, NOW), { name: "Refused", code: "gateway.not_configured" });
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -400,7 +413,7 @@ test("шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refre
   assert.deepEqual([failed.usd, failed.error], [15.5, "Cloudflare API 403"], "прежнее число остаётся, ошибка рядом");
   assert.equal((await readSpend({ DB })).error, "Cloudflare API 403");
   const noCfg = await refreshGateway({ DB: { prepare: DB.prepare } }, NOW, { fetchFn: undefined });
-  assert.match(noCfg.error, /не настроено/, "без токена — ошибка на странице, а не стоп");
+  assert.equal(noCfg.error, "gateway.not_configured", "без токена — ошибка на странице, а не стоп");
 });
 
 test("страница «Стоп запусков»: третья строка шлюза — «шлюз: $X из $Y», время обновления, потолок и порог пишет та же форма", async () => {
@@ -431,8 +444,9 @@ test("страница «Стоп запусков»: третья строка 
   assert.match(html, /name="gateway_cap_usd"/);
   assert.match(html, /type="range" name="gateway_stop_pct"/);
   assert.match(html, /Шлюз AI, до 01\.01\.2027, 01:00 по Вене/);
+  // the page gets the worker's answer through the edge, which puts the phrase in by the code (call() → spoken)
   const none = await limitPage({
-    d: {
+    d: spoken({
       five_hour: null,
       seven_day: null,
       gateway: {
@@ -440,12 +454,12 @@ test("страница «Стоп запусков»: третья строка 
         spend_usd: null,
         pct: null,
         fetched_at: null,
-        error: "не настроено: нужны CF_API_TOKEN и CF_ACCOUNT_ID",
+        error: "gateway.not_configured",
       },
       stop_all: false,
       stop: null,
       stop_pct: 75,
-    },
+    }),
     msg: "",
     now: NOW,
   }).text();
@@ -528,7 +542,7 @@ test("applyHit: сессия упёрлась — окно 100 % до сброс
     ownerStopTask(limitStop(r.state, NOW)).text,
     /сессия роли упёрлась в лимит плана Claude, окно «5 часов»; сброс 01\.12\.2026, 14:00 по Вене/,
   );
-  assert.match(applyHit(prev, { error: "server_error", message: "" }, NOW).error, /rate_limit/);
+  assert.equal(applyHit(prev, { error: "server_error", message: "" }, NOW).error, "limit.only_rate_limit");
   // сигнал только останавливает: неизвестная неделя остаётся неизвестной, порог окна — прежним
   const strict = applyLimit(
     null,

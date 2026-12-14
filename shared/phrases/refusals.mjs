@@ -7,24 +7,66 @@
 // phrase is named by a service, and the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
+import ask from "./ru/refusals/ask.mjs";
 import board from "./ru/refusals/board.mjs";
 import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
+import event_rules from "./ru/refusals/event_rules.mjs";
+import events from "./ru/refusals/events.mjs";
+import gateway from "./ru/refusals/gateway.mjs";
+import go from "./ru/refusals/go.mjs";
+import grants from "./ru/refusals/grants.mjs";
 import hiring from "./ru/refusals/hiring.mjs";
 import inbox from "./ru/refusals/inbox.mjs";
+import limit from "./ru/refusals/limit.mjs";
+import mcpcalls from "./ru/refusals/mcpcalls.mjs";
+import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
+import tasks from "./ru/refusals/tasks.mjs";
 import team from "./ru/refusals/team.mjs";
 import tgedits from "./ru/refusals/tgedits.mjs";
 import tgpoll from "./ru/refusals/tgpoll.mjs";
 import tgposts from "./ru/refusals/tgposts.mjs";
 import tgtext from "./ru/refusals/tgtext.mjs";
+import tokens from "./ru/refusals/tokens.mjs";
+import traffic from "./ru/refusals/traffic.mjs";
+import versions from "./ru/refusals/versions.mjs";
+import wake from "./ru/refusals/wake.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
 export const REFUSALS = {
-  ru: { board, brief, catchup, competitors, hiring, inbox, org, postreview, team, tgedits, tgpoll, tgposts, tgtext },
+  ru: {
+    ask,
+    board,
+    brief,
+    catchup,
+    competitors,
+    event_rules,
+    events,
+    gateway,
+    go,
+    grants,
+    hiring,
+    inbox,
+    limit,
+    mcpcalls,
+    oauth,
+    org,
+    postreview,
+    tasks,
+    team,
+    tgedits,
+    tgpoll,
+    tgposts,
+    tgtext,
+    tokens,
+    traffic,
+    versions,
+    wake,
+  },
 };
 
 /**

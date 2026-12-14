@@ -13,6 +13,8 @@ import { wakeText, EVENT_NAMES } from "../shared/wake.mjs";
 import { run, COMMANDS, MCP_INSTRUCTIONS } from "../functions/_lib/commands.mjs";
 import { onRequest as mcp } from "../functions/mcp.js";
 import { forgetRoles } from "../functions/_lib/mcp-tokens.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const GO = "https://go.test";
 let env;
@@ -139,20 +141,20 @@ test("петли и расходы: кого ждут — сам на лету �
   const back = await ask("site-lead", "analyst", "встречный вопрос, пока меня ждут");
   assert.equal(back.status, 201);
   assert.equal(back.body.live, false);
-  assert.match(back.body.reason, /тебя самого ждут/);
+  assert.equal(back.body.reason.error, "ask.waiting_on_you");
   assert.ok(!back.body.note.tags.includes(ASK_TAG), "ушёл обычной заявкой");
   for (let i = 1; i < ASK.perHour; i++) assert.equal((await ask("analyst", "strateg", `вопрос ${i}`)).body.live, true);
   const over = await ask("analyst", "strateg", "ещё один");
   assert.equal(over.body.live, false);
-  assert.match(over.body.reason, /в час/);
+  assert.deepEqual(over.body.reason, { error: "ask.hour_limit", params: { max: ASK.perHour } });
   assert.equal((await ask("analyst", "analyst", "себе")).status, 400);
-  assert.match((await ask("analyst", "admin", "Тёме")).body.error || "", /Тёму не будят|нет в команде/);
+  assert.match((await ask("analyst", "admin", "Тёме")).body.error || "", /^ask\.(owner|role_missing)$/);
   {
     const r = await ask("analyst", "smm", "на паузе");
     assert.equal(r.status, 422);
     assert.deepEqual(r.body, { error: "team.role_unreachable_paused", params: { id: "smm", boss: "strateg" } });
   }
-  assert.match((await ask("analyst", "nobody", "кто ты")).body.error, /нет в команде/);
+  assert.deepEqual((await ask("analyst", "nobody", "кто ты")).body, refuse("ask.role_missing", { to: "nobody" }));
   assert.equal((await ask("", "analyst", "без роли")).status, 403);
 });
 
@@ -166,7 +168,8 @@ test("тихие часы держат и вопрос на лету: ждать
   const r = await ask("analyst", "site-lead", "ночной вопрос");
   assert.equal(r.body.live, true);
   assert.equal(r.body.waitable, false);
-  assert.match(r.body.reason, /тихие часы/);
+  assert.equal(r.body.reason.error, "ask.not_woken");
+  assert.match(r.body.reason.params.why, /тихие часы/);
 });
 
 test("будильник: «вопрос на лету» — первым в тексте запуска, с адресом ответа", () => {
@@ -181,7 +184,12 @@ test("будильник: «вопрос на лету» — первым в т�
 
 // ---------- обёртка Pages: команда ask ----------
 
-const fakeCtx = ({ waitable = true, answerAfterPolls = Infinity, waitMax = ASK.waitMaxS } = {}) => {
+const fakeCtx = ({
+  waitable = true,
+  answerAfterPolls = Infinity,
+  waitMax = ASK.waitMaxS,
+  reason = "не разбудить",
+} = {}) => {
   let t = 0,
     polls = 0;
   const said = [];
@@ -198,17 +206,18 @@ const fakeCtx = ({ waitable = true, answerAfterPolls = Infinity, waitMax = ASK.w
     callGo: async (path, init = {}) => {
       if (path === "/api/board/ask") {
         const body = JSON.parse(init.body);
+        // the command gets the worker's answer as on the site: through the edge, which puts the phrase in by the code (call() → spoken)
         return {
           ok: true,
           status: 201,
-          data: {
+          data: spoken({
             note: { id: 77, parent_id: null, kind: "question", text: body.text, tags: [] },
             live: waitable,
             waitable,
             wake: { state: waitable ? "sent" : "deferred", detail: waitable ? null : "тихие часы" },
-            reason: waitable ? null : "не разбудить",
+            reason: waitable ? null : reason,
             wait_max_s: waitMax,
-          },
+          }),
         };
       }
       polls++;
@@ -252,6 +261,14 @@ test("команда ask: не дождался — answered=false и «отве
   assert.equal(s.data.answered, false);
   assert.equal(asleep.polls(), 0);
   assert.equal(s.data.reason, "не разбудить");
+  // the worker gives the reason as a refusal with a code: the command hands on its phrase, word for word
+  const coded = fakeCtx({
+    waitable: false,
+    reason: refuse("ask.not_woken", { name: "Тимлид сайта", why: "тихие часы" }),
+  });
+  const c = await run("ask", coded.ctx, { to: "site-lead", question: "x" });
+  assert.equal(c.data.reason, "Тимлид сайта сейчас не разбудить (тихие часы) — ответ придёт в catchup");
+  assert.match(c.summary, /ответа нет \(Тимлид сайта сейчас не разбудить \(тихие часы\) — ответ придёт в catchup\)/);
   const capped = fakeCtx({ waitMax: 120 });
   await run("ask", capped.ctx, { to: "site-lead", question: "x", wait: 540 });
   assert.equal(capped.clock(), 120_000, "предел воркера главнее");

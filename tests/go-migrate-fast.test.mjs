@@ -8,6 +8,8 @@ import { SCHEMA, LATE_COLUMNS, LATE_INDEXES, SCHEMA_VERSION, fingerprint, migrat
 import { TEAM_FIXUPS } from "../workers/go/src/team.mjs";
 import worker from "../workers/go/src/index.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -135,9 +137,12 @@ test("необработанное исключение воркера — 503 �
     assert.equal(api.status, 503);
     assert.equal(api.headers.get("retry-after"), "5");
     const body = await api.json();
-    assert.match(body.error, /Временный сбой воркера/);
-    // админка (functions/_lib/html.mjs: platformLimit) считает такие слова лимитом Cloudflare и советует не то
-    assert.ok(!/\bD1\b|D1_|SQLITE_|exceeded|limit/i.test(body.error), body.error);
+    // a refusal is a code (shared/refusal.mjs); the site puts the phrase together
+    assert.deepEqual(body, refuse("go.unavailable"));
+    const phrase = refusalPhrase(body.error);
+    assert.match(phrase, /Временный сбой воркера/);
+    // админка (functions/_lib/html.mjs: platformLimit) считает такие слова лимитом Cloudflare и советует не то: ни в коде, ни во фразе их нет
+    for (const said of [body.error, phrase]) assert.ok(!/\bD1\b|D1_|SQLITE_|exceeded|limit/i.test(said), said);
 
     const link = await worker.fetch(new Request("https://go.daetotyoma.com/abc123"), env, ctx);
     assert.equal(link.status, 503);

@@ -43,6 +43,7 @@ import {
   cronDue,
 } from "../../../shared/wake.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 // Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
 export { EVENT_NAMES, wakeText };
 
@@ -962,11 +963,11 @@ export async function handleWake(request, env, url, parts) {
         .trim()
         .toLowerCase(),
     );
-    return r ? json(r) : json({ error: "id роли: латиница, цифры, дефис" }, 400);
+    return r ? json(r) : json(refuse("wake.role_id_invalid"), 400);
   }
   if (parts.length === 3 && request.method === "POST") {
     const role = String(parts[2]).toLowerCase();
-    if (!ROLE_ID_RE.test(role)) return json({ error: "id роли: латиница, цифры, дефис" }, 400);
+    if (!ROLE_ID_RE.test(role)) return json(refuse("wake.role_id_invalid"), 400);
     const res = await dispatch(env, [{ role, event: "manual", note: null, from: "admin", urgent: true }], {
       manual: true,
     });

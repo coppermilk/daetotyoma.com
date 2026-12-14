@@ -4,6 +4,8 @@
 // GET /api/versions (последние по всем проектам), GET /api/versions/<project> (история), PUT|POST /api/versions/<project> (отчёт).
 // Вход снаружи — через функцию сайта /admin/versions/<project> по ключу VERSIONS_KEY (реестр, команда version_report).
 
+import { refuse } from "../../../shared/refusal.mjs";
+
 export const VERSIONS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, host TEXT, event TEXT NOT NULL DEFAULT 'heartbeat',
     ok INTEGER NOT NULL DEFAULT 1, commit_sha TEXT, prev_commit TEXT, image TEXT, version TEXT, branch TEXT, message TEXT, details TEXT,
@@ -42,17 +44,14 @@ const isoOrNull = (v) => {
 };
 const truthy = (v) => v === true || v === 1 || v === "1" || v === "true" || v === "yes" || v === "ok";
 
+// { ok: false, error, params } is a refusal with a code (shared/refusal.mjs): the edge puts the phrase in.
 /** Разбор отчёта из любого входа (JSON или форма): { ok: true, report } или { ok: false, error }. project — из пути или тела. */
 export function validateReport(input, projectFromPath = null) {
   const src = input && typeof input === "object" ? input : {};
   const project = line(projectFromPath || src.project, LIMITS.project)?.toLowerCase();
-  if (!project || !PROJECT_RE.test(project))
-    return {
-      ok: false,
-      error: "project: буквы, цифры, точка, дефис, подчёркивание, до 40 символов (например minion2-nas)",
-    };
+  if (!project || !PROJECT_RE.test(project)) return { ok: false, ...refuse("versions.project_invalid") };
   const event = line(src.event, 20)?.toLowerCase() || "heartbeat";
-  if (!EVENTS.includes(event)) return { ok: false, error: `event: один из ${EVENTS.join(", ")}` };
+  if (!EVENTS.includes(event)) return { ok: false, ...refuse("versions.event_invalid", { events: EVENTS.join(", ") }) };
   const ok = src.ok == null ? !["rollback", "error"].includes(event) : truthy(src.ok);
   let details = null;
   if (src.details != null && src.details !== "") {
@@ -172,10 +171,10 @@ export async function handleVersions(request, env, url, parts) {
     return json({ project, history: await versionHistory(env, project, url.searchParams.get("limit")) });
   }
   if (request.method !== "PUT" && request.method !== "POST") return json({ error: "method" }, 405);
-  if (!project) return json({ error: "project в пути: PUT /api/versions/<project>" }, 400);
+  if (!project) return json(refuse("versions.project_required"), 400);
   const body = await request.json().catch(() => null);
   const v = validateReport(body || {}, project);
-  if (!v.ok) return json({ error: v.error }, 400);
+  if (!v.ok) return json(refuse(v.error, v.params), 400);
   const saved = await recordVersion(env, v.report, request.headers.get("cf-connecting-ip"));
   return json({ ok: true, report: saved }, 201);
 }
@@ -219,7 +218,6 @@ export async function handleUpstream(request, env, url, fetchFn = fetch) {
   if (request.method !== "GET") return json({ error: "method" }, 405);
   const repo = String(url.searchParams.get("repo") || ""),
     branch = String(url.searchParams.get("branch") || "main");
-  if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch))
-    return json({ error: "repo: owner/name, branch: имя ветки" }, 400);
+  if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch)) return json(refuse("versions.repo_invalid"), 400);
   return json((await upstreamCommit(env, repo, branch, fetchFn)) || { sha: null });
 }
