@@ -16,6 +16,7 @@
   "functions/_lib/commands/channel.mjs": 63,
   "functions/_lib/commands/core.mjs": 16,
   "functions/_lib/commands/errors.mjs": 72,
+  "functions/_lib/commands/files.mjs": 27,
   "functions/_lib/commands/pages.mjs": 33,
   "functions/_lib/commands/resources.mjs": 62,
   "functions/_lib/commands/staff.mjs": 102,
