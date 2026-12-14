@@ -5,21 +5,27 @@
 // рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
 import { PERIOD_NAMES } from "./periods.mjs";
 import { viewHref, href, roleHref } from "./nav.mjs";
-import { esc, plural } from "./html.mjs";
+import { esc } from "./html.mjs";
 import { chip, look } from "./tchip.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
 /** Периоды страницы «Активность»: табель по часам — сегодня, 7 и 30 дней; вызовы MCP по ролям — те же и ещё 90. */
 export const ACTIVITY_DAYS = [1, 7, 30, 90];
 const DAYS_LABEL = PERIOD_NAMES;
-const KIND_LABEL = {
-  owner: "Тёма",
-  ceo: "ceo",
-  lead: "руководитель",
-  worker: "исполнитель",
-  controller: "проверка",
-  service: "сервис",
-};
+/** The kind of a role under its name, in the language of the request. */
+const kindLabel = (kind) =>
+  ({
+    owner: t("timesheet.kindOwner"),
+    ceo: "ceo",
+    lead: t("timesheet.kindLead"),
+    worker: t("timesheet.kindWorker"),
+    controller: t("timesheet.kindController"),
+    service: t("timesheet.kindService"),
+  })[kind];
+// counts are written as they come, without separators (as the page did before the catalogs): {count}, the form by n
+const actions = (n) => t("timesheet.actions", { n, count: n });
+const rolesN = (n) => t("timesheet.roles", { n, count: n });
 const pad2 = (n) => String(n).padStart(2, "0");
 const hh = (h) => `${pad2(((h % 24) + 24) % 24)}:00`;
 /** Время суток для полоски под часами: ночь, рассвет, день, вечер. */
@@ -51,9 +57,9 @@ const firstHour = (actions) => {
 function ago(iso, now) {
   const m = Math.round((now - Date.parse(iso)) / 60_000);
   if (!Number.isFinite(m)) return "";
-  if (m < 60) return `${Math.max(1, m)} мин назад`;
+  if (m < 60) return t("timesheet.minAgo", { min: Math.max(1, m) });
   const h = Math.round(m / 60);
-  return h < 48 ? `${h} ч назад` : `${Math.round(h / 24)} дн. назад`;
+  return h < 48 ? t("timesheet.hoursAgo", { h }) : t("timesheet.daysAgo", { d: Math.round(h / 24) });
 }
 
 /** Табель для страницы и команды: строки ролей с уровнями квадратов, покрытие по часам, пробелы, пик, кто на связи. */
@@ -76,14 +82,14 @@ export function timeModel(data, now = Date.now()) {
       const l = look(r, now),
         live = l.live;
       const status = live
-        ? "на связи"
+        ? t("timesheet.live")
         : r.kind === "owner"
-          ? "по доске"
+          ? t("timesheet.byBoard")
           : r.last_seen_at
-            ? `вход ${ago(r.last_seen_at, now)}`
+            ? t("timesheet.seen", { ago: ago(r.last_seen_at, now) })
             : r.has_token
-              ? "входов по ключу не было"
-              : "без ключа";
+              ? t("timesheet.noLogins")
+              : t("timesheet.noKey");
       return {
         ...r,
         live,
@@ -122,14 +128,25 @@ export function timeModel(data, now = Date.now()) {
 /** Одна строка для команды MCP и подписи: сколько работало, покрытие, пик, кто на связи. */
 export function timeSummary(m) {
   const parts = [
-    `за ${DAYS_LABEL[m.days]}: работали ${m.working} из ${m.rows.length} в табеле (Тёма и нанятые роли-агенты), ${m.total} ${plural(m.total, "действие", "действия", "действий")} на доске`,
+    t("timesheet.summary", {
+      period: DAYS_LABEL[m.days],
+      working: m.working,
+      rows: m.rows.length,
+      actions: actions(m.total),
+    }),
   ];
   parts.push(
-    `покрытие ${m.covered} из ${m.hours} ч${m.gaps.length ? ` (никого: ${m.gaps.map(span).join(", ")})` : ""}`,
+    m.gaps.length
+      ? t("timesheet.coverageGaps", { covered: m.covered, hours: m.hours, gaps: m.gaps.map(span).join(", ") })
+      : t("timesheet.coverage", { covered: m.covered, hours: m.hours }),
   );
   if (m.peak != null)
-    parts.push(`пик ${span([m.peak, m.peak + 1])} — ${m.peak_n} ${plural(m.peak_n, "роль", "роли", "ролей")}`);
-  parts.push(m.live.length ? `на связи: ${m.live.map((r) => r.name).join(", ")}` : "сейчас никто не на связи");
+    parts.push(t("timesheet.peakLine", { span: span([m.peak, m.peak + 1]), roles: rolesN(m.peak_n) }));
+  parts.push(
+    m.live.length
+      ? t("timesheet.liveList", { names: m.live.map((r) => r.name).join(", ") })
+      : t("timesheet.nobodyLive"),
+  );
   return parts.join("; ");
 }
 
@@ -146,41 +163,43 @@ export function timeBody({
 }) {
   const daysNav = !nav
     ? ""
-    : `<nav class="ts-days" aria-label="Период">${ACTIVITY_DAYS.map((d) => `<a href="${viewHref("time", { days: d })}"${d === period ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
+    : `<nav class="ts-days" aria-label="${t("timesheet.period")}">${ACTIVITY_DAYS.map((d) => `<a href="${viewHref("time", { days: d })}"${d === period ? ' class="cur" aria-current="true"' : ""}>${DAYS_LABEL[d]}</a>`).join("")}</nav>`;
   const chips = (list) => list.map((r) => chip(r.look, r.name)).join("");
   const nowH = m.now_hour;
   const cards = `<div class="ts-sum">
-<div class="card kpi"><span>Сейчас на связи</span><b>${m.live.length}<small title="Тёма и нанятые роли-агенты; люди без ключа в табель не входят"> из ${m.rows.length} в табеле</small></b>${m.live.length ? `<div class="ts-chips">${chips(m.live)}</div>` : "<small>никто не входил по ключу последние 5 минут</small>"}</div>
-<div class="card kpi"><span>Покрытие суток</span><b>${m.covered}<small> из ${m.hours} ч</small></b><small class="${m.gaps.length ? "ts-warn" : ""}">${m.covered === 0 ? "за период на доске никого" : m.gaps.length ? `никого: ${m.gaps.map(span).join(", ")}` : "в каждый час кто-то работал"}</small></div>
-<div class="card kpi"><span>Пик</span><b>${m.peak != null ? hh(m.peak) : "—"}</b><small>${m.peak != null ? `${m.peak_n} ${plural(m.peak_n, "роль", "роли", "ролей")} · всего ${m.total} ${plural(m.total, "действие", "действия", "действий")}${m.woken ? ` · запусков будильника ${m.woken}` : ""}` : "действий за период нет"}</small></div>
+<div class="card kpi"><span>${t("timesheet.liveNow")}</span><b>${m.live.length}<small title="${t("timesheet.sheetTitle")}"> ${t("timesheet.ofSheet", { rows: m.rows.length })}</small></b>${m.live.length ? `<div class="ts-chips">${chips(m.live)}</div>` : `<small>${t("timesheet.nobodyLoggedIn")}</small>`}</div>
+<div class="card kpi"><span>${t("timesheet.coverageTitle")}</span><b>${m.covered}<small> ${t("timesheet.ofHours", { hours: m.hours })}</small></b><small class="${m.gaps.length ? "ts-warn" : ""}">${m.covered === 0 ? t("timesheet.nobodyInPeriod") : m.gaps.length ? t("timesheet.nobody", { gaps: m.gaps.map(span).join(", ") }) : t("timesheet.everyHour")}</small></div>
+<div class="card kpi"><span>${t("timesheet.peak")}</span><b>${m.peak != null ? hh(m.peak) : "—"}</b><small>${m.peak != null ? `${rolesN(m.peak_n)} · ${t("timesheet.total", { actions: actions(m.total) })}${m.woken ? ` · ${t("timesheet.woken", { count: m.woken })}` : ""}` : t("timesheet.noActions")}</small></div>
 </div>`;
-  const head = `<div class="ts-row ts-head" aria-hidden="true">${Array.from({ length: 24 }, (_, h) => `<span class="ts-h t-${tone(h)}${h === nowH ? " now" : ""}">${h % 3 === 0 ? pad2(h) : ""}</span>`).join("")}<span class="ts-who">роль</span></div>`;
+  const head = `<div class="ts-row ts-head" aria-hidden="true">${Array.from({ length: 24 }, (_, h) => `<span class="ts-h t-${tone(h)}${h === nowH ? " now" : ""}">${h % 3 === 0 ? pad2(h) : ""}</span>`).join("")}<span class="ts-who">${t("timesheet.role")}</span></div>`;
   const row = (r) => {
     const active = r.actions.map((n, h) => (n ? h : null)).filter((h) => h != null);
     const label = `${r.name}: ${
       active.length
-        ? `работала в ${ranges((h) => r.actions[h] > 0)
-            .map(span)
-            .join(", ")}`
-        : "за период на доске ничего"
+        ? t("timesheet.workedIn", {
+            ranges: ranges((h) => r.actions[h] > 0)
+              .map(span)
+              .join(", "),
+          })
+        : t("timesheet.idle")
     }`;
     const cells = r.levels
       .map((l, h) =>
         m.future(h)
-          ? `<i class="ts-c fut" title="${esc(`${span([h, h + 1])}: ещё не наступил`)}"></i>`
-          : `<i class="ts-c l${l}${h === nowH ? " now" : ""}" title="${esc(`${r.name} · ${span([h, h + 1])}: ${r.actions[h]} ${plural(r.actions[h], "действие", "действия", "действий")}${r.wakes[h] ? `, будильник ${r.wakes[h]}` : ""}`)}"></i>`,
+          ? `<i class="ts-c fut" title="${esc(t("timesheet.future", { span: span([h, h + 1]) }))}"></i>`
+          : `<i class="ts-c l${l}${h === nowH ? " now" : ""}" title="${esc(`${r.name} · ${span([h, h + 1])}: ${actions(r.actions[h])}${r.wakes[h] ? `, ${t("timesheet.alarm", { count: r.wakes[h] })}` : ""}`)}"></i>`,
       )
       .join("");
-    return `<div class="ts-row${r.total ? "" : " idle"}"><span class="ts-cells" role="img" aria-label="${esc(label)}">${cells}</span><span class="ts-who">${chip(r.look, r.name)}<em>${r.total} · ${r.active_hours} ч</em><span class="ts-st${r.live ? " on" : ""}">${esc(KIND_LABEL[r.kind] || r.kind)} · ${esc(r.status)}</span></span></div>`;
+    return `<div class="ts-row${r.total ? "" : " idle"}"><span class="ts-cells" role="img" aria-label="${esc(label)}">${cells}</span><span class="ts-who">${chip(r.look, r.name)}<em>${r.total} · ${t("timesheet.hoursShort", { h: r.active_hours })}</em><span class="ts-st${r.live ? " on" : ""}">${esc(kindLabel(r.kind) || r.kind)} · ${esc(r.status)}</span></span></div>`;
   };
-  const cov = `<div class="ts-row ts-cov" role="img" aria-label="${esc(`Сколько ролей работало в каждый час: ${m.coverage.join(", ")}`)}">${m.coverage.map((n, h) => (m.future(h) ? '<i class="ts-n fut"></i>' : `<i class="ts-n${n ? "" : " zero"}${h === nowH ? " now" : ""}" title="${esc(`${span([h, h + 1])}: ${n} ${plural(n, "роль", "роли", "ролей")}`)}">${n || ""}</i>`)).join("")}<span class="ts-who"><b>сколько работало</b></span></div>`;
-  const legend = `<p class="ts-legend"><span>меньше</span>${[0, 1, 2, 3, 4].map((l) => `<i class="ts-c l${l}"></i>`).join("")}<span>больше</span><span class="ts-sep">рамка — текущий час (Вена)</span></p>`;
+  const cov = `<div class="ts-row ts-cov" role="img" aria-label="${esc(t("timesheet.coverageAria", { list: m.coverage.join(", ") }))}">${m.coverage.map((n, h) => (m.future(h) ? '<i class="ts-n fut"></i>' : `<i class="ts-n${n ? "" : " zero"}${h === nowH ? " now" : ""}" title="${esc(`${span([h, h + 1])}: ${rolesN(n)}`)}">${n || ""}</i>`)).join("")}<span class="ts-who"><b>${t("timesheet.howMany")}</b></span></div>`;
+  const legend = `<p class="ts-legend"><span>${t("timesheet.less")}</span>${[0, 1, 2, 3, 4].map((l) => `<i class="ts-c l${l}"></i>`).join("")}<span>${t("timesheet.more")}</span><span class="ts-sep">${t("timesheet.frame")}</span></p>`;
   const grid = m.rows.length
     ? `<div class="ts-grid">${head}${m.rows.map(row).join("")}${cov}</div>`
-    : '<p class="muted">В штате пока никого: роли заводятся в «Штате».</p>';
-  return `${error ? `<p class="msg">${esc(error)}</p>` : ""}<div class="ts-top"><p class="lead">Когда роли на самом деле работали — по часам суток по Вене. Квадрат — час, цвет — сколько роль сделала на доске (заметки и голоса) за период; запуски будильника — в подсказке квадрата.</p>${daysNav}</div>
+    : `<p class="muted">${t("timesheet.emptyStaff")}</p>`;
+  return `${error ? `<p class="msg">${esc(error)}</p>` : ""}<div class="ts-top"><p class="lead">${t("timesheet.lead")}</p>${daysNav}</div>
 ${cards}
-<section class="card ts-card" aria-label="Табель по часам">${period > m.days ? `<p class="muted">Табель по часам — за ${DAYS_LABEL[m.days]}: дольше он не копится. Вызовы ниже — за ${DAYS_LABEL[period]}.</p>` : ""}${legend}${grid}</section>
+<section class="card ts-card" aria-label="${t("timesheet.gridAria")}">${period > m.days ? `<p class="muted">${t("timesheet.gridPeriod", { grid: DAYS_LABEL[m.days], period: DAYS_LABEL[period] })}</p>` : ""}${legend}${grid}</section>
 ${callsBlock({ calls, roles, period, error: callsError })}`;
 }
 
@@ -190,22 +209,22 @@ ${callsBlock({ calls, roles, period, error: callsError })}`;
  */
 export function callsBlock({ calls, roles = [], period = 1, error = "" }) {
   if (calls === undefined) return "";
-  const title = `<h2>Вызовы MCP по ролям · ${DAYS_LABEL[period] || `${period} дн.`}</h2>`;
+  const title = `<h2>${t("timesheet.callsTitle", { period: DAYS_LABEL[period] || t("timesheet.daysShort", { d: period }) })}</h2>`;
   if (!calls)
-    return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">Счётчик вызовов не получен${error ? `: ${esc(error)}` : ""}. <a href="${viewHref("time", { days: period })}">Повторить</a></p></section>`;
+    return `<section class="card" aria-label="${t("timesheet.callsAria")}">${title}<p class="muted">${error ? t("timesheet.callsFailedWhy", { error: esc(error) }) : t("timesheet.callsFailed")} <a href="${viewHref("time", { days: period })}">${t("timesheet.retry")}</a></p></section>`;
   const total = calls.reduce((s, r) => s + r.n, 0);
   if (!calls.length)
-    return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">За период никто из ролей не вызывал инструменты MCP.</p></section>`;
+    return `<section class="card" aria-label="${t("timesheet.callsAria")}">${title}<p class="muted">${t("timesheet.callsNone")}</p></section>`;
   const name = (id) => roles.find((r) => r.id === id)?.name || id;
   const rows = calls
     .map((r) => {
       const role = roles.find((x) => x.id === r.actor);
       const top = r.tools
         .slice(0, 5)
-        .map((t) => `<span class="chip"><code>${esc(t.tool)}</code> ${t.n}</span>`)
+        .map((x) => `<span class="chip"><code>${esc(x.tool)}</code> ${x.n}</span>`)
         .join("");
-      return `<li><span class="ts-cw">${chip(role ? look(role) : { id: "", glyph: "?", color: "#8b949e", top: false, state: "", live: false }, name(r.actor), role ? { tag: "a", attrs: ` href="${roleHref(role.id)}"` } : {})}<b class="mono">${r.n}</b></span><span class="ts-ct">${top}${r.tools.length > 5 ? `<small class="muted">и ещё ${r.tools.length - 5}</small>` : ""}</span></li>`;
+      return `<li><span class="ts-cw">${chip(role ? look(role) : { id: "", glyph: "?", color: "#8b949e", top: false, state: "", live: false }, name(r.actor), role ? { tag: "a", attrs: ` href="${roleHref(role.id)}"` } : {})}<b class="mono">${r.n}</b></span><span class="ts-ct">${top}${r.tools.length > 5 ? `<small class="muted">${t("timesheet.andMore", { count: r.tools.length - 5 })}</small>` : ""}</span></li>`;
     })
     .join("");
-  return `<section class="card" aria-label="Вызовы MCP по ролям">${title}<p class="muted">Всего ${total} ${plural(total, "вызов", "вызова", "вызовов")} у ${calls.length} ${plural(calls.length, "роли", "ролей", "ролей")}; день счётчика — по UTC. Какие инструменты не вызывают совсем — в <a href="${href("team.commands")}">«Командах»</a>.</p><ul class="ts-calls">${rows}</ul></section>`;
+  return `<section class="card" aria-label="${t("timesheet.callsAria")}">${title}<p class="muted">${t("timesheet.callsTotal", { calls: t("timesheet.calls", { n: total, count: total }), roles: t("timesheet.ofRoles", { n: calls.length, count: calls.length }), link: `<a href="${href("team.commands")}">${t("timesheet.commandsLink")}</a>` })}</p><ul class="ts-calls">${rows}</ul></section>`;
 }
