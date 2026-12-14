@@ -68,7 +68,7 @@ import { TIME_ZONE } from "../../../shared/i18n.mjs";
 // person itself in a few places — the pages of a login, the message of «Обновить», the lines of the journal it composes from
 // several reasons — and there it takes the phrase from the catalog (said).
 import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
-import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said, say } from "../../../shared/phrases/refusals.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -108,7 +108,7 @@ const page = (status, title, text, env) =>
   new Response(
     `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><body style="font:18px/1.55 system-ui,sans-serif;max-width:560px;margin:80px auto;padding:0 20px;color:#18181b">
-<h1 style="font-size:28px">${esc(title)}</h1><p>${text}</p><p><a href="${esc(SITE_URL)}/">На сайт</a></p></body></html>`,
+<h1 style="font-size:28px">${esc(title)}</h1><p>${text}</p><p><a href="${esc(SITE_URL)}/">${say("social.page_to_site")}</a></p></body></html>`,
     {
       status,
       headers: {
@@ -342,7 +342,17 @@ async function igDiscoverAccount(env, token) {
         )
       ).data || {};
     const granular = d.granular_scopes || [];
-    diag = `токен ${d.type || "?"}, права: ${(d.scopes || []).join(",") || "нет"}, активы: ${granular.map((g) => `${g.scope}×${(g.target_ids || []).length}`).join(",") || "нет"}`;
+    const type = d.type || "?",
+      scopes = (d.scopes || []).join(","),
+      assets = granular.map((g) => `${g.scope}×${(g.target_ids || []).length}`).join(",");
+    diag =
+      scopes && assets
+        ? say("social.token_diag", { type, scopes, assets })
+        : scopes
+          ? say("social.token_diag_no_assets", { type, scopes })
+          : assets
+            ? say("social.token_diag_no_scopes", { type, assets })
+            : say("social.token_diag_empty", { type });
     return granular.filter((g) => String(g.scope).startsWith("instagram_")).flatMap((g) => g.target_ids || []);
   });
   if (!ids.length) {
@@ -380,8 +390,11 @@ async function igDiscoverAccount(env, token) {
       tried.push(`${id}: ${err.message}`);
     }
   }
+  // The line goes only to the page of the login (handleCallback), which this worker renders itself: put together here from the
+  // phrases of what the token holds and what the attempts answered.
+  const details = [diag, ...tried].filter(Boolean).join("; ");
   throw new Error(
-    `Не нашёл аккаунт Instagram в выданном доступе (${[diag, ...tried].filter(Boolean).join("; ") || "аккаунт не выбран"}). Войдите ещё раз и отметьте аккаунт Instagram; он должен быть в бизнес-портфолио приложения`,
+    details ? say("social.instagram_account_not_found", { details }) : say("social.instagram_account_not_chosen"),
   );
 }
 
@@ -446,7 +459,8 @@ async function igInsights(auth, videos) {
           body: new URLSearchParams({ ...auth, include_headers: "false", batch }),
         });
       } catch (err) {
-        if (attempt) errors.push(`пакет ${i / IG_BATCH + 1}: ${err.message}`);
+        if (attempt)
+          errors.push(refuse("social.insights_batch_failed", { batch: i / IG_BATCH + 1, message: err.message }));
         else await new Promise((r) => setTimeout(r, 2000));
       }
     }
@@ -661,7 +675,7 @@ async function pinFeed(token, env = null) {
       if (s) {
         cache[String(p.id)] = { ...s, as_of: day(end) };
         got++;
-      } else errors.push(`/v5/pins/…/analytics: ${pinEmptyReason(r)}`); // 200 без цифр — тоже в errors, с формой ответа
+      } else errors.push({ empty: r }); // 200 без цифр — тоже в errors, с формой ответа (pinEmptyReason)
     } catch (err) {
       errors.push(err.message);
       // Упёрлись в лимит (API Pinterest или подзапросов воркера): дальше спрашивать бесполезно — остальные пины придут следующей ночью
@@ -673,8 +687,12 @@ async function pinFeed(token, env = null) {
   const kept = more ? cache : Object.fromEntries(Object.entries(cache).filter(([id]) => ids.has(id)));
   if (env) await kvPut(env, "pinterest:analytics", { updated_at: new Date(end).toISOString(), items: kept });
   const feed = normalizePinterest(user, boards, pinsByBoard, kept, end);
+  // equal errors are counted (×N): the network's words as a string, an answer without numbers by its shape (coded words)
   const counts = new Map();
-  for (const e of errors) counts.set(e, (counts.get(e) || 0) + 1);
+  for (const e of errors) {
+    const key = typeof e === "string" ? e : JSON.stringify(pinEmptyReason(e.empty));
+    counts.set(key, { e, n: (counts.get(key)?.n || 0) + 1 });
+  }
   const pins = feed.boards.flatMap((b) => b.pins);
   feed.analytics = {
     asked,
@@ -687,7 +705,9 @@ async function pinFeed(token, env = null) {
     from_analytics: pins.filter((p) => kept[p.id]).length, // из них — из pins/{id}/analytics (в том числе прошлых ночей, as_of у пина)
     from_list: pins.filter((p) => p.stats && !kept[p.id]).length, // только из pin_metrics списка (без видео-просмотров)
     with_lifetime: pins.filter((p) => p.lifetime).length, // с цифрами за всё время (lifetime_metrics списка)
-    errors: [...counts].map(([m, n]) => (n > 1 ? `${m} ×${n}` : m)),
+    errors: [...counts.values()].map(({ e, n }) =>
+      typeof e === "string" ? (n > 1 ? `${e} ×${n}` : e) : pinEmptyReason(e.empty, n),
+    ),
   };
   return feed;
 }
@@ -1096,7 +1116,7 @@ async function dashGate(env, request) {
 
 const dashDenied = (env) =>
   env.DASHBOARD_PASSWORD
-    ? new Response("Нужен пароль", {
+    ? new Response(say("social.password_needed"), {
         status: 401,
         headers: {
           "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"',
@@ -1104,7 +1124,7 @@ const dashDenied = (env) =>
           "Cache-Control": "no-store",
         },
       })
-    : new Response("Задайте секрет DASHBOARD_PASSWORD в настройках воркера", {
+    : new Response(say("social.password_not_set"), {
         status: 503,
         headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
       });
@@ -1226,6 +1246,11 @@ async function appendHistory(env, platform, n, v = null) {
   return out;
 }
 
+/** Coded words and nothing else ({ error: code, params }): not a line, not a third party's words. */
+const isWords = (x) => !!x && typeof x === "object";
+/** The `warning` of a status: one warning as it is (coded words reach the site as their line), several — their line. */
+const warningOf = (warnings) => (warnings.length === 1 ? warnings[0] : warnings.map((w) => said(w)).join("; "));
+
 async function syncPlatform(env, platform, source) {
   const t0 = Date.now();
   if (platform === "telegram") {
@@ -1248,6 +1273,8 @@ async function syncPlatform(env, platform, source) {
   try {
     tokens = await adapter.refresh(env, tokens);
     const feed = await adapter.feed(tokens, env);
+    // Warnings are coded words { error, params } (shared/refusal.mjs), or a line already put together here (a list of errors
+    // that holds words of ours); the status gets one of them as it is, or the line of all of them (warningOf).
     const warnings = [];
     let scopes = null;
     if (
@@ -1257,24 +1284,40 @@ async function syncPlatform(env, platform, source) {
       !feed.analytics.got &&
       !feed.analytics.with_stats
     ) {
+      const { asked, errors } = feed.analytics;
+      const listed = errors.map((e) => said(e)).join("; ");
+      const pins = refuse("social.pins_no_numbers_errors", { asked, errors: listed });
       warnings.push(
-        `аналитика пинов: ни у одного из ${feed.analytics.asked} нет цифр${feed.analytics.errors.length ? ` — ${feed.analytics.errors.join("; ")}` : ""}`,
+        !errors.length ? refuse("social.pins_no_numbers", { asked }) : errors.some(isWords) ? said(pins) : pins,
       );
     }
     if (platform === "instagram") {
       // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
       // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка
       const verdict = insightsVerdict(feed, await kvGet(env, "instagram:feed"));
-      if (verdict.fatal) throw new Refused(verdict.error.error, verdict.error.params);
+      if (verdict.fatal)
+        throw typeof verdict.error === "string"
+          ? new Error(verdict.error)
+          : new Refused(verdict.error.error, verdict.error.params);
       if (verdict.warning) warnings.push(verdict.warning);
       const accErrors = Object.entries(feed.account?.errors || {});
-      if (accErrors.length) warnings.push(`инсайты аккаунта: ${accErrors.map(([k, v]) => `${k} — ${v}`).join("; ")}`);
-      // права токена — в статус; при «(#10)» сразу видно, какого права не хватает
-      scopes = await igScopes(env, tokens.access_token);
-      if (scopes && warnings.some((w) => w.includes("(#10)")))
+      if (accErrors.length)
         warnings.push(
-          `права токена: ${scopes.join(", ") || "нет"}${scopes.includes("instagram_manage_insights") || scopes.includes("instagram_business_manage_insights") ? "" : " — нет права на insights, нужен вход заново: /login/instagram"}`,
+          refuse("social.account_insights_failed", { errors: accErrors.map(([k, v]) => `${k} — ${v}`).join("; ") }),
         );
+      // права токена — в статус; при «(#10)» сразу видно, какого права не хватает
+      // («(#10)» is Meta's words inside a warning: looked for in its line, coded or not)
+      scopes = await igScopes(env, tokens.access_token);
+      if (scopes && warnings.some((w) => String(said(w)).includes("(#10)"))) {
+        const granted = scopes.join(", ");
+        warnings.push(
+          !granted
+            ? refuse("social.token_scopes_none")
+            : scopes.includes("instagram_manage_insights") || scopes.includes("instagram_business_manage_insights")
+              ? refuse("social.token_scopes", { scopes: granted })
+              : refuse("social.token_scopes_no_insights", { scopes: granted }),
+        );
+      }
     }
     const point = historyPoint(platform, feed);
     feed.history = await appendHistory(env, platform, point.n, point.v);
@@ -1295,7 +1338,7 @@ async function syncPlatform(env, platform, source) {
       source,
       items: feedCount(feed),
       ms: Date.now() - t0,
-      ...(warnings.length ? { warning: warnings.join("; ") } : {}),
+      ...(warnings.length ? { warning: warningOf(warnings) } : {}),
       ...(scopes ? { scopes } : {}),
     };
     await setStatus(env, platform, status);
@@ -1451,7 +1494,7 @@ async function sendFreshEvents(env, skip) {
     const kv = eventsKv(env),
       r = await flushFresh(env, kv, { skip });
     const error = r.errors.length
-      ? `событие «ролик вышел» не дошло до go, повторю в следующем запуске: ${r.errors.map((e) => `${e.event}: ${said(e)}`).join("; ")}`
+      ? say("social.fresh_events_undelivered", { errors: r.errors.map((e) => `${e.event}: ${said(e)}`).join("; ") })
       : null;
     if (await shouldLogError(kv, error))
       await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events", ok: false, error });
@@ -1466,7 +1509,7 @@ async function eventsTick(env) {
   try {
     const r = await tickEvents(env),
       kv = eventsKv(env),
-      error = r.ok ? null : `контроль событий: ${said(r)}`;
+      error = r.ok ? null : say("social.events_tick_failed", { reason: said(r) });
     if (await shouldLogError(kv, error))
       await logEvent(env, { at: new Date().toISOString(), platform: "fresh", source: "events-tick", ok: false, error });
   } catch (err) {
@@ -1503,7 +1546,7 @@ async function freshCheck(env, reason) {
       }
       if (st.ok)
         await autoComment(env, p, tokens, fresh, { source: reason }).catch((err) =>
-          errors.push(`${PLATFORM_NAME[p]} автокомментарий: ${said(refusalOf(err))}`),
+          errors.push(say("social.autocomment_failed", { network: PLATFORM_NAME[p], reason: said(refusalOf(err)) })),
         );
     } catch (err) {
       errors.push(`${PLATFORM_NAME[p]}: ${said(refusalOf(err))}`);
@@ -1521,7 +1564,7 @@ async function freshCheck(env, reason) {
       source: reason,
       ok: !errors.length,
       items: found.length,
-      ...(found.length ? { note: `новые: ${found.join(", ")}` } : {}),
+      ...(found.length ? { note: refuse("social.fresh_found", { found: found.join(", ") }) } : {}),
       ...(errors.length ? { error: errors.join("; ") } : {}),
     });
   return record;
@@ -1547,7 +1590,7 @@ async function logDriveCheck(env, last, prev = null) {
     source: last.reason,
     ok: last.ok,
     items: last.added.length,
-    ...(last.added.length ? { note: `с Диска в очередь: ${last.added.join(", ")}` } : {}),
+    ...(last.added.length ? { note: refuse("social.drive_queued", { files: last.added.join(", ") }) } : {}),
     ...(last.error ? { error: last.error, ...(last.params ? { params: last.params } : {}) } : {}),
   });
 }
@@ -1650,7 +1693,11 @@ async function publishCheck(env) {
         ok: out.ok,
         items: out.published.length,
         ...(out.published.length
-          ? { note: `вышло: ${out.published.map((p) => `${networkName(p.network)} ${p.url || p.id}`).join(", ")}` }
+          ? {
+              note: refuse("social.published", {
+                posts: out.published.map((p) => `${networkName(p.network)} ${p.url || p.id}`).join(", "),
+              }),
+            }
           : {}),
         ...(out.errors.length ? { error: out.errors.join("; ") } : {}),
       }),
@@ -1707,8 +1754,11 @@ function callbackCode(env, request, platform) {
     return {
       refused: page(
         400,
-        "Доступ не выдан",
-        `Сервис ответил: ${esc(params.get("error_description") || params.get("error_message") || params.get("error"))}. Можно попробовать ещё раз: <a href="${loginUrl(platform)}">войти снова</a>.`,
+        say("social.access_denied_title"),
+        say("social.access_denied", {
+          message: esc(params.get("error_description") || params.get("error_message") || params.get("error")),
+          login: loginUrl(platform),
+        }),
         env,
       ),
     };
@@ -1721,7 +1771,7 @@ function callbackCode(env, request, platform) {
     !cookieState.startsWith(`${platform}.`)
   ) {
     return {
-      refused: page(400, "Ссылка устарела", `Начните заново: <a href="${loginUrl(platform)}">войти снова</a>.`, env),
+      refused: page(400, say("social.link_stale_title"), say("social.link_stale", { login: loginUrl(platform) }), env),
     };
   }
   return { code: params.get("code") };
@@ -1738,23 +1788,20 @@ async function handleThreadsCallback(env, request) {
   try {
     tokens = await threadsExchange(env, redirectUri("threads"), code);
   } catch (err) {
-    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
+    return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
   }
   const owner = await kvGet(env, "threads:owner");
   if (owner && owner.id !== tokens.user_id)
-    return page(
-      403,
-      "Это другой аккаунт",
-      "Сайт уже подключён к аккаунту Тёмы. Как сменить аккаунт — в README воркера.",
-      env,
-    );
+    return page(403, say("social.other_account_title"), say("social.other_account"), env);
   if (!owner) await kvPut(env, "threads:owner", { id: tokens.user_id, at: new Date().toISOString() });
   await kvPut(env, THREADS_KEY, tokens);
   await setStatus(env, "threads", { ok: true, source: "login", account: tokens.username });
   return page(
     200,
-    "Готово ✅",
-    `Threads подключён${tokens.username ? `: @${esc(tokens.username)}` : ""}. Ролики из очереди автопостинга будут выходить и туда.`,
+    say("social.connected_title"),
+    tokens.username
+      ? say("social.threads_connected", { username: esc(tokens.username) })
+      : say("social.threads_connected_anonymous"),
     env,
   );
 }
@@ -1767,49 +1814,39 @@ async function handleCallback(env, request, platform, ctx) {
   try {
     tokens = await adapter.exchange(env, request, code);
   } catch (err) {
-    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
+    return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
   }
   // Привязка к первому аккаунту: чужой вход ничего не перезапишет
   let ownerId;
   try {
     ownerId = await adapter.owner(tokens);
   } catch (err) {
-    return page(500, "Не получилось", esc(said(refusalOf(err))), env);
+    return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
   }
   if (!adapter.scopeOk(tokens)) {
     return page(
       400,
-      "Не хватает разрешения",
-      `Сервис не выдал доступ к списку публикаций. <a href="${loginUrl(platform)}">Войдите ещё раз</a> и оставьте все галочки.`,
+      say("social.scope_missing_title"),
+      say("social.scope_missing", { login: loginUrl(platform) }),
       env,
     );
   }
   const owner = await kvGet(env, `${platform}:owner`);
   if (owner && owner.id !== ownerId) {
-    return page(
-      403,
-      "Это другой аккаунт",
-      "Сайт уже подключён к аккаунту Тёмы. Как сменить аккаунт — в README воркера.",
-      env,
-    );
+    return page(403, say("social.other_account_title"), say("social.other_account"), env);
   }
   if (!owner) await kvPut(env, `${platform}:owner`, { id: ownerId, at: new Date().toISOString() });
   await kvPut(env, `${platform}:tokens`, tokens);
   const status = await syncPlatform(env, platform, "login");
   if (!status.ok)
-    return page(
-      500,
-      "Подключено, но фид не получена",
-      `${esc(said(status))}. Токен сохранён, попробуем снова ночью.`,
-      env,
-    );
+    return page(500, say("social.feed_missing_title"), say("social.feed_missing", { reason: esc(said(status)) }), env);
   ctx.waitUntil(triggerDeploy(env, `${platform} connected`));
   const asked = platform === "youtube" && (request.headers.get("cookie") || "").includes("social_state=youtube.drive.");
   const drive = asked ? ` ${driveLine(tokens.scope)}` : "";
   return page(
     200,
-    "Готово ✅",
-    `${PLATFORM_NAME[platform]} подключён, элементов в фиде: ${status.items}.${drive} Сайт пересоберётся сам, если настроен deploy hook; дальше фид обновляется каждое утро.`,
+    say("social.connected_title"),
+    `${say("social.connected_items", { network: PLATFORM_NAME[platform], items: status.items })}${drive} ${say("social.connected_rebuild")}`,
     env,
   );
 }
@@ -1838,12 +1875,7 @@ async function serve(request, env, ctx, internal = false) {
     if (internal) return null;
     if (env.API_PASSWORD !== "off" && env.DASHBOARD_PASSWORD) return dashGate(env, request);
     if (url.searchParams.get("from") === "admin")
-      return page(
-        503,
-        "Вход не настроен",
-        "У сайта нет привязки к этому воркеру, а пароль здесь выключен: вход начать некому. Порядок включения — docs/DEPLOY.md, «Границы доверия».",
-        env,
-      );
+      return page(503, say("social.login_off_title"), say("social.login_off"), env);
     return new Response(null, {
       status: 302,
       headers: { Location: `${loginUrl(network)}${loginQuery(url.searchParams)}`, "Cache-Control": "no-store" },
@@ -1877,27 +1909,34 @@ async function serve(request, env, ctx, internal = false) {
     const targets = which === "all" ? ALL_FEEDS : ALL_FEEDS.includes(which) ? [which] : [];
     if (!targets.length) return refused("platform", 400);
     const last = await kvGet(env, "refresh:last");
-    if (refreshBusy(last, targets))
-      return json({
-        ok: true,
-        message: `Обновление уже запускали меньше минуты назад (${last.at}) — подождите; итог будет в журнале.`,
-      });
+    if (refreshBusy(last, targets)) return json({ ok: true, message: refuse("social.refresh_busy", { at: last.at }) });
     const at = new Date().toISOString();
     await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
     // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
     // доходит до конца, статус и журнал записываются, итог — в refresh:last и в /status (поле refresh)
+    // the message is a line put together here: a part per network (its warning or its refusal said), then the rebuild
     const work = (async () => {
       const results = [];
+      let synced = false;
       for (const p of targets) {
         const st = await syncPlatform(env, p, "manual");
+        const network = PLATFORM_NAME[p];
+        if (st.ok) synced = true;
         results.push(
-          `${PLATFORM_NAME[p]}: ${st.ok ? `ок (${st.items})${st.warning ? ` — ${st.warning}` : ""}` : said(st)}`,
+          !st.ok
+            ? `${network}: ${said(st)}`
+            : st.warning
+              ? say("social.refresh_synced_warning", { network, items: st.items, warning: said(st.warning) })
+              : say("social.refresh_synced", { network, items: st.items }),
         );
       }
-      const deployed = results.some((r) => r.includes("ок ("))
-        ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`)
-        : false;
-      const message = `${results.join("; ")}. ${deployed ? "Сайт пересобирается." : env.DEPLOY_HOOK_URL ? "Пересборка не запущена: ни одна сеть не обновилась." : "Пересборка не настроена: нет секрета DEPLOY_HOOK_URL."}`;
+      const deployed = synced ? await triggerDeploy(env, `manual refresh: ${targets.join(",")}`) : false;
+      const rebuild = deployed
+        ? say("social.refresh_deploying")
+        : env.DEPLOY_HOOK_URL
+          ? say("social.refresh_not_started")
+          : say("social.refresh_no_hook");
+      const message = `${results.join("; ")}. ${rebuild}`;
       await kvPut(env, "refresh:last", {
         at,
         targets,
@@ -2076,13 +2115,7 @@ async function serve(request, env, ctx, internal = false) {
   if (head === "login" && tail === "threads") {
     const gate = await humanLogin("threads");
     if (gate) return gate;
-    if (!threadsConfigured(env))
-      return page(
-        500,
-        "Threads не настроен",
-        "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.",
-        env,
-      );
+    if (!threadsConfigured(env)) return page(500, say("social.threads_off_title"), say("social.threads_off"), env);
     return handleLogin(env, request, "threads", threadsAuthorize);
   }
   if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
