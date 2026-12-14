@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
-import { REFUSALS, refusalPhrase, spoken, phraseOf } from "../shared/phrases/refusals.mjs";
+import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf, asText, fromText } from "../shared/refusal.mjs";
+import { REFUSALS, refusalPhrase, spoken, phraseOf, say } from "../shared/phrases/refusals.mjs";
 import { placeholders, LOCALES } from "../shared/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -125,6 +125,21 @@ test("слова отказа для воркера, который сам пи�
   assert.equal(phraseOf({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
   assert.equal(phraseOf("plain"), "plain");
   assert.equal(phraseOf(null), null);
+  assert.equal(say("competitors.cards_full", { max: 200 }), "Карточек уже 200: сначала дополните существующие");
+  assert.equal(say("competitors.no_such_code"), "competitors.no_such_code", "нет фразы — сам код, а не пустота");
+});
+
+test("слова с кодом в текстовой колонке базы: JSON кода и параметров туда, отказ обратно; прежний текст как есть", () => {
+  const said = refuse("competitors.cards_full", { max: 200 });
+  const text = asText(said);
+  assert.equal(text, '{"error":"competitors.cards_full","params":{"max":200}}');
+  assert.deepEqual(fromText(text), said);
+  assert.equal(spoken({ detail: fromText(text) }).detail.error, "Карточек уже 200: сначала дополните существующие");
+  for (const old of ["будильник выключен", "", null, "{не json", '{"error":"Слова, а не код"}'])
+    assert.equal(fromText(old), old, `строка до кодов: ${old}`);
+  assert.equal(asText("слова"), "слова");
+  assert.equal(asText(null), null);
+  assert.equal(asText({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
 });
 
 // ---------- the catalog and the code ----------
@@ -183,13 +198,13 @@ const needs = (phrase) =>
     : [...new Set(["n", ...Object.values(phrase).flatMap((form) => placeholders(form))])].sort();
 const LITERAL = /["']([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)["']/g;
 
-/** Every call refuse(code, params) in the services — and of a module's own shorthand with the same two first arguments,
- *  bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
+/** Every call refuse(code, params) in the services — and of say(code, params), and of a module's own shorthand with the
+ *  same two first arguments, bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
 function calls() {
   const found = [];
   for (const file of SERVICES) {
     const src = read(file);
-    for (const m of src.matchAll(/\b(?:refuse|bad)\(/g)) {
+    for (const m of src.matchAll(/\b(?:refuse|bad|say)\(/g)) {
       const [first = "", second] = argsOf(src, m.index + m[0].length - 1);
       const codes = [...first.matchAll(LITERAL)].map((c) => c[1]);
       if (!codes.length) continue; // a refusal passed on: refuse(v.error, v.params)

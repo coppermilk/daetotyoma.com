@@ -1,10 +1,12 @@
-// Phrases of the services' refusals (docs/ARCHITECTURE.md, phase 3, step M4). A worker answers { error: code, params }
-// (shared/refusal.mjs); the edge turns the code into a phrase here. One catalog per area and language:
-// shared/phrases/<language>/refusals/<area>.mjs, the area being the part of the code before the dot. A catalog holds
-// phrases only: a string with {placeholders}, or the forms of a language's plural chosen by the parameter `n`
-// ({ one, few, many, other }); what changes the wording beyond a value is a code of its own. A worker imports this
-// module only where it writes for a person itself. tests/refusals.test.mjs keeps the catalog and the code in step: every code a service names has a phrase, every
-// phrase is named by a service, and the parameters are exactly the placeholders.
+// Phrases the services say to a person (docs/ARCHITECTURE.md, phase 3, step M4): refusals first, and also the reasons in a
+// journal, the warnings of a status, the notes and pages a worker writes itself. A worker answers { error: code, params }
+// (shared/refusal.mjs) — under `error` or under any field of its own (`warning`, `detail`) — and the edge turns the code
+// into a phrase here. One catalog per area and language: shared/phrases/<language>/refusals/<area>.mjs, the area being the
+// part of the code before the dot. A catalog holds phrases only: a string with {placeholders}, or the forms of a language's
+// plural chosen by the parameter `n` ({ one, few, many, other }); what changes the wording beyond a value is a code of its
+// own. A worker imports this module only where it writes for a person itself (`say`, `phraseOf`). tests/refusals.test.mjs
+// keeps the catalog and the code in step: every code a service names has a phrase, every phrase is named by a service, and
+// the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
 import ask from "./ru/refusals/ask.mjs";
@@ -118,6 +120,16 @@ export function phraseOf(refusal, locale = DEFAULT_LOCALE) {
   const { error, params } = /** @type {{ error?: unknown, params?: Record<string, unknown> }} */ (refusal);
   return refusalPhrase(error, params, locale) ?? error;
 }
+
+/**
+ * The phrase of a code, for a worker that writes for a person itself (WORKER_EDGES in tests/refusals.test.mjs): a note it
+ * posts on the board, a page it renders, a line of a journal it puts together from several reasons. The code itself when
+ * the catalog has no phrase for it — tests/refusals.test.mjs keeps that from happening.
+ * @param {string} code
+ * @param {Record<string, unknown>} [params]
+ * @param {unknown} [locale]
+ */
+export const say = (code, params = {}, locale = DEFAULT_LOCALE) => refusalPhrase(code, params, locale) ?? code;
 
 /**
  * The parameters of a refusal that lists several problems, each a refusal of its own ({ error, params, problems: [...] },
