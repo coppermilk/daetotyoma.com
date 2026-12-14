@@ -1,11 +1,9 @@
 // Команды реестра — доска команды: заметки, задачи, вопросы на лету, голоса, статусы, архив. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { workerProblem, GO_NAME } from "../html.mjs";
 import { LEVELS as TEAM_LEVELS } from "../team.mjs";
 import { TASK_TYPES } from "../../../shared/org.mjs";
 import {
   ok,
-  fail,
   fromGo,
   BOARD_KINDS,
   BOARD_STATUSES,
@@ -24,7 +22,7 @@ import {
   LINK_PROPS,
   roleOk,
 } from "./core.mjs";
-import { problem } from "./errors.mjs";
+import { problem, workerError } from "./errors.mjs";
 
 export const commands = [
   // ---------- доска команды и команда (workers/go/src/board.mjs, team.mjs; регламент — docs/TEAM.md) ----------
@@ -92,9 +90,7 @@ export const commands = [
       else if (input.archived === "none" || input.archived === "0" || input.archived === false) q.set("archived", "0");
       return ctx.callGo(one ? `/api/board/${one.path}?board=admin` : `/api/board?${q}`).then((r) => {
         if (!(r.ok && r.data && !r.data.error))
-          return r.status === 404 && id
-            ? fail(input.no ? "Нет задачи с таким номером" : "Нет такой заметки")
-            : fromGo(r);
+          return r.status === 404 && id ? problem(input.no ? "task_not_found" : "note_not_found") : fromGo(r);
         // уровень — фильтр на стороне Pages (у воркера его нет): маленькие списки
         if (!id && TEAM_LEVELS.includes(input.level))
           return ok({ ...r.data, notes: (r.data.notes || []).filter((n) => n.level === input.level) });
@@ -150,8 +146,7 @@ export const commands = [
       if (Number(input.no) > 0) {
         // ответ в тред задачи по номеру: id задачи — у воркера (задача по №)
         const t = await ctx.callGo(`/api/board/task/${Number(input.no)}?board=admin`);
-        if (!t.data?.note)
-          return fail(t.status === 404 ? "Нет задачи с таким номером" : t.data?.error || workerProblem(t, GO_NAME));
+        if (!t.data?.note) return t.status === 404 ? problem("task_not_found") : workerError("go", t, null);
         parent = t.data.note.id;
       }
       /** @type {Record<string, any>} */
@@ -187,9 +182,7 @@ export const commands = [
         headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
         body: JSON.stringify(body),
       });
-      return r.data?.note
-        ? ok({ ...r.data, code: r.status })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.note ? ok({ ...r.data, code: r.status }) : workerError("go", r);
     },
     summary: (d) => (d.existing ? `Уже есть: ${noteLabel(d.note)}` : `Записано: ${noteLabel(d.note)}`),
   },
@@ -231,7 +224,7 @@ export const commands = [
         }),
       });
       const q = r.data;
-      if (!q?.note) return fail(q?.error || workerProblem(r, GO_NAME), q);
+      if (!q?.note) return workerError("go", r);
       const base = {
         question: q.note,
         to: String(input.to || "")

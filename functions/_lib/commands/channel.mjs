@@ -1,6 +1,5 @@
 // Команды реестра — канал Telegram: черновики и согласование постов, опросы, правки канала. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { workerProblem, GO_NAME } from "../html.mjs";
 import {
   readReports,
   splitFeed,
@@ -18,8 +17,8 @@ import {
   POLLS_PER_WEEK,
   QUESTION_LIMIT,
 } from "../../../shared/tgpoll.mjs";
-import { ok, fail, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
-import { problem, workerFailed } from "./errors.mjs";
+import { ok, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
 
 export const commands = [
   {
@@ -70,7 +69,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.review ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `${d.review.id}: ${d.review.verdict === "yes" ? "да — юзербот опубликует" : `нет — ${d.review.reason}`}`,
@@ -98,7 +97,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.review ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.review ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.review.id}: «да» отозвано — ${d.review.reason}; в канал не выйдет`,
   },
@@ -137,7 +136,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.draft.id}: текст принят, новый rev ${d.draft.rev}`,
   },
@@ -168,7 +167,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.draft.id}: черновик из архива собран, ждёт «да» — post_approve с rev ${d.draft.rev}`,
   },
@@ -209,7 +208,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `${d.draft.id}: опрос «${d.draft.question}» (${d.draft.options.length} вар.) ждёт «да» — post_approve с rev ${d.draft.rev}`,
@@ -242,7 +241,7 @@ export const commands = [
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
       if (draftMsg !== null) {
         const found = await findDraftMessage(ctx, draftMsg);
-        if (found.error) return fail(found.error);
+        if (found.failed) return found.failed;
       }
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
@@ -255,7 +254,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.draft ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.draft.id}: текстовый пост ждёт «да» — post_approve с rev ${d.draft.rev}`,
   },
@@ -275,7 +274,7 @@ export const commands = [
         ctx.callGo(`/api/inbox/${REPORT_KIND}?limit=50`),
         ctx.callGo("/api/tg-edits"),
       ]);
-      if (!built) return fail("фид /tgedit.json сборки не прочитан");
+      if (!built) return problem("tgedit_feed_missing");
       // правки audience-head (№499) лежат в базе воркера, не в сборке: к пакетам сборки их добавляем, ломаный или с чужим id — отбрасываем.
       // Сбой воркера не должен ронять фид: пакеты сборки отдаются как есть
       const taken = new Set(built.packages.map((p) => p.id));
@@ -327,7 +326,7 @@ export const commands = [
           ...actorBody(ctx),
         }),
       });
-      return r.data?.edit ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.edit ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `пакет ${d.edit.id}: правка поста ${d.edit.post} встала в фид, юзербот применит её один раз (итог — в tgedit)`,

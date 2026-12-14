@@ -155,9 +155,10 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 Отказ команды — код и параметры: `{ ok: false, code, params, error, data }`. `code` говорит, что случилось (`no_role`,
 `review_only`, `worker_auth`, `worker_platform_limit`, `worker_refused`, …), `error` — та же причина русской фразой; фразы
 собирает словарь `commands/errors.mjs` (`ERRORS`, `problem(код, параметры)`), причины «воркер не ответил как надо» — один список
-`WORKER_PROBLEMS` в `functions/_lib/html.mjs` (код и фраза из одного условия). Отказ воркера его же словами — `worker_refused`
-(текст в `params.message`); отказ, у которого пока есть только фраза (`fail("…")`), получает код `message`. Новая ошибка —
-код в `ERRORS`, а не фраза в команде: `tests/errors.test.mjs` не даёт числу отказов без кода расти (сейчас их 119). В ответе
+`WORKER_PROBLEMS` в `functions/_lib/html.mjs` (код и фраза из одного условия). Отказ воркера приходит кодом каталога отказов
+(`board.task_not_found`, фраза — `shared/phrases/ru/refusals/<область>.mjs`); отказ прежнего вида, одним текстом, — `worker_refused`
+(текст в `params.message`). Отказов одной фразой в командах нет: новая ошибка — код в `ERRORS` и `problem(код, параметры)`, отказ
+воркера — `workerError`, правило из `shared/` — `ruleRefused`; `tests/errors.test.mjs` не даёт вернуться `fail("…")`. В ответе
 `/admin/api/<команда>` код и параметры лежат рядом с `error`, в ответе инструмента MCP — в `_meta["daetotyoma.com/error"]`.
 
 Три представления одной команды:

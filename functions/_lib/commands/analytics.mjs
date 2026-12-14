@@ -10,7 +10,6 @@ import {
   NAME_RE,
   SHORT_ADDRESS_RE,
   ok,
-  fail,
   lastDrafts,
   fromGo,
   fromSocial,
@@ -28,7 +27,7 @@ import {
   NET_NAMES,
   GROWTH_DAYS,
 } from "./core.mjs";
-import { workerFailed } from "./errors.mjs";
+import { problem, workerFailed } from "./errors.mjs";
 
 export const commands = [
   {
@@ -46,7 +45,7 @@ export const commands = [
     run: async (ctx, input = {}) => {
       const days = Math.min(Math.max(Number(input.days) || 90, 1), 730);
       const [data, ig] = await Promise.all([ctx.assets("/admin/data.json"), ctx.callSocial("/instagram/account.json")]);
-      if (!data) return fail("В сборке сайта нет /admin/data.json");
+      if (!data) return problem("build_file_missing", { path: "/admin/data.json" });
       const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
       const networks = (data.nets || []).map((n) => ({
         id: n.id,
@@ -169,7 +168,7 @@ export const commands = [
         ctx.callSocial("/instagram/account.json"),
         ctx.callGo(`/api/inbox/${MAIL_KIND}?limit=500`).then(fromGo),
       ]);
-      if (!b.ok && !t.ok) return fail(b.error);
+      if (!b.ok && !t.ok) return { ...b, data: null };
       const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
       return ok({
         days,
@@ -229,7 +228,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const j = await ctx.assets("/admin/videos.json");
-      if (!j) return fail("В сборке сайта нет /admin/videos.json");
+      if (!j) return problem("build_file_missing", { path: "/admin/videos.json" });
       const q = lower(input.q);
       let rows = (j.videos || []).filter(
         (r) =>
@@ -259,7 +258,7 @@ export const commands = [
     schema: z.object({ id: z.string().describe("Код ссылки, id ролика или название") }),
     run: async (ctx, { id } = /** @type {any} */ ({})) => {
       const j = await ctx.assets("/admin/videos.json");
-      if (!j) return fail("В сборке сайта нет /admin/videos.json");
+      if (!j) return problem("build_file_missing", { path: "/admin/videos.json" });
       const key = lower(id);
       // имена коротких ссылок ролика по сетям — чистая функция от сети и id, базы не нужно (как videoSlug в воркере go)
       const withLinks = async (r, extra = {}) => {
@@ -292,7 +291,7 @@ export const commands = [
           pin.sketch && (j.videos || []).find((r) => r.key === pin.sketch.key && r.by?.pinterest?.id === pin.id);
         return row ? withLinks(row) : ok({ pin, sketch: null, reason: pin.sketch_reason });
       }
-      return fail(`Скетч «${text(id)}» не найден`);
+      return problem("sketch_not_found", { id: text(id) });
     },
   },
   {
@@ -321,7 +320,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const j = await ctx.assets("/admin/subtitles.json");
-      if (!j) return fail("В сборке сайта нет /admin/subtitles.json");
+      if (!j) return problem("build_file_missing", { path: "/admin/subtitles.json" });
       const q = lower(input.q),
         id = lower(input.id);
       let rows = (j.entries || []).filter(
@@ -402,7 +401,7 @@ export const commands = [
     schema: z.object({ limit: z.int().describe("Сколько постов, новые сверху (по умолчанию 50)").default(50) }),
     run: async (ctx, input = {}) => {
       const j = await ctx.assets("/admin/posts.json");
-      if (!j) return fail("В сборке сайта нет /admin/posts.json");
+      if (!j) return problem("build_file_missing", { path: "/admin/posts.json" });
       const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 1000);
       return ok({
         generated_at: j.generated_at,
@@ -461,10 +460,7 @@ export const commands = [
     run: async (ctx, { name } = /** @type {any} */ ({})) => {
       const n = lower(name);
       if (NAME_RE.test(n)) return ctx.callGo(`/api/links/${n}`).then(fromGo);
-      if (!SHORT_ADDRESS_RE.test(n))
-        return fail(
-          "Имя ссылки — латиница, цифры, дефис и одна косая черта; или её адрес из поста: youtube.daetotyoma.com/ajjd",
-        );
+      if (!SHORT_ADDRESS_RE.test(n)) return problem("link_name_or_address");
       const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // имя по адресу знает только воркер: правило то же, что у редиректа
       return found.ok && found.data?.slug ? ctx.callGo(`/api/links/${found.data.slug}`).then(fromGo) : fromGo(found);
     },
@@ -505,7 +501,7 @@ export const commands = [
     schema: z.object({}),
     run: async (ctx) => {
       const j = await ctx.assets("/admin/links.json");
-      return j ? ok(j) : fail("В сборке сайта нет /admin/links.json");
+      return j ? ok(j) : problem("build_file_missing", { path: "/admin/links.json" });
     },
   },
   {
@@ -549,7 +545,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, { code, codes } = /** @type {any} */ ({})) => {
-      const bad = fail("Код человека — от 8 до 16 шестнадцатеричных знаков");
+      const bad = problem("visitor_code_invalid");
       if (Array.isArray(codes) && codes.length) {
         const list = [...new Set(codes.map(lower))].slice(0, VISITOR_BATCH);
         if (!list.every((c) => /^[a-f0-9]{8,16}$/.test(c))) return bad;
@@ -581,11 +577,7 @@ export const commands = [
       ctx
         .callSocial("/youtube/analytics.json")
         .then((r) =>
-          r.ok && r.data
-            ? ok(r.data)
-            : r.status === 404
-              ? fail("YouTube ещё не подключён к воркеру фидов")
-              : fromSocial(r),
+          r.ok && r.data ? ok(r.data) : r.status === 404 ? problem("youtube_not_connected") : fromSocial(r),
         ),
   },
   {
@@ -624,10 +616,7 @@ export const commands = [
         ctx.callSocial("/telegram/feed.json"),
         ctx.callGo(`/api/inbox/${TG_COMMENTS}?limit=1`),
       ]);
-      if (!(r.ok && r.data))
-        return r.status === 404
-          ? fail("Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)")
-          : fromSocial(r);
+      if (!(r.ok && r.data)) return r.status === 404 ? problem("telegram_not_synced") : fromSocial(r);
       const { counts, source } = commentCounts(inbox);
       const all = (r.data.posts || []).map((p) => ({ ...p, comments: counts?.[p.id] ?? null }));
       const untracked = (p) => (p.links || []).filter((l) => !l.short);
@@ -657,10 +646,7 @@ export const commands = [
       const r = await ctx.callGo(`/api/inbox/tg-comment-texts?limit=1`);
       if (!(r.ok && r.data)) return fromGo(r);
       const last = r.data.history?.[0];
-      if (!last)
-        return fail(
-          "тексты комментариев с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-comment-texts.json), пересылает nas-update",
-        );
+      if (!last) return problem("tg_comment_texts_missing");
       const all = last.body?.comments || [],
         meta = { generated_at: last.body?.generated_at ?? null, received_at: last.received_at };
       const post = Math.round(Number(input.post)) || null;
@@ -696,7 +682,7 @@ export const commands = [
     schema: z.object({}),
     run: async (ctx) => {
       const last = await lastDrafts(ctx);
-      if (last.error) return fail(last.error);
+      if (last.failed) return last.failed;
       const model = (await ctx.callGo("/api/tg-posts")).data;
       const used = new Set(
         [...(model?.drafts || []), ...(model?.decided || [])].map((p) => p.draft?.msg_id).filter(Boolean),
@@ -717,7 +703,7 @@ export const commands = [
     schema: z.object({}),
     run: async (ctx) => {
       const r = await ctx.callSocial("/instagram/account.json");
-      if (!r.ok || !r.data) return r.status === 404 ? fail("Instagram не подключён к воркеру фидов") : fromSocial(r);
+      if (!r.ok || !r.data) return r.status === 404 ? problem("instagram_not_connected") : fromSocial(r);
       const { fetched_at, user, account, history } = r.data;
       return ok({ fetched_at, user: user || null, account: account || null, history: history || [] });
     },
@@ -733,7 +719,7 @@ export const commands = [
     schema: z.object({}),
     run: async (ctx) => {
       const j = await ctx.assets("/admin/audience.json");
-      return j ? ok(j) : fail("В сборке сайта нет /admin/audience.json");
+      return j ? ok(j) : problem("build_file_missing", { path: "/admin/audience.json" });
     },
   },
 ];

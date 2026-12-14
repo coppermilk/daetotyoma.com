@@ -12,8 +12,8 @@ import {
   LIMITS as PLAN_LIMITS,
 } from "../../../shared/plan.mjs";
 import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary } from "../plan.mjs";
-import { ok, fail, text } from "./core.mjs";
-import { problem } from "./errors.mjs";
+import { ok, text } from "./core.mjs";
+import { problem, ruleRefused } from "./errors.mjs";
 
 export const commands = [
   {
@@ -57,11 +57,11 @@ export const commands = [
       show: z.boolean().describe("true — показывать, false — скрыть"),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Страницы сайта показывает и скрывает только Тёма");
+      if (!isFull(ctx.role)) return problem("pages_owner_only");
       const kv = ctx.env?.ADMIN_KV;
-      if (!kv) return fail("У сайта нет привязки KV ADMIN_KV — скрывать некуда (docs/DEPLOY.md)");
+      if (!kv) return problem("pages_no_storage");
       const path = pagePath(input.path);
-      if (!HIDEABLE.includes(path)) return fail(`Эту страницу скрыть нельзя; можно: ${HIDEABLE.join(", ")}`);
+      if (!HIDEABLE.includes(path)) return problem("page_not_hideable", { pages: HIDEABLE.join(", ") });
       const show = input.show === true || input.show === "true" || input.show === "1";
       const now = cleanHidden(await kv.get(HIDDEN_KEY, "json"));
       const next = show ? now.filter((h) => h !== path) : cleanHidden([...now, path]);
@@ -93,13 +93,16 @@ export const commands = [
       try {
         plan = await loadPlan(ctx.env);
       } catch (e) {
-        return fail(`Контент-план не прочитался: ${e.message}`);
+        return problem("plan_unreadable", { message: e.message });
       }
       const sheet = text(input.sheet);
       if (sheet && !plan.sheets.some((s) => s.id === sheet))
-        return fail(
-          `Нет листа «${sheet.slice(0, 20)}»: ${plan.sheets.length ? `есть ${plan.sheets.map((s) => s.id).join(", ")}` : "листов пока нет"}`,
-        );
+        return plan.sheets.length
+          ? problem("plan_sheet_missing", {
+              sheet: sheet.slice(0, 20),
+              sheets: plan.sheets.map((s) => s.id).join(", "),
+            })
+          : problem("plan_sheet_missing_none", { sheet: sheet.slice(0, 20) });
       return ok(
         planView(plan, {
           sheet,
@@ -152,13 +155,13 @@ export const commands = [
       rev: z.int().describe("Версия плана из content_plan; изменился после неё — отказ").optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Контент-план правит только Тёма: что снимать, решает он");
+      if (!isFull(ctx.role)) return problem("plan_owner_only");
       if (!ctx.env?.ADMIN_KV) return problem("no_storage");
       let current;
       try {
         current = await loadPlan(ctx.env);
       } catch (e) {
-        return fail(`Контент-план не прочитался, правка не записана: ${e.message}`);
+        return problem("plan_unreadable_unsaved", { message: e.message });
       }
       const followers = input.sheet === "new" ? await followersNow(ctx) : null;
       let done;
@@ -170,14 +173,14 @@ export const commands = [
             : null,
         });
       } catch (e) {
-        if (e instanceof PlanError) return fail(e.message, { code: e.code });
+        if (e instanceof PlanError) return ruleRefused(e.refusal, { code: e.code });
         throw e;
       }
       if (done.changed) {
         try {
           await savePlan(ctx.env, done.plan);
         } catch (e) {
-          return fail(`Контент-план не записался: ${e.message}`);
+          return problem("plan_unsaved", { message: e.message });
         }
       }
       return ok({

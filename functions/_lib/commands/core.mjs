@@ -12,7 +12,7 @@ import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { writtenAt } from "../cache.mjs";
 import { STATUS_NAMES } from "../board.mjs";
 import { RESOURCES, roleSkillsOf } from "./resources.mjs";
-import { ERRORS, problem, workerFailed, workerRefused } from "./errors.mjs";
+import { problem, workerError, workerFailed, workerRefused, ERRORS } from "./errors.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 /** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
@@ -31,17 +31,12 @@ export const SHORT_ADDRESS_RE = new RegExp(
   `^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`,
 );
 export const ok = (data) => ({ ok: true, data });
-export const fail = (error, data = null) => ({ ok: false, error, data });
 /** Последний файл @draft_tg из входящих (вид tg-drafts): { messages, generated_at, received_at } или { error } с причиной. */
 export async function lastDrafts(ctx) {
   const r = await ctx.callGo("/api/inbox/tg-drafts?limit=1");
-  if (!(r.ok && r.data)) return { error: workerProblem(r, GO_NAME) };
+  if (!(r.ok && r.data)) return { failed: workerFailed("go", r) };
   const last = r.data.history?.[0];
-  if (!last)
-    return {
-      error:
-        "черновики @draft_tg с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-drafts.json), пересылает nas-update",
-    };
+  if (!last) return { failed: problem("tg_drafts_missing") };
   return {
     messages: last.body?.messages || [],
     generated_at: last.body?.generated_at ?? null,
@@ -52,11 +47,10 @@ export async function lastDrafts(ctx) {
 /** Сообщение с медиа в последнем файле @draft_tg: пост с draft_msg_id публикует то же вложение, чужого или пустого id быть не должно. */
 export async function findDraftMessage(ctx, msgId) {
   const last = await lastDrafts(ctx);
-  if (last.error) return last;
+  if (last.failed) return last;
   const m = last.messages.find((x) => x.msg_id === msgId);
-  if (!m)
-    return { error: `draft_msg_id ${msgId}: такого сообщения нет в последнем файле @draft_tg (команда tg_drafts)` };
-  if (!m.media) return { error: `draft_msg_id ${msgId}: у сообщения нет фото или файла — id нужен только для медиа` };
+  if (!m) return { failed: problem("draft_msg_missing", { id: msgId }) };
+  if (!m.media) return { failed: problem("draft_msg_no_media", { id: msgId }) };
   return { message: m };
 }
 
@@ -221,7 +215,7 @@ export const STATUS_WORDS = STATUS_NAMES; // один словарь со стр
 export const noteLabel = (n) => (n?.task_no ? `№${n.task_no}` : `#${n?.id}`);
 export async function boardAction(ctx, input, action, body) {
   const ref = noteRef(input);
-  if (!ref) return fail("Нужен номер задачи (no) или id заметки");
+  if (!ref) return problem("note_ref_required");
   if (!ctx.role) return problem("no_role");
   const voter = agentVoter(ctx);
   const r = await ctx.callGo(`/api/board/${ref.path}/${action}`, {
@@ -231,7 +225,9 @@ export async function boardAction(ctx, input, action, body) {
   });
   return r.data?.note
     ? ok(r.data)
-    : fail(r.data?.error || (r.status === 404 ? "Нет такой заметки" : workerProblem(r, GO_NAME)), r.data);
+    : !r.data?.error && r.status === 404
+      ? problem("note_not_found", {}, r.data)
+      : workerError("go", r);
 }
 export const NO_PROP = z.int().describe("Номер задачи №N (сквозной ряд задач, #384) — вместо id").optional();
 // Тип и связи задачи (№338): правила и проверка — в воркере go (board.mjs → linkFields, linksProblem), здесь только схема входа
@@ -387,12 +383,12 @@ export async function catchupRun(ctx, input = {}) {
   if (no) return no;
   const want = text(input.role).toLowerCase() || ctx.role.id;
   const own = want === ctx.role.id;
-  if (!own && !isFull(ctx.role)) return fail("catchup другой роли смотрит только Тёма: роль получает своё (без role)");
+  if (!own && !isFull(ctx.role)) return problem("catchup_owner_only");
   const r = await ctx.callGo(
     `/api/board/catchup?role=${encodeURIComponent(want)}${own && ctx.role.kind !== "owner" ? "&mark=1" : ""}`,
   );
   if (r.status === 404 && r.data?.error === "not found")
-    return fail("Воркер go ещё не знает /api/board/catchup: дождитесь деплоя воркера");
+    return problem("route_unknown", { path: "/api/board/catchup" });
   const res = fromGo(r);
   if (!res.ok) return res;
   // версия шаблона и хеш регламента считаются здесь, в Pages: текст team://rules — тот же /admin/docs.json, что отдаёт resources/read
@@ -492,8 +488,7 @@ async function eventThread(ctx, id) {
 export async function startRun(ctx, input = {}) {
   const no = roleOk(ctx);
   if (no) return no;
-  if (ctx.role.kind === "owner")
-    return fail("start — старт запуска роли по её токену; Тёма смотрит роль командой catchup (role)");
+  if (ctx.role.kind === "owner") return problem("start_role_only");
   const c = await catchupRun(ctx, {
     prompt_version: input.prompt_version,
     rules_hash: input.rules_hash,
