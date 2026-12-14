@@ -329,9 +329,10 @@ test("воркеры не знают фраз: каталог импортиру
   for (const [file, what] of Object.entries(WORKER_EDGES)) assert.ok(what.trim(), `${file}: что он пишет человеку`);
 });
 
-// Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moves the phrases of refusals out; what
-// stays after it is content the workers write themselves (notes, messages, prompts) and waits for its own steps. The number
-// of a file may only go down: lower it here when a phrase leaves, never raise it.
+// Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moved every word for a person out (refusals,
+// warnings, journals, notes, pages); what stays is not said to anyone: SQL scan comments, logs, board tags, the grammar of
+// input and values stored in data (docs/ARCHITECTURE.md, «М4, последний заход»). The number of a file may only go down:
+// lower it here when a line leaves, never raise it.
 const RUSSIAN_LEFT = {
   "workers/go/src/ask.mjs": 4,
   "workers/go/src/behavior.mjs": 1,
