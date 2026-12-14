@@ -794,9 +794,23 @@ minion2 публикует его как есть. Сборка текста —
   ссылок — `published_at` и `channel_posts`; нет его в снимке, снятом позже 6 ч после «да», — `stuck_at` и заметка `для-audience-head` (ref
   `tg-post-stuck:<id>`); статус `stuck` читается из `stuck_at`, а не из часов. Сбой чтения любого фида — строка в журнале воркера, база не меняется.
 - `GET /api/tg-posts` — `{ drafts: [ждущие: id, title, text, plain, rev, links, cover, status pending, at], decided: [последние 100
-  решений: status yes | stuck | published | no, reason, by, at, published_at, posts], counts: { pending, waiting, stuck } }`
-  (команда `post_drafts`). `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и
-  ещё не вышедшие (`published_at IS NULL`), по `decided_at`, до 20 (`docs/FEEDS.md`).
+  решений: status yes | scheduled | stuck | published | no, reason, by, at, published_at, posts, publish_at], counts: { pending, waiting,
+  stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` есть, только когда что-то запланировано, `waiting` считает и их).
+  `GET /api/tg-posts?feed=1` — публичная часть: `{ version: 2, generated_at, posts }` — согласованные и ещё не вышедшие
+  (`published_at IS NULL`), у которых время выхода пришло (`publish_at IS NULL OR publish_at <= сейчас`), по `decided_at`, до 20
+  (`docs/FEEDS.md`); у элемента с назначенным временем есть `publish_at` (UTC ISO), без него поля нет — юзербот прежней версии лишнее поле
+  пропускает, версия фида не менялась.
+- **Время выхода `publish_at`** (задача №641; команды `post_own`, `post_approve`, `post_text`): необязательное поле тела `POST /api/tg-posts`.
+  Вход — дата и время по Вене `ГГГГ-ММ-ДДTЧЧ:ММ[:СС]` (или с поясом `…Z`, `…+01:00`), в колонке `tg_posts.publish_at` — UTC ISO
+  (`shared/schedule.mjs`, `parsePublishAt`; перевод часов: осенью повторный час — первый, весеннего часа нет — отказ `posts.publish_at_gap`).
+  `400` с кодом отказа (`shared/phrases/ru/refusals/posts.mjs`): не дата (`publish_at_invalid`), раньше «сейчас» (`publish_at_past`),
+  дальше 180 дней вперёд (`publish_at_far`, ровно 180 — можно), у `post_approve` с `verdict: no` (`publish_at_needs_yes`). Это «не раньше»:
+  фид отдаёт пост после «да», когда время пришло, а юзербот забирает его по своему таймеру. В `post_approve` поле перекрывает заданное при
+  `post_own`/`post_text`; в `post_text` пустое поле прежнее время не трогает. Пока время не пришло, пост со `status = 'yes'` в `post_drafts`
+  имеет статус `scheduled` и в `?feed=1` не попадает; из выборок фида и сверки с каналом (`unpublished`) он исключён, поэтому план на
+  полгода не занимает окно в 20 постов. «Не вышел» (`stuck_at`) считается от позднего из `decided_at` и `publish_at`. `post_revoke`
+  запланированного поста снимает «да» без снимка канала (выйти он не мог). Без поля всё как раньше: пост выходит сразу после «да».
+  Индекс `tg_posts_publish` — на дневной лимит и выборки запланированных.
 - `POST /api/tg-posts` с `{ id, rev, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_text`): текст поста блоками (первая строка — заголовок, остальные — тело; пост — ровно этот текст, строку ссылок сайт не ставит: роль пишет её сама «[подпись](адрес)», адреса только из `links` ролика (`checkLinks`, чужой или сырой адрес — `400`), адреса ссылок в лимит знаков не идут; до 800 знаков и 16 строк, пост целиком до 1000 знаков — иначе `400`; эмодзи — токеном `{eN}` (номер карточки `docs/TG-EMOJI.md`, сервер собирает `<tg-emoji>`; `author_html` — итоговый текст) или прежним тегом `<tg-emoji>` с id набора `data/tg-emoji/core.json`, не больше 12, обычный эмодзи — `400` с подсказкой «используй {eN}», ⬇️ — `400`; `basis` — обязательное основание от 20 знаков, хранится в `picks.basis` и видно в `post_drafts`; правила — `shared/tgtext.mjs`, транскрипт ролика проверяет команда на стороне сайта; `403` — не из `POST_APPROVERS`, `400` — пусто или длиннее, `404`/`409` — как у решения; строка хранится в `picks.announce`, пересборка её сохраняет, `rev` меняется).
 - `POST /api/tg-posts` с `{ archive: true, id, basis, actor_id }` → `201 { ok, draft }` (команда `post_archive`, задача №522): ролик со статусом
   `baseline` (записан в первый обход, текст пустой) → `pending`: `title`, `links`, `cover` берутся из свежего `/posts.json`, текст — `composePost`
@@ -818,7 +832,9 @@ minion2 публикует его как есть. Сборка текста —
 - `POST /api/tg-posts` с `{ own: true, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_own`, задача №532):
   текстовый пост без ролика, `kind = 'text'`, id `own-<8 знаков>`, `links` `{}`, `cover` NULL, `title` — первая строка. Проверки —
   `createTextPost`: `403` — `actor_id` не из `TEXT_CREATORS`; `400` — правила `shared/tgtext.mjs` (эмодзи, адреса, до 16 строк), пост
-  длиннее 1000 знаков, основание короче 20; `429` — больше `TEXT_POSTS_PER_DAY` (1) в сутки (считаются `pending` и `yes`). Дальше как у
+  длиннее 1000 знаков, основание короче 20; `429` — больше `TEXT_POSTS_PER_DAY` (1) в сутки (считаются `pending` и `yes`): с `publish_at` — по дню выхода по Вене
+  (`posts.day_taken`, второй пост на другой день при лежащем первом принимается), без него — сутки от создания, как раньше, и пост, назначенный
+  на сегодняшний день по Вене, занимает и это место. Дальше как у
   опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` отказывает (`409`).
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`); `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
