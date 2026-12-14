@@ -12,6 +12,12 @@
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import client from "./ru/admin/client.mjs";
+import clientAccess from "./ru/admin/clientAccess.mjs";
+import clientAutopost from "./ru/admin/clientAutopost.mjs";
+import clientDocs from "./ru/admin/clientDocs.mjs";
+import clientLimit from "./ru/admin/clientLimit.mjs";
+import clientMore from "./ru/admin/clientMore.mjs";
+import clientPlan from "./ru/admin/clientPlan.mjs";
 import nav from "./ru/admin/nav.mjs";
 import shell from "./ru/admin/shell.mjs";
 
@@ -20,6 +26,12 @@ import shell from "./ru/admin/shell.mjs";
 export const ADMIN = {
   ru: {
     client,
+    clientAccess,
+    clientAutopost,
+    clientDocs,
+    clientLimit,
+    clientMore,
+    clientPlan,
     nav,
     shell,
   },
