@@ -29,11 +29,15 @@ import mcp from "./ru/admin/mcp.mjs";
 import nav from "./ru/admin/nav.mjs";
 import oauth from "./ru/admin/oauth.mjs";
 import periods from "./ru/admin/periods.mjs";
+import plan from "./ru/admin/plan.mjs";
+import publish from "./ru/admin/publish.mjs";
 import shell from "./ru/admin/shell.mjs";
 import site from "./ru/admin/site.mjs";
 import skills from "./ru/admin/skills.mjs";
+import today from "./ru/admin/today.mjs";
 import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
+import video from "./ru/admin/video.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
@@ -57,11 +61,15 @@ export const ADMIN = {
     nav,
     oauth,
     periods,
+    plan,
+    publish,
     shell,
     site,
     skills,
+    today,
     ui,
     usage,
+    video,
   },
 };
 /** Languages the admin offers (a catalog for each), in the order of the switch. */
