@@ -35,6 +35,7 @@ import { REFUSALS, refusalPhrase } from "../shared/phrases/refusals.mjs";
 import { SECTIONS, PAGES, SUBPAGES, SUBPAGE_NAMES, navName } from "../functions/_lib/nav.mjs";
 import { when, fmtN } from "../functions/_lib/html.mjs";
 import { keysOfObject } from "./setup/source.mjs";
+import { adminFiles, russianLines, codeWords } from "../scripts/lib/admin-i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -42,7 +43,6 @@ const walk = (dir) =>
   fs
     .readdirSync(path.join(ROOT, dir), { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
-const CYRILLIC_WORD = /[А-Яа-яЁё]+/g;
 
 // ---------- the catalogs ----------
 
@@ -254,29 +254,16 @@ test("inLocale возвращает прежний язык: после отри
 // still written into the code. Step M5 moves them to the catalogs; a number may only go down — lower it here when lines
 // leave, never raise it. What stays at the end is not said to anyone (the grammar of input, values stored in data).
 const ADMIN_RUSSIAN_LEFT = JSON.parse(read("tests/fixtures/admin-russian-left.json"));
-const ADMIN_FILES = () =>
-  ["functions", "public/admin", "src/pages/admin"]
-    .flatMap(walk)
-    .concat(walk("src/lib").filter((f) => /\/admin[^/]*\.ts$/.test(f)))
-    .filter((f) => /\.(m?js|ts|astro)$/.test(f) && !/\/assets\//.test(f))
-    .sort();
-const russianLines = (file) =>
-  read(file)
-    .split("\n")
-    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-    .map((line) => line.replace(/\s+\/\/\s.*$/, ""))
-    .filter((line) => /[А-Яа-яЁё]/.test(line)).length;
-
 test("русского текста в коде админки не прибавляется: счёт по файлам может только уменьшаться", () => {
   const now = Object.fromEntries(
-    ADMIN_FILES()
-      .map((f) => [f, russianLines(f)])
+    adminFiles(ROOT)
+      .map((f) => [f, russianLines(read(f))])
       .filter(([, n]) => n > 0),
   );
   assert.deepEqual(
     now,
     ADMIN_RUSSIAN_LEFT,
-    "стало меньше — уменьшите число в tests/fixtures/admin-russian-left.json; стало больше — фраза должна уйти в каталог",
+    "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — фраза должна уйти в каталог",
   );
 });
 
@@ -294,13 +281,6 @@ after(async () => {
   await preview?.close();
 });
 
-/** Russian words of a pseudo-locale page that came from the code: marked content and the query of the request aside. */
-function codeWords(html, query = "") {
-  const words = new Set(withoutContent(html).match(CYRILLIC_WORD) || []);
-  for (const w of query.match(CYRILLIC_WORD) || []) words.delete(w);
-  return words;
-}
-
 test("страницы админки на псевдоязыке: русских слов из кода не прибавляется (цель шага М5 — ноль)", async () => {
   const now = {};
   for (const p of preview.pages) {
@@ -315,6 +295,6 @@ test("страницы админки на псевдоязыке: русски�
   assert.deepEqual(
     now,
     PSEUDO_LEFT,
-    "стало меньше — уменьшите число в tests/fixtures/admin-pseudo-left.json; стало больше — слово должно прийти из каталога",
+    "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — слово должно прийти из каталога",
   );
 });
