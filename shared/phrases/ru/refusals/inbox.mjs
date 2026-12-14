@@ -36,4 +36,19 @@ export default {
   kind_unknown: "вид: один из {kinds}",
   path_invalid: "PUT /api/inbox/<project>/<вид>",
   rate_limited: "вид {kind}: не больше {max} сообщений в час",
+  // about_* — what a kind of message is about (`about` in the list of kinds, GET /api/inbox)
+  about_tgedit_report:
+    "итог редактора канала minion2 (tgedit_report.json): какие пакеты /tgedit.json движок прошёл и что в них применено, пропущено, упало",
+  about_mail_in:
+    "новое письмо на почту сайта (апплет IFTTT): только время и домен отправителя — без адреса, темы и текста",
+  about_video_new:
+    "новый ролик в TikTok, YouTube или Instagram (апплет IFTTT): синхронизировать эту сеть и пересобрать сайт",
+  about_tg_comments:
+    "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
+  about_tg_comment_texts:
+    "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
+  about_tg_drafts:
+    "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+  about_post_drafts:
+    "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };

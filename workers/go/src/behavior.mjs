@@ -237,32 +237,20 @@ function goalsOf(env) {
   const d = LINK_DOMAIN.replace(/\./g, "\\."),
     site = SITE_URL;
   const sub = (word) => new RegExp(`^https?://${word}\\.${d}/?(\\?|$)`, "i");
+  // a goal is its key in the answer: the site names it (GOAL_TITLES in functions/_lib/site.mjs)
   return [
-    { key: "brief", title: "Отправить бриф", test: (u) => u === BRIEF_SENT },
-    { key: "contact", title: "Написать на почту", test: (u) => /^mailto:/i.test(u) },
-    {
-      key: "telegram",
-      title: "Перейти в Telegram",
-      test: (u) => sub("telegram").test(u) || /^https?:\/\/t\.me\//i.test(u),
-    },
-    { key: "tiktok", title: "Перейти в TikTok", test: (u) => sub("tiktok").test(u) || /tiktok\.com\/@/i.test(u) },
-    { key: "youtube", title: "Перейти на YouTube", test: (u) => sub("youtube").test(u) || /youtube\.com\/@/i.test(u) },
-    {
-      key: "letterboxd",
-      title: "Открыть фильм на Letterboxd",
-      test: (u) => sub("letterboxd").test(u) || /letterboxd\.com\//i.test(u),
-    },
+    { key: "brief", test: (u) => u === BRIEF_SENT },
+    { key: "contact", test: (u) => /^mailto:/i.test(u) },
+    { key: "telegram", test: (u) => sub("telegram").test(u) || /^https?:\/\/t\.me\//i.test(u) },
+    { key: "tiktok", test: (u) => sub("tiktok").test(u) || /tiktok\.com\/@/i.test(u) },
+    { key: "youtube", test: (u) => sub("youtube").test(u) || /youtube\.com\/@/i.test(u) },
+    { key: "letterboxd", test: (u) => sub("letterboxd").test(u) || /letterboxd\.com\//i.test(u) },
     {
       key: "video",
-      title: "Открыть ролик по короткой ссылке",
       test: (u) => new RegExp(`^https?://(tiktok|youtube|instagram|pinterest)\\.${d}/[a-z0-9]{6,12}`, "i").test(u),
     },
-    { key: "donate", title: "Поддержать через Revolut", test: (u) => /^https?:\/\/(www\.)?revolut\.me\//i.test(u) },
-    {
-      key: "site",
-      title: "Со «Ссылок» на сайт",
-      test: (u, host) => host.startsWith("link.") && u.startsWith(`${site}/`),
-    },
+    { key: "donate", test: (u) => /^https?:\/\/(www\.)?revolut\.me\//i.test(u) },
+    { key: "site", test: (u, host) => host.startsWith("link.") && u.startsWith(`${site}/`) },
   ];
 }
 
@@ -501,7 +489,6 @@ export async function behaviorStats(env, days = 30) {
       const visitors = new Set(hits.map((c) => c.visitor)).size;
       return {
         key: g.key,
-        title: g.title,
         clicks: hits.length,
         visitors,
         conversion: totals?.visitors ? visitors / totals.visitors : null,

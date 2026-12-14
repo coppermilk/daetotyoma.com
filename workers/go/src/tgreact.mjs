@@ -8,6 +8,7 @@
 import { SOCIAL_URL } from "../../../shared/site.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 export const TG_REACT = {
   minAgeMs: 24 * 3_600_000, // через 24 ч после поста
@@ -15,7 +16,7 @@ export const TG_REACT = {
   addressee: "audience-head",
   refPrefix: "tg-zero-reactions:",
   voter: "system:board",
-  author: "Доска",
+  author: say("tgreact.note_author"),
 };
 
 /** Посты фида, которым нужна заметка: в момент снимка (fetched_at) им от суток до трёх, есть просмотры, реакций 0. Чистая функция. */
@@ -35,11 +36,14 @@ export function zeroReactionPosts(feed, o = TG_REACT) {
 
 /** Текст заметки: номер поста, ссылка, просмотры и реакции с моментом снимка — числа из фида, без оценок сверх правила. */
 export function zeroReactionText(p, fetchedAt) {
-  return (
-    `Пост ${p.id} в канале — 0 реакций через 24 ч (правило канала: 0 реакций — плохой пост).\n` +
-    `${p.url || ""}\nВышел: ${p.date}. Просмотры: ${p.views}. Реакции: 0. Снимок фида: ${fetchedAt} (инструмент telegram).\n` +
-    `Разбор — ответом в этот тред.`
-  );
+  // a note the worker posts on the board itself (the board speaks Russian): it says the phrase
+  return say("tgreact.note_zero_reactions", {
+    id: p.id,
+    url: p.url || "",
+    date: p.date,
+    views: p.views,
+    fetched_at: fetchedAt,
+  });
 }
 
 /** Обход: фид → заметки (INSERT OR IGNORE по ref) → сигнал адресату по каждой новой. Возвращает id созданных заметок. Никогда не бросает. */

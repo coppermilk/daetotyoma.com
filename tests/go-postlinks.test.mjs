@@ -16,6 +16,7 @@ import { linkMatches } from "../shared/linksearch.mjs";
 import { command } from "../functions/_lib/commands.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
 import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -159,11 +160,30 @@ test("checkLine: числа обхода; без фида канала — та�
     post_links: 124,
     missing: [{ post: 1, href: "x" }],
   };
-  assert.equal(
+  // the summary is coded words with the numbers of the check; the edge (call() of the site) says the line under `line`
+  assert.deepEqual(
     checkLine(c),
+    refuse("postlinks.check_line", {
+      at: "2026-12-02T03:45:00.000Z",
+      links: 202,
+      broken: 0,
+      posts: 200,
+      post_links: 124,
+      missing: 1,
+    }),
+  );
+  assert.equal(
+    spoken({ line: checkLine(c) }).line,
     "Сверка ссылок 2026-12-02T03:45:00.000Z: ссылок в базе 202, с неверным адресом — 0; в постах канала (200 постов фида) коротких ссылок 124, без записи в базе — 1",
   );
-  assert.match(checkLine({ ...c, feed: false }), /фид канала не ответил — ссылки постов не сверены$/);
+  assert.deepEqual(
+    checkLine({ ...c, feed: false }),
+    refuse("postlinks.check_line_no_feed", { at: "2026-12-02T03:45:00.000Z", links: 202, broken: 0 }),
+  );
+  assert.match(
+    spoken({ line: checkLine({ ...c, feed: false }) }).line,
+    /фид канала не ответил — ссылки постов не сверены$/,
+  );
 });
 
 test("дефект №418: ссылка ролика из поста есть в базе до первого перехода, с датой ролика", { skip }, async () => {
@@ -238,7 +258,7 @@ test(
         "ссылка старого поста остаётся ссылкой поста",
       );
       const list = await t.call("https://go.daetotyoma.com/api/links", AUTH).then((r) => r.json());
-      assert.equal(list.check.line, bad.check.line, "последняя сверка — в списке ссылок, оттуда её берёт MCP");
+      assert.deepEqual(list.check.line, bad.check.line, "последняя сверка — в списке ссылок, оттуда её берёт MCP");
     } finally {
       t.done();
     }
@@ -382,6 +402,27 @@ test("крон: обход ссылок — в запуск на 45-й мину�
     t.done();
   }
 });
+
+test(
+  "срез «устройство · ОС» ссылки: воркер отдаёт ключ устройства, страница ссылки называет его словами",
+  { skip },
+  async () => {
+    const t = await setup([]);
+    try {
+      assert.equal((await t.call("https://youtube.daetotyoma.com/ajjd", PHONE)).status, 302);
+      const d = await t.call("https://go.daetotyoma.com/api/links/youtube-ajjd", AUTH).then((r) => r.json());
+      assert.match(d.by_device_os[0].key, /^phone · /, "в ответе воркера — ключ устройства");
+      const { linkDetail } = await import("../functions/_lib/links.mjs");
+      const html = await linkDetail({ d }).text();
+      assert.ok(
+        html.includes(`<td>${d.by_device_os[0].key.replace(/^phone/, "телефон")}</td>`),
+        "на странице — словами",
+      );
+    } finally {
+      t.done();
+    }
+  },
+);
 
 test("команда link: имя — как раньше, адрес из поста — через поиск воркера; links и sync_links несут строку сверки", async () => {
   const calls = [];

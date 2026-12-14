@@ -146,6 +146,14 @@ ${
   );
 }
 
+/** A device with its OS as the go worker counts them (by_device_os): the device is its key — "phone · iOS 17" → "телефон · iOS 17". */
+export const deviceOsName = (k) => {
+  const text = String(k),
+    at = text.indexOf(" · ");
+  const device = at < 0 ? text : text.slice(0, at);
+  return `${Object.hasOwn(DEVICE_NAMES, device) ? DEVICE_NAMES[device] : device}${at < 0 ? "" : text.slice(at)}`;
+};
+
 export function linkDetail({ d }) {
   const hours = (d.by_hour || []).map((x) => ({ ...x, tick: String(x.h) }));
   const days = (d.by_day_vienna || []).map((x) => ({ ...x, tick: x.d.slice(8, 10) + "." + x.d.slice(5, 7) }));
@@ -182,7 +190,7 @@ ${sampleN ? `<table class="share"><tr><th>В первые</th><th class="num">П
 <div class="card"><h2 class="first">Страны</h2>${topTable(d.by_country, countryName, n, "Страна")}</div>
 <div class="card"><h2 class="first">Города</h2>${topTable(d.by_city, (k) => k, n, "Город")}</div>
 <div class="card"><h2 class="first">Часовые пояса</h2>${topTable(d.by_tz, (k) => k, n, "Пояс")}</div>
-<div class="card"><h2 class="first">Устройства и ОС</h2>${topTable(d.by_device_os, (k) => k, n, "Устройство")}</div>
+<div class="card"><h2 class="first">Устройства и ОС</h2>${topTable(d.by_device_os, deviceOsName, n, "Устройство")}</div>
 <div class="card"><h2 class="first">Модели</h2>${topTable(d.by_model, (k) => k, n, "Модель")}</div>
 <div class="card"><h2 class="first">Браузеры</h2>${topTable(d.by_browser, (k) => k, n, "Браузер")}</div>
 <div class="card"><h2 class="first">Операторы и провайдеры</h2>${topTable(d.by_isp, (k) => k, n, "Оператор")}</div>
