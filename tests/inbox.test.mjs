@@ -100,8 +100,10 @@ test("разбор: разрешённый вид проходит, неизве
   );
   assert.equal(validateMessage({ body: REPORT }, "minion2-nas", "emoji-catalog").status, 422);
   assert.equal(validateMessage({ body: REPORT }, "minion2-nas", "Плохой вид").status, 400);
-  assert.match(validateMessage({ body: { generated_at: "x" } }, "minion2-nas", REPORT_KIND).error, /body\.v/);
-  assert.match(validateMessage({ body: [REPORT] }, "minion2-nas", REPORT_KIND).error, /объект/);
+  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  const noVersion = validateMessage({ body: { generated_at: "x" } }, "minion2-nas", REPORT_KIND);
+  assert.deepEqual([noVersion.error, noVersion.params], ["inbox.version_invalid", { version: 1 }]);
+  assert.equal(validateMessage({ body: [REPORT] }, "minion2-nas", REPORT_KIND).error, "inbox.body_required");
   assert.equal(
     validateMessage({ body: { v: 1, pad: "x".repeat(BODY_LIMIT) } }, "minion2-nas", REPORT_KIND).status,
     413,

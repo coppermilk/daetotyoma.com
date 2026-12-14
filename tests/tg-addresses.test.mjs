@@ -8,13 +8,20 @@ import { NAME_RE } from "../shared/linknames.mjs";
 import { checkPackage } from "../shared/tgedit.mjs";
 
 test("хост go. в тексте — отказ", () => {
+  // отказ правила — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
   const [e] = checkAddresses("сотрудничество: go.daetotyoma.com/tg-collabs?s=tg-post");
-  assert.match(e, /хост go\. людям не показываем/);
+  assert.deepEqual(e, { error: "tgtext.address_go_host", params: { address: "go.daetotyoma.com/tg-collabs" } });
 });
 
 test("адрес ролика с кодом — отказ, с читаемым именем — можно", () => {
-  assert.match(checkAddresses("смотри tiktok.daetotyoma.com/jb4nw3g")[0], /код ролика/);
-  assert.match(checkAddresses("смотри https://pinterest.daetotyoma.com/5u95ysg2z")[0], /код ролика/);
+  assert.deepEqual(checkAddresses("смотри tiktok.daetotyoma.com/jb4nw3g")[0], {
+    error: "tgtext.address_is_code",
+    params: { address: "tiktok.daetotyoma.com/jb4nw3g" },
+  });
+  assert.deepEqual(checkAddresses("смотри https://pinterest.daetotyoma.com/5u95ysg2z")[0], {
+    error: "tgtext.address_is_code",
+    params: { address: "pinterest.daetotyoma.com/5u95ysg2z" },
+  });
   assert.deepEqual(checkAddresses("смотри tiktok.daetotyoma.com/odna-krasavitsa"), []);
   assert.deepEqual(checkAddresses("смотри instagram.daetotyoma.com/chast и daetotyoma.com/collabs/?s=tg-post"), []);
 });
@@ -26,7 +33,10 @@ test("короткое слово с цифрой не код, чужой хос
 test("post_text/tgedit_edit проверяют адреса через checkAuthorLine", () => {
   const r = checkAuthorLine("новый скетч youtube.daetotyoma.com/6vk4hdd");
   assert.equal(r.markup, null);
-  assert.match(r.errors[0], /код ролика/);
+  assert.deepEqual(r.errors[0], {
+    error: "tgtext.address_is_code",
+    params: { address: "youtube.daetotyoma.com/6vk4hdd" },
+  });
 });
 
 test("пакеты №539: ссылки ведут на читаемое имя без цифр, код заменяется на тот же хост", () => {
