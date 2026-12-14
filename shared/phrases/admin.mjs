@@ -13,6 +13,7 @@ import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
 import audience from "./ru/admin/audience.mjs";
+import board from "./ru/admin/board.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
@@ -26,6 +27,7 @@ import connections from "./ru/admin/connections.mjs";
 import feeds from "./ru/admin/feeds.mjs";
 import grants from "./ru/admin/grants.mjs";
 import growth from "./ru/admin/growth.mjs";
+import kanban from "./ru/admin/kanban.mjs";
 import labels from "./ru/admin/labels.mjs";
 import links from "./ru/admin/links.mjs";
 import mcp from "./ru/admin/mcp.mjs";
@@ -35,12 +37,15 @@ import periods from "./ru/admin/periods.mjs";
 import plan from "./ru/admin/plan.mjs";
 import publish from "./ru/admin/publish.mjs";
 import router from "./ru/admin/router.mjs";
+import search from "./ru/admin/search.mjs";
 import shell from "./ru/admin/shell.mjs";
 import site from "./ru/admin/site.mjs";
 import sitePages from "./ru/admin/sitePages.mjs";
 import skills from "./ru/admin/skills.mjs";
 import status from "./ru/admin/status.mjs";
 import today from "./ru/admin/today.mjs";
+import tools from "./ru/admin/tools.mjs";
+import triggers from "./ru/admin/triggers.mjs";
 import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
 import versions from "./ru/admin/versions.mjs";
@@ -53,6 +58,7 @@ export const ADMIN = {
   ru: {
     access,
     audience,
+    board,
     client,
     clientAccess,
     clientAutopost,
@@ -66,6 +72,7 @@ export const ADMIN = {
     feeds,
     grants,
     growth,
+    kanban,
     labels,
     links,
     mcp,
@@ -75,12 +82,15 @@ export const ADMIN = {
     plan,
     publish,
     router,
+    search,
     shell,
     site,
     sitePages,
     skills,
     status,
     today,
+    tools,
+    triggers,
     ui,
     usage,
     versions,
