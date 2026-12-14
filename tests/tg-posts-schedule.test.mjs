@@ -518,3 +518,16 @@ test(
     });
   },
 );
+
+test("№641: описания post_own, post_text, post_approve, post_drafts и post_revoke учат ставить publish_at", async () => {
+  const { COMMANDS } = await import("../functions/_lib/commands.mjs");
+  for (const name of ["post_own", "post_text", "post_approve", "post_drafts", "post_revoke"]) {
+    const d = COMMANDS.find((c) => c.name === name)?.description ?? "";
+    assert.match(d, /publish_at/, `${name}: нет publish_at`);
+    assert.match(d, /2026-12-18T18:00/, `${name}: нет примера по Вене`);
+    assert.match(d, /180 дней/, `${name}: нет границы`);
+    assert.match(d, /scheduled/, `${name}: нет статуса scheduled`);
+    assert.match(d, /post_revoke/, `${name}: нет переноса`);
+    assert.match(d, /по дню publish_at/, `${name}: нет лимита по дню`);
+  }
+});
