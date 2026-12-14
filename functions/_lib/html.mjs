@@ -11,6 +11,7 @@ import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
 import { ASSETS_V } from "./assets.gen.mjs";
 import { phrasesSrc } from "./client-phrases.mjs";
+import { ARROW } from "./arrow.mjs";
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
@@ -51,9 +52,8 @@ export const countryName = (code) => {
 // (src/pages/admin/**/*.astro, src/pages/developers.astro) импортируют их отсюда — меню и вид везде одинаковые.
 export { SECTIONS, sectionOf, pageOf, href, HOME } from "./nav.mjs";
 
-/** Стрелка «наружу» инлайновым SVG, а не символом ↗ (телефоны рисуют символ эмодзи-картинкой; решение Тёмы «без эмодзи»). */
-export const ARROW =
-  '<svg class="arrow" width="0.78em" height="0.78em" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
+// the "outward" arrow lives in a module without imports (arrow.mjs): the MCP App windows import it from there
+export { ARROW };
 /** Общий файл стилей и скрипт оболочки (поиск по ⌘K, клавиши, несохранённое): public/admin/assets/, адрес с версией по содержимому
  *  (functions/_lib/assets.gen.mjs пишет scripts/admin-assets.mjs при сборке) — кэшируется надолго и не устаревает после деплоя. */
 export const STYLE_LINK = `<link rel="stylesheet" href="/admin/assets/admin.css?v=${ASSETS_V.css}">`;
@@ -62,8 +62,8 @@ export const STYLE_LINK = `<link rel="stylesheet" href="/admin/assets/admin.css?
  *  в admin.css (tests/admin-assets.test.mjs сверяет): иначе файл скачается дважды. */
 export const FONT_FILES = ["inter-cyrillic", "inter-latin", "jetbrains-mono-cyrillic", "jetbrains-mono-latin"];
 export const FONT_V = "1";
-// четыре тега записаны строкой, а не через map(): сборщик окон MCP (src/mcp-apps) берёт из этого модуля только ARROW и должен суметь
-// выбросить остальное — вызов функции на верхнем уровне он считает побочным эффектом и оставил бы <link> в окне (tests/mcp-apps.test.mjs)
+// the four tags are written as one string, with no call at the top level of the module (the MCP App windows once bundled this
+// module and kept such calls as side effects; they now take only the arrow, from arrow.mjs)
 const preloadFont = '<link rel="preload" as="font" type="font/woff2" href="/admin/assets/';
 export const HEAD_ASSETS = `${preloadFont}inter-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}inter-latin.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-cyrillic.woff2?v=${FONT_V}" crossorigin>${preloadFont}jetbrains-mono-latin.woff2?v=${FONT_V}" crossorigin>${STYLE_LINK}<script src="/admin/assets/admin.js?v=${ASSETS_V.js}" defer></script>`;
 /** The shared head of a page in the language it is drawn in: the phrases of the client scripts first (functions/_lib/client-phrases.mjs),
