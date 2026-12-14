@@ -6,6 +6,7 @@
 // с меткой tg-post (postPlacement). Строка из post_links не удаляется: фид отдаёт только последние посты, а ссылка в старом посте
 // остаётся ссылкой поста. Итог обхода — одна строка link_check: её отдают GET /api/links и POST /api/sync, оттуда она идёт в MCP.
 import { SOCIAL_URL } from "../../../shared/site.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const POST_LINKS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS post_links (slug TEXT PRIMARY KEY, post INTEGER NOT NULL, seen_at TEXT NOT NULL)",
@@ -92,10 +93,18 @@ export async function syncPostLinks(env, resolve, o = {}) {
 
 /** Итог сверки одной строкой — её читают люди и роли в MCP (команды links и sync_links). Только числа обхода. */
 export function checkLine(c) {
-  const posts = c.feed
-    ? `в постах канала (${c.posts} постов фида) коротких ссылок ${c.post_links}, без записи в базе — ${c.missing.length}`
-    : "фид канала не ответил — ссылки постов не сверены";
-  return `Сверка ссылок ${c.at}: ссылок в базе ${c.links}, с неверным адресом — ${c.broken.length}; ${posts}`;
+  // coded words with the numbers as parameters: the edge (call() of the site) turns them into the line under the field of
+  // their own (`line`, the code alongside in `line_code`)
+  return c.feed
+    ? refuse("postlinks.check_line", {
+        at: c.at,
+        links: c.links,
+        broken: c.broken.length,
+        posts: c.posts,
+        post_links: c.post_links,
+        missing: c.missing.length,
+      })
+    : refuse("postlinks.check_line_no_feed", { at: c.at, links: c.links, broken: c.broken.length });
 }
 
 export async function saveCheck(env, check) {

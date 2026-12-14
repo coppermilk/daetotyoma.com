@@ -27,6 +27,7 @@ import mcpcalls from "./ru/refusals/mcpcalls.mjs";
 import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
 import plan from "./ru/refusals/plan.mjs";
+import postlinks from "./ru/refusals/postlinks.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
 import publish from "./ru/refusals/publish.mjs";
 import slots from "./ru/refusals/slots.mjs";
@@ -38,6 +39,7 @@ import team from "./ru/refusals/team.mjs";
 import tgedits from "./ru/refusals/tgedits.mjs";
 import tgpoll from "./ru/refusals/tgpoll.mjs";
 import tgposts from "./ru/refusals/tgposts.mjs";
+import tgreact from "./ru/refusals/tgreact.mjs";
 import tgtext from "./ru/refusals/tgtext.mjs";
 import threads from "./ru/refusals/threads.mjs";
 import tokens from "./ru/refusals/tokens.mjs";
@@ -67,6 +69,7 @@ export const REFUSALS = {
     oauth,
     org,
     plan,
+    postlinks,
     postreview,
     publish,
     slots,
@@ -78,6 +81,7 @@ export const REFUSALS = {
     tgedits,
     tgpoll,
     tgposts,
+    tgreact,
     tgtext,
     threads,
     tokens,

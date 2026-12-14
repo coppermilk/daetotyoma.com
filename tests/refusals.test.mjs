@@ -295,9 +295,16 @@ test("каталог — только фразы: строка или формы
 // There — and only there — it may turn a code into a phrase. Each such file is named here with what it writes.
 /** @type {Record<string, string>} */
 const WORKER_EDGES = {
-  "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+  "workers/go/src/brief.mjs":
+    "the answer of the public brief form (a visitor and a brand's agent read it as it comes) and the task for Тёма it posts on the board",
   "workers/go/src/connections.mjs":
     "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text",
+  "workers/go/src/index.mjs":
+    "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
+  "workers/go/src/tgposts.mjs":
+    "the notes on the board for the one who decides on a post: built and waiting, stuck in the userbot, «yes» revoked",
+  "workers/go/src/tgreact.mjs":
+    "the note on the board about a post of the channel with no reactions a day after it came out",
   "workers/social/src/autocomment.mjs": "the line of the journal about a decision of the autocomment, with its reason",
   "workers/social/src/autopost.mjs":
     "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal",
@@ -320,9 +327,9 @@ test("воркеры не знают фраз: каталог импортиру
 // of a file may only go down: lower it here when a phrase leaves, never raise it.
 const RUSSIAN_LEFT = {
   "workers/go/src/ask.mjs": 8,
-  "workers/go/src/behavior.mjs": 10,
+  "workers/go/src/behavior.mjs": 1,
   "workers/go/src/board.mjs": 13,
-  "workers/go/src/brief.mjs": 20,
+  "workers/go/src/brief.mjs": 1,
   "workers/go/src/catchup.mjs": 3,
   "workers/go/src/competitors.mjs": 2,
   "workers/go/src/connections.mjs": 5,
@@ -330,19 +337,18 @@ const RUSSIAN_LEFT = {
   "workers/go/src/flow.mjs": 1,
   "workers/go/src/grants.mjs": 2,
   "workers/go/src/hiring.mjs": 8,
-  "workers/go/src/inbox.mjs": 8,
-  "workers/go/src/index.mjs": 36,
+  "workers/go/src/inbox.mjs": 1,
+  "workers/go/src/index.mjs": 32,
   "workers/go/src/limit.mjs": 11,
   "workers/go/src/names.mjs": 1,
-  "workers/go/src/oauth.mjs": 9,
-  "workers/go/src/postlinks.mjs": 3,
+  "workers/go/src/oauth.mjs": 8,
   "workers/go/src/postreview.mjs": 1,
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
   "workers/go/src/team.mjs": 17,
   "workers/go/src/tgedits.mjs": 1,
-  "workers/go/src/tgposts.mjs": 22,
-  "workers/go/src/tgreact.mjs": 7,
+  "workers/go/src/tgposts.mjs": 9,
+  "workers/go/src/tgreact.mjs": 3,
   "workers/go/src/tokens.mjs": 1,
   "workers/go/src/wake.mjs": 33,
   "workers/social/src/autocomment.mjs": 5,

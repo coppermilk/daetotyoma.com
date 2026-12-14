@@ -39,6 +39,7 @@ import {
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
 export const POST_APPROVERS = ["admin", "audience-head"];
@@ -63,7 +64,7 @@ export const FEED_LIMIT = 20;
 /** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
 export const STUCK_MS = 6 * 3_600_000;
 const NETS = STYLE.networks;
-const SYSTEM = { addressee: "audience-head", voter: "system:board", author: "Доска" };
+const SYSTEM = { addressee: "audience-head", voter: "system:board", author: say("tgposts.note_author") };
 
 export const TG_POSTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tg_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, links TEXT NOT NULL, cover TEXT,
@@ -314,22 +315,16 @@ const feedDown = (err, byStatus, byMessage) =>
     ? refuse(byStatus, { status: err.params.status })
     : refuse(byMessage, { message: String(err?.message || err) });
 
-const noteText = (p) =>
-  `Пост о новом ролике «${p.title}» собран и ждёт решения (id ${p.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
-const archiveNoteText = (r) =>
-  `Пост об архивном ролике «${r.title}» собран и ждёт решения (id ${r.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
+// The notes for the one who decides: the worker posts them on the board itself (the board speaks Russian), so it says them.
+const noteText = (p) => say("tgposts.note_new", { title: p.title, id: p.id });
+const archiveNoteText = (r) => say("tgposts.note_archive", { title: r.title, id: r.id });
 const pollNoteText = (r, poll) =>
-  `Опрос «${poll.question}» собран и ждёт решения (id ${r.id}, вариантов ${poll.options.length}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.";
+  say("tgposts.note_poll", { question: poll.question, id: r.id, options: poll.options.length });
 const stuckText = (r, fetchedAt) =>
-  `Пост «${r.title}» (id ${r.id}) согласован ${r.decided_at}, но в канале его нет: снимок канала ${fetchedAt} (инструмент telegram).\n` +
-  "Юзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.";
+  say("tgposts.note_stuck", { title: r.title, id: r.id, decided_at: r.decided_at, fetched_at: fetchedAt });
 
 const revokedText = (r, was, by) =>
-  `«Да» по посту «${r.title}» (id ${r.id}) отозвано (${by}): ${r.reason}.\n` +
-  `Он стоял согласованным с ${was.decided_at}; теперь статус no, из /post-approvals.json ушёл — юзербот его не опубликует.`;
+  say("tgposts.note_revoked", { title: r.title, id: r.id, by, reason: r.reason, decided_at: was.decided_at });
 
 async function notify(env, notes, o) {
   const created = [];
@@ -620,9 +615,7 @@ export async function createPoll(env, input, o = {}) {
   return { status: 201, draft: rowOut(saved) };
 }
 
-const textNoteText = (r) =>
-  `Текстовый пост без ролика собран и ждёт решения (id ${r.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз, без обложки и ссылок; no с причиной — пост не выйдет.";
+const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
 
 /**
  * Текстовый пост без ролика (команда post_own, задача №532): личный пост канала по образцу опроса. Проверки по порядку — кто (403),

@@ -880,7 +880,8 @@ minion2 публикует его как есть. Сборка текста —
 3. **Сверка.** `broken` — ссылки базы, у которых адрес не разбирается, либо у ссылки ролика адрес или имя — не от её ролика;
    `missing` — короткие адреса постов, у которых нет записи в базе. Итог — одна строка `link_check`:
    `{ at, links, broken: [{ slug, why }], feed, feed_at, posts, post_links, missing: [{ post, href }], ok, line }`; `line` — итог
-   словами. Её отдают `GET /api/links` и `POST /api/sync`, в MCP — команды `links` и `sync_links`. Сверка идёт без запросов воркера
+   кодом с числами (`postlinks.check_line`, без фида канала — `postlinks.check_line_no_feed`), строку из него собирает край
+   сайта. Её отдают `GET /api/links` и `POST /api/sync`, в MCP — команды `links` и `sync_links`. Сверка идёт без запросов воркера
    к самому себе: переходов не пишет и под правило Rate limiting не попадает. Фид канала не ответил — `feed: false`, `ok: false`,
    `post_links` не меняется.
 

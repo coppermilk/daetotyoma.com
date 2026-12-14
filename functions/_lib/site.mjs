@@ -119,6 +119,21 @@ ${kpi(fmtN(T.threats), "угроз отбито", "заблокировано Cl
 </details></div>`;
 }
 
+/** Goals of the behaviour summary by key (goalsOf in workers/go/src/behavior.mjs): the worker answers with the key. */
+const GOAL_TITLES = {
+  brief: "Отправить бриф",
+  contact: "Написать на почту",
+  telegram: "Перейти в Telegram",
+  tiktok: "Перейти в TikTok",
+  youtube: "Перейти на YouTube",
+  letterboxd: "Открыть фильм на Letterboxd",
+  video: "Открыть ролик по короткой ссылке",
+  donate: "Поддержать через Revolut",
+  site: "Со «Ссылок» на сайт",
+};
+/** A goal's name; a key the site does not know yet (the worker is newer) shows as it is. */
+export const goalTitle = (key) => (Object.hasOwn(GOAL_TITLES, key) ? GOAL_TITLES[key] : key);
+
 /** Страница подраздела. s — ответ команды site: { behavior, behavior_error, traffic, traffic_error, instagram }. */
 export function sitePage({ s, days, msg, error = "", names = new Map() }) {
   const current = `${BASE}/`;
@@ -161,7 +176,7 @@ ${kpi(fmtN(T.clicks), "нажатий", T.views ? `${per(T.clicks / T.views)} н
 <div class="card"><h2 class="first">Пути</h2>${V.paths?.length ? listTable(V.paths, "Цепочка страниц (визиты из двух и больше)") : '<p class="muted">визитов из нескольких страниц пока нет</p>'}</div>
 </div>`;
   const goals = b.goals?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Цель</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">Конверсия</th><th class="m-hide">Где нажимают</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(g.title)}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Цель</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">Конверсия</th><th class="m-hide">Где нажимают</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(goalTitle(g.key))}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
     : '<p class="muted">нажатий по целям за период пока нет</p>';
   const ig = s?.instagram;
   const igApp = appRow(b, "instagram"),
