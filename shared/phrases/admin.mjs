@@ -1,0 +1,120 @@
+// Phrases of the admin (docs/ARCHITECTURE.md, phase 3, step M5): the words of its pages, menus and client scripts by area and
+// language — shared/phrases/<language>/admin/<area>.mjs; a page takes a phrase by its key, t("area.name", params). A catalog
+// holds phrases only: a string with {placeholders}, or the forms of a plural chosen by the parameter `n` ({ one, few, many,
+// other }); a phrase whose key ends in `Html` carries markup and goes into a page as it is, every other phrase is text.
+// Content (notes, titles, names, what people and networks wrote) is not a phrase: it is shown in its author's language.
+//
+// The language of a request: the admin chooses it once per request (adminLocaleOf: ?lang=, then the cookie, then the
+// browser's languages, then Russian) and renders in it (inLocale). Only the languages of ADMIN are offered; the
+// pseudo-locale (shared/pseudo.mjs) only where the environment allows it (ADMIN_PSEUDO=1: the preview, the tests).
+// The language lives in this module for the time of a request: while every request speaks Russian, two requests in one
+// isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
+import { DEFAULT_LOCALE, fill, pluralForm } from "../i18n.mjs";
+import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import nav from "./ru/admin/nav.mjs";
+import shell from "./ru/admin/shell.mjs";
+
+/** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
+/** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
+export const ADMIN = {
+  ru: {
+    nav,
+    shell,
+  },
+};
+/** Languages the admin offers (a catalog for each), in the order of the switch. */
+export const adminLocales = () => Object.keys(ADMIN);
+
+/** @type {string} */
+let current = DEFAULT_LOCALE;
+/** The language the admin renders in now. */
+export const adminLocale = () => current;
+/** Whether the page being rendered is in the pseudo-locale. */
+export const inPseudo = () => current === PSEUDO;
+/** The tag of <html lang> for the language now: ru stays ru, the pseudo-locale is en-x-qps (scripts read it with Intl). */
+export const htmlLang = () => (current === PSEUDO ? PSEUDO_TAG : current);
+/** The language numbers, dates, plurals and country names are written in now (shared/i18n.mjs takes it as `locale`). */
+export const adminIntl = () => (current === PSEUDO ? PSEUDO_INTL : current);
+
+/**
+ * Run fn in a language and come back to the previous one when it is done (a promise: when it settles).
+ * @template T
+ * @param {string} locale
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function inLocale(locale, fn) {
+  const before = current;
+  current = locale === PSEUDO || Object.hasOwn(ADMIN, locale) ? locale : DEFAULT_LOCALE;
+  let result;
+  try {
+    result = fn();
+  } catch (err) {
+    current = before;
+    throw err;
+  }
+  if (result && typeof (/** @type {any} */ (result).then) === "function")
+    return /** @type {any} */ (result).finally(() => {
+      current = before;
+    });
+  current = before;
+  return result;
+}
+
+/**
+ * The language of a request: ?lang= (and the cookie it leaves), then the browser's languages, then Russian. Only languages
+ * with a catalog count; the pseudo-locale only when `pseudo` is allowed.
+ * @param {{ query?: string | null, cookie?: string | null, accept?: string | null, pseudo?: boolean }} from
+ */
+export function chooseLocale({ query = null, cookie = null, accept = null, pseudo: allowPseudo = false }) {
+  const ok = (l) => (l === PSEUDO ? allowPseudo : Object.hasOwn(ADMIN, l));
+  for (const l of [query, cookie]) if (l && ok(l)) return l;
+  for (const part of String(accept || "").split(",")) {
+    const l = part.split(";")[0].trim().toLowerCase().split("-")[0];
+    if (l && l !== PSEUDO && ok(l)) return l;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** The cookie that keeps the language ?lang= chose. */
+export const LANG_COOKIE = "admin_lang";
+/**
+ * The language of an admin request (chooseLocale over its URL, cookie and Accept-Language).
+ * @param {Request} request
+ * @param {{ ADMIN_PSEUDO?: string }} [env]
+ */
+export function adminLocaleOf(request, env = {}) {
+  const url = new URL(request.url);
+  const cookie = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${LANG_COOKIE}=([a-z]{2,3})`))?.[1];
+  return chooseLocale({
+    query: url.searchParams.get("lang"),
+    cookie,
+    accept: request.headers.get("accept-language"),
+    pseudo: env.ADMIN_PSEUDO === "1",
+  });
+}
+
+/**
+ * The phrase of a key in the language now; params fill its {placeholders}, `n` chooses the form of a plural. A key the
+ * catalog does not know comes back as it is (tests/admin-i18n.test.mjs keeps that from happening).
+ * @param {string} key "area.name"
+ * @param {Record<string, unknown>} [params]
+ */
+export function t(key, params = {}) {
+  const at = key.indexOf(".");
+  const area = key.slice(0, at),
+    name = key.slice(at + 1);
+  const catalog = (ADMIN[current] ?? ADMIN[DEFAULT_LOCALE])[area];
+  const phrase = catalog && Object.hasOwn(catalog, name) ? catalog[name] : undefined;
+  if (phrase === undefined) return key;
+  const values = /** @type {Record<string, string | number>} */ (params);
+  const form = typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, adminIntl());
+  // the pseudo-locale changes the phrase, not what fills it: a title or a name in a placeholder stays as it came
+  return fill(current === PSEUDO ? pseudo(form) : form, values);
+}
+/** Whether the catalog has a key: for the names a page looks up by an id it got from data (a section, a status). */
+export const hasPhrase = (key) => {
+  const at = key.indexOf(".");
+  const catalog = ADMIN[DEFAULT_LOCALE][key.slice(0, at)];
+  return !!catalog && Object.hasOwn(catalog, key.slice(at + 1));
+};

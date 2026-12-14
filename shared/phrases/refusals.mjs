@@ -8,6 +8,7 @@
 // keeps the catalog and the code in step: every code a service names has a phrase, every phrase is named by a service, and
 // the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
+import { PSEUDO, pseudo } from "../pseudo.mjs";
 import { isRefusalCode } from "../refusal.mjs";
 import ask from "./ru/refusals/ask.mjs";
 import autopost from "./ru/refusals/autopost.mjs";
@@ -108,7 +109,9 @@ export function refusalPhrase(code, params = {}, locale = DEFAULT_LOCALE) {
   if (phrase === undefined) return null;
   const values = /** @type {Record<string, string | number>} */ (params && typeof params === "object" ? params : {});
   try {
-    return fill(typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, locale), values);
+    const form = typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, locale);
+    // the pseudo-locale of the admin (shared/pseudo.mjs) changes the phrase, not what fills it
+    return fill(locale === PSEUDO ? pseudo(form) : form, values);
   } catch {
     return null; // a parameter the phrase needs did not come: the site and the worker are a deploy apart
   }

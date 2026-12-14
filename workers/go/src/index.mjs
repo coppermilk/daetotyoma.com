@@ -1396,8 +1396,16 @@ async function api(request, env, url, ctx = null, internal = false) {
   if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
+    // the names of the top links only (at most 20, by the primary key), not every link
+    const keys = st.top_links.map((l) => l.key);
     const sources = new Map(
-      (await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]),
+      keys.length
+        ? (
+            await env.DB.prepare(`SELECT slug, source FROM links WHERE slug IN (${keys.map(() => "?").join(", ")})`)
+              .bind(...keys)
+              .all()
+          ).results.map((r) => [r.slug, r.source])
+        : [],
     );
     st.top_links = await Promise.all(
       st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) })),

@@ -27,6 +27,8 @@ import { touchAdmin } from "../_lib/presence.mjs";
 import { keyMatches } from "../../shared/auth.mjs";
 import { loginQuery } from "../../shared/connections.mjs";
 import { LINK_DOMAIN } from "../../shared/site.mjs";
+import { adminLocaleOf, inLocale, LANG_COOKIE } from "../../shared/phrases/admin.mjs";
+import { PSEUDO, markContent } from "../../shared/pseudo.mjs";
 import {
   gate,
   page,
@@ -196,11 +198,52 @@ const FORMS = [
 
 /** Обёртка: после ответа сбросить в счётчик то, что команды набрали за запрос (поверхности — admin-usage.mjs), не задерживая ответ. */
 export async function onRequest(args) {
-  const res = wrote(args.request, await handle(args));
+  // the language of the request (shared/phrases/admin.mjs): every page and phrase of this request is rendered in it
+  const locale = adminLocaleOf(args.request, args.env);
+  const env = locale === PSEUDO ? pseudoEnv(args.env) : args.env;
+  const res = langCookie(
+    args.request,
+    locale,
+    wrote(args.request, await inLocale(locale, () => handle({ ...args, env }))),
+  );
   const flush = flushCommands(args.env, args.request);
   if (args.waitUntil) args.waitUntil(flush);
   else await flush;
   return res;
+}
+/** A pseudo-locale page (shared/pseudo.mjs) shows what came from data as content: the KV and the JSON of the build answer
+ *  with each run of Cyrillic marked (the workers' answers are marked in call()). Only where ADMIN_PSEUDO=1 lets it in. */
+function pseudoEnv(env) {
+  const out = { ...env };
+  const kv = env.ADMIN_KV;
+  if (kv)
+    out.ADMIN_KV = {
+      ...kv,
+      get: async (key, type) => markContent(await kv.get(key, type)),
+      list: (o) => kv.list(o),
+      put: (...a) => kv.put(...a),
+      delete: (k) => kv.delete(k),
+    };
+  const assets = env.ASSETS;
+  if (assets)
+    out.ASSETS = {
+      fetch: async (input, init) => {
+        const res = await assets.fetch(input, init);
+        if (!/json/.test(res.headers.get("content-type") || "")) return res;
+        const data = await res.json().catch(() => undefined);
+        return data === undefined
+          ? res
+          : new Response(JSON.stringify(markContent(data)), { status: res.status, headers: res.headers });
+      },
+    };
+  return out;
+}
+/** ?lang= chose a language: the cookie keeps it for the next pages (and the scripts' own requests). */
+function langCookie(request, locale, res) {
+  if (new URL(request.url).searchParams.get("lang") !== locale) return res;
+  const h = new Headers(res.headers);
+  h.append("Set-Cookie", `${LANG_COOKIE}=${locale}; Path=/admin; Max-Age=31536000; SameSite=Lax; Secure; HttpOnly`);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 /** После своей записи (любой POST и PUT, кроме счётчика нажатий) — cookie со временем записи: копии команд, снятые раньше, страницы
  *  свежими не считают (cache.mjs). Отказы (401, 403, 429) и ответы машинам по ключу cookie не получают. */

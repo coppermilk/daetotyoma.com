@@ -485,6 +485,14 @@ roles: { id роли: { команда: true|false } } }`, ключ `access:log`
 390 px в `shots/admin/`, проверяет, что на телефоне нет горизонтальной прокрутки, и гоняет axe (WCAG 2.2 AA; нарушение — код выхода 1);
 `--only board,today` — часть экранов, `--list` — список ключей.
 
+**Язык и псевдоязык (шаг М5, `docs/ARCHITECTURE.md`).** Слова страниц — фразы каталогов `shared/phrases/<язык>/admin/<область>.mjs`,
+в коде — ключ: `t("shell.logout")`, `t("shell.sectionPages", { section })` (`shared/phrases/admin.mjs`). Язык запроса выбирает роутер
+(`?lang=`, cookie `admin_lang`, браузер, русский). `npm run admin:preview -- --pseudo` пускает псевдоязык: любая страница с `?lang=qps`
+пишет фразы каталога транслитерацией в скобках («[Dóská]»), числа и даты — по-английски; что осталось кириллицей вне заметок,
+названий и имён (содержимое показывается как есть) — зашито в код и ждёт переноса. Перенос фразы проверяется снимком:
+`node scripts/admin-snapshot.mjs --out /tmp/a` до правки и `--out /tmp/b` после — `diff -r /tmp/a /tmp/b` пустой; `--lang qps` снимает
+те же 42 страницы на псевдоязыке. Мерки переноса — `tests/admin-i18n.test.mjs` (`tests/fixtures/admin-*-left.json`, числа только вниз).
+
 `npm run build`, затем `npx wrangler pages dev dist` (порт по умолчанию 8788) с `.dev.vars`: `DASHBOARD_PASSWORD`
 (токены MCP — роли из «Команды» локальной админки, `docs/MCP.md`), при желании `SOCIAL_URL` и `GO_URL` на локальные воркеры (`npx wrangler dev` в `workers/go` и
 `workers/social`; только для локальной админки, остальные адреса выводит `shared/site.mjs`). Статические страницы админки получают свою CSP (`STATIC_ADMIN_CSP`), функции — свою (`PAGE_CSP` в `html.mjs`): стили и скрипт оболочки — только файлами с этого же адреса.

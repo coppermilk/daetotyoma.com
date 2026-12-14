@@ -4,6 +4,8 @@
 import { SOCIAL_URL, GO_URL } from "../../shared/site.mjs";
 import { TIME_ZONE, intlLocale, fmtNumber, dateFormat, pluralForm } from "../../shared/i18n.mjs";
 import { spoken } from "../../shared/phrases/refusals.mjs";
+import { t, adminLocale, adminIntl, htmlLang, inPseudo } from "../../shared/phrases/admin.mjs";
+import { markContent } from "../../shared/pseudo.mjs";
 import { LOCK_SECONDS, safeEqual, passwordMatches, cacheFailStore, countedGate } from "../../shared/auth.mjs";
 import { readSession, googleReady } from "./session.mjs";
 import { SECTIONS, sectionOf, href, HOME, BAR } from "./nav.mjs";
@@ -12,7 +14,7 @@ export const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Чужой текст ошибки без разметки: сети присылают «<code>playlistId</code>», на странице это выглядело поломкой. Экранировать — отдельно (esc). */
 export const plain = (s) => String(s ?? "").replace(/<\/?[a-z][^>]*>/gi, "");
-export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : fmtNumber(Math.round(+n)));
+export const fmtN = (n) => (n == null || n === "" || Number.isNaN(+n) ? "—" : fmtNumber(Math.round(+n), adminIntl()));
 export const fmtPct = (x) => (x == null || Number.isNaN(+x) ? "—" : `${(+x).toFixed(1).replace(".", ",")}%`);
 export const fmtDur = (s) => {
   if (s == null || Number.isNaN(+s)) return "—";
@@ -27,17 +29,17 @@ export const when = (
   iso,
   /** @type {Intl.DateTimeFormatOptions} */
   opts = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
-) => (iso ? dateFormat({ ...opts, timeZone: TZ }).format(new Date(iso)) : "—");
+) => (iso ? dateFormat({ ...opts, timeZone: TZ }, adminIntl()).format(new Date(iso)) : "—");
 // Один формат даты в админке: «08.12.2026» и «08.12.2026, 17:07», время по Вене. Свой формат на странице не заводить.
 /** @type {Intl.DateTimeFormatOptions} */
 export const DAY = { day: "2-digit", month: "2-digit", year: "numeric" };
 export const whenDay = (iso) => when(iso, DAY);
 /** The word for a count (without the number): plural(5, "ролик", "ролика", "роликов") → «роликов». One helper for the whole admin. */
-export const plural = (k, one, few, many) => pluralForm(k, [one, few, many]);
+export const plural = (k, one, few, many) => pluralForm(k, [one, few, many], adminIntl());
 export const countryName = (code) => {
   if (!code) return "неизвестно";
   try {
-    return new Intl.DisplayNames([intlLocale()], { type: "region" }).of(code) || code;
+    return new Intl.DisplayNames([intlLocale(adminIntl())], { type: "region" }).of(code) || code;
   } catch {
     return code;
   }
@@ -69,10 +71,10 @@ const CHART_DEFS =
   '<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="g-bar" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-up" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-down" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient><linearGradient id="g-area-flat" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs></svg>';
 /** «+ Создать» в шапке: задача, ссылка, публикация — откуда угодно. */
 const CREATE = [
-  ["team.board", "?new=1#new", "Задача"],
-  ["analytics.links", "#new", "Ссылка"],
-  ["content.queue", "#new", "Публикация"],
-  ["content.plan", "#pile-new", "Бумажка"],
+  ["team.board", "?new=1#new", "shell.createTask"],
+  ["analytics.links", "#new", "shell.createLink"],
+  ["content.queue", "#new", "shell.createPost"],
+  ["content.plan", "#pile-new", "shell.createCard"],
 ];
 const withQuery = (base, tail) =>
   (tail.startsWith("?") && base.includes("?") ? `${base}&${tail.slice(1)}` : `${base}${tail}`).replace(/&/g, "&amp;");
@@ -88,11 +90,11 @@ export function header(current = HOME) {
   ).join("");
   const subNav =
     section && section.pages.length > 1
-      ? `<nav class="sub" aria-label="Страницы раздела «${section.name}»">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>`
+      ? `<nav class="sub" aria-label="${t("shell.sectionPages", { section: section.name })}">${section.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page.id ? cur : ""}>${p.name}</a>`).join("")}</nav>`
       : "";
-  const create = `<details class="create"><summary class="btn">+ Создать</summary><div class="menu">${CREATE.map(([id, tail, name]) => `<a href="${withQuery(href(id), tail)}">${name}</a>`).join("")}</div></details>`;
-  const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="Профиль: на сайт, выйти"></summary><div class="menu"><a class="site" href="/">на сайт ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">выйти</button></form></div></details>`;
-  return `<a class="skip" href="#main">К содержимому</a>${CHART_DEFS}<header class="top"><a class="brand" href="${HOME}">да это Тёма<span> · админка</span><i>_</i></a><nav class="sections" aria-label="Разделы админки">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">Поиск по админке</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="Поиск: №задачи, скетч, ссылка, роль" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="Поиск"></a>${create}${me}${subNav}</header>`;
+  const create = `<details class="create"><summary class="btn">${t("shell.create")}</summary><div class="menu">${CREATE.map(([id, tail, key]) => `<a href="${withQuery(href(id), tail)}">${t(key)}</a>`).join("")}</div></details>`;
+  const me = `<details class="me"><summary class="btn ghost" data-i="user" aria-label="${t("shell.profile")}"></summary><div class="menu"><a class="site" href="/">${t("shell.toSite")} ${ARROW}</a><form class="out" method="post" action="/admin/auth/logout"><button class="light" type="submit">${t("shell.logout")}</button></form></div></details>`;
+  return `<a class="skip" href="#main">${t("shell.skip")}</a>${CHART_DEFS}<header class="top"><a class="brand" href="${HOME}">${t("shell.brandHtml")}<i>_</i></a><nav class="sections" aria-label="${t("shell.sections")}">${nav}</nav><form class="search" role="search" method="get" action="/admin/search/"><label class="sr-only" for="adm-q">${t("shell.searchLabel")}</label><input id="adm-q" type="search" name="q" maxlength="200" autocomplete="off" placeholder="${t("shell.searchPlaceholder")}" aria-keyshortcuts="Meta+K Control+K"><kbd aria-hidden="true">⌘K</kbd></form><a class="search-m" href="/admin/search/" data-i="search" aria-label="${t("shell.search")}"></a>${create}${me}${subNav}</header>`;
 }
 /** Нижняя панель телефона (≤600px): «Сегодня», «Команда», «Контент» и «Ещё» — остальные разделы со страницами, сайт и выход.
  *  У пунктов значки (data-i), у текущего — неоновый индикатор; «Ещё» открывает лист с размытием. */
@@ -107,7 +109,7 @@ export function bottomNav(current = HOME) {
         `<b class="h">${s.name}</b>${s.pages.map((p) => `<a href="${esc(p.href)}"${p.id === page?.id ? cur : ""}>${p.name}</a>`).join("")}`,
     )
     .join("");
-  return `<nav class="bar" aria-label="Разделы админки (телефон)">${main.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary data-i="more">Ещё</summary><div class="sheet">${sheet}<b class="h">Прочее</b><a href="/">на сайт ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">выйти</button></form></div></details></nav>`;
+  return `<nav class="bar" aria-label="${t("shell.bar")}">${main.map((s) => `<a href="${esc(s.pages[0].href)}" data-i="${s.id}"${s === section ? cur : ""}>${s.name}</a>`).join("")}<details${rest.includes(section) ? ' class="cur"' : ""}><summary data-i="more">${t("shell.more")}</summary><div class="sheet">${sheet}<b class="h">${t("shell.other")}</b><a href="/">${t("shell.toSite")} ${ARROW}</a><form method="post" action="/admin/auth/logout"><button class="ghost" type="submit">${t("shell.logout")}</button></form></div></details></nav>`;
 }
 
 /** CSP страниц функций: стили, скрипт оболочки и шрифты (Inter, JetBrains Mono — /admin/assets/*.woff2) — только файлами с этого же
@@ -131,8 +133,8 @@ export const STATIC_ADMIN_CSP =
 /** Целый документ (строка): заголовок, тело main, текущая страница (id из nav.mjs или адрес), сообщение (?msg=…); head —
  *  дополнительные теги в <head> (скрипт страницы). Стили — только общий файл, встроенного CSS у страниц нет. */
 export function shell({ title, body, current = HOME, msg = "", head = "", wide = false }) {
-  const suffix = "админка daetotyoma.com";
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${HEAD_ASSETS}${head}</head>
+  const suffix = t("shell.titleSuffix");
+  return `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${esc(title)} — ${suffix}</title>${HEAD_ASSETS}${head}</head>
 <body>${header(current)}<main id="main"${wide ? ' class="wide"' : ""}>${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ""}${body}</main>${bottomNav(current)}</body></html>`;
 }
 /** Страница админки как ответ функции. */
@@ -210,8 +212,8 @@ const BASIC = { "WWW-Authenticate": 'Basic realm="daetotyoma", charset="UTF-8"' 
 // Браузер сначала спрашивает пароль; «Отмена» показывает тело ответа — там кнопка входа через Google, если он настроен.
 const loginPage = () =>
   new Response(
-    `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Вход — админка daetotyoma.com</title>${STYLE_LINK}</head>
-<body><header class="top"><span class="brand">да это Тёма · админка<i>_</i></span></header><main class="login"><h1>Вход в админку</h1><p><a class="google" href="/admin/auth/google">Войти через Google ${ARROW}</a></p><p class="muted">Или обновите страницу и введите пароль админки (имя пользователя любое).</p></main></body></html>`,
+    `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t("shell.loginTitle")}</title>${STYLE_LINK}</head>
+<body><header class="top"><span class="brand">${t("shell.loginBrand")}<i>_</i></span></header><main class="login"><h1>${t("shell.loginHeading")}</h1><p><a class="google" href="/admin/auth/google">${t("shell.loginGoogle")} ${ARROW}</a></p><p class="muted">${t("shell.loginHint")}</p></main></body></html>`,
     { status: 401, headers: { ...HEADERS, ...BASIC } },
   );
 export const denied = (env) =>
@@ -363,10 +365,11 @@ export async function call(env, url, init = {}) {
     } catch {
       data = null;
     }
-    // a worker refuses with a code and parameters; the phrase is put in here, at the edge (shared/phrases/refusals.mjs)
+    // a worker refuses with a code and parameters; the phrase is put in here, at the edge (shared/phrases/refusals.mjs), in
+    // the language of the request; on a pseudo-locale page what the worker sent is content and is marked as such
     return data === null
       ? { ok: res.ok, status: res.status, data, raw: rawInfo(res, body) }
-      : { ok: res.ok, status: res.status, data: spoken(data) };
+      : { ok: res.ok, status: res.status, data: spoken(inPseudo() ? markContent(data) : data, adminLocale()) };
   } catch (err) {
     return { ok: false, status: 0, data: null, error: err.message };
   }
