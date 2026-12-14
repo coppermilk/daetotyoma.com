@@ -30,27 +30,23 @@ const sources = fs
   .filter((f) => f.endsWith(".mjs"))
   .map((f) => [f, fs.readFileSync(new URL(f, DIR), "utf8")]);
 
-/** Сколько отказов в командах ещё несут только фразу (fail("…")). Число можно только уменьшать: новая ошибка — код в ERRORS и
- *  problem(код, параметры); перевели старую — уменьшите число здесь. */
-const FREE_TEXT_CEILING = 119;
-
-test("храповик: отказов без кода в командах не становится больше", () => {
-  // errors.mjs только рассказывает про fail("…") в комментарии; объявление fail в core.mjs под образец не подходит
-  const count = sources.reduce(
-    (n, [f, src]) => n + (f === "errors.mjs" ? 0 : (src.match(/\bfail\(/g) || []).length),
-    0,
+test('в командах нет отказов одной фразой: fail("…") не осталось, отказ — код и параметры', () => {
+  // errors.mjs только рассказывает о прежнем fail("…") в комментарии
+  const left = sources.flatMap(([f, src]) =>
+    f === "errors.mjs"
+      ? []
+      : [...src.matchAll(/\bfail\(/g)].map((m) => `${f}:${src.slice(0, m.index).split("\n").length}`),
   );
-  assert.ok(
-    count <= FREE_TEXT_CEILING,
-    `fail("…") стало ${count} (было ${FREE_TEXT_CEILING}): новая ошибка — problem(код, параметры) и строка в ERRORS`,
-  );
-  assert.equal(count, FREE_TEXT_CEILING, `стало меньше (${count}) — уменьшите FREE_TEXT_CEILING в этом тесте`);
+  assert.deepEqual(left, [], "новая ошибка — problem(код, параметры) и строка в ERRORS");
+  const core = sources.find(([f]) => f === "core.mjs")[1];
+  assert.doesNotMatch(core, /export const fail\b/, "помощника для отказа одной фразой больше нет");
 });
 
 test("каждый код, который называют команды, есть в словаре; у каждого кода словаря есть фраза", () => {
   const used = new Set(sources.flatMap(([, src]) => [...src.matchAll(/\bproblem\("([a-z_]+)"/g)].map((m) => m[1])));
   for (const code of used) assert.ok(code in ERRORS, `problem("${code}") — такого кода нет в ERRORS`);
-  const sample = { name: "x", title: "Команда", message: "boom" };
+  // every parameter a phrase asks for is there: its own name
+  const sample = new Proxy({}, { get: (_, key) => (typeof key === "string" ? `‹${key}›` : undefined) });
   for (const [code, phrase] of Object.entries(ERRORS)) {
     assert.match(code, /^[a-z][a-z0-9_]*$/, `код ${code}: строчные латинские буквы, цифры, подчёркивание`);
     const s = phrase(sample);

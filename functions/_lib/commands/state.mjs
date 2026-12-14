@@ -1,10 +1,10 @@
 // Команды реестра — состояние: ленты сетей, подключения, версии проектов, входящие. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME, SOCIAL_NAME } from "../html.mjs";
+import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME } from "../html.mjs";
 import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
-import { ok, fail, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
-import { workerFailed } from "./errors.mjs";
+import { ok, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
 
 export const commands = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
@@ -160,7 +160,7 @@ export const commands = [
         ctx.fetchJson(`${ctx.social}/log.json?${q}`),
         !input.platform || input.platform === "traffic" ? ctx.callGo("/api/traffic?days=1") : null,
       ]);
-      if (!log) return fail(`${SOCIAL_NAME}: не ответил или ещё без /log.json`);
+      if (!log) return problem("social_log_missing");
       const events = input.platform === "traffic" ? [] : [...(log.events || [])];
       const t = traffic?.ok && traffic.data && !traffic.data.error ? traffic.data.status : null;
       if (t?.at)
@@ -201,7 +201,7 @@ export const commands = [
         ctx.fetchJson(`${ctx.social}/status`),
         ctx.fetchJson(`${ctx.social}/log.json?days=90&limit=300`),
       ]);
-      if (!statuses) return fail(`${SOCIAL_NAME}: не ответил — состояние подключений неизвестно`);
+      if (!statuses) return problem("social_status_missing");
       const m = connectionsModel(statuses, log);
       return ok({
         generated_at: new Date().toISOString(),
@@ -274,8 +274,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const project = text(input.project).toLowerCase();
-      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project))
-        return fail("project: буквы, цифры, точка, дефис, до 40 символов");
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return problem("project_invalid");
       const r = await ctx.callGo(
         `/api/versions/${project}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}`,
       );
@@ -308,16 +307,13 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const project = text(input.project).toLowerCase();
-      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project))
-        return fail("project: буквы, цифры, точка, дефис, до 40 символов (например minion2-nas)");
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return problem("project_invalid_example");
       const r = await ctx.callGo(`/api/versions/${project}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
         body: JSON.stringify({ ...input, project }),
       });
-      return r.ok && r.data?.report
-        ? ok({ ...r.data, code: r.status })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.ok && r.data?.report ? ok({ ...r.data, code: r.status }) : workerError("go", r);
     },
     summary: (d) =>
       `Записано: ${d.report.project} · ${d.report.event}${d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : ""}${d.report.ok ? "" : " · не удался"}`,
@@ -335,8 +331,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       const kind = lower(input.kind);
-      if (kind && !/^[a-z0-9-]{1,32}$/.test(kind))
-        return fail("kind: строчные латинские буквы, цифры и дефис, до 32 знаков");
+      if (kind && !/^[a-z0-9-]{1,32}$/.test(kind)) return problem("kind_invalid");
       return fromGo(
         await ctx.callGo(
           kind ? `/api/inbox/${kind}?limit=${Math.min(Math.max(Number(input.limit) || 20, 1), 50)}` : "/api/inbox",
@@ -368,10 +363,8 @@ export const commands = [
     run: async (ctx, input = {}) => {
       const project = lower(input.project),
         kind = lower(input.kind);
-      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project))
-        return fail("project: буквы, цифры, точка, дефис, до 40 символов (например minion2-nas)", { code: 400 });
-      if (!/^[a-z0-9-]{1,32}$/.test(kind))
-        return fail("kind: строчные латинские буквы, цифры и дефис, до 32 знаков", { code: 400 });
+      if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return problem("project_invalid_example", {}, { code: 400 });
+      if (!/^[a-z0-9-]{1,32}$/.test(kind)) return problem("kind_invalid", {}, { code: 400 });
       // отправитель — только по ключу входа (ctx.actor), не из тела: иначе токен роли записал бы письмо за IFTTT
       const sender = ctx.actor === "ifttt" ? "ifttt" : "machine";
       const r = await ctx.callGo(`/api/inbox/${project}/${kind}`, {
@@ -381,7 +374,7 @@ export const commands = [
       });
       return r.ok && r.data?.message
         ? ok({ ...r.data, code: r.status })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), { ...(r.data || {}), code: r.status || 502 });
+        : workerError("go", r, { ...(r.data || {}), code: r.status || 502 });
     },
     summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
   },

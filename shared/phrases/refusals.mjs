@@ -24,6 +24,7 @@ import limit from "./ru/refusals/limit.mjs";
 import mcpcalls from "./ru/refusals/mcpcalls.mjs";
 import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
+import plan from "./ru/refusals/plan.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
 import publish from "./ru/refusals/publish.mjs";
 import slots from "./ru/refusals/slots.mjs";
@@ -63,6 +64,7 @@ export const REFUSALS = {
     mcpcalls,
     oauth,
     org,
+    plan,
     postreview,
     publish,
     slots,

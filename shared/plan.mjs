@@ -5,6 +5,8 @@
 // Модуль чистый (без KV и сети): одни и те же правила разбора и правки у команд, страницы и тестов (tests/plan.test.mjs).
 // Хранилище — один ключ KV ADMIN_KV (PLAN_KEY), весь план одним JSON: он небольшой, а запись одна — страница под паролем Тёмы.
 
+import { refuse } from "./refusal.mjs";
+
 export const PLAN_KEY = "content:plan";
 /** Недель на листе, видео на неделю, запас энергии на неделю и наибольшая цена одного видео (закрашенных кружков). */
 export const WEEKS = 4,
@@ -163,10 +165,17 @@ export function span(sheet) {
 
 // ---------- правка ----------
 
-/** Ошибка правки с кодом: rev — план успел измениться, input — неверный вход, none — нет такого листа или бумажки. */
+/** Ошибка правки с кодом: rev — план успел измениться, input — неверный вход, none — нет такого листа или бумажки.
+ *  The reason itself is a refusal of the catalog (refusal: { error, params }, shared/refusal.mjs); the phrase is put together
+ *  at the edge (functions/_lib/commands/pages.mjs). */
 export class PlanError extends Error {
-  constructor(message, code = "input") {
-    super(message);
+  /**
+   * @param {{ error: string, params?: Record<string, string | number> }} refusal
+   * @param {"input" | "rev" | "none"} [code]
+   */
+  constructor(refusal, code = "input") {
+    super(refusal.error);
+    this.refusal = refusal;
     this.code = code;
   }
 }
@@ -179,8 +188,7 @@ const nextId = (plan, letter) => {
 const pushNote = (plan, text, now) => {
   const t = textOf(text, LIMITS.note);
   if (!t) return null;
-  if (plan.pile.length >= LIMITS.pile)
-    throw new PlanError(`В куче уже ${LIMITS.pile} бумажек — приклейте или уберите лишние`);
+  if (plan.pile.length >= LIMITS.pile) throw new PlanError(refuse("plan.pile_full", { max: LIMITS.pile }));
   const note = { id: nextId(plan, "n"), text: t, at: now };
   plan.pile.push(note);
   return note;
@@ -201,16 +209,13 @@ export function applyEdit(
 ) {
   const plan = structuredClone(cleanPlan(current));
   if (input.rev != null && input.rev !== "" && Number(input.rev) !== plan.rev)
-    throw new PlanError(
-      "План изменился после того, как вы его открыли (другая вкладка или сессия). Обновите страницу и повторите правку.",
-      "rev",
-    );
+    throw new PlanError(refuse("plan.rev_changed"), "rev");
   let sheet = null,
     made = false;
   const wantsSheet =
     ["title", "goal", "archived", "weeks", "stick"].some((k) => input[k] !== undefined) || input.sheet === "new";
   if (input.sheet === "new") {
-    if (plan.sheets.length >= LIMITS.sheets) throw new PlanError(`В папке уже ${LIMITS.sheets} листов`);
+    if (plan.sheets.length >= LIMITS.sheets) throw new PlanError(refuse("plan.sheets_full", { max: LIMITS.sheets }));
     const last = plan.sheets.at(-1),
       lastDay = last?.weeks
         .map((w) => w.date)
@@ -222,7 +227,7 @@ export function applyEdit(
         : lastDay
           ? addDays(lastDay, 7)
           : nextMonday(today);
-    if (!start) throw new PlanError("start: дата в виде ГГГГ-ММ-ДД");
+    if (!start) throw new PlanError(refuse("plan.start_invalid"));
     sheet = emptySheet({
       id: nextId(plan, "s"),
       title: oneLine(input.title, LIMITS.title) || last?.title || DEFAULT_TITLE,
@@ -237,10 +242,10 @@ export function applyEdit(
     made = true;
   } else if (input.sheet) {
     sheet = plan.sheets.find((s) => s.id === String(input.sheet));
-    if (!sheet) throw new PlanError(`Нет листа «${oneLine(input.sheet, 20)}»: список — в content_plan`, "none");
+    if (!sheet) throw new PlanError(refuse("plan.sheet_missing", { sheet: oneLine(input.sheet, 20) }), "none");
   } else if (wantsSheet) {
     sheet = pickSheet(plan, "");
-    if (!sheet) throw new PlanError("Листов ещё нет: заведите первый — sheet: new", "none");
+    if (!sheet) throw new PlanError(refuse("plan.no_sheets"), "none");
   }
   if (sheet) {
     if (!made && input.title !== undefined) sheet.title = oneLine(input.title, LIMITS.title);
@@ -248,7 +253,7 @@ export function applyEdit(
       if (input.goal === "" || input.goal === null) sheet.goal = null;
       else {
         const g = whole(input.goal, LIMITS.goal);
-        if (g == null) throw new PlanError(`goal: целое число от 0 до ${LIMITS.goal}`);
+        if (g == null) throw new PlanError(refuse("plan.goal_invalid", { max: LIMITS.goal }));
         sheet.goal = g || null;
       }
     }
@@ -256,7 +261,7 @@ export function applyEdit(
       sheet.archived = input.archived === true || input.archived === "true" || input.archived === "1";
     if (input.weeks !== undefined) {
       if (!Array.isArray(input.weeks) || input.weeks.length > WEEKS)
-        throw new PlanError(`weeks: массив до ${WEEKS} недель, по порядку (пропуск — {})`);
+        throw new PlanError(refuse("plan.weeks_invalid", { max: WEEKS }));
       input.weeks.forEach((w, i) => {
         if (!w || typeof w !== "object") return;
         const week = sheet.weeks[i];
@@ -264,19 +269,19 @@ export function applyEdit(
           if (w.date === "" || w.date === null) week.date = null;
           else {
             const d = dayOf(w.date);
-            if (!d) throw new PlanError(`weeks[${i}].date: дата в виде ГГГГ-ММ-ДД`);
+            if (!d) throw new PlanError(refuse("plan.week_date_invalid", { week: i }));
             week.date = d;
           }
         }
         if (w.slots !== undefined) {
           if (!Array.isArray(w.slots) || w.slots.length > SLOTS)
-            throw new PlanError(`weeks[${i}].slots: массив до ${SLOTS} видео, по порядку`);
+            throw new PlanError(refuse("plan.week_slots_invalid", { week: i, max: SLOTS }));
           w.slots.forEach((s, j) => {
             if (!s || typeof s !== "object") return;
             if (s.text !== undefined) week.slots[j].text = textOf(s.text, LIMITS.text);
             if (s.energy !== undefined) {
               const e = whole(s.energy, ENERGY_MAX);
-              if (e == null) throw new PlanError(`weeks[${i}].slots[${j}].energy: 0, 1 или 2 закрашенных кружка`);
+              if (e == null) throw new PlanError(refuse("plan.energy_invalid", { week: i, slot: j }));
               week.slots[j].energy = e;
             }
           });
@@ -285,7 +290,7 @@ export function applyEdit(
     }
   }
   if (input.pile !== undefined) {
-    if (!Array.isArray(input.pile)) throw new PlanError("pile: массив бумажек { id?, text }");
+    if (!Array.isArray(input.pile)) throw new PlanError(refuse("plan.pile_invalid"));
     const known = new Set(plan.pile.map((n) => n.id)),
       kept = new Map(plan.pile.map((n) => [n.id, n]));
     plan.pile = [];
@@ -301,12 +306,12 @@ export function applyEdit(
   for (const t of Array.isArray(input.pile_add) ? input.pile_add : input.pile_add ? [input.pile_add] : [])
     pushNote(plan, t, now);
   for (const st of Array.isArray(input.stick) ? input.stick : []) {
-    if (!sheet) throw new PlanError("stick: сначала нужен лист (sheet)", "none");
+    if (!sheet) throw new PlanError(refuse("plan.stick_no_sheet"), "none");
     const w = whole(st?.week, WEEKS),
       s = whole(st?.slot, SLOTS);
-    if (!w || !s) throw new PlanError(`stick: week 1–${WEEKS} и slot 1–${SLOTS}`);
+    if (!w || !s) throw new PlanError(refuse("plan.stick_cell_invalid", { weeks: WEEKS, slots: SLOTS }));
     const at = plan.pile.findIndex((n) => n.id === String(st?.note));
-    if (at < 0) throw new PlanError(`stick: в куче нет бумажки «${oneLine(st?.note, 20)}»`, "none");
+    if (at < 0) throw new PlanError(refuse("plan.stick_note_missing", { note: oneLine(st?.note, 20) }), "none");
     const [note] = plan.pile.splice(at, 1),
       slot = sheet.weeks[w - 1].slots[s - 1],
       old = slot.text;
