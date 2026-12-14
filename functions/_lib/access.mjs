@@ -21,9 +21,10 @@ import {
   appendLog,
 } from "../../shared/access.mjs";
 import { decide, ACTIONS } from "../../shared/grants.mjs";
-import { esc, href, when, plural } from "./html.mjs";
+import { esc, href, when } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { look, av, chip } from "./tchip.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 const NAMES = COMMANDS.map((c) => c.name);
 const BY_NAME = new Map(COMMANDS.map((c) => [c.name, c]));
@@ -99,17 +100,20 @@ async function store(env, rules, entries) {
 
 // ---------- модель ----------
 
+// the names of the groups are read when the model is built: the language of the request
 const SCOPES = [
-  ["read", "Чтение — все роли"],
-  ["write", "Запись — роли, кроме тех, что на паузе"],
-  ["admin", "Только Тёма (вход через OAuth)"],
+  ["read", "access.scopeGroupRead"],
+  ["write", "access.scopeGroupWrite"],
+  ["admin", "access.scopeGroupAdmin"],
 ];
 const KIND_ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, service: 5 };
+/** [id, name]: the name is read each time it is asked for (the language of the request). */
+const named = (id, key) => Object.defineProperty([id], 1, { enumerable: true, get: () => t(key) });
 /** Наборы строк матрицы: различия открыты, остальное свёрнуто. */
 export const SETS = [
-  ["diff", "Различия"],
-  ["same", "Есть у всех ролей"],
-  ["owner", "Только Тёма"],
+  named("diff", "access.setDiff"),
+  named("same", "access.setSame"),
+  named("owner", "access.setOwner"),
 ];
 
 /**
@@ -131,7 +135,7 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
         String(a.name).localeCompare(String(b.name), "ru"),
     );
   const cols = [
-    { ...owner, name: "Тёма", dept_name: "" },
+    { ...owner, name: t("access.ownerName"), dept_name: "" },
     ...agents.map((r) => ({ ...r, dept_name: deptName.get(r.dept) || "" })),
   ];
   const sees = cols.map((r) => new Set(visible(whoOfRole(r, rules)).map((c) => c.name)));
@@ -157,9 +161,9 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
       c.scope === "admin" ? "owner" : cells.every((x) => x.lock || x.can) && kindCells.every(Boolean) ? "same" : "diff";
     return { name: c.name, title: c.title || "", scope: c.scope, set, cells, kindCells };
   });
-  const groups = SCOPES.map(([scope, label]) => ({
+  const groups = SCOPES.map(([scope, key]) => ({
     scope,
-    label,
+    label: t(key),
     tools: rows
       .filter((r) => r.scope === scope)
       .map((r) => ({ name: r.name, title: r.title, can: r.cells.map((x) => x.can) })),
@@ -207,15 +211,10 @@ const cleanReason = (s) =>
  * требует причины. Возвращает { ok, text }.
  */
 export async function saveAccess({ env, form, roles = [], departments = [], by = "Тёма", now = new Date() }) {
-  if (!env?.ADMIN_KV) return { ok: false, text: "Хранилище админки не подключено: права не сохранены" };
+  if (!env?.ADMIN_KV) return { ok: false, text: t("access.noStoreSave") };
   const rules = await loadAccess(env, { fresh: true });
-  if (rules.locked)
-    return { ok: false, text: "Правки прав сейчас не читаются: сохранить нельзя, повторите через минуту" };
-  if (String(form.get("rev") ?? "") !== String(rules.rev))
-    return {
-      ok: false,
-      text: "Права успели измениться в другой вкладке: страница обновлена, отметьте изменения заново",
-    };
+  if (rules.locked) return { ok: false, text: t("access.lockedSave") };
+  if (String(form.get("rev") ?? "") !== String(rules.rev)) return { ok: false, text: t("access.staleRev") };
   const m = accessModel({ roles, departments, rules });
   const shown = String(form.get("shown") || "diff")
     .split(",")
@@ -224,35 +223,36 @@ export async function saveAccess({ env, form, roles = [], departments = [], by =
   const changes = shownCells(m, { shown, only: String(form.get("col") || "") })
     .filter((x) => checked.has(x.key) !== x.was)
     .map((x) => ({ level: x.level, id: x.id, cmd: x.cmd, now: !x.was }));
-  if (!changes.length) return { ok: true, text: "Изменений нет" };
+  if (!changes.length) return { ok: true, text: t("access.noChanges") };
   const reason = cleanReason(form.get("reason"));
   const ask = needReason(changes, (cmd) => BY_NAME.get(cmd)?.scope);
-  if (ask.length && reason.length < 3)
+  if (ask.length && reason.length < 3) {
+    const list = ask
+      .slice(0, 3)
+      .map((ch) => t("access.needReasonItem", { cmd: ch.cmd, name: nameOf(m, ch) }))
+      .join(", ");
     return {
       ok: false,
-      text: `Нужна причина: включается запись — ${ask
-        .slice(0, 3)
-        .map((ch) => `${ch.cmd} для «${nameOf(m, ch)}»`)
-        .join(", ")}${ask.length > 3 ? ` и ещё ${ask.length - 3}` : ""}. Права не изменены`,
+      text: t("access.needReason", {
+        list: ask.length > 3 ? t("access.needReasonMore", { list, count: ask.length - 3 }) : list,
+      }),
     };
+  }
   const kindOf = (id) => roles.find((r) => r.id === id)?.kind || null;
   const res = applyChanges(rules, changes, { kindOf, by, at: now.toISOString(), reason });
-  if (!res.entries.length) return { ok: true, text: "Изменений нет" };
+  if (!res.entries.length) return { ok: true, text: t("access.noChanges") };
   await store(env, res.rules, res.entries);
-  return {
-    ok: true,
-    text: `Права сохранены: ${res.entries.length} ${plural(res.entries.length, "изменение", "изменения", "изменений")}`,
-  };
+  return { ok: true, text: t("access.saved", { n: res.entries.length }) };
 }
 
 /** Откатить строку журнала одним нажатием: клетка возвращается к «было», в журнал ложится новая строка со ссылкой на исходную. */
 export async function undoAccess({ env, id, roles = [], by = "Тёма", now = new Date() }) {
-  if (!env?.ADMIN_KV) return { ok: false, text: "Хранилище админки не подключено" };
+  if (!env?.ADMIN_KV) return { ok: false, text: t("access.noStore") };
   const [rules, { log }] = await Promise.all([loadAccess(env, { fresh: true }), readAccessLog(env)]);
-  if (rules.locked) return { ok: false, text: "Правки прав сейчас не читаются: повторите через минуту" };
+  if (rules.locked) return { ok: false, text: t("access.lockedUndo") };
   const e = log.find((x) => x.id === String(id));
-  if (!e) return { ok: false, text: "Такой строки в журнале нет" };
-  if (e.undone) return { ok: false, text: "Эта правка уже откатана" };
+  if (!e) return { ok: false, text: t("access.noLogLine") };
+  if (e.undone) return { ok: false, text: t("access.alreadyUndone") };
   const res = applyChanges(rules, [{ level: e.level, id: e.target, cmd: e.cmd, now: e.was }], {
     kindOf: (rid) => roles.find((r) => r.id === rid)?.kind || null,
     by,
@@ -260,11 +260,13 @@ export async function undoAccess({ env, id, roles = [], by = "Тёма", now = n
     reason: `откат правки от ${dm(e.at)}`,
     undoOf: e.id,
   });
-  if (!res.entries.length) return { ok: true, text: "Откатывать нечего: право уже такое, как было" };
+  if (!res.entries.length) return { ok: true, text: t("access.nothingToUndo") };
   await store(env, res.rules, res.entries);
+  const name =
+    e.level === "kind" ? KIND_WORDS[e.target] || e.target : roles.find((r) => r.id === e.target)?.name || e.target;
   return {
     ok: true,
-    text: `Откат: ${e.cmd} для «${e.level === "kind" ? KIND_WORDS[e.target] || e.target : roles.find((r) => r.id === e.target)?.name || e.target}» — снова ${e.was ? "можно" : "нельзя"}`,
+    text: e.was ? t("access.undoneCan", { cmd: e.cmd, name }) : t("access.undoneCannot", { cmd: e.cmd, name }),
   };
 }
 
@@ -273,7 +275,8 @@ export async function undoAccess({ env, id, roles = [], by = "Тёма", now = n
 const dm = when; // один формат даты: html.mjs
 const nameOf = (m, ch) =>
   ch.level === "kind" ? KIND_WORDS[ch.id] || ch.id : m.cols.find((r) => r.id === ch.id)?.name || ch.id;
-const SCOPE_WORD = { read: "чтение", write: "запись", admin: "только Тёма" };
+const SCOPE_WORD = { read: "access.scopeRead", write: "access.scopeWrite", admin: "access.onlyTema" };
+const scopeWord = (scope) => (Object.hasOwn(SCOPE_WORD, scope) ? t(SCOPE_WORD[scope]) : undefined);
 
 /** Отделы колонок подряд: [название, сколько колонок] — для строки заголовка над именами. */
 function deptSpans(cols) {
@@ -297,11 +300,13 @@ const pageUrl = ({ open = [], col = "" } = {}) => {
 /** Клетка-переключатель: флажок с подписью «роль · команда» (состояние читается из самого флажка: отмечен — разрешено). */
 const box = (key, on, label, extra = "") =>
   `<input type="checkbox" name="c" value="${esc(key)}"${on ? " checked" : ""} aria-label="${esc(label)}"${extra}>`;
-const LOCK = {
-  owner: ["ac-on", "да", "Тёма может всё"],
-  tema: ["ac-lock", "", "только Тёма: команда доступна лишь ему, через вход OAuth"],
-  pause: ["ac-pause", "", "роль на паузе: запись закрыта, пока пауза не снята"],
-};
+/** A locked cell: [class, word in the cell, why] — read when the matrix is drawn. */
+const lockOf = (lock) =>
+  ({
+    owner: ["ac-on", t("access.lockOwnerWord"), t("access.lockOwner")],
+    tema: ["ac-lock", "", t("access.lockTema")],
+    pause: ["ac-pause", "", t("access.lockPause")],
+  })[lock];
 
 /**
  * Разметка «Доступов». open — какие свёрнутые наборы строк раскрыты ("same", "owner"); only — одна колонка ("r:<id>" | "k:<вид>"):
@@ -322,45 +327,45 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   const span = 1 + kinds.length + cols.length;
   const paused = agents.filter((c) => c.state === "paused");
   const diffs = m.rows.filter((r) => r.set === "diff").length;
-  const intro = `<p class="muted ac-intro">Что каждая роль может вызвать через MCP — ровно то, что решит сервер. Флажок включает или выключает команду: у вида ролей — сразу для всех его ролей, у роли — как исключение (отмечено точкой). Команды Тёмы под замком; запись у роли на паузе закрыта до снятия паузы${paused.length ? ` (сейчас: ${paused.map((c) => esc(c.name)).join(", ")})` : ""}.</p>`;
+  const intro = `<p class="muted ac-intro">${t("access.intro", { paused: paused.length ? ` ${t("access.introPaused", { names: paused.map((c) => esc(c.name)).join(", ") })}` : "" })}</p>`;
   // выбор колонки: на большом экране — список, на телефоне — чипы ролей (матрица там не помещается)
   const opt = (v, label) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(label)}</option>`;
-  const picker = `<form method="get" action="${href("team.commands.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>Показать</span><select name="col" data-ac-pick><option value="">все роли</option><optgroup label="Виды ролей">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="Роли">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">Показать</button></form>`;
-  const find = `<label class="fld ac-find"><span>Фильтр команд</span><input type="search" data-ac-find placeholder="board_post, ссылка…" autocomplete="off" spellcheck="false"></label>`;
+  const picker = `<form method="get" action="${href("team.commands.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>${t("access.show")}</span><select name="col" data-ac-pick><option value="">${t("access.allRoles")}</option><optgroup label="${t("access.kindsGroup")}">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="${t("access.rolesGroup")}">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">${t("access.show")}</button></form>`;
+  const find = `<label class="fld ac-find"><span>${t("access.filter")}</span><input type="search" data-ac-find placeholder="${t("access.filterPlaceholder")}" autocomplete="off" spellcheck="false"></label>`;
   const chips = sel
     ? ""
-    : `<nav class="ac-roles m-only" aria-label="Выбрать роль"><p class="muted">На телефоне права показаны по одной роли. Выбери, чьи открыть:</p><div>${agents.map((r) => chip(look(r), r.name, { tag: "a", attrs: ` href="${pageUrl({ open, col: `r:${r.id}` })}"` })).join("")}</div><p class="muted">Виды ролей:</p><div>${m.kinds.map((k) => `<a class="chip" href="${pageUrl({ open, col: `k:${k.id}` })}">${esc(k.label)} · ${k.n}</a>`).join("")}</div></nav>`;
+    : `<nav class="ac-roles m-only" aria-label="${t("access.pickRole")}"><p class="muted">${t("access.phoneHint")}</p><div>${agents.map((r) => chip(look(r), r.name, { tag: "a", attrs: ` href="${pageUrl({ open, col: `r:${r.id}` })}"` })).join("")}</div><p class="muted">${t("access.phoneKinds")}</p><div>${m.kinds.map((k) => `<a class="chip" href="${pageUrl({ open, col: `k:${k.id}` })}">${esc(k.label)} · ${k.n}</a>`).join("")}</div></nav>`;
 
   // шапка: отделы, имена (аватар и имя), сколько может
   const depts = sel
     ? ""
-    : `<tr class="ac-dept"><th class="ac-tool"></th>${kinds.length ? `<th colspan="${kinds.length}">виды ролей</th>` : ""}${deptSpans(
+    : `<tr class="ac-dept"><th class="ac-tool"></th>${kinds.length ? `<th colspan="${kinds.length}">${t("access.kindsHead")}</th>` : ""}${deptSpans(
         cols.map((x) => x.c),
       )
         .map(([name, n]) => `<th colspan="${n}">${esc(name)}</th>`)
         .join("")}</tr>`;
   const kindHead = (k) =>
-    `<th scope="col" class="ac-kind" title="${esc(`вид ролей: ${k.label} — ${k.n} ${plural(k.n, "роль", "роли", "ролей")}; флажок действует на все сразу`)}"><span class="ac-vn">${esc(k.label)}</span></th>`;
+    `<th scope="col" class="ac-kind" title="${t("access.kindTitle", { kind: esc(k.label), n: k.n })}"><span class="ac-vn">${esc(k.label)}</span></th>`;
   const roleHead = (c, j) => {
-    const title = `${c.name}${c.kind !== "owner" ? ` · ${KIND_WORDS[c.kind] || c.kind}` : ""}${c.state === "paused" ? " · на паузе" : ""}${c.has_token === false && c.kind !== "owner" ? " · ключа роли нет" : ""} · может ${m.counts[j]} из ${m.tools}`;
+    const title = `${c.name}${c.kind !== "owner" ? ` · ${KIND_WORDS[c.kind] || c.kind}` : ""}${c.state === "paused" ? ` · ${t("access.paused")}` : ""}${c.has_token === false && c.kind !== "owner" ? ` · ${t("access.noKey")}` : ""} · ${t("access.canOf", { count: m.counts[j], total: m.tools })}`;
     const inner = `${av(look(c), "xs")}<span class="ac-vn">${esc(c.name)}</span>`;
     return `<th scope="col" title="${esc(title)}"${c.state === "paused" ? ' class="ac-paused"' : ""}>${c.kind === "owner" ? `<span class="ac-h">${inner}</span>` : `<a class="ac-h" href="${roleHref(c.id, { tab: "org" })}">${inner}</a>`}</th>`;
   };
-  const names = `<tr class="ac-names"><th scope="col" class="ac-tool">команда</th>${kinds.map(({ k }) => kindHead(k)).join("")}${cols.map(({ c, j }) => roleHead(c, j)).join("")}</tr>`;
+  const names = `<tr class="ac-names"><th scope="col" class="ac-tool">${t("access.commandHead")}</th>${kinds.map(({ k }) => kindHead(k)).join("")}${cols.map(({ c, j }) => roleHead(c, j)).join("")}</tr>`;
   // «может, из N»: data-rest — сколько «да» вне флажков страницы (замки и свёрнутые строки), скрипт прибавляет отмеченные
   const shown = ["diff", ...open.filter((s) => s === "same")];
   const rest = (j) => m.rows.filter((r) => r.cells[j].can && (r.cells[j].lock || !shown.includes(r.set))).length;
-  const counts = `<tr class="ac-count"><th scope="row" class="ac-tool">может, из ${m.tools}</th>${kinds.map(() => "<td></td>").join("")}${cols.map(({ j }) => `<td data-rest="${rest(j)}">${m.counts[j]}</td>`).join("")}</tr>`;
+  const counts = `<tr class="ac-count"><th scope="row" class="ac-tool">${t("access.canOfHead", { total: m.tools })}</th>${kinds.map(() => "<td></td>").join("")}${cols.map(({ j }) => `<td data-rest="${rest(j)}">${m.counts[j]}</td>`).join("")}</tr>`;
 
   const rowHtml = (row) =>
-    `<tr data-ac-row="${esc(`${row.name} ${row.title}`.toLowerCase())}"><th scope="row" class="ac-tool"><code>${esc(row.name)}</code><small>${esc(row.title)} · ${SCOPE_WORD[row.scope]}</small></th>${kinds.map(({ k, i }) => (row.set === "owner" ? `<td class="ac-lock" title="${LOCK.tema[2]}"><span class="sr-only">только Тёма</span></td>` : `<td class="ac-k">${box(`k:${k.id}:${row.name}`, row.kindCells[i], `${k.label} · ${row.name}`, ` data-kind="${k.id}" data-scope="${row.scope}"`)}</td>`)).join("")}${cols
+    `<tr data-ac-row="${esc(`${row.name} ${row.title}`.toLowerCase())}"><th scope="row" class="ac-tool"><code>${esc(row.name)}</code><small>${esc(row.title)} · ${scopeWord(row.scope)}</small></th>${kinds.map(({ k, i }) => (row.set === "owner" ? `<td class="ac-lock" title="${lockOf("tema")[2]}"><span class="sr-only">${t("access.onlyTema")}</span></td>` : `<td class="ac-k">${box(`k:${k.id}:${row.name}`, row.kindCells[i], `${k.label} · ${row.name}`, ` data-kind="${k.id}" data-scope="${row.scope}"`)}</td>`)).join("")}${cols
       .map(({ c, j }) => {
         const x = row.cells[j];
         if (x.lock) {
-          const [cls, word, why] = LOCK[x.lock];
+          const [cls, word, why] = lockOf(x.lock);
           return `<td class="${cls}" title="${esc(`${c.name} · ${row.name}: ${why}`)}">${word || `<span class="sr-only">${esc(why)}</span>`}</td>`;
         }
-        return `<td class="ac-c${x.exc ? " ac-x" : ""}"${x.exc ? ' title="исключение: отличается от вида роли"' : ""}>${box(`r:${c.id}:${row.name}`, x.can, `${c.name} · ${row.name}`, ` data-of="${esc(c.kind)}" data-scope="${row.scope}"${x.exc ? " data-exc" : ""}`)}</td>`;
+        return `<td class="ac-c${x.exc ? " ac-x" : ""}"${x.exc ? ` title="${t("access.exceptionTitle")}"` : ""}>${box(`r:${c.id}:${row.name}`, x.can, `${c.name} · ${row.name}`, ` data-of="${esc(c.kind)}" data-scope="${row.scope}"${x.exc ? " data-exc" : ""}`)}</td>`;
       })
       .join("")}</tr>`;
   const bodyOf = (set, label) => {
@@ -369,53 +374,53 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
     const toggle =
       set === "diff"
         ? ""
-        : ` · <a href="${pageUrl({ open: isOpen ? open.filter((s) => s !== set) : [...open, set], col: sel })}#ac-${set}">${isOpen ? "свернуть" : "показать"}</a>`;
+        : ` · <a href="${pageUrl({ open: isOpen ? open.filter((s) => s !== set) : [...open, set], col: sel })}#ac-${set}">${isOpen ? t("access.collapse") : t("access.expand")}</a>`;
     const head = `<tr class="ac-group" id="ac-${set}"><th colspan="${span}" scope="rowgroup">${esc(label)} · ${rows.length}${toggle}</th></tr>`;
     const empty =
       set === "diff" && !rows.length
-        ? `<tr><td colspan="${span}" class="ac-none">Различий нет: каждая роль может всё, кроме команд Тёмы. Чтобы выключить команду, раскрой «Есть у всех ролей».</td></tr>`
+        ? `<tr><td colspan="${span}" class="ac-none">${t("access.noDiffRow")}</td></tr>`
         : "";
     return `<tbody data-set="${set}">${head}${empty}${isOpen ? rows.map(rowHtml).join("") : ""}</tbody>`;
   };
-  const table = `<div class="${sel ? "" : "scroll wide "}ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table${sel ? " one" : ""}" data-ac-grid><thead>${depts}${names}${counts}</thead>${SETS.map(([set, label]) => bodyOf(set, label)).join("")}</table></div>`;
-  const bar = `<div class="savebar" hidden><span class="what" role="status">Есть несохранённые изменения</span><p class="ac-ask" data-ac-ask hidden></p><label class="fld ac-reason"><span>Причина</span><input name="reason" maxlength="300" placeholder="зачем меняем — нужна, когда включается запись" data-ac-reason></label><button type="reset" class="ghost">Отменить</button><button type="submit">Сохранить</button></div><noscript><label class="fld"><span>Причина (нужна, когда включается запись)</span><input name="reason" maxlength="300"></label><button type="submit">Сохранить</button></noscript>`;
+  const table = `<div class="${sel ? "" : "scroll wide "}ac-wrap" tabindex="0" role="region" aria-label="${t("access.matrixLabel")}"><table class="ac-table${sel ? " one" : ""}" data-ac-grid><thead>${depts}${names}${counts}</thead>${SETS.map(([set, label]) => bodyOf(set, label)).join("")}</table></div>`;
+  const bar = `<div class="savebar" hidden><span class="what" role="status">${t("access.unsaved")}</span><p class="ac-ask" data-ac-ask hidden></p><label class="fld ac-reason"><span>${t("access.reason")}</span><input name="reason" maxlength="300" placeholder="${t("access.reasonPlaceholder")}" data-ac-reason></label><button type="reset" class="ghost">${t("access.cancel")}</button><button type="submit">${t("access.save")}</button></div><noscript><label class="fld"><span>${t("access.reasonNoscript")}</span><input name="reason" maxlength="300"></label><button type="submit">${t("access.save")}</button></noscript>`;
   // различий нет и ничего не раскрыто — пустую матрицу не рисуем (план упрощения, шаг 4): одна фраза и кнопка «показать»
   const nothing = !diffs && !sel && !open.length && !m.locked;
-  const quiet = `<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="${pageUrl({ open: ["same"], col: sel })}#ac-same">Показать матрицу</a></div>`;
+  const quiet = `<div class="empty"><b>${t("access.noDiff")}</b><span>${t("access.noDiffText")}</span><br><a class="btn ghost" href="${pageUrl({ open: ["same"], col: sel })}#ac-same">${t("access.showMatrix")}</a></div>`;
   const form = nothing
     ? quiet
     : m.locked
-      ? `<div class="alert bad" role="alert"><b>Правки прав не прочитаны</b><p>Хранилище не ответило: на это время роли только читают. Обнови страницу через минуту.</p></div>${table}`
+      ? `<div class="alert bad" role="alert"><b>${t("access.lockedTitle")}</b><p>${t("access.lockedText")}</p></div>${table}`
       : `<form method="post" action="${base}/access/save" data-guard data-ac class="ac-form"><input type="hidden" name="rev" value="${m.rev}"><input type="hidden" name="shown" value="${shown.join(",")}"><input type="hidden" name="col" value="${esc(sel)}">${table}${bar}</form>`;
   const head = one
-    ? `<p class="ac-one"><a class="back" href="${pageUrl({ open })}">← все роли</a> ${sel.startsWith("k:") ? `<span class="chip">вид: ${esc(one.label)} · ${one.n}</span>` : chip(look(one), one.name, { tag: "a", size: "md", attrs: ` href="${roleHref(one.id)}"` })}</p>`
+    ? `<p class="ac-one"><a class="back" href="${pageUrl({ open })}">${t("access.backAll")}</a> ${sel.startsWith("k:") ? `<span class="chip">${t("access.kindChip", { kind: esc(one.label) })} · ${one.n}</span>` : chip(look(one), one.name, { tag: "a", size: "md", attrs: ` href="${roleHref(one.id)}"` })}</p>`
     : "";
 
   // журнал правок: кто, когда, какое право, было и стало; строку можно откатить
   const target = (e) =>
     e.level === "kind"
-      ? `<span class="chip">вид: ${esc(KIND_WORDS[e.target] || e.target)}</span>`
+      ? `<span class="chip">${t("access.kindChip", { kind: esc(KIND_WORDS[e.target] || e.target) })}</span>`
       : (() => {
           const r = m.cols.find((c) => c.id === e.target);
           return r
             ? chip(look(r), r.name, { tag: "a", attrs: ` href="${roleHref(r.id)}"` })
             : `<span class="chip">${esc(e.target)}</span>`;
         })();
-  const word = (v) => (v ? "можно" : "нельзя");
+  const word = (v) => (v ? t("access.can") : t("access.cannot"));
   const logRows = log
     .slice(0, 30)
     .map(
       (e) =>
-        `<li${e.undone ? ' class="undone"' : ""}><span class="mono">${esc(dm(e.at))}</span> · ${esc(e.by || "Тёма")} · ${target(e)} · <code>${esc(e.cmd)}</code>: ${word(e.was)} → <b>${word(e.now)}</b>${e.reason ? ` · <span class="muted">${esc(e.reason)}</span>` : ""}${e.undone ? ' · <span class="muted">откатана</span>' : e.undo_of ? "" : `<form method="post" action="${base}/access/undo"><input type="hidden" name="id" value="${esc(e.id)}"><button type="submit" class="ghost">Откатить</button></form>`}</li>`,
+        `<li${e.undone ? ' class="undone"' : ""}><span class="mono">${esc(dm(e.at))}</span> · ${esc(e.by || t("access.ownerName"))} · ${target(e)} · <code>${esc(e.cmd)}</code>: ${word(e.was)} → <b>${word(e.now)}</b>${e.reason ? ` · <span class="muted">${esc(e.reason)}</span>` : ""}${e.undone ? ` · <span class="muted">${t("access.undoneMark")}</span>` : e.undo_of ? "" : `<form method="post" action="${base}/access/undo"><input type="hidden" name="id" value="${esc(e.id)}"><button type="submit" class="ghost">${t("access.undo")}</button></form>`}</li>`,
     )
     .join("");
-  const journal = `<section class="card" aria-label="Журнал правок прав"><h2>Журнал правок</h2>${!logOk ? '<p class="muted">Журнал не прочитан: обнови страницу.</p>' : log.length ? `<ol class="ac-log">${logRows}</ol>${log.length > 30 ? `<p class="muted">Показаны последние 30 из ${log.length}.</p>` : ""}` : '<p class="muted">Правок пока нет: действуют права по умолчанию. Каждое изменение появится здесь — с датой, причиной и кнопкой «Откатить».</p>'}</section>`;
+  const journal = `<section class="card" aria-label="${t("access.logLabel")}"><h2>${t("access.log")}</h2>${!logOk ? `<p class="muted">${t("access.logUnread")}</p>` : log.length ? `<ol class="ac-log">${logRows}</ol>${log.length > 30 ? `<p class="muted">${t("access.logShown", { shown: 30, total: log.length })}</p>` : ""}` : `<p class="muted">${t("access.logEmpty")}</p>`}</section>`;
   const legend = `<dl class="ac-legend">${Object.entries(RIGHTS)
     .map(([kind, text]) => `<dt>${esc(kind)}</dt><dd>${esc(text)}</dd>`)
     .join("")}</dl>`;
   return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${intro}${head}
 <div class="ac-bar${sel ? "" : " m-hide"}">${nothing ? "" : find}${picker}</div>${chips}
-<section class="card ac-card${sel ? "" : " m-hide"}" aria-label="Доступы ролей к инструментам MCP">${form}<p class="muted ac-key"><span class="ac-dot" aria-hidden="true"></span> исключение роли · <span class="ac-lock" aria-hidden="true"></span> только Тёма · <span class="ac-pause" aria-hidden="true"></span> пауза · различий: ${diffs} · стрелки ходят по клеткам, пробел переключает</p></section>
+<section class="card ac-card${sel ? "" : " m-hide"}" aria-label="${t("access.cardLabel")}">${form}<p class="muted ac-key"><span class="ac-dot" aria-hidden="true"></span> ${t("access.keyException")} · <span class="ac-lock" aria-hidden="true"></span> ${t("access.onlyTema")} · <span class="ac-pause" aria-hidden="true"></span> ${t("access.keyPause")} · ${t("access.keyDiffs", { count: diffs })} · ${t("access.keyHint")}</p></section>
 ${journal}
-<section class="card" aria-label="Права по видам ролей"><h2>Права по видам ролей</h2><p class="muted">Внутри команды решает вид роли: кому можно ставить задачи и кто принимает работу.</p>${legend}</section>`;
+<section class="card" aria-label="${t("access.rights")}"><h2>${t("access.rights")}</h2><p class="muted">${t("access.rightsText")}</p>${legend}</section>`;
 }
