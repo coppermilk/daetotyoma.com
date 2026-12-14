@@ -1,0 +1,28 @@
+// The words of the admin's frame (functions/_lib/html.mjs): the title of a page, the header, the phone's bottom bar, the
+// «+ Создать» menu and the sign-in page.
+export default {
+  titleSuffix: "админка daetotyoma.com",
+  skip: "К содержимому",
+  brandHtml: "да это Тёма<span> · админка</span>",
+  sections: "Разделы админки",
+  sectionPages: "Страницы раздела «{section}»",
+  searchLabel: "Поиск по админке",
+  searchPlaceholder: "Поиск: №задачи, скетч, ссылка, роль",
+  search: "Поиск",
+  create: "+ Создать",
+  createTask: "Задача",
+  createLink: "Ссылка",
+  createPost: "Публикация",
+  createCard: "Бумажка",
+  profile: "Профиль: на сайт, выйти",
+  toSite: "на сайт",
+  logout: "выйти",
+  bar: "Разделы админки (телефон)",
+  more: "Ещё",
+  other: "Прочее",
+  loginTitle: "Вход — админка daetotyoma.com",
+  loginBrand: "да это Тёма · админка",
+  loginHeading: "Вход в админку",
+  loginGoogle: "Войти через Google",
+  loginHint: "Или обновите страницу и введите пароль админки (имя пользователя любое).",
+};

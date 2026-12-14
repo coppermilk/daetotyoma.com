@@ -1,0 +1,300 @@
+// The admin speaks from catalogs (docs/ARCHITECTURE.md, phase 3, step M5): the words of its pages, menus and scripts are
+// phrases of shared/phrases/<language>/admin/<area>.mjs, read with t("area.name"). This test keeps the catalogs whole (every
+// key the code asks for exists, with the placeholders the call fills, and every phrase is asked for), checks the
+// pseudo-locale and the language of a request, and holds two counts that may only go down until both are zero: Russian lines
+// in the admin's code, and Russian words on the preview's pages rendered in the pseudo-locale (step M5 is done when no page
+// shows one).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { freezeTime } from "../scripts/lib/frozen-time.mjs";
+import { placeholders } from "../shared/i18n.mjs";
+import {
+  ADMIN,
+  t,
+  inLocale,
+  chooseLocale,
+  adminLocaleOf,
+  adminLocale,
+  adminIntl,
+  htmlLang,
+  hasPhrase,
+} from "../shared/phrases/admin.mjs";
+import {
+  PSEUDO,
+  PSEUDO_TAG,
+  pseudo,
+  markContent,
+  withoutContent,
+  CONTENT_START,
+  CONTENT_END,
+} from "../shared/pseudo.mjs";
+import { REFUSALS, refusalPhrase } from "../shared/phrases/refusals.mjs";
+import { SECTIONS, PAGES, SUBPAGES, SUBPAGE_NAMES, navName } from "../functions/_lib/nav.mjs";
+import { when, fmtN } from "../functions/_lib/html.mjs";
+import { keysOfObject } from "./setup/source.mjs";
+import { adminFiles, russianLines, codeWords } from "../scripts/lib/admin-i18n.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
+const walk = (dir) =>
+  fs
+    .readdirSync(path.join(ROOT, dir), { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+
+// ---------- the catalogs ----------
+
+/** Every phrase of the Russian catalogs: [key, phrase]. */
+const phrases = () =>
+  Object.entries(ADMIN.ru).flatMap(([area, catalog]) =>
+    Object.entries(catalog).map(([name, p]) => [`${area}.${name}`, p]),
+  );
+const formsOf = (p) => (typeof p === "string" ? [p] : Object.values(p));
+
+test("каталоги админки: только фразы — строка или формы числа; разметка только у ключей на Html", () => {
+  for (const [key, p] of phrases()) {
+    if (typeof p !== "string") {
+      assert.ok(typeof p.one === "string" && typeof p.other === "string", `${key}: формы числа — one и other`);
+      for (const [form, v] of Object.entries(p))
+        assert.ok(["one", "few", "many", "other"].includes(form) && typeof v === "string", `${key}.${form}`);
+    }
+    for (const f of formsOf(p)) {
+      assert.ok(f.trim(), `${key}: пустая фраза`);
+      // a phrase goes into a page as it is: without markup it must not need escaping (a quote would end an attribute)
+      if (!key.endsWith("Html"))
+        assert.doesNotMatch(f, /[<>&"]/, `${key}: «${f}» — разметка и кавычки только в ключах на Html`);
+    }
+  }
+});
+
+/** Files of the admin that read its catalogs: they import shared/phrases/admin.mjs. */
+const ADMIN_CODE_DIRS = ["functions", "shared", "src/pages/admin", "src/lib", "public/admin"];
+const codeFiles = () =>
+  ADMIN_CODE_DIRS.flatMap(walk)
+    .filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.startsWith("shared/phrases/"))
+    .sort();
+const speakers = () => codeFiles().filter((f) => /shared\/phrases\/admin\.mjs/.test(read(f)));
+
+test("каждый t() в коде админки — ключ каталога, и вызов передаёт ровно подстановки фразы", () => {
+  const files = speakers();
+  assert.ok(files.includes("functions/_lib/html.mjs"), "оболочка страниц говорит словами каталога");
+  let calls = 0;
+  for (const file of files) {
+    const src = read(file);
+    for (const m of src.matchAll(/\bt\(\s*"([a-z]\w*)\.([\w.-]+)"\s*(,\s*\{)?/g)) {
+      calls++;
+      const [, area, name, withValues] = m;
+      const key = `${area}.${name}`;
+      assert.ok(ADMIN.ru[area] && Object.hasOwn(ADMIN.ru[area], name), `${file}: t("${key}") — такого ключа нет`);
+      const p = ADMIN.ru[area][name];
+      const wanted = [
+        ...new Set([...formsOf(p).flatMap(placeholders), ...(typeof p === "string" ? [] : ["n"])]),
+      ].sort();
+      const given = withValues ? keysOfObject(src, m.index + m[0].length - 1) : [];
+      assert.deepEqual(given, wanted, `${file}: t("${key}") — подстановки`);
+    }
+  }
+  assert.ok(calls > 20, `вызовов t() найдено ${calls}`);
+});
+
+// Areas whose keys the code builds from an id (nav: `nav.${id}`): their keys are checked against the ids, not the code.
+const BY_ID = { nav: () => [...SECTIONS.map((s) => s.id), ...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)] };
+
+test("каждая фраза каталога кому-то нужна: ключ назван в коде (или это id из карты админки)", () => {
+  const code = speakers().map(read).join("\n");
+  for (const [key] of phrases()) {
+    const area = key.slice(0, key.indexOf("."));
+    if (Object.hasOwn(BY_ID, area)) continue;
+    assert.ok(code.includes(`"${key}"`), `${key}: в коде админки нет ни одного "${key}"`);
+  }
+  assert.deepEqual(
+    Object.keys(ADMIN.ru.nav).sort(),
+    [...new Set(BY_ID.nav())].sort(),
+    "nav: по ключу на раздел и страницу",
+  );
+});
+
+test("названия разделов и страниц — из каталога, на языке запроса", () => {
+  assert.equal(SECTIONS[0].name, "Контент");
+  assert.equal(PAGES.find((p) => p.id === "team.board").name, "Доска");
+  assert.equal(SUBPAGE_NAMES["team.commands.access"], "Матрица прав");
+  assert.equal(navName("settings.site-pages"), "Страницы сайта");
+  inLocale(PSEUDO, () => {
+    assert.equal(SECTIONS[0].name, "[Kóńtéńt]");
+    assert.equal(PAGES.find((p) => p.id === "team.board").name, "[Dóská]");
+    assert.equal(SUBPAGE_NAMES["team.commands.access"], "[Mátrítsá práv]");
+  });
+  assert.equal(SECTIONS[0].name, "Контент", "после страницы на псевдоязыке — снова по-русски");
+});
+
+// ---------- the pseudo-locale ----------
+
+test("псевдоязык: транслитерация в скобках, подстановки, теги и сущности не трогает", () => {
+  assert.equal(pseudo("Задачи"), "[Zádáchí]");
+  assert.equal(pseudo("Ещё"), "[Éshchë]");
+  assert.equal(pseudo("Страницы раздела «{section}»"), "[Stráńítsý rázdélá «{section}»]");
+  assert.equal(pseudo("да это Тёма<span> · админка</span>"), "[dá ètó Tëmá<span> · ádmíńká</span>]");
+  assert.equal(pseudo("&nbsp;и&mdash;"), "[&nbsp;í&mdash;]");
+  assert.equal(pseudo('<a href="/x">ок</a> <id роли>'), '[<a href="/x">ók</a> <id rólí>]');
+  assert.equal(pseudo(""), "");
+  for (const [key, p] of phrases()) for (const f of formsOf(p)) assert.doesNotMatch(pseudo(f), /[А-Яа-яЁё]/, key);
+  for (const [area, catalog] of Object.entries(REFUSALS.ru))
+    for (const [name, p] of Object.entries(catalog))
+      for (const f of formsOf(p)) assert.doesNotMatch(pseudo(f), /[А-Яа-яЁё]/, `${area}.${name}`);
+});
+
+test("псевдоязык меняет фразу, а не то, что её заполняет: название из данных остаётся как пришло", () => {
+  const phrase = inLocale(PSEUDO, () => t("shell.sectionPages", { section: "Команда" }));
+  assert.equal(phrase, "[Stráńítsý rázdélá «Команда»]");
+  // a refusal of a worker, spoken at the edge, the same way
+  const [area, name] = Object.entries(REFUSALS.ru)
+    .flatMap(([a, c]) => Object.entries(c).map(([n, p]) => [a, n, p]))
+    .find(([, , p]) => typeof p === "string" && placeholders(p).length === 1);
+  const param = placeholders(REFUSALS.ru[area][name])[0];
+  const said = refusalPhrase(`${area}.${name}`, { [param]: "Тёма" }, PSEUDO);
+  assert.ok(said.startsWith("[") && said.includes("Тёма"), said);
+  assert.doesNotMatch(said.replace("Тёма", ""), /[А-Яа-яЁё]/);
+});
+
+test("фраза с формами числа: форма по n, а {n} — с разрядами, как пишет fmtN", () => {
+  ADMIN.ru.zz = { videos: { one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" } };
+  try {
+    assert.equal(t("zz.videos", { n: 1 }), "1 ролик");
+    assert.equal(t("zz.videos", { n: 3 }), "3 ролика");
+    assert.equal(t("zz.videos", { n: 1234 }), `${fmtN(1234)} ролика`);
+    assert.equal(t("zz.videos", { n: 25 }), "25 роликов");
+    assert.equal(
+      inLocale(PSEUDO, () => t("zz.videos", { n: 1234 })),
+      "[1,234 rólíká]",
+      "на псевдоязыке форма и разряды — по-английски",
+    );
+  } finally {
+    delete ADMIN.ru.zz;
+  }
+});
+
+test("псевдоязык: числа, даты и падежи — по-английски, страница помечена en-x-qps", () => {
+  inLocale(PSEUDO, () => {
+    assert.equal(htmlLang(), PSEUDO_TAG);
+    assert.equal(adminIntl(), "en");
+    assert.equal(fmtN(1234567), "1,234,567");
+    assert.doesNotMatch(when("2026-12-10T09:30:00Z", { weekday: "long" }), /[А-Яа-яЁё]/);
+  });
+  assert.equal(htmlLang(), "ru");
+  assert.equal(fmtN(1234567), "1\u00a0234\u00a0567");
+});
+
+test("содержимое из данных помечается по словам, и проверка псевдоязыка его не считает", () => {
+  const data = { title: "Скетч про Гарри", n: 5, tags: ["memo", "памятка-astro"], nested: { ok: true, by: "Тёма" } };
+  const marked = markContent(data);
+  assert.deepEqual(Object.keys(marked), Object.keys(data));
+  assert.equal(marked.n, 5);
+  assert.equal(marked.tags[0], "memo");
+  assert.equal(
+    marked.title,
+    `${CONTENT_START}Скетч${CONTENT_END} ${CONTENT_START}про${CONTENT_END} ${CONTENT_START}Гарри${CONTENT_END}`,
+  );
+  assert.equal(withoutContent(`<b>${marked.title}</b> зашито`), "<b>  </b> зашито");
+  // a page cut a title short: the run lost its end mark, the letters still go with it
+  assert.equal(withoutContent(`${marked.title.slice(0, 12)}…`), " …");
+});
+
+// ---------- the language of a request ----------
+
+test("язык запроса: ?lang=, cookie, браузер, русский; псевдоязык только там, где его пустили", () => {
+  assert.equal(chooseLocale({}), "ru");
+  assert.equal(chooseLocale({ accept: "de-AT,de;q=0.9,en;q=0.8" }), "ru", "языка без каталога нет");
+  assert.equal(chooseLocale({ query: PSEUDO }), "ru", "псевдоязык без разрешения — нет");
+  assert.equal(chooseLocale({ query: PSEUDO, pseudo: true }), PSEUDO);
+  assert.equal(chooseLocale({ cookie: PSEUDO, pseudo: true }), PSEUDO);
+  assert.equal(chooseLocale({ accept: PSEUDO, pseudo: true }), "ru", "браузер псевдоязык не выбирает");
+  const req = (url, headers = {}) => new Request(url, { headers });
+  assert.equal(adminLocaleOf(req("https://x/admin/?lang=qps")), "ru");
+  assert.equal(adminLocaleOf(req("https://x/admin/?lang=qps"), { ADMIN_PSEUDO: "1" }), PSEUDO);
+  assert.equal(
+    adminLocaleOf(req("https://x/admin/", { cookie: "a=1; admin_lang=qps" }), { ADMIN_PSEUDO: "1" }),
+    PSEUDO,
+  );
+  assert.equal(adminLocaleOf(req("https://x/admin/", { cookie: "admin_lang=qps" })), "ru");
+});
+
+test("inLocale возвращает прежний язык: после отрисовки, после ошибки, после промиса", async () => {
+  assert.equal(adminLocale(), "ru");
+  assert.equal(
+    inLocale(PSEUDO, () => adminLocale()),
+    PSEUDO,
+  );
+  assert.equal(adminLocale(), "ru");
+  assert.throws(() =>
+    inLocale(PSEUDO, () => {
+      throw new Error("x");
+    }),
+  );
+  assert.equal(adminLocale(), "ru");
+  const seen = await inLocale(PSEUDO, async () => {
+    await new Promise((r) => setTimeout(r, 1));
+    return adminLocale();
+  });
+  assert.equal(seen, PSEUDO);
+  assert.equal(adminLocale(), "ru");
+  assert.equal(
+    inLocale("xx", () => adminLocale()),
+    "ru",
+    "незнакомый язык — русский",
+  );
+  assert.ok(hasPhrase("shell.titleSuffix") && !hasPhrase("shell.nope"));
+  assert.equal(t("shell.nope"), "shell.nope");
+});
+
+// ---------- what is left to move ----------
+
+// Lines of the admin's code with Cyrillic letters outside comments, per file: words of pages, menus, scripts and commands
+// still written into the code. Step M5 moves them to the catalogs; a number may only go down — lower it here when lines
+// leave, never raise it. What stays at the end is not said to anyone (the grammar of input, values stored in data).
+const ADMIN_RUSSIAN_LEFT = JSON.parse(read("tests/fixtures/admin-russian-left.json"));
+test("русского текста в коде админки не прибавляется: счёт по файлам может только уменьшаться", () => {
+  const now = Object.fromEntries(
+    adminFiles(ROOT)
+      .map((f) => [f, russianLines(read(f))])
+      .filter(([, n]) => n > 0),
+  );
+  assert.deepEqual(
+    now,
+    ADMIN_RUSSIAN_LEFT,
+    "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — фраза должна уйти в каталог",
+  );
+});
+
+// Distinct Russian words on each page of the preview (scripts/admin-preview.mjs: demo data, no build) rendered in the
+// pseudo-locale, content from data aside: what is still written into the code of that page. Step M5 is done when every
+// number is 0 (and the pages of the build, rendered in the pseudo-locale, show none either).
+const PSEUDO_LEFT = JSON.parse(read("tests/fixtures/admin-pseudo-left.json"));
+let preview = null;
+before(async () => {
+  freezeTime(); // the same dates and numbers on every run, so the same words
+  const { startPreview } = await import("../scripts/admin-preview.mjs");
+  preview = await startPreview({ port: 0, pseudo: true, build: false });
+});
+after(async () => {
+  await preview?.close();
+});
+
+test("страницы админки на псевдоязыке: русских слов из кода не прибавляется (цель шага М5 — ноль)", async () => {
+  const now = {};
+  for (const p of preview.pages) {
+    const url = new URL(preview.base + p.path);
+    url.searchParams.set("lang", PSEUDO);
+    const res = await fetch(url, { redirect: "manual", headers: { Accept: "text/html" } });
+    const html = await res.text();
+    assert.equal(res.status, 200, `${p.key}: ${res.status}`);
+    assert.match(html, new RegExp(`<html lang="${PSEUDO_TAG}"`), `${p.key}: страница на псевдоязыке`);
+    now[p.key] = codeWords(html, url.searchParams.get("q") || "").size;
+  }
+  assert.deepEqual(
+    now,
+    PSEUDO_LEFT,
+    "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — слово должно прийти из каталога",
+  );
+});
