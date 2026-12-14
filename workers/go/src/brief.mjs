@@ -6,6 +6,8 @@
 import { insertSystemNote, cleanText, cleanLine } from "./board.mjs";
 import { corsHeaders, originAllowed, readLimited } from "./behavior.mjs";
 import { overRate } from "./rate.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const BRIEF_MAX_BODY = 8192;
 export const BRIEF_PER_MINUTE = 5;
@@ -43,10 +45,9 @@ export function parseBrief(raw, contentType = "") {
         ? JSON.parse(raw)
         : Object.fromEntries(new URLSearchParams(String(raw)));
   } catch {
-    return { error: "тело не разобрать: нужен JSON или форма" };
+    return refuse("brief.body_invalid");
   }
-  if (!body || typeof body !== "object" || Array.isArray(body))
-    return { error: "тело не разобрать: нужен JSON или форма" };
+  if (!body || typeof body !== "object" || Array.isArray(body)) return refuse("brief.body_invalid");
   if (String(body.website ?? "").trim()) return { spam: true };
   const brief = {};
   for (const [key, , max] of FIELDS) {
@@ -55,10 +56,8 @@ export function parseBrief(raw, contentType = "") {
   }
   brief.kind = Object.hasOwn(BRIEF_KINDS, String(body.kind ?? "").trim()) ? String(body.kind).trim() : "other";
   brief.message = cleanText(body.message).slice(0, 3000);
-  if (!brief.contact || brief.contact.length < 3)
-    return { error: "укажите, как с вами связаться (почта, Telegram или телефон) — поле contact" };
-  if (brief.message.length < 10)
-    return { error: "опишите предложение хотя бы в паре предложений — поле message (от 10 знаков)" };
+  if (!brief.contact || brief.contact.length < 3) return refuse("brief.contact_required");
+  if (brief.message.length < 10) return refuse("brief.message_too_short");
   brief.lang = /^(ru|en|de)$/.test(String(body.lang ?? "")) ? String(body.lang) : null;
   return { brief };
 }
@@ -89,22 +88,23 @@ async function today(env, day) {
  */
 export async function handleBrief(request, env, helpers, { now = Date.now(), rand = Math.random } = {}) {
   const headers = { ...corsHeaders(env, request), "Access-Control-Allow-Headers": "Content-Type" };
+  // The answer is read as it comes — by the visitor in the form and by a brand's agent, with no edge in between: the worker
+  // puts the phrase in itself and keeps the code next to it.
+  const refused = (refusal, status) => json({ ok: false, ...spoken(refusal) }, status, headers);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-  if (request.method !== "POST") return json({ ok: false, error: "метод: POST" }, 405, headers);
+  if (request.method !== "POST") return refused(refuse("brief.method_post"), 405);
   if (request.headers.get("origin") && !originAllowed(env, request))
-    return json({ ok: false, error: "форма принимается только со страниц сайта" }, 403, headers);
-  if (await overRate(request, "brief", BRIEF_PER_MINUTE))
-    return json({ ok: false, error: "слишком часто: подождите минуту" }, 429, headers);
+    return refused(refuse("brief.foreign_origin"), 403);
+  if (await overRate(request, "brief", BRIEF_PER_MINUTE)) return refused(refuse("brief.too_often"), 429);
   const raw = await readLimited(request, BRIEF_MAX_BODY).catch(() => null);
-  if (raw == null) return json({ ok: false, error: "тело больше 8 КБ" }, 413, headers);
+  if (raw == null) return refused(refuse("brief.body_too_large"), 413);
   const parsed = parseBrief(raw, request.headers.get("content-type") || "");
   if (parsed.spam) return json({ ok: true, id: null }, 200, headers);
-  if (parsed.error) return json({ ok: false, error: parsed.error }, 400, headers);
+  if (parsed.error) return refused(parsed, 400);
   await helpers.ensureSchema(env);
   const at = new Date(now).toISOString(),
     day = at.slice(0, 10);
-  if ((await today(env, day)) >= BRIEF_PER_DAY)
-    return json({ ok: false, error: "сегодня заявок уже много: напишите на почту сайта" }, 429, headers);
+  if ((await today(env, day)) >= BRIEF_PER_DAY) return refused(refuse("brief.daily_limit"), 429);
   const ref = `brief:${day}:${Math.floor(rand() * 1e9).toString(36)}${now.toString(36)}`;
   const id = await insertSystemNote(env, {
     kind: "task",

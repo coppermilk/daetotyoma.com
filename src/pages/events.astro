@@ -1,5 +1,5 @@
 ---
-import { phrases } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
 import VideoFile from '../components/VideoFile.astro';
@@ -13,7 +13,7 @@ import { BRIEF_HREF } from '../lib/data';
 // файлов 87 · 62 · 22 · 70 с). Строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
 const START = 7;
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
-const t = phrases('events');
+const t = phrases('events', localeOf(Astro.currentLocale));
 const clips: { file: string; title: string; line?: string; start?: number }[] = [
   { file: 'events-inosuke', title: t.clips.inosuke.title, start: START },
   { file: 'events-premiere', title: t.clips.premiere.title, start: START },

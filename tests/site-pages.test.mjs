@@ -10,7 +10,6 @@ import {
   DONATE_PATH,
   MENU,
   TABS,
-  LANGS,
   pagePath,
   cleanHidden,
   isHidden,
@@ -71,14 +70,7 @@ test("меню — пять пунктов, страницы раздела — 
   ]);
   for (const p of PAGES.filter((x) => !x.fixed && x.href !== DONATE_PATH))
     assert.ok(inMenuOrTabs.has(p.href), `${p.href} не потерялась: пункт меню или вкладка`);
-  assert.deepEqual(
-    LANGS.map((l) => [l.code, l.href]),
-    [
-      ["ru", "/"],
-      ["en", "/en/"],
-      ["de", "/de/"],
-    ],
-  );
+  // the language switcher is not a list here any more: tests/routes.test.mjs (the route registry, shared/routes.mjs)
 });
 
 test("главную и «Ссылки» скрыть нельзя", () => {
@@ -93,6 +85,11 @@ test("пути: слэш, index.html и регистр сводятся к ви�
   assert.deepEqual(cleanHidden(["/donate", "/events/", "/", "/nope/", "/events", 7]), ["/events/", "/donate/"]);
   assert.deepEqual(cleanHidden(null), []);
   assert.ok(isHidden("/events", ["/events/"]));
+  // a hidden page is hidden in every language: its address under /<language>/ is the same page
+  assert.ok(isHidden("/en/events/", ["/events/"]));
+  assert.ok(isHidden("/de/events/index.html", ["/events/"]));
+  assert.ok(!isHidden("/en/", ["/events/"]));
+  assert.ok(!isHidden("/en/content/", ["/events/"]));
   assert.ok(!isHidden("/", ["/events/"]));
   assert.ok(!isHidden("/content/", ["/events/"]));
 });
@@ -250,7 +247,8 @@ test("шапка и футер помечают скрываемые пункт�
   const header = fs.readFileSync(new URL("../src/components/Header.astro", import.meta.url), "utf8");
   assert.match(header, /data-page=\{hideable\(item\.href\)/);
   const footer = fs.readFileSync(new URL("../src/components/Footer.astro", import.meta.url), "utf8");
-  assert.match(footer, /href="\/contact\/" data-page="\/contact\/"/);
+  // the link goes to the page in the language of this one, the key of the switch stays the Russian address
+  assert.match(footer, /href=\{to\('\/contact\/'\)\} data-page="\/contact\/"/);
   const routes = JSON.parse(fs.readFileSync(new URL("../public/_routes.json", import.meta.url), "utf8"));
   assert.equal(routes.version, 1);
   assert.ok(routes.exclude.includes("/_astro/*"));

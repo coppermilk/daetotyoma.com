@@ -36,7 +36,7 @@ const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM board
 test("@<id> роли на паузе: 422 с подсказкой «пиши руководителю», заметка не записана", async () => {
   const r = await post("dev", { kind: "note", text: "Нужен взгляд @sleeper на это" });
   assert.equal(r.status, 422);
-  assert.equal(r.body.error, "роль sleeper на паузе — пиши её руководителю site-lead");
+  assert.deepEqual(r.body, { error: "team.role_unreachable_paused", params: { id: "sleeper", boss: "site-lead" } });
   assert.equal(await count(), 0);
 });
 
@@ -44,10 +44,10 @@ test("тег для-<id>: пауза, план и «расстались» — 4
   const p = await post("dev", { kind: "question", tags: "заявка,для-sleeper", text: "вопрос" });
   assert.equal(p.status, 422);
   const f = await post("dev", { kind: "question", tags: "заявка,для-future", text: "вопрос" });
-  assert.match(f.body.error, /роль future ещё в плане, не нанята — пиши её руководителю site-lead/);
+  assert.deepEqual(f.body, { error: "team.role_unreachable_planned", params: { id: "future", boss: "site-lead" } });
   const g = await post("dev", { kind: "question", tags: "заявка,для-ghost", text: "вопрос" });
   assert.equal(g.status, 422);
-  assert.equal(g.body.error, "роль ghost расстались с командой — пиши её руководителю strateg");
+  assert.deepEqual(g.body, { error: "team.role_unreachable_fired", params: { id: "ghost", boss: "strateg" } });
   assert.equal(await count(), 0);
 });
 
@@ -81,7 +81,7 @@ test("смена исполнителя на роль на паузе: board_pla
   assert.equal(t.status, 201);
   const r = await setPlan(env, t.body.note.id, { actor_id: "site-lead", assignee: "sleeper" });
   assert.equal(r.status, 422);
-  assert.match(r.body.error, /sleeper на паузе/);
+  assert.deepEqual([r.body.error, r.body.params.id], ["team.role_unreachable_paused", "sleeper"]);
   const owner = await setPlan(env, t.body.note.id, { actor_id: "admin", assignee: "sleeper" });
   assert.notEqual(owner.status, 422);
 });

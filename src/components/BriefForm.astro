@@ -1,41 +1,22 @@
 ---
-import { phrases, type Areas } from '../i18n';
+import { phrases } from '../i18n';
+import { localeOf, type Locale } from '../../shared/i18n.mjs';
 import { GO_URL } from '../lib/golinks';
-import { email } from '../lib/data';
+import { email, emailIn } from '../lib/data';
+import { linksIn } from '../lib/routes';
 import EmailOff from './EmailOff.astro';
 import Phrase from './Phrase.astro';
 
 /**
  * Бриф онлайн (план «как ИИ и поисковые агенты найдут Тёму», п. 4): форма вместо одного mailto — её заполнит и человек, и агент, который
  * не умеет отправлять письмо. Шлёт JSON на POST /api/brief воркера go (workers/go/src/brief.mjs): задача Тёме «срочно» на доске.
- * Скрипт — бандл Astro (внешний файл, CSP script-src 'self'), без JS остаётся письмо. Языки: ru, en, de — те же поля, подписи свои.
+ * Скрипт — бандл Astro (внешний файл, CSP script-src 'self'), без JS остаётся письмо. Язык формы — язык страницы: подписи — из каталога brief этого языка, поля те же.
  */
-interface Props { lang?: 'ru' | 'en' | 'de'; mail?: 'above' | 'below' }  // mail — где на странице адрес для письма: выше формы (по умолчанию) или под ней
-const { lang = 'ru', mail = 'above' } = Astro.props;
+interface Props { lang?: Locale; mail?: 'above' | 'below' }  // lang — язык формы, если он не язык адреса; mail — где на странице адрес для письма: выше формы (по умолчанию) или под ней
+const { lang = localeOf(Astro.currentLocale), mail = 'above' } = Astro.props;
 // Offer kinds: the keys the go worker accepts (BRIEF_KINDS in workers/go/src/brief.mjs); their labels are T.kinds.
 const KINDS = ['sketch', 'recap', 'event', 'casting', 'pr', 'other'] as const;
-// Russian comes from the catalog (src/i18n/ru/brief.json); en and de stay here in the same shape until /en/ and /de/ move to catalogs (step M3).
-const T: Areas['brief'] = {
-  ru: phrases('brief'),
-  en: {
-    title: 'Brief online', lead: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is above.',
-    leadBelow: 'Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is below the form.',
-    name: 'Name', company: 'Company or project', contact: 'How to reach you (email, Telegram or phone)', kind: 'What you offer',
-    kinds: { sketch: 'Ad or integration in a sketch', recap: 'Film or series recap for a premiere', event: 'Event, screening, festival', casting: 'Casting, a role', pr: 'Press, interview', other: 'Other' },
-    message: 'Tell me about the project', budget: 'Budget or terms', timing: 'Timing', source: 'How you found me', submit: 'Send the brief',
-    note: 'What you type here is used only to reply to you. Details in the {link} (English summary at the bottom of the page).', noteLink: 'privacy policy',
-    sending: 'Sending…', ok: 'Brief received — I will reply to the contact you gave.', fail: 'Could not send it. Please write to the email instead:', required: 'required', need: 'Please give a contact and tell me about the project (at least 10 characters).',
-  },
-  de: {
-    title: 'Briefing online', lead: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht oben.',
-    leadBelow: 'Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht unter dem Formular.',
-    name: 'Name', company: 'Firma oder Projekt', contact: 'Kontakt (E-Mail, Telegram oder Telefon)', kind: 'Was Sie anbieten',
-    kinds: { sketch: 'Werbung oder Integration in einem Sketch', recap: 'Film- oder Serien-Recap zur Premiere', event: 'Event, Vorführung, Festival', casting: 'Casting, Rolle', pr: 'Presse, Interview', other: 'Sonstiges' },
-    message: 'Erzählen Sie von dem Projekt', budget: 'Budget oder Konditionen', timing: 'Zeitraum', source: 'Wie Sie auf mich aufmerksam wurden', submit: 'Briefing senden',
-    note: 'Ihre Angaben werden nur verwendet, um Ihnen zu antworten. Details in der {link} (englische Zusammenfassung am Ende der Seite).', noteLink: 'Datenschutzerklärung',
-    sending: 'Wird gesendet…', ok: 'Briefing erhalten — ich antworte über den angegebenen Kontakt.', fail: 'Das Senden hat nicht geklappt. Bitte schreiben Sie an die E-Mail-Adresse:', required: 'Pflichtfeld', need: 'Bitte geben Sie einen Kontakt an und beschreiben Sie das Projekt (mindestens 10 Zeichen).',
-  },
-}[lang];
+const T = phrases('brief', lang);
 ---
 <section class="brief" id="brief" aria-labelledby="brief-title" lang={lang}>
   <h2 id="brief-title">{T.title}</h2>
@@ -56,8 +37,8 @@ const T: Areas['brief'] = {
     <label class="hp" aria-hidden="true">website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
     <button type="submit" class="btn">{T.submit}</button>
     <p class="status" role="status" aria-live="polite"></p>
-    <p class="note"><Phrase text={T.note}><a slot="link" href="/privacy/">{T.noteLink}</a></Phrase></p>
-    {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={email.href}>{email.display}</a></EmailOff></p></noscript>}
+    <p class="note"><Phrase text={T.note}><a slot="link" href={linksIn(lang)('/privacy/')}>{T.noteLink}</a></Phrase></p>
+    {email.filled && <noscript><p class="status">{T.fail} <EmailOff><a href={emailIn(lang)}>{email.display}</a></EmailOff></p></noscript>}
   </form>
 </section>
 

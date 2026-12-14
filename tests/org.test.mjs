@@ -62,16 +62,20 @@ test("подчинённые и круг: прямые и через цепоч�
 
 test("начальник: почему нельзя и кого предлагать", () => {
   assert.equal(bossProblem(roles, "marketer", "ceo"), null);
-  assert.match(bossProblem(roles, "marketer", ""), /начальник/);
-  assert.match(bossProblem(roles, "marketer", "nobody"), /нет в команде/);
-  assert.match(bossProblem(roles, "marketer", "old"), /расстались/);
-  assert.match(bossProblem(roles, "marketer", "mail"), /человек/);
-  assert.match(bossProblem(roles, "marketer", "marketer"), /самой себе/);
-  assert.match(bossProblem(roles, "ceo", "seo"), /круг/);
+  // отказ правила — код с параметрами (shared/refusal.mjs), фразу собирает край
+  assert.equal(bossProblem(roles, "marketer", "").error, "org.boss_required");
+  assert.deepEqual(bossProblem(roles, "marketer", "nobody"), {
+    error: "org.boss_not_found",
+    params: { boss: "nobody" },
+  });
+  assert.equal(bossProblem(roles, "marketer", "old").error, "org.boss_fired");
+  assert.equal(bossProblem(roles, "marketer", "mail").error, "org.boss_human");
+  assert.equal(bossProblem(roles, "marketer", "marketer").error, "org.boss_self");
+  assert.equal(bossProblem(roles, "ceo", "seo").error, "org.boss_cycle");
   // правило 24.11.2026: Тёме подчиняется только ceo, руководитель отдела — только ceo, ceo — только Тёме; без ceo в команде — на Тёму
-  assert.match(bossProblem(roles, "marketer", "admin"), /только ceo/);
-  assert.match(bossProblem(roles, "director", "security"), /Руководитель отдела подчиняется только ceo/);
-  assert.match(bossProblem(roles, "ceo", "security"), /ceo подчиняется только Тёме/);
+  assert.equal(bossProblem(roles, "marketer", "admin").error, "org.owner_over_ceo_only");
+  assert.equal(bossProblem(roles, "director", "security").error, "org.lead_under_ceo_only");
+  assert.equal(bossProblem(roles, "ceo", "security").error, "org.ceo_under_owner_only");
   assert.equal(bossProblem(roles, "ceo", "admin"), null);
   assert.equal(
     bossProblem(
@@ -87,7 +91,7 @@ test("начальник: почему нельзя и кого предлага
     null,
     "новая роль (ещё не в списке) — по своему виду",
   );
-  assert.match(bossProblem(roles, "new", "admin", { kind: "lead" }), /только ceo/);
+  assert.equal(bossProblem(roles, "new", "admin", { kind: "lead" }).error, "org.lead_under_ceo_only");
   // в списке начальников нет самой роли, её подчинённых, людей, расставшихся и тех, кого правило не пускает
   assert.deepEqual(
     bossOptions(roles, "director").map((r) => r.id),
@@ -530,7 +534,9 @@ test("отделы: граф ветвится по отделам, роли в �
     ],
     ["audience-head", "strateg", "revenue-head", "content-head", "site-lead", null],
   );
-  assert.match(bossProblem(all, "analyst", "strateg"), /все подчиняются его руководителю — «Руководитель аудитории»/);
+  const underHead = bossProblem(all, "analyst", "strateg");
+  assert.equal(underHead.error, "org.dept_under_head");
+  assert.equal(underHead.params.head, "Руководитель аудитории");
   assert.deepEqual(
     bossOptions(all, "analyst").map((r) => r.id),
     ["audience-head"],
@@ -544,10 +550,9 @@ test("отделы: граф ветвится по отделам, роли в �
     bossOptions(all, "audience-head").map((r) => r.id),
     ["strateg"],
   );
-  assert.match(
-    headProblem(all, "x", { kind: "lead", dept: "audience" }),
-    /уже есть руководитель — «Руководитель аудитории»/,
-  );
+  const taken = headProblem(all, "x", { kind: "lead", dept: "audience" });
+  assert.equal(taken.error, "org.head_taken");
+  assert.equal(taken.params.head, "Руководитель аудитории");
   assert.equal(headProblem(all, "audience-head", { kind: "lead", dept: "audience" }), null, "сам себе не мешает");
   assert.equal(headProblem(all, "x", { kind: "worker", dept: "audience" }), null);
   assert.deepEqual(

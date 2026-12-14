@@ -136,7 +136,7 @@ export const commands = [
     summary: (d) =>
       d.role.removed
         ? `${d.role.name}: роль удалена из штата`
-        : `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
+        : `${d.role.name}: ${d.role.state}${d.token ? ", токен выдан" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error.error}` : ""}${d.moved?.length ? `, подчинённые (${d.moved.length}) перешли к ${d.moved_to}` : ""}`,
   },
   {
     name: "team_limit",
@@ -469,7 +469,7 @@ export const commands = [
       return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
     },
     summary: (d) =>
-      `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error}` : ""}${d.model_note_error ? `, заметка о смене модели не записалась: ${d.model_note_error}` : ""}`,
+      `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error.error}` : ""}${d.model_note_error ? `, заметка о смене модели не записалась: ${d.model_note_error.error}` : ""}`,
   },
   {
     name: "wake",

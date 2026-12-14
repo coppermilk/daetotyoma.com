@@ -2,9 +2,12 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EmailOff from '../components/EmailOff.astro';
 import Phrase from '../components/Phrase.astro';
-import { email } from '../lib/data';
-import { phrases, fill } from '../i18n';
-const t = phrases('terms');
+import { email, emailIn } from '../lib/data';
+import { linksIn } from '../lib/routes';
+import { phrases, fill, localeOf } from '../i18n';
+const locale = localeOf(Astro.currentLocale);
+const to = linksIn(locale);
+const t = phrases('terms', locale);
 const updated = t.updated.date;
 ---
 <BaseLayout title={t.title} description={t.description}>
@@ -25,10 +28,10 @@ const updated = t.updated.date;
     <p>{t.warranty.text}</p>
 
     <h2>{t.contacts.title}</h2>
-    <p><Phrase text={t.contacts.text}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment><a slot="privacy" href="/privacy/">{t.contacts.privacy}</a></Phrase></p>
+    <p><Phrase text={t.contacts.text}><Fragment slot="email"><EmailOff><a href={emailIn(locale)}>{email.display}</a></EmailOff></Fragment><a slot="privacy" href={to('/privacy/')}>{t.contacts.privacy}</a></Phrase></p>
 
     <h2 lang="en">{t.english.title}</h2>
-    <p lang="en"><Phrase text={t.english.summary}><Fragment slot="email"><EmailOff><a href={email.href}>{email.display}</a></EmailOff></Fragment></Phrase></p>
+    <p lang="en"><Phrase text={t.english.summary}><Fragment slot="email"><EmailOff><a href={emailIn(locale)}>{email.display}</a></EmailOff></Fragment></Phrase></p>
   </article>
 </BaseLayout>
 

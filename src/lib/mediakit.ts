@@ -12,12 +12,13 @@ import {
   videoById,
   cases,
 } from "./data";
-import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent } from "./format";
+import { fmtStat, fmtPercent, formatList, kitDay } from "./format";
 import { offerOf } from "./offer";
-import { computeTruth, listNetworks, type Truth } from "./truth";
+import { LANGUAGE_PAGES, type ForeignLocale } from "./routes";
+import { computeTruth, listNetworks, NETWORKS, type Truth } from "./truth";
 import { LINKS_URL, GO_URL } from "../../shared/site.mjs";
-import { counted } from "../../shared/i18n.mjs";
-import { phrases, fill } from "../i18n";
+import { counted, DEFAULT_LOCALE, LOCALES, type Locale } from "../../shared/i18n.mjs";
+import { phrases, fill, hasPhrases } from "../i18n";
 
 /**
  * Общие блоки медиакита: одни данные для /media-kit.json (formats, cases) и для «Коллабораций» (блоки «Форматы» и «Кейс»),
@@ -28,98 +29,79 @@ export interface Format {
   text: string;
 }
 
+/** Языки, на которых у медиакита есть свой голос, кроме русского: каталог src/i18n/<язык>/kit.json. */
+export type KitLocale = ForeignLocale;
+export const KIT_LOCALES = LOCALES.filter((l): l is KitLocale => l !== DEFAULT_LOCALE && hasPhrases("kit", l));
+
 /**
  * Голос текста: 'third' — для машин (/media-kit.json, llms.txt), 'first' — на странице «Брендам», от первого лица
- * (AGENTS.md, голос сайта), 'en' — по-английски для /media-kit/ и media-kit.json → en. Одни данные и числа — три голоса
- * (задачи #224, №183).
+ * (AGENTS.md, голос сайта); язык ('en', 'de') — голос медиакита на этом языке для /media-kit/, /en/, /de/ и
+ * media-kit.json → en, de. Одни данные и числа — на всех голосах (задачи #224, №183).
  */
-export type Voice = "first" | "third" | "en" | "de";
+export type Voice = "first" | "third" | KitLocale;
 
 /**
  * Посадочные страницы под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): адрес, название и что на странице. Один список —
  * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Брендам» (/collabs/ — сама главная посадочная для брендов, в списке её нет).
+ * Слова — каталог mediaKit на языке страницы (landingsIn); LANDINGS — тот же список по-русски, для выходов для машин.
  */
-const { landings } = phrases("mediaKit");
-export const LANDINGS = [
-  {
-    id: "harry_potter_ads",
-    path: "/collabs/harry-potter/",
-    title: landings.harryPotterAds.title,
-    about: landings.harryPotterAds.about,
-  },
-  {
-    id: "recaps",
-    path: "/collabs/recaps/",
-    title: landings.recaps.title,
-    about: landings.recaps.about,
-  },
-  {
-    id: "series_hogwarts",
-    path: "/series/hogwarts/",
-    title: landings.seriesHogwarts.title,
-    about: landings.seriesHogwarts.about,
-  },
-  {
-    id: "events",
-    path: "/events/",
-    title: landings.events.title,
-    about: landings.events.about,
-  },
+const LANDING_PAGES = [
+  { id: "harry_potter_ads", path: "/collabs/harry-potter/", key: "harryPotterAds" },
+  { id: "recaps", path: "/collabs/recaps/", key: "recaps" },
+  { id: "series_hogwarts", path: "/series/hogwarts/", key: "seriesHogwarts" },
+  { id: "events", path: "/events/", key: "events" },
 ] as const;
-export const LANGUAGE_PAGES = { ru: "/", en: "/en/", de: "/de/" } as const;
+export function landingsIn(locale: Locale) {
+  const { landings } = phrases("mediaKit", locale);
+  return LANDING_PAGES.map(({ id, path, key }) => ({
+    id,
+    path,
+    title: landings[key].title,
+    about: landings[key].about,
+  }));
+}
+export const LANDINGS = landingsIn(DEFAULT_LOCALE);
 /** Адрес приёма брифа для агентов (воркер go): тот же, что у формы на /contact/. */
 export const BRIEF_API = `${GO_URL}/api/brief`;
 
-/** Форматы сотрудничества; число ролика-примера — из truth.videos.featured (сверяет scripts/truth-check.mjs). */
-export function mediaKitFormats(t: Truth, voice: Voice = "third"): Format[] {
+/**
+ * Форматы сотрудничества; число ролика-примера — из truth.videos.featured (сверяет scripts/truth-check.mjs). locale — язык
+ * каталога mediaKit для голосов 'first' и 'third' (страница реестра на своём языке); голос-язык берёт каталог kit.
+ */
+export function mediaKitFormats(t: Truth, voice: Voice = "third", locale: Locale = DEFAULT_LOCALE): Format[] {
   const hunger = videoById("7634568393722498326");
   const hungerViews = t.videos.featured[hunger.tiktok_id]?.views ?? null;
   const series = playlistSizes[SERIES_PLAYLIST];
-  if (voice === "en")
+  if (voice !== "first" && voice !== "third") {
+    const own = phrases("kit", voice).formats;
     return [
       {
-        title: "Film & streaming — a recap for the premiere",
-        text: `I retell a film or a series in one minute in my own style and play every role myself. That is how “The Devil Wears Prada” and “The Hunger Games” came out${hungerViews != null ? ` (${fmtStatEn(hungerViews)} views)` : ""}.`,
+        title: own.recap.title,
+        text: fill(own.recap.text, {
+          note: hungerViews != null ? ` ${fill(own.recap.note, { views: fmtStat(hungerViews, voice) })}` : "",
+        }),
       },
       {
-        title: "Fandom sketch with an integration",
-        text: "The product lands in Hogwarts or next to Miranda Priestly — and becomes part of the joke, not an ad break.",
+        title: own.fandom.title,
+        text: own.fandom.text,
       },
       {
-        title: "The “If I…” series",
-        text: `A serial format: “If I studied at Hogwarts” — already ${series} episodes. A brand can live across several episodes in a row.`,
+        title: own.series.title,
+        text: fill(own.series.text, { count: series }),
       },
       {
-        title: "Books, cosplay, board games and merch",
-        text: "Viewers find me by searching “harry potter” and “snape”, and I am a cosplayer myself — a natural match for bookshops, publishers, board games and fan merch.",
+        title: own.goods.title,
+        text: own.goods.text,
       },
     ];
-  if (voice === "de")
-    return [
-      {
-        title: "Film & Streaming — ein Recap zur Premiere",
-        text: `Ich erzähle einen Film oder eine Serie in einer Minute in meinem eigenen Stil nach und spiele alle Rollen selbst. So entstanden „Der Teufel trägt Prada“ und „Die Tribute von Panem“${hungerViews != null ? ` (${fmtStatDe(hungerViews)} Aufrufe)` : ""}.`,
-      },
-      {
-        title: "Fandom-Sketch mit Integration",
-        text: "Das Produkt landet in Hogwarts oder neben Miranda Priestly — und wird Teil des Witzes statt einer Werbepause.",
-      },
-      {
-        title: "Die Serie „Wenn ich …“",
-        text: `Ein Serienformat: „Wenn ich in Hogwarts lernen würde“ — schon ${series} Folgen. Eine Marke kann in mehreren Folgen hintereinander vorkommen.`,
-      },
-      {
-        title: "Bücher, Cosplay, Brettspiele und Merch",
-        text: "Zuschauer finden mich über die Suchbegriffe „Harry Potter“ und „Snape“, und ich bin selbst Cosplayer — eine natürliche Verbindung zu Buchhandlungen, Verlagen, Brettspielen und Fan-Merch.",
-      },
-    ];
-  const f = phrases("mediaKit").formats;
+  }
+  const f = phrases("mediaKit", locale).formats;
   const person = voice === "first" ? "first" : "third";
   return [
     {
       title: f.recap.title,
       text: fill(f.recap[person], {
-        note: hungerViews != null ? ` ${fill(f.recap.note, { views: fmtStat(hungerViews) })}` : "",
+        note: hungerViews != null ? ` ${fill(f.recap.note, { views: fmtStat(hungerViews, locale) })}` : "",
       }),
     },
     {
@@ -183,6 +165,12 @@ export async function mediaKit(base: string) {
     ...cases.map((c) => fill(h.case, { fact: c.fact.ru })),
   ];
   const formats = mediaKitFormats(t);
+  const inLanguage = (locale: KitLocale) => ({
+    what: phrases("kit", locale).what,
+    formats: mediaKitFormats(t, locale),
+    cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact[locale] })),
+    offer: offerOf(locale),
+  });
   const kit = {
     generated_at: new Date().toISOString(),
     name: k.name,
@@ -209,23 +197,13 @@ export async function mediaKit(base: string) {
         note: k.brief.note,
       },
     },
-    languages: {
-      ru: `${base}${LANGUAGE_PAGES.ru}`,
-      en: `${base}${LANGUAGE_PAGES.en}`,
-      de: `${base}${LANGUAGE_PAGES.de}`,
-    },
-    en: {
-      what: "Comedy sketch creator (Russian-language sketches about Harry Potter, Snape and everyday life), actor and cosplayer from Vienna: short videos on TikTok, YouTube and Instagram and a lead role in a short film.",
-      formats: mediaKitFormats(t, "en"),
-      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact.en })),
-      offer: offerOf("en"),
-    },
-    de: {
-      what: "Autor komödiantischer Sketche (russischsprachige Sketche über Harry Potter, Snape und den Alltag), Schauspieler und Cosplayer aus Wien: Kurzvideos auf TikTok, YouTube und Instagram und eine Hauptrolle in einem Kurzfilm.",
-      formats: mediaKitFormats(t, "de"),
-      cases: cases.map((c) => ({ partner: c.partner, year: c.year, summary: c.fact.de })),
-      offer: offerOf("de"),
-    },
+    // start pages of the site by language (the route registry, shared/routes.mjs)
+    languages: Object.fromEntries(Object.entries(LANGUAGE_PAGES).map(([locale, path]) => [locale, `${base}${path}`])),
+    // the same kit in every other language that has its voice (src/i18n/<language>/kit.json): en, de
+    ...(Object.fromEntries(KIT_LOCALES.map((locale) => [locale, inLanguage(locale)])) as Record<
+      KitLocale,
+      ReturnType<typeof inLanguage>
+    >),
     profiles,
     audience: has
       ? {
@@ -280,8 +258,8 @@ export async function mediaKit(base: string) {
       events: `${base}/events/`,
       contact: `${base}/contact/`,
       ...Object.fromEntries(LANDINGS.filter((l) => l.id !== "events").map((l) => [l.id, `${base}${l.path}`])),
-      english: `${base}/en/`,
-      german: `${base}/de/`,
+      ...(LANGUAGE_PAGES.en ? { english: `${base}${LANGUAGE_PAGES.en}` } : {}),
+      ...(LANGUAGE_PAGES.de ? { german: `${base}${LANGUAGE_PAGES.de}` } : {}),
       links: LINKS_URL,
       llms: `${base}/llms.txt`,
       truth: `${base}/truth.json`,
@@ -289,4 +267,80 @@ export async function mediaKit(base: string) {
     },
   };
   return kit;
+}
+
+type Kit = Awaited<ReturnType<typeof mediaKit>>;
+
+/**
+ * A day the way the kit writes it in a language: "11 Dec 2026", "11 Dez. 2026" (the words — src/lib/format.ts, kitDay).
+ * The day is read off the ISO string as written, without a time zone.
+ */
+export function kitDate(iso: string | null | undefined, locale: KitLocale): string {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? kitDay(m[1], Number(m[2]), Number(m[3]), locale) : "";
+}
+
+/** Names of the networks in a row with the language's "and": "TikTok, YouTube and Instagram". */
+const kitNetworks = (by: Record<string, number> = {}, locale: KitLocale): string =>
+  formatList(
+    Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net),
+    locale,
+  );
+
+/**
+ * The numbers block of the kit in a language — the same on /media-kit/, /en/ and /de/: a value, what it counts, where it
+ * comes from and as of when. Values are the kit's own (mediaKit() → the single source of truth), only the words differ.
+ */
+export function kitNumbers(kit: Kit, locale: KitLocale): { value: string; label: string; source: string }[] {
+  const words = phrases("kit", locale);
+  const a = kit.audience;
+  const d = kit.demographics;
+  const feeds = (by?: Record<string, number>) =>
+    a ? fill(words.sources.feeds, { networks: kitNetworks(by, locale), date: kitDate(a.as_of, locale) }) : "";
+  const studio = fill(words.sources.studio, { date: kitDate(d.as_of, locale) });
+  const videos = a?.views_last_365_days.videos ?? 0;
+  return [
+    ...(a
+      ? [
+          {
+            value: fmtStat(a.views_last_365_days.total, locale),
+            label: videos ? fill(words.numbers.views, { count: videos }) : words.numbers.viewsNoCount,
+            source: feeds(a.views_last_365_days.by_network),
+          },
+          {
+            value: fmtStat(a.followers.total, locale),
+            label: words.numbers.followers,
+            source: feeds(a.followers.by_network),
+          },
+          ...(a.views_per_video_last_365_days != null
+            ? [
+                {
+                  value: fmtStat(a.views_per_video_last_365_days, locale),
+                  label: words.numbers.perVideo,
+                  source: feeds(a.views_last_365_days.by_network),
+                },
+              ]
+            : []),
+          ...(a.engagement_rate_percent_last_365_days != null
+            ? [
+                {
+                  value: fmtPercent(a.engagement_rate_percent_last_365_days, locale),
+                  label: words.numbers.engagement,
+                  source: feeds(a.views_last_365_days.by_network),
+                },
+              ]
+            : []),
+        ]
+      : []),
+    { value: d.viewers_7_days.age_18_34, label: words.numbers.age, source: studio },
+    { value: d.viewers_7_days.female, label: words.numbers.female, source: studio },
+  ];
+}
+
+/** Networks under the numbers: the order of the truth, the address from the profiles (none — plain text). */
+export function kitProfiles(kit: Kit): { name: string; url: string | null }[] {
+  return Object.keys(kit.audience?.followers.by_network ?? {}).map((net) => ({
+    name: NETWORKS[net as keyof typeof NETWORKS]?.name ?? net,
+    url: kit.profiles[net] ?? null,
+  }));
 }

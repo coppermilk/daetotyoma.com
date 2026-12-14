@@ -13,6 +13,7 @@ import { ok, fail, fromGo, text, actorBody, roleOk, catchupRun, startRun, COMMAN
 import { roleSkillPool } from "./resources.mjs";
 import { problem } from "./errors.mjs";
 import { toolDocUri } from "./brief.mjs";
+import { rulesView, logView } from "../triggers.mjs";
 
 export const commands = [
   {
@@ -228,6 +229,34 @@ export const commands = [
     },
     summary: (d) =>
       `за ${d.days} дн.: сессий ${d.total.sessions}, ходов ${d.total.turns}, ≈ $${d.total.usd} по прайсу API; дороже всех — ${d.actors[0] ? `${d.actors[0].key} ($${d.actors[0].usd})` : "данных пока нет"}`,
+  },
+  {
+    name: "triggers",
+    title: "Триггеры: события, которые будят роли",
+    scope: "read",
+    ui: { page: "team.staff" },
+    brief: "Какие события будят роли (правила из реестра) и последние 50 строк журнала сработавших событий.",
+    description:
+      "Только чтение. rules — все правила shared/event-rules.mjs словами: event (событие), condition (условие над нагрузкой), wake (кого будит), sla_min (срок реакции в минутах), urgent, implemented (false — правило заведено в схеме, но не срабатывает), followup (повтор и заметка, если дело не сделано) и cap (потолок в час и в сутки). log — последние 50 строк журнала event_log воркера go, новые сверху: rule, key (ключ идемпотентности, например сеть:id ролика), state (woken — разбудили · done — дело сделано · escalated — контроль сработал · capped — потолок правила, не будили · stale — событие слишком старое), at (время ISO), detail. Нагрузка событий в ответ не попадает. Журнал не ответил — log пуст, причина в log_error.",
+    schema: z.object({}),
+    run: async (ctx) => {
+      const r = await ctx.callGo("/api/signals");
+      const missing = r.status === 405 || (r.status === 404 && r.data?.error === "not found");
+      const log = r.ok && Array.isArray(r.data?.log) ? logView(r.data.log) : [];
+      return ok({
+        generated_at: new Date().toISOString(),
+        rules: rulesView(),
+        log,
+        ...(r.ok && !missing
+          ? {}
+          : {
+              log_error: missing
+                ? "воркер go ещё не знает /api/signals: дождитесь деплоя воркера"
+                : workerProblem(r, GO_NAME),
+            }),
+      });
+    },
+    summary: (d) => `правил ${d.rules.length}, в журнале ${d.log.length}${d.log_error ? " (журнал не получен)" : ""}`,
   },
   {
     name: "runs",

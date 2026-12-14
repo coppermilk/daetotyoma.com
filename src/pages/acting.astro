@@ -1,5 +1,5 @@
 ---
-import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, fill, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { track, REFERRER } from '../lib/track';
 import { Image, getImage } from 'astro:assets';
@@ -11,7 +11,8 @@ import VideoFile from '../components/VideoFile.astro';
 import Button from '../components/Button.astro';
 import Cta from '../components/Cta.astro';
 import EmailOff from '../components/EmailOff.astro';
-import { film, email, agent, manager, mailHref, mailto, HANDLE, BRIEF_HREF } from '../lib/data';
+import { film, email, agent, manager, mailHref, mailto, nameIn, HANDLE, BRIEF_HREF } from '../lib/data';
+import { linksIn } from '../lib/routes';
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
@@ -24,22 +25,24 @@ const site = Astro.site ?? new URL(SITE_URL);
 // Сетка кадров: 3 колонки по ~384px на широком экране, 2 на планшете, 1 на телефоне (PhotoGrid) — иначе браузер берёт вариант в 300px и растягивает его
 const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px';
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
-const t = phrases('acting');
+const locale = localeOf(Astro.currentLocale);
+const to = linksIn(locale);
+const t = phrases('acting', locale);
 ---
 <BaseLayout
   title={t.title}
-  jsonLd={[movieNode(site, posterUrl)]}
+  jsonLd={[movieNode(site, posterUrl, locale)]}
   description={t.description}
 >
   <PageIntro title={t.intro.title} note={t.intro.note}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
 
   <section class="reps">
     <p class="text">{t.reps.agent.text}</p>
-    <p class="rep"><span class="name">{fill(t.reps.agent.name, { name: agent.name })}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></p>
+    <p class="rep"><span class="name">{fill(t.reps.agent.name, { name: nameIn(agent, locale) })}</span><EmailOff><a href={mailHref(agent.email, 'casting', locale)}>{agent.email}</a></EmailOff></p>
     <p class="text second">{fill(t.reps.manager.text, { handle: HANDLE })}</p>
-    <p class="rep"><span class="name">{fill(t.reps.manager.name, { name: manager.name })}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></p>
+    <p class="rep"><span class="name">{fill(t.reps.manager.name, { name: nameIn(manager, locale) })}</span><EmailOff><a href={mailHref(manager.email, 'manager', locale)}>{manager.email}</a></EmailOff></p>
     <p class="text second">{t.reps.me.text}</p>
-    <p class="rep"><span class="name">{t.reps.me.name}</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch') : '/contact/'}>{email.filled ? email.display : t.reps.me.emailMissing}</a></EmailOff></p>
+    <p class="rep"><span class="name">{t.reps.me.name}</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch', locale) : to('/contact/')}>{email.filled ? email.display : t.reps.me.emailMissing}</a></EmailOff></p>
   </section>
 
   <section class="block showreel" id="showreel">

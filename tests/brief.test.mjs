@@ -51,9 +51,9 @@ const GOOD = {
 };
 
 test("разбор: контакт и сообщение обязательны, лишнее режется, неизвестный тип — «другое», скрытое поле — спам", () => {
-  assert.match(parseBrief('{"message":"достаточно длинное сообщение"}').error, /contact/);
-  assert.match(parseBrief(JSON.stringify({ contact: "a@b.cc", message: "коротко" })).error, /message/);
-  assert.match(parseBrief("[1]", "application/json").error, /разобрать/);
+  assert.equal(parseBrief('{"message":"достаточно длинное сообщение"}').error, "brief.contact_required");
+  assert.equal(parseBrief(JSON.stringify({ contact: "a@b.cc", message: "коротко" })).error, "brief.message_too_short");
+  assert.equal(parseBrief("[1]", "application/json").error, "brief.body_invalid");
   assert.equal(parseBrief(JSON.stringify({ ...GOOD, website: "http://spam" })).spam, true);
   const ok = parseBrief(JSON.stringify({ ...GOOD, kind: "nope", name: "x".repeat(500), lang: "de" })).brief;
   assert.equal(ok.kind, "other");

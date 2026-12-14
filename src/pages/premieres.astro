@@ -1,5 +1,5 @@
 ---
-import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, fill, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Arrow from '../components/Arrow.astro';
 import PageIntro from '../components/PageIntro.astro';
@@ -13,7 +13,7 @@ import { film, BRIEF_HREF } from '../lib/data';
 // по решению Тёмы 23.11.2026 (docs/DECISIONS.md), поэтому в названии нет слова «пересказы» (аудит 09.12.2026).
 // Пересказы — на /collabs/recaps/.
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
-const t = phrases('premieres');
+const t = phrases('premieres', localeOf(Astro.currentLocale));
 ---
 <BaseLayout
   title={t.title}

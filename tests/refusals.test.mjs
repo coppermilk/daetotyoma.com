@@ -1,0 +1,315 @@
+// Refusals of the services are codes with parameters; the phrase is put together at the edge (docs/ARCHITECTURE.md, phase 3,
+// step M4). This test keeps three things: the contract (shared/refusal.mjs, shared/phrases/refusals.mjs), the catalog and
+// the code in step (every code a service names has a phrase with exactly those parameters, every phrase is named by a
+// service, workers import no catalog), and the count of Russian text still left in the workers' code, which may only go down.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
+import { REFUSALS, refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
+import { placeholders, LOCALES } from "../shared/i18n.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
+const filesOf = (dir) =>
+  fs
+    .readdirSync(path.join(ROOT, dir))
+    .filter((f) => f.endsWith(".mjs") && !f.endsWith(".gen.mjs"))
+    .sort()
+    .map((f) => `${dir}/${f}`);
+/** Code that refuses: the workers and the rules they share with the site. */
+const SERVICES = [...filesOf("workers/go/src"), ...filesOf("workers/social/src"), ...filesOf("shared")];
+const WORKERS = SERVICES.filter((f) => f.startsWith("workers/"));
+
+test("отказ — код вида «область.имя» и параметры; код лежит в error", () => {
+  assert.deepEqual(refuse("board.text_too_long", { max: 2000 }), {
+    error: "board.text_too_long",
+    params: { max: 2000 },
+  });
+  assert.deepEqual(refuse("board.no_role"), { error: "board.no_role", params: {} });
+  for (const code of ["board.text_too_long", "tg.no_bot", "a1.b2_c3"]) assert.ok(isRefusalCode(code), code);
+  // прежние ошибки словами кодом не считаются: у них нет точки или есть пробелы и заглавные
+  for (const text of [
+    "too many attempts",
+    "unauthorized",
+    "method",
+    "Нет такой роли",
+    "Board.x",
+    "board.",
+    ".x",
+    "a.b.c",
+    "",
+    null,
+    5,
+  ])
+    assert.ok(!isRefusalCode(text), String(text));
+});
+
+test("отказ, брошенный в глубине: Refused несёт код и параметры, refusalOf — тело ответа; чужая ошибка остаётся словами", () => {
+  const thrown = new Refused("competitors.cards_full", { max: 200 });
+  assert.ok(thrown instanceof Error);
+  assert.deepEqual(refusalOf(thrown), { error: "competitors.cards_full", params: { max: 200 } });
+  assert.deepEqual(refusalOf(new Error("HTTP 500 from a third party")), { error: "HTTP 500 from a third party" });
+  assert.deepEqual(refusalOf("plain"), { error: "plain" });
+});
+
+test("фраза по коду: подстановки, формы числа, нет кода или параметра — null", () => {
+  assert.equal(refusalPhrase("competitors.field_too_long", { field: "name", max: 80 }), "name: не длиннее 80 знаков");
+  assert.equal(refusalPhrase("competitors.not_found"), "Такой карточки нет: список — команда competitors");
+  assert.equal(refusalPhrase("competitors.no_such_code"), null);
+  assert.equal(refusalPhrase("nowhere.not_found"), null);
+  assert.equal(
+    refusalPhrase("competitors.field_too_long", { field: "name" }),
+    null,
+    "параметра нет — фразы нет, а не дыра в ней",
+  );
+  assert.equal(refusalPhrase("competitors.constructor"), null, "свойства прототипа — не коды");
+  assert.equal(refusalPhrase("too many attempts"), null);
+});
+
+test("край: в ответе воркера у каждого отказа с кодом появляется фраза, код остаётся в code", () => {
+  const body = refuse("competitors.cards_full", { max: 200 });
+  assert.deepEqual(spoken(body), {
+    error: "Карточек уже 200: сначала дополните существующие",
+    code: "competitors.cards_full",
+    params: { max: 200 },
+  });
+  assert.deepEqual(spoken(spoken(body)), spoken(body), "второй проход ничего не меняет");
+  // отказ внутри ответа: в списке, во вложенном поле
+  const nested = {
+    ok: true,
+    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }],
+    last: { result: body },
+  };
+  const out = spoken(nested);
+  assert.equal(out.items[1].error, "Такой карточки нет: список — команда competitors");
+  assert.equal(out.items[1].code, "competitors.not_found");
+  assert.equal(out.last.result.code, "competitors.cards_full");
+  assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
+  // чего в каталоге нет, остаётся как пришло: прежняя ошибка словами, код новее сайта, не объект
+  for (const same of [
+    { error: "too many attempts" },
+    { error: "competitors.newer_than_site", params: {} },
+    { cards: [] },
+    null,
+    "text",
+    5,
+  ])
+    assert.equal(spoken(same), same);
+  // своё поле code у ответа (номер, статус) край не затирает
+  assert.equal(spoken({ ...body, code: 400 }).code, 400);
+});
+
+// ---------- the catalog and the code ----------
+
+/** Index just past a string or template literal that starts at `i`. */
+function skipString(src, i) {
+  const quote = src[i];
+  for (i++; i < src.length; i++) {
+    if (src[i] === "\\") i++;
+    else if (src[i] === quote) return i + 1;
+    else if (quote === "`" && src[i] === "$" && src[i + 1] === "{") i = closing(src, i + 1);
+  }
+  return i;
+}
+/** Index of the bracket that closes the one at `open`. */
+function closing(src, open) {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") i = skipString(src, i) - 1;
+    else if ("{([".includes(c)) depth++;
+    else if ("})]".includes(c) && --depth === 0) return i;
+  }
+  return src.length;
+}
+/** Top-level arguments of the call whose `(` is at `open`: their source text. */
+function argsOf(src, open) {
+  const end = closing(src, open);
+  const args = [];
+  let start = open + 1;
+  for (let i = open + 1; i < end; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") i = skipString(src, i) - 1;
+    else if ("{([".includes(c)) i = closing(src, i);
+    else if (c === ",") {
+      args.push(src.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const last = src.slice(start, end).trim();
+  if (last) args.push(last);
+  return args;
+}
+/** Top-level keys of an object literal given as source text ("{ a, b: 1 }"), or null when it is not a literal. */
+function keysOf(text) {
+  if (!text.startsWith("{")) return null;
+  return argsOf(text, 0)
+    .map((entry) => entry.match(/^['"]?(\w+)/)?.[1] ?? entry)
+    .sort();
+}
+const lineOf = (src, index) => src.slice(0, index).split("\n").length;
+/** Placeholders of a phrase or of the forms of a plural (which also take the number `n`). */
+const needs = (phrase) =>
+  typeof phrase === "string"
+    ? placeholders(phrase)
+    : [...new Set(["n", ...Object.values(phrase).flatMap((form) => placeholders(form))])].sort();
+const LITERAL = /["']([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)["']/g;
+
+/** Every call refuse(code, params) in the services — and of a module's own shorthand with the same two first arguments,
+ *  bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
+function calls() {
+  const found = [];
+  for (const file of SERVICES) {
+    const src = read(file);
+    for (const m of src.matchAll(/\b(?:refuse|bad)\(/g)) {
+      const [first = "", second] = argsOf(src, m.index + m[0].length - 1);
+      const codes = [...first.matchAll(LITERAL)].map((c) => c[1]);
+      if (!codes.length) continue; // a refusal passed on: refuse(v.error, v.params)
+      found.push({ where: `${file}:${lineOf(src, m.index)}`, codes, keys: second === undefined ? [] : keysOf(second) });
+    }
+  }
+  return found;
+}
+
+test("каталог и код: у каждого названного кода есть фраза ровно с этими параметрами, у каждой фразы — место в коде", () => {
+  const ru = REFUSALS.ru;
+  const used = new Set();
+  const problems = [];
+  for (const { where, codes, keys } of calls()) {
+    for (const code of codes) {
+      used.add(code);
+      const [area, name] = code.split(".");
+      const phrase = ru[area] && Object.hasOwn(ru[area], name) ? ru[area][name] : undefined;
+      if (phrase === undefined)
+        problems.push(`${where}: у кода ${code} нет фразы в shared/phrases/ru/refusals/${area}.mjs`);
+      else if (keys === null)
+        problems.push(`${where}: параметры кода ${code} — не перечень полей, тест не может их сверить`);
+      else if (needs(phrase).join() !== keys.join())
+        problems.push(`${where}: ${code} ждёт {${needs(phrase).join(", ")}}, а получает {${keys.join(", ")}}`);
+    }
+  }
+  // код вне вызова refuse() (сравнение, таблица) тоже должен быть в каталоге
+  for (const file of SERVICES) {
+    const src = read(file);
+    for (const m of src.matchAll(LITERAL)) {
+      const [area, name] = m[1].split(".");
+      if (!ru[area]) continue; // not an area of the catalog: a file name, a host
+      used.add(m[1]);
+      if (!Object.hasOwn(ru[area], name)) problems.push(`${file}:${lineOf(src, m.index)}: нет фразы для ${m[1]}`);
+    }
+  }
+  for (const [area, catalog] of Object.entries(ru))
+    for (const name of Object.keys(catalog))
+      if (!used.has(`${area}.${name}`))
+        problems.push(`shared/phrases/ru/refusals/${area}.mjs: фразу ${name} никто не называет`);
+  assert.deepEqual(problems, []);
+});
+
+test("каталог — только фразы: строка или формы числа; коды в snake_case; языки несут те же коды и подстановки", () => {
+  for (const [area, catalog] of Object.entries(REFUSALS.ru)) {
+    assert.ok(fs.existsSync(path.join(ROOT, `shared/phrases/ru/refusals/${area}.mjs`)), `файл области ${area}`);
+    for (const [name, phrase] of Object.entries(catalog)) {
+      const code = `${area}.${name}`;
+      assert.match(code, REFUSAL_CODE, code);
+      if (typeof phrase === "string") assert.ok(phrase.trim(), `${code}: пустая фраза`);
+      else {
+        assert.ok(
+          phrase && typeof phrase === "object" && typeof phrase.other === "string",
+          `${code}: строка или формы числа`,
+        );
+        for (const [form, text] of Object.entries(phrase)) {
+          assert.match(form, /^(zero|one|two|few|many|other)$/, `${code}: форма ${form}`);
+          assert.ok(typeof text === "string" && text.trim(), `${code}.${form}: пустая фраза`);
+        }
+      }
+    }
+  }
+  for (const locale of Object.keys(REFUSALS)) {
+    assert.ok(LOCALES.includes(locale), `язык ${locale}`);
+    for (const [area, catalog] of Object.entries(REFUSALS.ru)) {
+      const other = REFUSALS[locale][area];
+      assert.deepEqual(Object.keys(other ?? {}).sort(), Object.keys(catalog).sort(), `${locale}/${area}: те же коды`);
+      for (const name of Object.keys(catalog))
+        assert.deepEqual(needs(other[name]), needs(catalog[name]), `${locale}/${area}.${name}: те же подстановки`);
+    }
+  }
+});
+
+// A worker is also an edge where it writes for a person itself: a page it renders, a message it sends, a note it posts.
+// There — and only there — it may turn a code into a phrase. Each such file is named here with what it writes.
+/** @type {Record<string, string>} */
+const WORKER_EDGES = {
+  "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+  "workers/go/src/team.mjs":
+    "the board note on a change of a role's model: was → now and the reason, read by the team as it is",
+};
+
+test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
+  for (const file of WORKERS) {
+    const speaks = /shared\/phrases\//.test(read(file));
+    assert.equal(speaks, file in WORKER_EDGES, `${file}: фразу в ответе API собирает край, а не воркер`);
+  }
+  for (const [file, what] of Object.entries(WORKER_EDGES)) assert.ok(what.trim(), `${file}: что он пишет человеку`);
+});
+
+// Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moves the phrases of refusals out; what
+// stays after it is content the workers write themselves (notes, messages, prompts) and waits for its own steps. The number
+// of a file may only go down: lower it here when a phrase leaves, never raise it.
+const RUSSIAN_LEFT = {
+  "workers/go/src/ask.mjs": 21,
+  "workers/go/src/behavior.mjs": 10,
+  "workers/go/src/board.mjs": 14,
+  "workers/go/src/brief.mjs": 20,
+  "workers/go/src/catchup.mjs": 3,
+  "workers/go/src/competitors.mjs": 2,
+  "workers/go/src/connections.mjs": 5,
+  "workers/go/src/events.mjs": 13,
+  "workers/go/src/flow.mjs": 1,
+  "workers/go/src/gateway.mjs": 2,
+  "workers/go/src/grants.mjs": 9,
+  "workers/go/src/hiring.mjs": 8,
+  "workers/go/src/inbox.mjs": 41,
+  "workers/go/src/index.mjs": 47,
+  "workers/go/src/limit.mjs": 21,
+  "workers/go/src/mcpcalls.mjs": 1,
+  "workers/go/src/names.mjs": 1,
+  "workers/go/src/oauth.mjs": 46,
+  "workers/go/src/postlinks.mjs": 3,
+  "workers/go/src/postreview.mjs": 6,
+  "workers/go/src/retention.mjs": 1,
+  "workers/go/src/schema.mjs": 1,
+  "workers/go/src/tasks.mjs": 11,
+  "workers/go/src/team.mjs": 17,
+  "workers/go/src/tgedits.mjs": 19,
+  "workers/go/src/tgposts.mjs": 80,
+  "workers/go/src/tgreact.mjs": 7,
+  "workers/go/src/tokens.mjs": 2,
+  "workers/go/src/traffic.mjs": 5,
+  "workers/go/src/versions.mjs": 4,
+  "workers/go/src/wake.mjs": 35,
+  "workers/social/src/autocomment.mjs": 15,
+  "workers/social/src/autopost.mjs": 46,
+  "workers/social/src/events.mjs": 3,
+  "workers/social/src/index.mjs": 66,
+  "workers/social/src/lib.mjs": 9,
+  "workers/social/src/publish.mjs": 52,
+  "workers/social/src/threads.mjs": 9,
+};
+const russianLines = (file) =>
+  read(file)
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .map((line) => line.replace(/\s+\/\/\s.*$/, ""))
+    .filter((line) => /[А-Яа-яЁё]/.test(line)).length;
+
+test("русского текста в коде воркеров не прибавляется: счёт по файлам может только уменьшаться", () => {
+  const now = Object.fromEntries(WORKERS.map((f) => [f, russianLines(f)]).filter(([, n]) => n > 0));
+  assert.deepEqual(
+    now,
+    RUSSIAN_LEFT,
+    "стало меньше — уменьшите число в таблице; стало больше — фраза должна уйти в каталог",
+  );
+});

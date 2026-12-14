@@ -3,6 +3,7 @@
 // Скрытые страницы — список путей в KV ADMIN_KV под ключом HIDDEN_KEY; пишет его только команда site_page (Тёма), читает middleware:
 // скрытая страница отдаёт 404, её пункт меню (атрибут data-page) вырезается из HTML, а адрес — из sitemap. Сборка не нужна.
 import { LINKS_URL, DONATE_URL } from "./site.mjs";
+import { splitLocale } from "./routes.mjs";
 
 export const DONATE_PATH = "/donate/";
 /** Ключ списка скрытых страниц в KV ADMIN_KV (JSON-массив путей вида "/events/"). */
@@ -49,13 +50,6 @@ export const TABS = Object.freeze({
   ]),
 });
 
-/** Языки сайта для переключателя в шапке: страницы-представительства на английском и немецком (src/lib/mediakit.ts → LANGUAGE_PAGES). */
-export const LANGS = Object.freeze([
-  { code: "ru", label: "RU", href: "/" },
-  { code: "en", label: "EN", href: "/en/" },
-  { code: "de", label: "DE", href: "/de/" },
-]);
-
 /** Пути, которые можно скрыть из админки. */
 export const HIDEABLE = Object.freeze(PAGES.filter((p) => !p.fixed).map((p) => p.href));
 
@@ -73,9 +67,9 @@ export function cleanHidden(list) {
   return HIDEABLE.filter((h) => set.has(h));
 }
 
-/** Скрыта ли страница по этому адресу (сама страница и всё под ней). */
+/** Скрыта ли страница по этому адресу (сама страница и всё под ней) — на любом языке: /en/events/ скрыта вместе с /events/. */
 export function isHidden(pathname, hidden) {
-  const p = pagePath(pathname);
+  const p = pagePath(splitLocale(pathname).path);
   return hidden.some((h) => p === h || p.startsWith(h));
 }
 

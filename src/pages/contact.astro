@@ -1,5 +1,5 @@
 ---
-import { phrases, fill } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, fill, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
@@ -7,7 +7,7 @@ import Icon from '../components/Icon.astro';
 import EmailOff from '../components/EmailOff.astro';
 import { resolveAsset } from '../lib/images';
 import BriefForm from '../components/BriefForm.astro';
-import { email, agent, manager, mailHref } from '../lib/data';
+import { email, emailIn, agent, manager, mailHref, nameIn } from '../lib/data';
 
 // Кому писать: на «Актёрстве» уже стоят агент и менеджер, а в media-kit.json — те же адреса; здесь они тоже (план «как ИИ найдёт Тёму», п. 5).
 const filled = (a?: string) => !!a && !a.trim().startsWith('[');
@@ -18,7 +18,8 @@ const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 const art = await getImage({ src: resolveAsset('assets/photos/contact-art.webp'), width: 1012, widths: [500, 760, 1012], sizes: '(max-width: 900px) 100vw, 700px', format: 'webp' });
 const envelope = await getImage({ src: resolveAsset('assets/photos/contact-envelope.webp'), width: 614, widths: [400, 614], sizes: '100vw', format: 'webp' });
 const note = await getImage({ src: resolveAsset('assets/photos/contact-note.webp'), width: 452, widths: [360, 452], sizes: '100vw', format: 'webp' });
-const t = phrases('contact');
+const locale = localeOf(Astro.currentLocale);
+const t = phrases('contact', locale);
 ---
 <BaseLayout
   title={t.title}
@@ -30,18 +31,18 @@ const t = phrases('contact');
       <h1>{t.h1}</h1>
       <HandNote size={36} weight={700}>{t.note}</HandNote>
       <p class="lead">{t.lead}</p>
-      <EmailOff><a class="address" href={email.href}><Icon name="mail" />{email.display}</a></EmailOff>
+      <EmailOff><a class="address" href={emailIn(locale)}><Icon name="mail" />{email.display}</a></EmailOff>
       {(filled(agent.email) || filled(manager.email)) && (
         <ul class="reps" aria-label={t.reps.label}>
-          {filled(agent.email) && <li><span class="who">{fill(t.reps.agent, { name: agent.name })}</span><EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {filled(manager.email) && <li><span class="who">{fill(t.reps.manager, { name: manager.name })}</span><EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+          {filled(agent.email) && <li><span class="who">{fill(t.reps.agent, { name: nameIn(agent, locale) })}</span><EmailOff><a href={mailHref(agent.email, 'casting', locale)}>{agent.email}</a></EmailOff></li>}
+          {filled(manager.email) && <li><span class="who">{fill(t.reps.manager, { name: nameIn(manager, locale) })}</span><EmailOff><a href={mailHref(manager.email, 'manager', locale)}>{manager.email}</a></EmailOff></li>}
         </ul>
       )}
     </div>
 
     <div class="mail">
       <EmailOff>
-        <a class="art" href={email.href}>
+        <a class="art" href={emailIn(locale)}>
           <picture>
             <source media="(max-width: 600px)" srcset={envelope.srcSet.attribute} sizes="280px" width={envelope.attributes.width} height={envelope.attributes.height} />
             <img

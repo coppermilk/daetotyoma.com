@@ -22,7 +22,7 @@ import {
   SOCIAL_NAME,
 } from "../functions/_lib/html.mjs";
 import { NO_STORAGE } from "../functions/_lib/plan.mjs";
-import { ARCHIVE_DENIED } from "../shared/org.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const DIR = new URL("../functions/_lib/commands/", import.meta.url);
 const sources = fs
@@ -63,7 +63,8 @@ test("каждый код, который называют команды, ес�
 test("фразы общих отказов те же, что были: словарь — их единственное место", () => {
   assert.equal(problem("no_role").error, NO_ROLE);
   assert.equal(problem("review_only").error, REVIEW_ONLY);
-  assert.equal(problem("archive_only").error, ARCHIVE_DENIED);
+  assert.equal(problem("archive_only").error, refusalPhrase("org.archive_denied"));
+  assert.match(problem("archive_only").error, /^В архив убирает и возвращает руководство/);
   assert.equal(problem("no_storage").error, NO_STORAGE);
   assert.deepEqual(problem("no_role"), { ok: false, code: "no_role", params: {}, error: NO_ROLE, data: null });
 });

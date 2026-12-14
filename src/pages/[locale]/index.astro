@@ -1,0 +1,10 @@
+---
+import ForeignPage from '../../components/ForeignPage.astro';
+import { pathsOf } from '../../lib/routes';
+
+// The start page in the other languages: /en/, /de/ — one address per language that has the page's catalogs
+// (the route registry, shared/routes.mjs). A new language for the page is a catalog file, not a new route.
+export const getStaticPaths = () => pathsOf('home');
+const { locale } = Astro.props;
+---
+<ForeignPage locale={locale} />

@@ -33,6 +33,7 @@ import { shell } from "./html.mjs";
 import { viewHref, href, roleHref } from "./nav.mjs";
 import { roleBody, saveRoleTab } from "./role.mjs";
 import { staleNote, alertBox } from "./components.mjs";
+import { triggersBlock } from "./triggers.mjs";
 
 const BASE = {
   "X-Robots-Tag": "noindex, nofollow",
@@ -281,6 +282,8 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       // только граф с карточкой/наймом под ним (ссылки ?role=<id> и ?add=<id>; со скриптом те же формы открываются окном); ленты задач под графом нет — задачи на доске
       // только граф и форма найма или отдела под ним (ссылки ?add=<id>, ?deptcard=, ?deptnew=1; со скриптом — окном); карточка роли — своя страница
       body = `${headBar(b.base, "staff")}${orgSection({ t, base: b.base, add: (url.searchParams.get("add") || "").toLowerCase(), into: (url.searchParams.get("in") || "").toLowerCase(), deptcard: (url.searchParams.get("deptcard") || "").toLowerCase(), deptnew: url.searchParams.get("deptnew") === "1", filters: staffFilters(url.searchParams, t?.departments) })}`;
+      const trig = await soft("triggers", {}, 60, "триггеры");
+      body += triggersBlock(trig.ok ? { data: trig.data } : { error: trig.error });
       title = "Штат";
       head = STAFF_HEAD;
     } else {
@@ -369,7 +372,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         r.error,
         r.data?.retry_after
           ? 429
-          : /паузе/.test(r.error)
+          : /\.role_(unreachable_)?paused/.test(r.data?.code ?? "") // the worker's refusal by its code: the role is paused
             ? 423
             : /daetotyoma-go|не ответил/.test(r.error) && !r.data?.error
               ? 502

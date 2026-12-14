@@ -1,0 +1,29 @@
+{
+  "title": "Briefing online",
+  "lead": "Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht oben.",
+  "leadBelow": "Füllen Sie das Briefing hier aus — es kommt direkt zu mir, und ich antworte über den angegebenen Kontakt. Lieber per E-Mail? Die Adresse steht unter dem Formular.",
+  "name": "Name",
+  "company": "Firma oder Projekt",
+  "contact": "Kontakt (E-Mail, Telegram oder Telefon)",
+  "kind": "Was Sie anbieten",
+  "kinds": {
+    "sketch": "Werbung oder Integration in einem Sketch",
+    "recap": "Film- oder Serien-Recap zur Premiere",
+    "event": "Event, Vorführung, Festival",
+    "casting": "Casting, Rolle",
+    "pr": "Presse, Interview",
+    "other": "Sonstiges"
+  },
+  "message": "Erzählen Sie von dem Projekt",
+  "budget": "Budget oder Konditionen",
+  "timing": "Zeitraum",
+  "source": "Wie Sie auf mich aufmerksam wurden",
+  "submit": "Briefing senden",
+  "note": "Ihre Angaben werden nur verwendet, um Ihnen zu antworten. Details in der {link} (englische Zusammenfassung am Ende der Seite).",
+  "noteLink": "Datenschutzerklärung",
+  "sending": "Wird gesendet…",
+  "ok": "Briefing erhalten — ich antworte über den angegebenen Kontakt.",
+  "fail": "Das Senden hat nicht geklappt. Bitte schreiben Sie an die E-Mail-Adresse:",
+  "required": "Pflichtfeld",
+  "need": "Bitte geben Sie einen Kontakt an und beschreiben Sie das Projekt (mindestens 10 Zeichen)."
+}

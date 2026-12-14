@@ -10,7 +10,8 @@ import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
 import { grantsForRole } from "./grants.mjs";
-import { isService, SERVICE_DENIED } from "../../../shared/org.mjs";
+import { isService } from "../../../shared/org.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 import { pendingAsks } from "./ask.mjs";
 
 export const MEMO_MAX = 1500;
@@ -56,14 +57,14 @@ export async function getMemo(env, id) {
 
 /** Записать памятку роли (одна на роль, правка — та же заметка). Пишет только сама роль: role в теле, отличный от actor_id, — 403. */
 export async function saveMemo(env, body, actor) {
-  if (!actor) return { status: 403, body: { error: "Нужна роль из команды: пароль админки или токен роли" } };
+  if (!actor) return { status: 403, body: refuse("board.role_required") };
   const want = String(body?.role ?? actor.id)
     .trim()
     .toLowerCase();
-  if (want !== actor.id) return { status: 403, body: { error: `Памятку роли ${want} пишет только она сама` } };
-  if (isService(actor)) return { status: 403, body: { error: SERVICE_DENIED } };
+  if (want !== actor.id) return { status: 403, body: refuse("catchup.memo_own_only", { role: want }) };
+  if (isService(actor)) return { status: 403, body: refuse("org.service_denied") };
   const full = cleanText(body?.text);
-  if (chars(full) < 3) return { status: 400, body: { error: "Текст памятки — от 3 символов" } };
+  if (chars(full) < 3) return { status: 400, body: refuse("catchup.memo_too_short") };
   // слишком длинная памятка не отказ: отказ стоил бы роли ещё один ход с переписыванием того же текста; хвост обрезается, ответ говорит сколько
   const over = chars(full) - MEMO_MAX,
     text =
@@ -89,11 +90,9 @@ export async function saveMemo(env, body, actor) {
     status: cur ? 200 : 201,
     body: {
       memo: await getMemo(env, actor.id),
+      // the notice goes the way of a refusal: a code under its own field, the phrase is put in at the edge
       ...(over > 0
-        ? {
-            trimmed: over + 1,
-            warning: `Памятка длиннее ${MEMO_MAX} знаков: обрезано ${over + 1} знаков с конца; в следующий раз короче`,
-          }
+        ? { trimmed: over + 1, warning: refuse("catchup.memo_trimmed", { max: MEMO_MAX, cut: over + 1 }) }
         : {}),
     },
   };
@@ -137,7 +136,7 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
     .bind(roleId)
     .first();
   if (!me) return null;
-  if (isService(me)) return { denied: SERVICE_DENIED }; // запусков у служебной учётки нет: ни очереди, ни будильника, ни брифа
+  if (isService(me)) return { denied: refuse("org.service_denied") }; // запусков у служебной учётки нет: ни очереди, ни будильника, ни брифа
   const since = me.read_until || iso(now - FIRST_LOOK_MS),
     sinceMs = Date.parse(since),
     today = viennaDate(now);

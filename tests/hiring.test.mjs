@@ -124,27 +124,30 @@ test("обоснование: тег, автор, возраст, строки, 
   };
   const me = { id: "strateg" };
   assert.equal(justificationProblem(base, me), null);
-  assert.match(justificationProblem({ ...base, kind: "note" }, me), /kind=report/);
-  assert.match(justificationProblem({ ...base, tags: "отчёт" }, me), /тега «найм»/);
-  assert.match(justificationProblem({ ...base, role: "lead" }, me), /другая роль/);
-  assert.match(
-    justificationProblem({ ...base, created_at: new Date(Date.now() - 23 * HOUR).toISOString() }, me),
-    /меньше 24 ч \(23 ч\)/,
-  );
-  assert.match(
-    justificationProblem({ ...base, text: GOOD.replace(/^ИЗДЕРЖКА.*$/m, "") }, me),
-    /не заполнены строки: ИЗДЕРЖКА/,
-  );
-  assert.match(
-    justificationProblem({ ...base, text: GOOD.replace(/^МЕТРИКА.*$/m, "МЕТРИКА: станет лучше") }, me),
-    /без чисел: МЕТРИКА/,
-  );
-  assert.match(
-    justificationProblem({ ...base, text: GOOD.replace("#104, №105", "") }, me),
-    /3 задач с номерами, нужно не меньше 5/,
-  );
-  assert.match(justificationProblem({ ...base, archived_at: "2026-11-27" }, me), /в архиве/);
-  assert.match(justificationProblem(null, me), /Нет такой заметки/);
+  assert.equal(justificationProblem({ ...base, kind: "note" }, me)?.error, "hiring.note_not_report");
+  assert.deepEqual(justificationProblem({ ...base, tags: "отчёт" }, me), {
+    error: "hiring.note_without_tag",
+    params: { id: 7, tag: "найм" },
+  });
+  assert.equal(justificationProblem({ ...base, role: "lead" }, me)?.error, "hiring.note_by_other_role");
+  assert.deepEqual(justificationProblem({ ...base, created_at: new Date(Date.now() - 23 * HOUR).toISOString() }, me), {
+    error: "hiring.note_too_fresh",
+    params: { id: 7, hours: 23 },
+  });
+  assert.deepEqual(justificationProblem({ ...base, text: GOOD.replace(/^ИЗДЕРЖКА.*$/m, "") }, me), {
+    error: "hiring.lines_empty",
+    params: { id: 7, lines: "ИЗДЕРЖКА" },
+  });
+  assert.deepEqual(justificationProblem({ ...base, text: GOOD.replace(/^МЕТРИКА.*$/m, "МЕТРИКА: станет лучше") }, me), {
+    error: "hiring.lines_without_numbers",
+    params: { id: 7, lines: "МЕТРИКА" },
+  });
+  assert.deepEqual(justificationProblem({ ...base, text: GOOD.replace("#104, №105", "") }, me), {
+    error: "hiring.load_too_small",
+    params: { id: 7, load: 3, min: 5 },
+  });
+  assert.equal(justificationProblem({ ...base, archived_at: "2026-11-27" }, me)?.error, "hiring.note_archived");
+  assert.equal(justificationProblem(null, me)?.error, "hiring.note_not_found");
 });
 
 test("возражение — тег «против-найма» и число", () => {
@@ -155,24 +158,28 @@ test("возражение — тег «против-найма» и число"
 
 test("найм ceo: каждый запрет — 403 с причиной", { skip }, async () => {
   const env = await freshEnv();
-  assert.match((await activate(env, "analyst-2", "strateg")).body.error, /только по обоснованию/);
+  assert.equal((await activate(env, "analyst-2", "strateg")).body.error, "hiring.note_required");
   assert.equal((await activate(env, "analyst-2", "strateg")).status, 403, "без обоснования");
   const young = await note(env, { hoursAgo: 3 });
   assert.deepEqual(
     [
       (await activate(env, "analyst-2", "strateg", young)).status,
-      /меньше 24 ч/.test((await activate(env, "analyst-2", "strateg", young)).body.error),
+      (await activate(env, "analyst-2", "strateg", young)).body.error,
     ],
-    [403, true],
+    [403, "hiring.note_too_fresh"],
   );
   const foreign = await note(env, { role: "lead" });
-  assert.match((await activate(env, "analyst-2", "strateg", foreign)).body.error, /другая роль/);
+  assert.equal((await activate(env, "analyst-2", "strateg", foreign)).body.error, "hiring.note_by_other_role");
   const good = await note(env);
-  assert.match((await activate(env, "courier", "strateg", good)).body.error, /только Тёма/, "человека — только Тёма");
+  assert.equal(
+    (await activate(env, "courier", "strateg", good)).body.error,
+    "hiring.agents_hire_agents_only",
+    "человека — только Тёма",
+  );
   assert.equal((await activate(env, "pair", "strateg", good)).status, 403, "«вместе» — только Тёма");
-  assert.match(
+  assert.equal(
     (await activate(env, "analyst-2", "dev", good)).body.error,
-    /Нанимают Тёма, ceo и роль hr/,
+    "team.activate_denied",
     "работник не нанимает",
   );
   const objected = await note(env);
@@ -184,10 +191,9 @@ test("найм ceo: каждый запрет — 403 с причиной", { sk
     hoursAgo: 1,
     parent: objected,
   });
-  assert.match(
-    (await activate(env, "analyst-2", "strateg", objected)).body.error,
-    /возражение «против-найма» \(#\d+\): найм решает Тёма/,
-  );
+  const refused = (await activate(env, "analyst-2", "strateg", objected)).body;
+  assert.deepEqual([refused.error, refused.params.tag], ["hiring.objection", "против-найма"]);
+  assert.ok(refused.params.objection > objected, "отказ называет номер возражения");
   assert.equal((await getRole(env, "analyst-2")).state, "planned", "после отказов роль всё ещё в плане");
 });
 
@@ -216,7 +222,10 @@ test(
     assert.ok((await setState(env, "analyst-2", "rotate")).body.token);
     // второй агентский найм за 7 дней — нет, даже по годному обоснованию
     const second = await note(env);
-    assert.match((await activate(env, "scout", "strateg", second)).body.error, /уже наняли: analyst-2/);
+    assert.deepEqual((await activate(env, "scout", "strateg", second)).body, {
+      error: "hiring.weekly_limit",
+      params: { roles: "analyst-2", max: 1 },
+    });
     // найм Тёмой лимит не трогает и не требует обоснования; токен — сразу
     const own = await activate(env, "scout", "admin");
     assert.deepEqual([own.status, !!own.body.token, own.body.role.hired_by], [200, true, "admin"]);
@@ -309,7 +318,7 @@ test(
     ]);
     assert.deepEqual([a.status, b.status].sort(), [200, 403], `${a.body.error || ""} ${b.body.error || ""}`);
     const lost = a.status === 403 ? a : b;
-    assert.match(lost.body.error, /уже наняли/);
+    assert.equal(lost.body.error, "hiring.weekly_limit");
     const tasks = await env.DB.prepare("SELECT id FROM board_notes WHERE kind = 'task' AND assignee = 'admin'").all();
     assert.equal(tasks.results.length, 1, "задача Тёме — только за прошедший найм");
   },
@@ -332,5 +341,8 @@ test("одно обоснование — один найм", { skip }, async ()
   await env.DB.prepare("UPDATE team_roles SET hired_at = ? WHERE id = 'analyst-2'")
     .bind(new Date(Date.now() - 8 * DAY).toISOString())
     .run(); // лимит недели прошёл
-  assert.match((await activate(env, "scout", "strateg", good)).body.error, new RegExp(`#${good} уже нанята analyst-2`));
+  assert.deepEqual((await activate(env, "scout", "strateg", good)).body, {
+    error: "hiring.note_used",
+    params: { id: good, role: "analyst-2" },
+  });
 });

@@ -1,6 +1,8 @@
 ---
 import Logo from './Logo.astro';
-import { menu, inSection, hideable, LANGS } from '../lib/nav';
+import { menu, inSection, hideable, labelOf } from '../lib/nav';
+import { switcher, linksIn, pageAt } from '../lib/routes';
+import { localeOf } from '../../shared/i18n.mjs';
 import { phrases } from '../i18n';
 /**
  * Шапка: маленький логотип слева, справа пять пунктов меню и переключатель RU · EN · DE (аудит 09.12.2026: было десять пунктов в два ряда).
@@ -10,7 +12,12 @@ import { phrases } from '../i18n';
  * кнопка не видна, а пункты видны как раньше — меню доступно всегда, и при загрузке ничего не прыгает.
  */
 const path = Astro.url.pathname;
-const t = phrases('chrome').header;
+// Язык шапки — язык адреса страницы: названия пунктов — из каталога, ссылки ведут на страницу на этом языке, где она есть.
+// Разделы меню записаны русскими адресами, поэтому «где мы» сверяется по адресу без языка.
+const locale = localeOf(Astro.currentLocale);
+const page = pageAt(path);
+const to = linksIn(locale);
+const t = phrases('chrome', locale).header;
 ---
 <header id="top" class="header">
   <Logo size={64} class="header-logo" />
@@ -20,12 +27,12 @@ const t = phrases('chrome').header;
   <div id="site-nav" class="nav">
     <nav aria-label={t.sections} class="row">
       {menu.map((item) => (
-        <a href={item.href} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={inSection(path, item) ? 'page' : undefined}>{item.label}</a>
+        <a href={to(item.href)} class="navlink" data-page={hideable(item.href) ? item.href : undefined} aria-current={inSection(page, item) ? 'page' : undefined}>{labelOf(t.items, item.href)}</a>
       ))}
     </nav>
     <div class="lang" role="group" aria-label={t.language}>
-      {LANGS.map((l) => (
-        <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === 'ru' ? 'true' : undefined}>{l.label}</a>
+      {switcher(path, locale).map((l) => (
+        <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.current ? 'true' : undefined}>{l.label}</a>
       ))}
     </div>
   </div>

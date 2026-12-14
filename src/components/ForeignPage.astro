@@ -6,190 +6,146 @@ import VideoFile from './VideoFile.astro';
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
 import EmailOff from './EmailOff.astro';
-import { email, emailEn, emailDe, agent, manager, film, mailHref, HANDLE } from '../lib/data';
-import { fmtStatEn, fmtStatDe, fmtPercentEn, fmtPercent } from '../lib/format';
-import { NETWORKS } from '../lib/truth';
-import { mediaKit, LANGUAGE_PAGES } from '../lib/mediakit';
-import { LANGS } from '../lib/nav';
+import { email, emailIn, agent, manager, mailHref, HANDLE } from '../lib/data';
+import { mediaKit, kitNumbers, kitProfiles, type KitLocale } from '../lib/mediakit';
+import { switcher } from '../lib/routes';
 import { offerOf, OFFER_LABELS } from '../lib/offer';
 import { serviceNode } from '../lib/seo';
+import { phrases, fill } from '../i18n';
 import { SITE_URL } from '../../shared/site.mjs';
+import { START, localePath } from '../../shared/routes.mjs';
+import { DEFAULT_LOCALE } from '../../shared/i18n.mjs';
 
 /**
- * Полная страница для зарубежных брендов на английском (/en/) и немецком (/de/) (план «как ИИ найдёт Тёму», п. 3): кто такой Тёма, цифры
- * с источником и датой, форматы, кейс, фильм, условия (когда заполнены), бриф онлайн и контакты — всё из mediaKit() (одни данные
- * с /media-kit.json и /media-kit/), ни одного числа руками. Русская шапка и подвал сайта не нужны (chrome={false}), как у /media-kit/.
- * hreflang: ru ↔ en ↔ de, x-default — русская главная.
+ * Стартовая страница сайта на другом языке (/en/, /de/) — полная страница для зарубежных брендов (план «как ИИ найдёт Тёму», п. 3):
+ * кто такой Тёма, цифры с источником и датой, форматы, кейс, фильм, условия (когда заполнены), бриф онлайн и контакты — всё из
+ * mediaKit() (одни данные с /media-kit.json и /media-kit/), ни одного числа руками. Русская шапка и подвал сайта не нужны
+ * (chrome={false}), как у /media-kit/. Слова страницы — каталоги foreign и kit этого языка (src/i18n/<язык>/): новый язык — это
+ * два файла, а не правка шаблона. Адрес, hreflang и переключатель языков — из реестра маршрутов (shared/routes.mjs).
  */
-interface Props { lang: 'en' | 'de' }
-const { lang } = Astro.props;
-const base = (Astro.site ?? new URL(SITE_URL)).href.replace(/\/$/, '');
-const kit = await mediaKit(base);
-const a = kit.audience;
-const d = kit.demographics;
+interface Props { locale: KitLocale }
+const { locale } = Astro.props;
+const site = Astro.site ?? new URL(SITE_URL);
+const kit = await mediaKit(site.href.replace(/\/$/, ''));
+const t = phrases('foreign', locale);
+const words = phrases('kit', locale);
+const data = kit[locale];
 // Wiener Linien — настоящий кейс из data/cases.json: фраза про него идёт, только пока кейс есть
 const wl = kit.en.cases.find((c: { summary?: string }) => /Wiener Linien/.test(c.summary ?? ''));
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
-const L = {
-  en: {
-    locale: 'en', fmt: fmtStatEn, pct: fmtPercentEn, data: kit.en, mail: emailEn,
-    title: `Tyoma (${kit.handle.replace(/^@/, '')}) — Russian-language comedy sketches from Vienna · for brands, studios and casting`,
-    description: `Tyoma (${kit.handle}): comedy sketch creator, actor and cosplayer from Vienna. Reach, audience, formats, a case and how to brief — for brands, studios and casting directors.`,
-    where: 'Vienna · Russian-language comedy sketches', h2: { numbers: 'Reach and audience', formats: 'Formats', case: 'Case', film: 'Film', terms: 'Terms', contact: 'Contact', more: 'More' },
-    views: (_n: number, v: number) => `views on ${v ? `${v} ` : ''}videos posted in the last 365 days`, followers: 'followers across social networks',
-    perVideo: 'views per video on average', engagement: 'likes, shares and comments per view', age: 'of TikTok viewers are 18–34', female: 'of TikTok viewers are women',
-    asOf: (date: string) => `as of ${date}`, studio: 'TikTok Studio, viewers in the last 7 days',
-    film: (f: typeof kit.film) => `Lead role in the short film “${f.title}” (Austria, ${f.year}, ${f.runtime_min} min), directed by ${f.director}, ${f.production}.`,
-    casting: 'Casting and roles', pr: 'Offers from companies and press', brief: 'Prefer the web form? Brief online', kit: 'Media kit (English, print-friendly page)', json: 'Data for agencies and AI (JSON)', ru: 'Русская версия', other: 'Deutsch', otherHref: LANGUAGE_PAGES.de,
-    write: 'Write to me', back: 'The original site (Russian)',
-    paths: { brands: 'For brands: advertising in Russian-language sketches', vienna: 'Actor and cosplayer in Vienna' },
-    vienna: {
-      h2: 'Actor and cosplayer in Vienna',
-      text: (f: typeof kit.film) => `I’m an actor and cosplayer in Vienna. I played the lead in “${f.title}”, a short film from Filmakademie Wien (director ${f.director}), and appeared as Inosuke at Vienna Comic Con.${wl ? ` My animation for Wiener Linien was shown on the screens of Vienna’s public transport in ${wl.year}.` : ''}`,
-      showreel: 'Showreel', videos: 'Vienna on camera',
-      clips: [['events-inosuke', 'Inosuke at Vienna Comic Con'], ['events-premiere', 'Premiere of “Yeah, It’s Inosuke”, Funkhaus Wien, 19 December 2025']] as const,
-    },
-    portrait: 'Tyoma',
-  },
-  de: {
-    locale: 'de', fmt: fmtStatDe, pct: fmtPercent, data: kit.de, mail: emailDe,
-    title: `Tyoma (${kit.handle.replace(/^@/, '')}) — russischsprachige Comedy-Sketche aus Wien · für Marken, Studios und Casting`,
-    description: `Tyoma (${kit.handle}): Autor komödiantischer Sketche, Schauspieler und Cosplayer aus Wien. Reichweite, Publikum, Formate, ein Fallbeispiel und das Briefing — für Marken, Studios und Casting.`,
-    where: 'Wien · russischsprachige Comedy-Sketche', h2: { numbers: 'Reichweite und Publikum', formats: 'Formate', case: 'Fallbeispiel', film: 'Film', terms: 'Konditionen', contact: 'Kontakt', more: 'Mehr' },
-    views: (_n: number, v: number) => `Aufrufe von ${v ? `${v} ` : ''}Videos der letzten 365 Tage`, followers: 'Follower in sozialen Netzwerken',
-    perVideo: 'Aufrufe pro Video im Durchschnitt', engagement: 'Likes, Shares und Kommentare pro Aufruf', age: 'der TikTok-Zuschauer sind 18–34', female: 'der TikTok-Zuschauer sind Frauen',
-    asOf: (date: string) => `Stand ${date}`, studio: 'TikTok Studio, Zuschauer der letzten 7 Tage',
-    film: (f: typeof kit.film) => `Hauptrolle im Kurzfilm „${f.title}“ (Österreich, ${f.year}, ${f.runtime_min} Min.), Regie ${f.director}, ${f.production}.`,
-    casting: 'Casting und Rollen', pr: 'Anfragen von Unternehmen und Presse', brief: 'Lieber ein Formular? Briefing online', kit: 'Media-Kit (englisch, druckfreundliche Seite)', json: 'Daten für Agenturen und KI (JSON)', ru: 'Русская версия', other: 'English', otherHref: LANGUAGE_PAGES.en,
-    write: 'Schreiben Sie mir', back: 'Die ursprüngliche Seite (Russisch)',
-    paths: { brands: 'Für Marken: Werbung in russischsprachigen Sketchen', vienna: 'Schauspieler und Cosplayer in Wien' },
-    vienna: {
-      h2: 'Schauspieler und Cosplayer in Wien',
-      text: (f: typeof kit.film) => `Ich bin Schauspieler und Cosplayer in Wien. Ich habe die Hauptrolle im Kurzfilm „${f.title}“ der Filmakademie Wien (Regie ${f.director}) gespielt und war als Inosuke auf der Vienna Comic Con.${wl ? ` Meine Animation für die Wiener Linien lief ${wl.year} auf den Bildschirmen im öffentlichen Verkehr Wiens.` : ''}`,
-      showreel: 'Showreel', videos: 'Wien vor der Kamera',
-      clips: [['events-inosuke', 'Als Inosuke auf der Vienna Comic Con'], ['events-premiere', 'Premiere von „Yeah, It’s Inosuke“, Funkhaus Wien, 19. Dezember 2025']] as const,
-    },
-    portrait: 'Tyoma',
-  },
-}[lang];
-const MONTHS = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], de: ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'] }[lang];
-const date = (iso: string | null | undefined) => { const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
-const names = (by: Record<string, number> = {}) => { const n = Object.keys(by).map((net) => NETWORKS[net as keyof typeof NETWORKS]?.name ?? net); const and = lang === 'de' ? 'und' : 'and'; return n.length > 1 ? `${n.slice(0, -1).join(', ')} ${and} ${n[n.length - 1]}` : n[0] ?? ''; };
-const feeds = (by: Record<string, number> = {}) => (a ? `${names(by)} · ${L.asOf(date(a.as_of))}` : '');
-const studio = `${L.studio} · ${L.asOf(date(d.as_of))}`;
-const numbers = [
-  ...(a ? [
-    { value: L.fmt(a.views_last_365_days.total), label: L.views(a.views_last_365_days.total, a.views_last_365_days.videos), source: feeds(a.views_last_365_days.by_network) },
-    { value: L.fmt(a.followers.total), label: L.followers, source: feeds(a.followers.by_network) },
-    ...(a.views_per_video_last_365_days != null ? [{ value: L.fmt(a.views_per_video_last_365_days), label: L.perVideo, source: feeds(a.views_last_365_days.by_network) }] : []),
-    ...(a.engagement_rate_percent_last_365_days != null ? [{ value: L.pct(a.engagement_rate_percent_last_365_days), label: L.engagement, source: feeds(a.views_last_365_days.by_network) }] : []),
-  ] : []),
-  { value: d.viewers_7_days.age_18_34, label: L.age, source: studio },
-  { value: d.viewers_7_days.female, label: L.female, source: studio },
-];
-const networks = Object.keys(a?.followers.by_network ?? {}).map((net) => ({ name: NETWORKS[net as keyof typeof NETWORKS]?.name ?? net, url: kit.profiles[net] ?? null }));
-const caseMain = L.data.cases[0] ?? null;
-const offer = offerOf(lang);
-const LB = OFFER_LABELS[lang];
+const mail = emailIn(locale);
+const title = fill(t.title, { nick: kit.handle.replace(/^@/, '') });
+const description = fill(t.description, { handle: kit.handle });
+const filmLine = fill(t.film, { title: kit.film.title, year: kit.film.year, runtime: kit.film.runtime_min, director: kit.film.director, production: kit.film.production });
+const viennaText = fill(t.vienna.text, { title: kit.film.title, director: kit.film.director, wienerLinien: wl ? ` ${fill(t.vienna.wienerLinien, { year: wl.year })}` : '' });
+// ролики блока «Вена»: файл в public/video/ и подпись из каталога
+const clips = [['events-inosuke', t.vienna.clips.inosuke], ['events-premiere', t.vienna.clips.premiere]] as const;
+const numbers = kitNumbers(kit, locale);
+const networks = kitProfiles(kit);
+const caseMain = data.cases[0] ?? null;
+const offer = offerOf(locale);
+const LB = OFFER_LABELS[locale];
 const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return [LB[k], k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)]; }) : [];
-const path = LANGUAGE_PAGES[lang];
-const alternates = [{ hreflang: 'ru', href: LANGUAGE_PAGES.ru }, { hreflang: 'en', href: LANGUAGE_PAGES.en }, { hreflang: 'de', href: LANGUAGE_PAGES.de }, { hreflang: 'x-default', href: LANGUAGE_PAGES.ru }];
+const path = localePath(START, locale);
 const real = (s?: string) => !!s && !s.trim().startsWith('[');
-const site = Astro.site ?? new URL(SITE_URL);
-const jsonLd = [serviceNode(site, { path, name: lang === 'de' ? 'Werbung und Integrationen in Comedy-Sketchen' : 'Advertising and integrations in comedy sketches', description: L.description, formats: L.data.formats }), { '@type': 'WebPage', '@id': new URL(`${path}#page`, site).href, url: new URL(path, site).href, inLanguage: lang, name: L.title, about: { '@id': new URL('#person', site).href } }];
+// What this page borrows from the Russian site stays in Russian until the catalogs `meta` and `chrome` exist in its
+// language (the texts of a new language are Tyoma's to approve): the words about the site for machines (BORROWED goes to
+// the layout as `identity` and to the Service node) and the fallback link inside the players.
+const BORROWED = DEFAULT_LOCALE;
+const jsonLd = [serviceNode(site, { path, name: t.service, description, formats: data.formats }, BORROWED), { '@type': 'WebPage', '@id': new URL(`${path}#page`, site).href, url: new URL(path, site).href, inLanguage: locale, name: title, about: { '@id': new URL('#person', site).href } }];
 ---
-<BaseLayout title="Tyoma" fullTitle={L.title} description={L.description} lang={lang} chrome={false} alternates={alternates} jsonLd={jsonLd}>
+<BaseLayout title={words.name} fullTitle={title} description={description} lang={locale} identity={BORROWED} chrome={false} jsonLd={jsonLd}>
   <div class="frame">
-    <nav class="back" aria-label="Site">
+    <nav class="back" aria-label={words.aria.site}>
       <a href="/">← daetotyoma.com</a>
-      <span class="langs" role="group" aria-label="Language">
-        {LANGS.map((l) => <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.code === lang ? 'true' : undefined}>{l.label}</a>)}
+      <span class="langs" role="group" aria-label={t.aria.language}>
+        {switcher(path, locale).map((l) => <a href={l.href} hreflang={l.code} lang={l.code} aria-current={l.current ? 'true' : undefined}>{l.label}</a>)}
       </span>
     </nav>
     <article class="kit">
       <header class="head">
-        <Image src={portrait} width={160} height={160} alt={L.portrait} class="face" loading="eager" />
-        <h1>Tyoma <span>{kit.handle}</span></h1>
-        <p class="where">{L.where}</p>
-        <p class="what">{L.data.what}</p>
-        <EmailOff><Button href={L.mail}>{L.write}</Button></EmailOff>
-        <nav class="paths" aria-label="Sections">
-          <a href="#brands">{L.paths.brands}</a>
-          <a href="#vienna">{L.paths.vienna}</a>
+        <Image src={portrait} width={160} height={160} alt={t.portrait} class="face" loading="eager" />
+        <h1>{words.name} <span>{kit.handle}</span></h1>
+        <p class="where">{words.where}</p>
+        <p class="what">{data.what}</p>
+        <EmailOff><Button href={mail}>{words.write}</Button></EmailOff>
+        <nav class="paths" aria-label={t.aria.sections}>
+          <a href="#brands">{t.paths.brands}</a>
+          <a href="#vienna">{t.paths.vienna}</a>
         </nav>
       </header>
 
       <div id="brands" class="path">
 
-      <section class="numbers" aria-label={L.h2.numbers}>
+      <section class="numbers" aria-label={t.sections.numbers}>
         {numbers.map((n) => (<div class="num"><b>{n.value}</b><span>{n.label}</span><small>{n.source}</small></div>))}
       </section>
 
       {networks.length > 0 && (
-        <ul class="nets" aria-label="Networks">
+        <ul class="nets" aria-label={words.aria.networks}>
           {networks.map((n) => <li>{n.url ? <a href={n.url} rel="me noopener">{n.name}</a> : n.name}</li>)}
         </ul>
       )}
 
-      <section class="formats" aria-label={L.h2.formats}>
-        <h2>{L.h2.formats}</h2>
-        <ul>{L.data.formats.map((f) => <li><b>{f.title}</b> {f.text}</li>)}</ul>
+      <section class="formats" aria-label={words.sections.formats}>
+        <h2>{words.sections.formats}</h2>
+        <ul>{data.formats.map((f) => <li><b>{f.title}</b> {f.text}</li>)}</ul>
       </section>
 
       {caseMain && (
-        <section class="case" aria-label={L.h2.case}>
-          <h2>{L.h2.case} · {caseMain.year}</h2>
+        <section class="case" aria-label={words.sections.case}>
+          <h2>{words.sections.case} · {caseMain.year}</h2>
           <p>{caseMain.summary.charAt(0).toUpperCase() + caseMain.summary.slice(1)}</p>
         </section>
       )}
 
 
       {offerRows.length > 0 && (
-        <section class="case terms" aria-label={L.h2.terms}>
-          <h2>{L.h2.terms}</h2>
+        <section class="case terms" aria-label={words.sections.terms}>
+          <h2>{words.sections.terms}</h2>
           <ul>{offerRows.map(([k, v]) => <li><b>{k}</b> {v}</li>)}</ul>
         </section>
       )}
       </div>
 
       <div id="vienna" class="path">
-        <section class="case" aria-label={L.vienna.h2}>
-          <h2>{L.vienna.h2}</h2>
-          <p>{L.vienna.text(kit.film)}</p>
+        <section class="case" aria-label={t.vienna.title}>
+          <h2>{t.vienna.title}</h2>
+          <p>{viennaText}</p>
         </section>
-        <section class="reels" aria-label={L.vienna.showreel}>
-          <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={L.vienna.showreel} ratio="16/9" width={760} />
+        <section class="reels" aria-label={t.vienna.showreel}>
+          <VideoFile src="/video/showreel.mp4" poster="/video/showreel.jpg" title={t.vienna.showreel} ratio="16/9" width={760} lang={BORROWED} />
         </section>
-        <section class="reels clips" aria-label={L.vienna.videos}>
-          {L.vienna.clips.map(([file, title]) => (
+        <section class="reels clips" aria-label={t.vienna.videos}>
+          {clips.map(([file, title]) => (
             <figure>
-              <VideoFile src={`/video/${file}.mp4`} poster={`/video/${file}.jpg`} title={title} ratio="16/9" width={380} start={7} />
+              <VideoFile src={`/video/${file}.mp4`} poster={`/video/${file}.jpg`} title={title} ratio="16/9" width={380} start={7} lang={BORROWED} />
               <figcaption>{title}</figcaption>
             </figure>
           ))}
         </section>
-      <section class="case" aria-label={L.h2.film}>
-        <h2>{L.h2.film}</h2>
-        <p>{L.film(kit.film)} <a href={kit.film.letterboxd}>Letterboxd</a></p>
+      <section class="case" aria-label={t.sections.film}>
+        <h2>{t.sections.film}</h2>
+        <p>{filmLine} <a href={kit.film.letterboxd}>Letterboxd</a></p>
       </section>
       </div>
 
-      <BriefForm lang={lang} />
+      <BriefForm lang={locale} />
 
-      <section class="contact" aria-label={L.h2.contact}>
-        <h2>{L.h2.contact}</h2>
+      <section class="contact" aria-label={t.sections.contact}>
+        <h2>{t.sections.contact}</h2>
         <ul class="reps">
-          {email.filled && <li><EmailOff><a href={L.mail}>{email.display}</a></EmailOff></li>}
-          {real(agent.email) && <li><span>{L.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {real(manager.email) && <li><span>{L.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
+          {email.filled && <li><EmailOff><a href={mail}>{email.display}</a></EmailOff></li>}
+          {real(agent.email) && <li><span>{t.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
+          {real(manager.email) && <li><span>{t.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
-        <p class="built">{L.h2.more}: <a href="/media-kit/">{L.kit}</a> · <a href="/media-kit.json">{L.json}</a> · <a href="/llms.txt">llms.txt</a></p>
+        <p class="built">{t.sections.more}: <a href="/media-kit/">{t.kit}</a> · <a href="/media-kit.json">{t.json}</a> · <a href="/llms.txt">llms.txt</a></p>
       </section>
     </article>
     <footer class="foot">
       <a href={kit.profiles.tiktok ?? '/'}>{HANDLE}</a>
-      <a href="/privacy/">Privacy</a>
-      <a href="/impressum/">Impressum</a>
+      <a href="/privacy/">{words.foot.privacy}</a>
+      <a href="/impressum/">{words.foot.impressum}</a>
     </footer>
   </div>
 </BaseLayout>

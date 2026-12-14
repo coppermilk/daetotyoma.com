@@ -1,16 +1,16 @@
 ---
 import Landing from '../../components/Landing.astro';
-import { faqFor, hpSketches, SERIES_TITLE } from '../../lib/landing';
+import { faqFor, hpSketches } from '../../lib/landing';
 import { PLATFORM_NAMES } from '../../lib/shorts';
-import { phrases } from '../../i18n';
+import { phrases, localeOf } from '../../i18n';
 
 // Посадочная «Реклама в скетчах по Гарри Поттеру» (план «как ИИ найдёт Тёму», п. 3): заказчик ищет исполнителя под задачу, а не «кто я».
 // Ролики — три самых популярных скетча по вселенной (хештеги «гарри поттер», «хогвартс», «снейп»…) настоящими плеерами, без цифр под ними.
 const sketches = await hpSketches(3);
 const videos = sketches.map((s) => ({ src: s.embed, title: `${PLATFORM_NAMES[s.platform] ?? s.platform}: ${s.title}` }));
-const faq = await faqFor('hp');
-const t = phrases('collabsHarryPotter');
-// {`…`} around a phrase on a line of its own keeps the line breaks of the approved HTML: the compiler drops whitespace around a bare {expression}
+const locale = localeOf(Astro.currentLocale);
+const faq = await faqFor('hp', locale);
+const t = phrases('collabsHarryPotter', locale);
 ---
 <Landing
   path="/collabs/harry-potter/"
@@ -24,7 +24,5 @@ const t = phrases('collabsHarryPotter');
   ctaText={t.cta.text}
   linkTo={['series_hogwarts', 'recaps']}
 >
-  <Fragment slot="intro">{`
-    ${t.intro.text}
-  `}</Fragment>
+  <Fragment slot="intro">{t.intro.text}</Fragment>
 </Landing>

@@ -1,0 +1,29 @@
+{
+  "title": "Brief online",
+  "lead": "Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is above.",
+  "leadBelow": "Fill in the brief here — it comes straight to me and I will reply to the contact you give. If you prefer email, the address is below the form.",
+  "name": "Name",
+  "company": "Company or project",
+  "contact": "How to reach you (email, Telegram or phone)",
+  "kind": "What you offer",
+  "kinds": {
+    "sketch": "Ad or integration in a sketch",
+    "recap": "Film or series recap for a premiere",
+    "event": "Event, screening, festival",
+    "casting": "Casting, a role",
+    "pr": "Press, interview",
+    "other": "Other"
+  },
+  "message": "Tell me about the project",
+  "budget": "Budget or terms",
+  "timing": "Timing",
+  "source": "How you found me",
+  "submit": "Send the brief",
+  "note": "What you type here is used only to reply to you. Details in the {link} (English summary at the bottom of the page).",
+  "noteLink": "privacy policy",
+  "sending": "Sending…",
+  "ok": "Brief received — I will reply to the contact you gave.",
+  "fail": "Could not send it. Please write to the email instead:",
+  "required": "required",
+  "need": "Please give a contact and tell me about the project (at least 10 characters)."
+}

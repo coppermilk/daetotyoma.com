@@ -5,6 +5,7 @@
 // Правила словами — docs/TEAM.md, «Найм агентами».
 
 import { createNote } from "./board.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
@@ -56,28 +57,27 @@ export const taskRefs = (s) => new Set([...String(s ?? "").matchAll(/[#№]\s?(\
 
 /** Чистая проверка обоснования: null — годится, иначе текст отказа. note — строка board_notes (tags — строка через запятую). */
 export function justificationProblem(note, actor, now = Date.now()) {
-  if (!note || note.hidden || note.board !== "admin") return "Нет такой заметки-обоснования на доске команды";
-  if (note.archived_at) return `Обоснование #${note.id} в архиве`;
-  if (note.kind !== "report") return `Обоснование #${note.id} должно быть отчётом (kind=report), а это ${note.kind}`;
+  if (!note || note.hidden || note.board !== "admin") return refuse("hiring.note_not_found");
+  if (note.archived_at) return refuse("hiring.note_archived", { id: note.id });
+  if (note.kind !== "report") return refuse("hiring.note_not_report", { id: note.id, kind: note.kind });
   const tags = String(note.tags || "")
     .split(",")
     .filter(Boolean);
-  if (!tags.includes(HIRE_TAG)) return `У обоснования #${note.id} нет тега «${HIRE_TAG}»`;
+  if (!tags.includes(HIRE_TAG)) return refuse("hiring.note_without_tag", { id: note.id, tag: HIRE_TAG });
   if (note.role !== actor.id)
-    return `Обоснование #${note.id} написала другая роль (${note.role || "человек"}): нанимает тот, кто обосновал`;
+    return note.role
+      ? refuse("hiring.note_by_other_role", { id: note.id, role: note.role })
+      : refuse("hiring.note_by_human", { id: note.id });
   const age = now - Date.parse(note.created_at);
   if (!(age >= HIRE_RULES.minAgeMs))
-    return `Обоснованию #${note.id} меньше 24 ч (${Math.max(0, Math.floor(age / HOUR))} ч): сутки даются на возражения`;
+    return refuse("hiring.note_too_fresh", { id: note.id, hours: Math.max(0, Math.floor(age / HOUR)) });
   const lines = hireLines(note.text);
   const empty = HIRE_LINES.filter((n) => !lines[n]);
-  if (empty.length)
-    return `В обосновании #${note.id} не заполнены строки: ${empty.join(", ")} — формат «СТРОКА: текст» в начале строки`;
+  if (empty.length) return refuse("hiring.lines_empty", { id: note.id, lines: empty.join(", ") });
   const noNumber = NUMBERED_LINES.filter((n) => !/\d/.test(lines[n]));
-  if (noNumber.length)
-    return `В обосновании #${note.id} без чисел: ${noNumber.join(", ")} — основание найма числа, а не слова`;
+  if (noNumber.length) return refuse("hiring.lines_without_numbers", { id: note.id, lines: noNumber.join(", ") });
   const load = taskRefs(lines["НАГРУЗКА"]);
-  if (load < HIRE_RULES.minLoad)
-    return `НАГРУЗКА в #${note.id} — ${load} задач с номерами, нужно не меньше ${HIRE_RULES.minLoad} (№N или #N)`;
+  if (load < HIRE_RULES.minLoad) return refuse("hiring.load_too_small", { id: note.id, load, min: HIRE_RULES.minLoad });
   return null;
 }
 
@@ -89,33 +89,24 @@ export const isObjection = (reply) =>
 
 /** Все проверки найма агентом по базе. Возвращает { note } (обоснование) или { error, status }. */
 export async function agentHireProblem(env, actor, target, rawNote, now = Date.now()) {
-  if (target.mode !== "agent")
-    return { status: 403, error: "Человека и роль «вместе» нанимает только Тёма: агенты нанимают только агентов" };
+  if (target.mode !== "agent") return { status: 403, ...refuse("hiring.agents_hire_agents_only") };
   const id = justificationId(rawNote);
-  if (!id)
-    return {
-      status: 403,
-      error:
-        "Найм агентом — только по обоснованию: в note — id заметки kind=report с тегом «найм» и строками НАГРУЗКА, ПОЧЕМУ НЕ ДРУГИЕ, МЕТРИКА, ИЗДЕРЖКА (docs/TEAM.md, «Найм агентами»)",
-    };
+  if (!id) return { status: 403, ...refuse("hiring.note_required") };
   const note = await env.DB.prepare(
     "SELECT id, board, kind, role, tags, text, created_at, hidden, archived_at FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
   const bad = justificationProblem(note, actor, now);
-  if (bad) return { status: 403, error: bad };
+  if (bad) return { status: 403, ...bad };
   const replies = (
     await env.DB.prepare("SELECT id, tags, text FROM board_notes WHERE parent_id = ? AND hidden = 0").bind(id).all()
   ).results;
   const objection = replies.find(isObjection);
   if (objection)
-    return {
-      status: 403,
-      error: `На обоснование #${id} есть возражение «${OBJECTION_TAG}» (#${objection.id}): найм решает Тёма`,
-    };
+    return { status: 403, ...refuse("hiring.objection", { id, tag: OBJECTION_TAG, objection: objection.id }) };
   const used = await env.DB.prepare("SELECT id FROM team_roles WHERE hire_note = ?").bind(id).first();
-  if (used) return { status: 403, error: `По обоснованию #${id} уже нанята ${used.id}: одно обоснование — один найм` };
+  if (used) return { status: 403, ...refuse("hiring.note_used", { id, role: used.id }) };
   const recent = await env.DB.prepare(
     "SELECT r.id FROM team_roles r JOIN team_roles b ON b.id = r.hired_by WHERE b.kind != 'owner' AND r.hired_at >= ?",
   )
@@ -124,7 +115,10 @@ export async function agentHireProblem(env, actor, target, rawNote, now = Date.n
   if (recent.results.length >= HIRE_RULES.perWindow)
     return {
       status: 403,
-      error: `За 7 дней агенты уже наняли: ${recent.results.map((r) => r.id).join(", ")}. Не больше ${HIRE_RULES.perWindow} агентского найма в неделю — следующий решает Тёма`,
+      ...refuse("hiring.weekly_limit", {
+        roles: recent.results.map((r) => r.id).join(", "),
+        max: HIRE_RULES.perWindow,
+      }),
     };
   return { note };
 }

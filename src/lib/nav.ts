@@ -1,7 +1,7 @@
 /** Адрес страницы «Ссылки»: отдельный поддомен для профиля TikTok (решение Тёмы: одна версия страницы, на сайте только переход туда). */
 import { LINKS_URL, DONATE_URL } from "../../shared/site.mjs";
-import { HIDEABLE, MENU, TABS, LANGS, DONATE_PATH } from "../../shared/pages.mjs";
-export { LINKS_URL, DONATE_URL, DONATE_PATH, LANGS };
+import { HIDEABLE, MENU, TABS, DONATE_PATH } from "../../shared/pages.mjs";
+export { LINKS_URL, DONATE_URL, DONATE_PATH };
 
 /** Меню сайта — пять пунктов (список и разделы — shared/pages.mjs, его же видит переключатель страниц в админке). Адреса с завершающим
  *  слэшем — так работает любой статический хостинг без редиректов. «Ссылки» и «Поддержать» живут в подвале. */
@@ -25,4 +25,15 @@ export const inSection = (pathname: string, item: MenuItem) => {
 export const tabsFor = (pathname: string): readonly { href: string; label: string }[] | null => {
   const item = MENU.find((i) => inSection(pathname, i));
   return (item && (TABS as Record<string, readonly { href: string; label: string }[]>)[item.href]) || null;
+};
+
+/**
+ * The name of a page in the menu or among the tabs, in the language of the page: the catalog `chrome` holds the names
+ * by the address without slashes ("/content/" → content). A page without a name stops the build.
+ */
+export const labelOf = (names: Record<string, string>, href: string): string => {
+  const key = href.replace(/\//g, "");
+  const label = names[key];
+  if (!label) throw new Error(`nav: the page ${href} has no name in the catalog "chrome" (key "${key}")`);
+  return label;
 };

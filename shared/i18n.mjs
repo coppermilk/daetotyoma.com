@@ -7,8 +7,8 @@
 export const INTL_LOCALES = Object.freeze({ ru: "ru-RU", en: "en-US", de: "de-AT" });
 /** @typedef {keyof typeof INTL_LOCALES} Locale */
 export const LOCALES = Object.freeze(/** @type {Locale[]} */ (Object.keys(INTL_LOCALES)));
-/** @type {Locale} */
-export const DEFAULT_LOCALE = "ru";
+/** The language of the pages without a prefix; typed as itself, so "every language but the default" can be told in types. */
+export const DEFAULT_LOCALE = /** @type {const} */ ("ru");
 /** The time zone is a setting of its own, not a part of the language. */
 export const TIME_ZONE = "Europe/Vienna";
 
@@ -21,6 +21,15 @@ export const localeOf = (locale) =>
   typeof locale === "string" && Object.hasOwn(INTL_LOCALES, locale) ? /** @type {Locale} */ (locale) : DEFAULT_LOCALE;
 /** @param {unknown} [locale] */
 export const intlLocale = (locale) => INTL_LOCALES[localeOf(locale)];
+/** The language of a page for Open Graph: "ru_RU", "en_US", "de_AT". @param {unknown} [locale] */
+export const ogLocale = (locale) => intlLocale(locale).replace("-", "_");
+/**
+ * The name of a language in that language itself: "English", "Deutsch" — for a link to the pages in it.
+ * @param {unknown} locale
+ * @returns {string}
+ */
+export const languageName = (locale) =>
+  new Intl.DisplayNames([intlLocale(locale)], { type: "language" }).of(localeOf(locale)) ?? localeOf(locale);
 
 const cache = new Map();
 /** @template T @param {string} key @param {() => T} make @returns {T} */
@@ -59,6 +68,23 @@ export const dateFormat = (opts, locale) =>
  */
 export const fmtDay = (date, locale, timeZone = TIME_ZONE) =>
   withoutYearMark(dateFormat({ day: "numeric", month: "long", year: "numeric", timeZone }, locale).format(date));
+/**
+ * The calendar day of a moment in numbers: { year: 2026, month: 11, day: 5 } — for a pattern of a catalog or an ISO day.
+ * @param {Date} date
+ * @param {string} [timeZone] whose calendar day it is; TIME_ZONE unless the caller names another
+ * @returns {{ year: number, month: number, day: number }}
+ */
+export const dayParts = (date, timeZone = TIME_ZONE) => {
+  const parts = dateFormat({ year: "numeric", month: "numeric", day: "numeric", timeZone }, "en").formatToParts(date);
+  /** @param {string} type */
+  const n = (type) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: n("year"), month: n("month"), day: n("day") };
+};
+/** The same day as "2026-11-05". @param {Date} date @param {string} [timeZone] */
+export const isoDay = (date, timeZone = TIME_ZONE) => {
+  const { year, month, day } = dayParts(date, timeZone);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
 /**
  * A month with its year: "ноябрь 2026" · "November 2026".
  * @param {Date} date

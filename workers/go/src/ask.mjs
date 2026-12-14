@@ -170,7 +170,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
   if (!ID_RE.test(to)) return { status: 400, body: { error: "Кого спросить: to — id роли (например analyst)" } };
   if (to === actor.id) return { status: 400, body: { error: "Себя на лету не спрашивают" } };
   const unreachable = await unreachableProblem(env, actor, { assignee: to });
-  if (unreachable) return { status: 422, body: { error: unreachable } };
+  if (unreachable) return { status: 422, body: unreachable };
   const target = await getRole(env, to);
   if (!target || target.state === "fired") return { status: 400, body: { error: `Роли ${to} нет в команде` } };
   if (target.kind === "owner")

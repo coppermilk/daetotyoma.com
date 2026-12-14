@@ -2,6 +2,8 @@
 // перед записью), страница «Штат» в админке (граф и подсказки, куда можно перетащить) и тесты. Одно правило для всех:
 // у роли один начальник, цикла нет, наверху владелец. Права на доске от графа не зависят — они идут по виду роли (docs/TEAM.md).
 
+import { refuse } from "./refusal.mjs";
+
 const alive = (r) => !!r && r.state !== "fired";
 /** Нанята ли роль: живая и не «в плане» (planned — есть в схеме, но ещё не нанята: без токена, задачи ей не ставят). */
 export const hired = (r) => alive(r) && r.state !== "planned";
@@ -60,7 +62,6 @@ export const PHASES = [1, 2, 3];
 export const isFull = (a) => !!a && (a.kind === "owner" || (a.kind === "ceo" && a.state === "active"));
 export const ARCHIVE_KINDS = ["owner", "ceo", "lead"];
 export const mayArchive = (kind) => ARCHIVE_KINDS.includes(kind);
-export const ARCHIVE_DENIED = "В архив убирает и возвращает руководство: руководитель отдела, ceo или Тёма";
 
 /** Типы задач доски (№338, слова Тёмы в №274): одна строка для проверки в воркере go (board.mjs) и для схем входа MCP (commands.mjs). */
 export const TASK_TYPES = Object.freeze(["epic", "task", "defect"]);
@@ -84,8 +85,6 @@ export const RIGHTS = {
  *  Что она пишет на доску — только эти виды заметок; остальное (задачи, статусы, памятка, start) воркер go отклоняет 403. */
 export const SERVICE_NOTE_KINDS = ["question", "report", "note"];
 export const isService = (r) => r?.kind === "service";
-export const SERVICE_DENIED =
-  "Служебная учётка читает доску и пишет только заметки kind=question, report или note: задач, статусов, памятки и start у неё нет";
 /** Вид для прав из простых ответов формы: кто делает + две галочки («ставит задачи другим», «независимая проверка»). */
 export function kindFor({ mode = "agent", leads = false, controls = false, service = false, kind = "" } = {}) {
   if (kind === "ceo" || kind === "owner") return kind; // только из схемы или базы: формой не назначаются
@@ -134,13 +133,12 @@ export function mayTuneWake(actor, target) {
     return false;
   return target.kind !== "controller" && target.reports_to === actor.id;
 }
-export const TUNE_DENIED =
-  "Расписание и модель роли меняет Тёма, а ceo и руководитель отдела — у своих прямых подчинённых (кроме независимой проверки)";
 
 /** Если назначить начальником роли id роль boss, получится цикл: boss — это сама роль или кто-то из её подчинённых. */
 export const wouldCycle = (roles, id, boss) => !!id && !!boss && (boss === id || descendants(roles, id).has(boss));
 
-/** Почему роль boss не может быть начальником роли id; null — может. Тексты идут в ответ 400 и в подсказки админки.
+/** Почему роль boss не может быть начальником роли id; null — может. Причина — отказ кодом (shared/refusal.mjs): он идёт в ответ 400,
+ *  фразу по нему собирает край (shared/phrases/ru/refusals/org.mjs).
  *  Правило Тёмы 24.11.2026: Тёме подчиняется только ceo; у каждого отдела один руководитель (ceo или lead этого отдела), он
  *  подчиняется только ceo; все остальные роли отдела — своему руководителю, а пока его нет — ceo. Роли без отдела — под ceo или под
  *  любым руководителем (люди без отдела, как почта, могут и на Тёме). Пока ceo в команде нет, роли вешаются на Тёму. me — сама роль
@@ -149,45 +147,39 @@ export function bossProblem(roles, id, boss, me = null) {
   const m = byId(roles),
     b = m.get(boss);
   me = me || m.get(id) || null;
-  if (!boss) return "У роли должен быть начальник";
-  if (!b) return `Начальника ${boss} нет в команде`;
-  if (b.state === "fired") return `«${b.name}» расстались с командой — начальником не назначить`;
-  if (b.kind === "human") return `«${b.name}» — человек без ключа роли, начальником не бывает`;
-  if (isService(b)) return `«${b.name}» — служебная учётка, начальником не бывает`;
-  if (boss === id) return "Роль не может подчиняться самой себе";
-  if (descendants(roles, id).has(boss))
-    return `Так получится круг: «${b.name}» уже подчиняется «${me?.name || id}» (прямо или через других)`;
+  if (!boss) return refuse("org.boss_required");
+  if (!b) return refuse("org.boss_not_found", { boss });
+  if (b.state === "fired") return refuse("org.boss_fired", { name: b.name });
+  if (b.kind === "human") return refuse("org.boss_human", { name: b.name });
+  if (isService(b)) return refuse("org.boss_service", { name: b.name });
+  if (boss === id) return refuse("org.boss_self");
+  if (descendants(roles, id).has(boss)) return refuse("org.boss_cycle", { name: b.name, me: me?.name || id });
   const ceo = ceoOf(roles, id);
-  if (me?.kind === "ceo") return b.kind === "owner" ? null : "ceo подчиняется только Тёме";
+  if (me?.kind === "ceo") return b.kind === "owner" ? null : refuse("org.ceo_under_owner_only");
   if (me?.kind === "lead") {
-    if (ceo) return b.kind === "ceo" ? null : `Руководитель отдела подчиняется только ceo («${ceo.name}»)`;
-    return b.kind === "owner" ? null : "Руководитель отдела подчиняется ceo, а пока ceo нет — Тёме";
+    if (ceo) return b.kind === "ceo" ? null : refuse("org.lead_under_ceo_only", { ceo: ceo.name });
+    return b.kind === "owner" ? null : refuse("org.lead_under_ceo_or_owner");
   }
   const head = deptHead(roles, me?.dept, id);
   if (head)
     return boss === head.id
       ? null
-      : `В отделе «${me?.dept_name || me?.dept}» все подчиняются его руководителю — «${head.name}»`;
+      : refuse("org.dept_under_head", { dept: String(me?.dept_name || me?.dept), head: head.name });
   if (me?.dept) {
     if (ceo)
       return b.kind === "ceo"
         ? null
-        : `У отдела «${me?.dept_name || me.dept}» пока нет руководителя: его роли подчиняются ceo («${ceo.name}»)`;
-    return b.kind === "owner"
-      ? null
-      : "Пока у отдела нет руководителя, а в команде нет ceo, роли отдела подчиняются Тёме";
+        : refuse("org.dept_without_head_under_ceo", { dept: me?.dept_name || me.dept, ceo: ceo.name });
+    return b.kind === "owner" ? null : refuse("org.dept_without_head_under_owner");
   }
-  if (b.kind === "owner" && ceo && me?.kind !== "human")
-    return `Тёме подчиняется только ceo («${ceo.name}»): остальные — под ceo или под руководителем отдела`;
+  if (b.kind === "owner" && ceo && me?.kind !== "human") return refuse("org.owner_over_ceo_only", { ceo: ceo.name });
   return null;
 }
-/** Почему роль не может быть руководителем своего отдела (руководитель у отдела один); null — может. */
+/** Почему роль не может быть руководителем своего отдела (руководитель у отдела один); null — может, иначе отказ кодом. */
 export function headProblem(roles, id, me) {
   if (!me || (me.kind !== "lead" && me.kind !== "ceo") || !me.dept) return null;
   const other = deptHead(roles, me.dept, id);
-  return other
-    ? `В отделе «${me.dept_name || me.dept}» уже есть руководитель — «${other.name}»: руководитель у отдела один`
-    : null;
+  return other ? refuse("org.head_taken", { dept: me.dept_name || me.dept, head: other.name }) : null;
 }
 /** Руководитель отдела: живая роль отдела с правами ceo или lead (кроме самой роли id); нанятый важнее «в плане». */
 export const deptHead = (roles, dept, id = null) =>

@@ -4,21 +4,23 @@ import { computeTruth, listNetworks, type Truth } from "./truth";
 import { allSketches, type Short } from "./shorts";
 import { mediaKitFormats } from "./mediakit";
 import { phrases, fill } from "../i18n";
+import { untranslated } from "../../shared/localized.mjs";
+import { isoDay, type Locale } from "../../shared/i18n.mjs";
 
 /**
  * Общие куски посадочных страниц под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): вопросы и ответы, ролики-примеры и
  * серия. Тексты — только из утверждённых (форматы mediaKitFormats, BIO, кейс) и данных; цифры — из единого источника истины.
+ * Слова — каталог landing на языке страницы: у каждой функции, которая пишет текст, язык — обязательный параметр.
  */
 export interface Faq {
   q: string;
   a: string;
 }
 
-const ph = phrases("landing");
-
 export const SERIES_KEY = "если бы я учился в хогвартсе";
 export { SERIES_PLAYLIST };
-export const SERIES_TITLE = ph.series.title;
+/** Название серии на языке страницы. */
+export const seriesTitle = (locale: Locale) => phrases("landing", locale).series.title;
 const GENERIC_TAGS = new Set([
   "гаррипоттер",
   "гаррипотер",
@@ -56,17 +58,19 @@ export const episodeTag = (s: Short): string => s.tags.find((t) => !GENERIC_TAGS
 /** Ролики «Пересказов фильмов» из data/videos.json (id и адреса, без цифр). */
 export const recapVideos = (): Video[] => videos.filter((v) => v.playlist === "Пересказы фильмов");
 
-const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
-export const episodeName = (s: Short) =>
-  `${fill(ph.series.episode, { series: SERIES_TITLE, date: day(s.published) })}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
+/** День выпуска «2025-04-21» — по часовому поясу сайта, как и дата под плеером (formatDate). */
+const day = (iso: string | null) => (iso ? isoDay(new Date(iso)) : "");
+export const episodeName = (s: Short, locale: Locale) =>
+  `${fill(phrases("landing", locale).series.episode, { series: seriesTitle(locale), date: day(s.published) })}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Что показывать про зрителей: одна фраза с цифрами из истины и снимка TikTok Studio. */
-function whoWatches(t: Truth): string {
+function whoWatches(t: Truth, locale: Locale): string {
+  const ph = phrases("landing", locale);
   const v = audience.viewers_7_days;
   const nums = t.followers.total
-    ? ` ${fill(ph.faq.audience.numbers, { followers: fmtStat(t.followers.total), views: fmtStat(t.views.year), networks: listNetworks(t), perVideo: fmtStat(t.derived.views_per_video) })}`
+    ? ` ${fill(ph.faq.audience.numbers, { followers: fmtStat(t.followers.total, locale), views: fmtStat(t.views.year, locale), networks: listNetworks(t, "views", locale), perVideo: fmtStat(t.derived.views_per_video, locale) })}`
     : "";
   return `${fill(ph.faq.audience.text, { age: v.age_18_34, female: v.female })}${nums}`;
 }
@@ -74,10 +78,12 @@ function whoWatches(t: Truth): string {
 /**
  * Вопросы и ответы страницы. Видны на странице целиком и в разметке FAQPage без отличий. topic: 'collabs' — общий набор,
  * 'collabs' — страница «Брендам» (форма брифа на ней самой), 'hp' — реклама по «Гарри Поттеру», 'recaps' — пересказы к премьере.
+ * Кейс в ответе — текст данных только по-русски: на странице другого языка сборка назовёт поле (untranslated).
  */
-export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]> {
+export async function faqFor(topic: "collabs" | "hp" | "recaps", locale: Locale): Promise<Faq[]> {
+  const ph = phrases("landing", locale);
   const t = await computeTruth();
-  const f = mediaKitFormats(t, "first");
+  const f = mediaKitFormats(t, "first", locale);
   const series = playlistSizes[SERIES_PLAYLIST];
   const case0 = cases[0];
   const how: Faq = ph.faq.how;
@@ -86,7 +92,11 @@ export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]>
     ? [
         {
           q: ph.faq.proof.q,
-          a: fill(ph.faq.proof.a, { partner: case0.partner, project: lowerFirst(case0.project), year: case0.year }),
+          a: fill(ph.faq.proof.a, {
+            partner: case0.partner,
+            project: lowerFirst(untranslated(case0.project, locale, "data/cases.json → cases[0].project")),
+            year: case0.year,
+          }),
         },
       ]
     : [];
@@ -98,9 +108,9 @@ export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]>
       },
       {
         q: ph.faq.hp.series.q,
-        a: fill(ph.faq.hp.series.a, { series: SERIES_TITLE, count: series }),
+        a: fill(ph.faq.hp.series.a, { series: seriesTitle(locale), count: series }),
       },
-      { q: ph.faq.hp.audience.q, a: whoWatches(t) },
+      { q: ph.faq.hp.audience.q, a: whoWatches(t, locale) },
       ...proof,
       how,
       where,
@@ -108,7 +118,7 @@ export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]>
   if (topic === "recaps")
     return [
       { q: ph.faq.recaps.what.q, a: f[0].text },
-      { q: ph.faq.recaps.audience.q, a: whoWatches(t) },
+      { q: ph.faq.recaps.audience.q, a: whoWatches(t, locale) },
       ...proof,
       how,
       where,
@@ -121,11 +131,11 @@ export async function faqFor(topic: "collabs" | "hp" | "recaps"): Promise<Faq[]>
       a: fill(ph.faq.collabs.what.a, { formats: f.map((x) => lowerFirst(x.title)).join("; ") }),
     },
     ph.faq.collabs.difference,
-    { q: ph.faq.collabs.audience.q, a: whoWatches(t) },
+    { q: ph.faq.collabs.audience.q, a: whoWatches(t, locale) },
     ...proof,
     {
       q: ph.faq.collabs.series.q,
-      a: fill(ph.faq.collabs.series.a, { series: SERIES_TITLE, count: series }),
+      a: fill(ph.faq.collabs.series.a, { series: seriesTitle(locale), count: series }),
     },
     howHere,
     where,

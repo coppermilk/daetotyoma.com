@@ -6,12 +6,16 @@
 import { phrases } from '../i18n';
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
+import { linksIn } from '../lib/routes';
+import { localeOf } from '../../shared/i18n.mjs';
 interface Props { href?: string; size?: number; class?: string }
-const { href = '/', size, class: className, ...rest } = Astro.props;
+// The logo leads to the start page in the language of the page it stands on
+const locale = localeOf(Astro.currentLocale);
+const { href = linksIn(locale)('/'), size, class: className, ...rest } = Astro.props;
 const style = size ? `--u: ${size}px` : undefined;
 const logo = resolveAsset('assets/logo.png');
 ---
-<a href={href} class:list={['logo', className]} style={style} aria-label={phrases('chrome').logo.home} {...rest}>
+<a href={href} class:list={['logo', className]} style={style} aria-label={phrases('chrome', locale).logo.home} {...rest}>
   <Image src={logo} alt="" widths={[240, 360, 480, 720]} sizes="(max-width: 600px) 160px, 240px" loading="eager" class="picture" />
 </a>
 

@@ -41,26 +41,26 @@
     "subs": "node scripts/subtitles.mjs",
     "contact-art": "node scripts/contact-art.mjs",
     "showreel": "node scripts/showreel.mjs",
-    "test": "node --experimental-strip-types --import ./tests/setup/d1-guard.mjs --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --import ./tests/setup/d1-guard.mjs --import ./tests/setup/no-network.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.7",
-    "@fontsource-variable/caveat": "^5.3.0",
-    "@fontsource-variable/manrope": "^5.3.0",
-    "@fontsource-variable/unbounded": "^5.3.0",
-    "@fontsource/cormorant-sc": "^5.3.0",
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/unbounded": "^5.3.1",
+    "@fontsource/cormorant-sc": "^5.3.1",
     "@modelcontextprotocol/ext-apps": "2.0.4",
-    "@modelcontextprotocol/server": "2.4.0",
-    "astro": "^7.4.14",
+    "@modelcontextprotocol/server": "2.5.0",
+    "astro": "^7.5.0",
     "sharp": "^0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "axe-core": "^4.14.1",
-    "html-validate": "^11.25.0",
-    "prettier": "3.10.1",
-    "rolldown": "1.4.0",
+    "html-validate": "^11.28.0",
+    "prettier": "3.10.2",
+    "rolldown": "1.5.0",
     "typescript": "^5.0.0"
   }
 }

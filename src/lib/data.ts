@@ -12,6 +12,7 @@ import subtitlesJson from "../../data/subtitles/index.json";
 import { phrases } from "../i18n";
 import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 import { CasesData, MailData } from "../../shared/localized.mjs";
+import { linksIn } from "./routes";
 
 /** Ролик-кейс для страниц: только id, название и адреса; его просмотры — из фида через src/lib/truth.ts (videos.featured). */
 export interface Video {
@@ -96,10 +97,10 @@ export const mailto = (addr: string, kind: MailKind = "collab", lang: Locale = D
 export const email = isPlaceholder(links.email)
   ? { filled: false, display: EMAIL_PLACEHOLDER, href: "mailto:" }
   : { filled: true, display: links.email, href: mailto(links.email, "collab") };
-/** Тот же адрес с английской темой и брифом — для блока «In English» на «Коллаборациях» (data/links.json → mail.collab.en). */
-export const emailEn = email.filled ? mailto(links.email, "collab", "en") : email.href;
-/** То же по-немецки — для /de/ (data/links.json → mail.collab.de). */
-export const emailDe = email.filled ? mailto(links.email, "collab", "de") : email.href;
+/** Тот же адрес с темой и брифом на языке страницы — для /en/, /de/ (data/links.json → mail.collab.<язык>). */
+export const emailIn = (lang: Locale) => (email.filled ? mailto(links.email, "collab", lang) : email.href);
+/** Английское письмо — для блока «In English» на «Коллаборациях» и для /media-kit/. */
+export const emailEn = emailIn("en");
 
 export const videoById = (id: string): Video => {
   const v = videos.find((x) => x.tiktok_id === id);
@@ -115,12 +116,14 @@ export interface Contact {
 }
 export const agent: Contact = links.agent;
 export const manager: Contact = links.manager;
+/** The name of a representative on a page in a language: as it is written in Russian, in Latin letters elsewhere. */
+export const nameIn = (c: Contact, lang: Locale) => (lang === DEFAULT_LOCALE ? c.name : c.name_latin || c.name);
 
 /** Ссылка на почту представителя: пока вместо адреса плейсхолдер — ведёт на «Контакты», как в эталоне. */
 /** Адрес формы брифа: все кнопки «Написать мне» ведут сюда (письмо — второй ссылкой). */
 export const BRIEF_HREF = "/contact/#brief";
-export const mailHref = (addr: string, kind: MailKind = "collab") =>
-  isPlaceholder(addr) ? "/contact/" : mailto(addr, kind);
+export const mailHref = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) =>
+  isPlaceholder(addr) ? linksIn(lang)("/contact/") : mailto(addr, kind, lang);
 
 /**
  * Cloudflare Web Analytics (без куки): токен из data/links.json → analytics.cloudflare_web_analytics_token.

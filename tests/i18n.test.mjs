@@ -23,6 +23,8 @@ import {
   counted,
   fmtDay,
   fmtMonthYear,
+  dayParts,
+  isoDay,
   fmtList,
 } from "../shared/i18n.mjs";
 import * as metrics from "../shared/metrics.mjs";
@@ -189,6 +191,29 @@ test("даты словами: совпадают с прежними табли
   assert.equal(fmtDay(late, "ru", "UTC"), "5 ноября 2026");
   assert.equal(fmtDay(late, "ru"), "6 ноября 2026", "без зоны — зона сайта");
   assert.equal(fmtDay(late, "ru", TIME_ZONE), "6 ноября 2026");
+});
+
+test("день на страницах сайта — по часовому поясу сайта: своего пояса у страниц нет", () => {
+  // the same moment, the day of each zone, in numbers and as an ISO day
+  const late = new Date("2026-11-05T23:30:00Z");
+  assert.deepEqual(dayParts(late), { year: 2026, month: 11, day: 6 });
+  assert.deepEqual(dayParts(late, "UTC"), { year: 2026, month: 11, day: 5 });
+  assert.equal(isoDay(late), "2026-11-06");
+  assert.equal(isoDay(late, "UTC"), "2026-11-05");
+  assert.equal(isoDay(new Date("2026-01-01T12:00:00Z")), "2026-01-01");
+  // summer time: 22:30 UTC is already the next day in Vienna
+  assert.equal(isoDay(new Date("2026-07-31T22:30:00Z")), "2026-08-01");
+  // a date written without a time is that day in Vienna too
+  assert.equal(isoDay(new Date("2026-12-10")), "2026-12-10");
+  assert.equal(fmtDay(new Date("2026-12-10"), "ru"), "10 декабря 2026");
+  // the pages take the day from here: no zone of their own in src/lib/format.ts, and the ISO day of an episode goes the same way
+  const format = fs.readFileSync(path.join(ROOT, "src/lib/format.ts"), "utf8");
+  assert.doesNotMatch(format, /PAGE_ZONE|getUTC(Date|Month|FullYear)/);
+  assert.match(format, /return fmtDay\(d, locale\);/);
+  assert.match(format, /dayParts\(d\)/);
+  const landing = fs.readFileSync(path.join(ROOT, "src/lib/landing.ts"), "utf8");
+  assert.match(landing, /isoDay\(new Date\(iso\)\)/);
+  assert.doesNotMatch(landing, /toISOString\(\)\.slice\(0, 10\)/);
 });
 
 test("перечисление: союз по правилам языка — как прежняя склейка «A, B и C»", () => {
