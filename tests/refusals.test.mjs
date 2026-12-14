@@ -80,14 +80,24 @@ test("край: в ответе воркера у каждого отказа с
   // отказ внутри ответа: в списке, во вложенном поле
   const nested = {
     ok: true,
-    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }],
-    last: { result: body },
+    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }, body],
+    last: { result: body, status: { ok: false, at: "2026-12-14", ...body } },
   };
   const out = spoken(nested);
   assert.equal(out.items[1].error, "Такой карточки нет: список — команда competitors");
   assert.equal(out.items[1].code, "competitors.not_found");
-  assert.equal(out.last.result.code, "competitors.cards_full");
+  assert.equal(out.items[2].code, "competitors.cards_full", "в списке слова с кодом остаются объектом");
   assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
+  // слова с кодом под своим полем (предупреждение, причина в журнале) — строка, как до кодов, и код рядом
+  assert.equal(out.last.result, "Карточек уже 200: сначала дополните существующие");
+  assert.equal(out.last.result_code, "competitors.cards_full");
+  // запись со своими полями и кодом среди них (статус сети) остаётся объектом
+  assert.equal(out.last.status.code, "competitors.cards_full");
+  assert.equal(out.last.status.at, "2026-12-14");
+  // поле <имя>_code у ответа уже есть — край его не затирает, слова остаются объектом
+  const own = spoken({ result: body, result_code: 7 });
+  assert.equal(own.result_code, 7);
+  assert.equal(own.result.code, "competitors.cards_full");
   // чего в каталоге нет, остаётся как пришло: прежняя ошибка словами, код новее сайта, не объект
   for (const same of [
     { error: "too many attempts" },
@@ -134,7 +144,10 @@ test("слова с кодом в текстовой колонке базы: JS
   const text = asText(said);
   assert.equal(text, '{"error":"competitors.cards_full","params":{"max":200}}');
   assert.deepEqual(fromText(text), said);
-  assert.equal(spoken({ detail: fromText(text) }).detail.error, "Карточек уже 200: сначала дополните существующие");
+  assert.deepEqual(spoken({ detail: fromText(text) }), {
+    detail: "Карточек уже 200: сначала дополните существующие",
+    detail_code: "competitors.cards_full",
+  });
   for (const old of ["будильник выключен", "", null, "{не json", '{"error":"Слова, а не код"}'])
     assert.equal(fromText(old), old, `строка до кодов: ${old}`);
   assert.equal(asText("слова"), "слова");

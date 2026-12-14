@@ -87,15 +87,16 @@ test("источник не ответил: код называет, какой,
   assert.deepEqual([fine.ok, fine.error, fine.warning, fine.zone, fine.rum], [true, undefined, undefined, 1, 1]);
 });
 
-test("предупреждение — отказ с кодом в поле warning: нет site tag; Web Analytics пуст при живой сети", async () => {
+test("предупреждение — отказ с кодом в поле warning (на краю — строка и warning_code): нет site tag; Web Analytics пуст при живой сети", async () => {
   const base = { ...(await migratedEnv()), ...CF };
   const skipped = await sync(base);
   assert.deepEqual([skipped.ok, skipped.warning], [true, refuse("traffic.rum_skipped")]);
-  assert.equal(spoken(skipped).warning.error, "Web Analytics пропущен: у воркера нет CF_SITE_TAG");
+  assert.equal(spoken(skipped).warning, "Web Analytics пропущен: у воркера нет CF_SITE_TAG");
+  assert.equal(spoken(skipped).warning_code, "traffic.rum_skipped");
   const empty = await sync({ ...base, CF_SITE_TAG: "tag" }, { rum: "empty" });
   assert.deepEqual([empty.ok, empty.warning], [true, refuse("traffic.rum_empty")]);
   assert.equal(
-    spoken(empty).warning.error,
+    spoken(empty).warning,
     "Web Analytics не отдал ни одного дня при живой сети: проверьте CF_SITE_TAG (site tag сайта, не токен маячка) и право Account Analytics Read у CF_API_TOKEN",
   );
   // a failed source gives no warning about an empty one: the error already says what is wrong

@@ -180,7 +180,8 @@ test("регистрация: чужой адрес возврата — отк�
     bad.body.error_description,
     refuse("oauth.redirect_not_allowed", { uri: "https://evil.example/cb" }),
   );
-  assert.match(spoken(bad.body).error_description.error, /не в списке разрешённых.*https:\/\/evil\.example\/cb/);
+  assert.match(spoken(bad.body).error_description, /не в списке разрешённых.*https:\/\/evil\.example\/cb/);
+  assert.equal(spoken(bad.body).error_description_code, "oauth.redirect_not_allowed");
   const pub = await client(env);
   assert.ok(pub.client_id.startsWith("dtcl_"));
   assert.equal(pub.client_secret, undefined);

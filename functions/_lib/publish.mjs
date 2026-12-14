@@ -209,7 +209,7 @@ export function publications({
             : autopost.publishing === false
               ? "файл в хранилище; публикация в сети выключена"
               : "",
-          x.hold?.error, // a refusal of the worker: its phrase (shared/phrases/refusals.mjs, put in by call())
+          x.hold, // a refusal of the worker: its phrase as a line, put in by call() (shared/phrases/refusals.mjs → spoken)
         ]
           .filter(Boolean)
           .join("; "),
@@ -288,7 +288,7 @@ export function publications({
         ...base,
         status: "published",
         at: last,
-        note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason?.error ? `; последний ролик — ${a.preview.reason.error.replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`,
+        note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason ? `; последний ролик — ${String(a.preview.reason).replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`,
         link: a.preview?.video?.url || null,
       });
   }

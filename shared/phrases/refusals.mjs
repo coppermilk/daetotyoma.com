@@ -148,9 +148,23 @@ function paramsOf(refusal) {
 }
 
 /**
+ * Coded words and nothing else: { error: code } or { error: code, params } — not a status or a record that carries a code
+ * among its own fields.
+ * @param {unknown} value
+ */
+const isWords = (value) =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  isRefusalCode(/** @type {{ error?: unknown }} */ (value).error) &&
+  Object.keys(value).every((k) => k === "error" || k === "params");
+
+/**
  * A worker's answer as the edge shows it: every refusal in it — an object whose `error` is a code of the catalog — gets its
- * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Anything
- * else stays as it came; an answer that already went through here is left alone.
+ * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Coded words
+ * under a field of their own (`warning: { error, params }`) become the line they were before the codes, with the code in
+ * `<field>_code`; in a list they stay objects. Anything else stays as it came; an answer that already went through here is
+ * left alone.
  * @template T
  * @param {T} data
  * @param {unknown} [locale]
@@ -172,7 +186,14 @@ export function spoken(data, locale = DEFAULT_LOCALE) {
   let out = null;
   for (const [key, value] of Object.entries(source)) {
     const next = spoken(value, locale);
-    if (next !== value) (out ??= { ...source })[key] = next;
+    if (next === value) continue;
+    out ??= { ...source };
+    if (isWords(value) && !(`${key}_code` in source)) {
+      // words under a field of their own (a warning, the reason in a journal, a hold) stay words: a line, as before the
+      // codes, with the code alongside
+      out[key] = /** @type {{ error: string }} */ (next).error;
+      out[`${key}_code`] = /** @type {{ error: string }} */ (value).error;
+    } else out[key] = next;
   }
   if (source.code === undefined) {
     const phrase = refusalPhrase(source.error, paramsOf(out ?? source), locale);
