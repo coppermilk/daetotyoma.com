@@ -17,7 +17,7 @@ import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
 import { PUBLISHERS, heldBeforePublish } from "./publish.mjs";
 import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
-import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
 /** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
@@ -53,8 +53,6 @@ const clean = (s, max) =>
 const passOn = (x) => (x.params ? refuse(x.error, x.params) : { error: x.error });
 /** The copy broke off with an exception: what was thrown (R2, the network) is the parameter of our refusal. */
 const copyFailed = (err) => refuse("autopost.copy_failed", { message: String(err?.message || err).slice(0, 200) });
-/** The reason in words, for the one line this module writes for a person itself: the summary of a Drive check («file: reason; …»). */
-const said = (x) => refusalPhrase(x.error, x.params) ?? x.error;
 /** What the login of Google threw: our refusal (an expired login) as it is, a third party's words cut to 200 characters. */
 const thrown = (err) =>
   err instanceof Refused ? refusalOf(err) : { error: String(err?.message || err).slice(0, 200) };

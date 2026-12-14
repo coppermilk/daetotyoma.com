@@ -9,7 +9,7 @@
 // Meta забирает файл сама по публичному адресу: воркер отдаёт его из R2 по ссылке с одноразовым ключом записи (fileResponse).
 import { NETWORK, networkName, captionLimit } from "../../../shared/networks.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
-import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 import { THREADS_GRAPH } from "./threads.mjs";
 
 export const MAX_TRIES = 3;
@@ -41,10 +41,6 @@ export class PublishError extends Refused {
     this.restart = restart;
   }
 }
-/** The reason in words, for the lines this module writes for a person itself: the summary of a failed record of the queue
- *  («network: reason; …») and the lines of a run for the journal. */
-const said = (x) => refusalPhrase(x.error, x.params) ?? x.error;
-
 const chars = (s, max) => [...String(s ?? "")].slice(0, max).join("");
 /** Подпись ролика для сети: своя, если задана, иначе общая — не длиннее предела сети. */
 export const captionFor = (item, network) =>

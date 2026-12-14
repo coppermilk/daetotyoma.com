@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
-import { REFUSALS, refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
+import { REFUSALS, refusalPhrase, spoken, phraseOf } from "../shared/phrases/refusals.mjs";
 import { placeholders, LOCALES } from "../shared/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,6 +100,31 @@ test("край: в ответе воркера у каждого отказа с
     assert.equal(spoken(same), same);
   // своё поле code у ответа (номер, статус) край не затирает
   assert.equal(spoken({ ...body, code: 400 }).code, 400);
+  // отказ со списком причин: в его фразе — фразы причин через «; », а не их коды
+  const problems = [refuse("tgtext.arrow_down"), refuse("tgtext.too_many_emoji", { max: 12, now: 13 })];
+  const listed = spoken({
+    ...refuse("tgposts.text_rules", { problems: problems.map((p) => p.error).join("; ") }),
+    problems,
+  });
+  assert.equal(
+    listed.error,
+    "text: стрелки вниз (⬇️) в строке автора нет: её под названием ставит сайт; эмодзи в тексте автора не больше 12, сейчас 13",
+  );
+  assert.equal(listed.code, "tgposts.text_rules");
+  assert.deepEqual(
+    listed.problems.map((p) => p.code),
+    ["tgtext.arrow_down", "tgtext.too_many_emoji"],
+  );
+});
+
+test("слова отказа для воркера, который сам пишет человеку: фраза кода, прежний текст как есть", () => {
+  assert.equal(
+    phraseOf(refuse("competitors.cards_full", { max: 200 })),
+    "Карточек уже 200: сначала дополните существующие",
+  );
+  assert.equal(phraseOf({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
+  assert.equal(phraseOf("plain"), "plain");
+  assert.equal(phraseOf(null), null);
 });
 
 // ---------- the catalog and the code ----------

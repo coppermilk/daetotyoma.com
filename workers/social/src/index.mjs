@@ -68,7 +68,7 @@ import { TIME_ZONE } from "../../../shared/i18n.mjs";
 // person itself in a few places — the pages of a login, the message of «Обновить», the lines of the journal it composes from
 // several reasons — and there it takes the phrase from the catalog (said).
 import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
-import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 const PLATFORMS = ["tiktok", "instagram", "pinterest", "youtube"];
 const TT_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -124,9 +124,6 @@ const page = (status, title, text, env) =>
       },
     },
   );
-
-/** A reason in words for a line this worker writes for a person: the phrase of a refusal, anything else as it is. */
-const said = (x) => refusalPhrase(x?.error, x?.params) ?? x?.error;
 
 const kvGet = (env, key) => env.SOCIAL.get(key, "json");
 const kvPut = (env, key, value) => env.SOCIAL.put(key, JSON.stringify(value));

@@ -93,7 +93,7 @@ const parse = (s, fallback) => {
 };
 /** A refusal that lists several problems, each a refusal of its own (the rules of shared/tgtext.mjs and shared/tgpoll.mjs): the
  *  wrapping code takes them as the parameter `problems` — here their codes — and the answer carries the refusals themselves
- *  under `problems`; the edge joins their phrases into the sentence (functions/_lib/commands/channel.mjs). */
+ *  under `problems`; the edge reads their phrases in the sentence (spoken, at the edge). */
 export const listed = (code, problems) => ({
   ...refuse(code, { problems: problems.map((p) => p.error).join("; ") }),
   problems,

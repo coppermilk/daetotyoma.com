@@ -6,7 +6,7 @@
 // The reason of a decision is a code with parameters (shared/refusal.mjs, area socialcomment: "autocomment.json" is an address
 // of the worker); the line of the journal is written here, for a person, with the phrase from the catalog.
 import { refuse } from "../../../shared/refusal.mjs";
-import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
+import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOCOMMENT_NETWORKS = ["youtube", "instagram"];
 /** Права на комментарий от владельца: у фида они не спрашиваются, чтобы не ломать его проверку прав (scopeOk). */
@@ -97,9 +97,6 @@ export function remember(state = {}, videoId, question, at, extra = {}) {
     used: { ...(state.used || {}), [question.n]: at },
   };
 }
-
-/** A reason or an error in words, for the line of the journal this module writes for a person itself. */
-const said = (x) => (x && typeof x === "object" ? (refusalPhrase(x.error, x.params) ?? x.error) : x);
 
 /** Строка журнала feeds_log (platform: autocomment) по решению. error: the network's words or our refusal ({ error, params }). */
 export function logEntry({ network, video, decision, at, error = null, source = "fresh" }) {

@@ -105,9 +105,38 @@ export function refusalPhrase(code, params = {}, locale = DEFAULT_LOCALE) {
 }
 
 /**
+ * The words for a refusal, or for anything else in the place of one: the phrase of a code of the catalog, the text as it
+ * came (an older error in plain words, a third party's message), a non-object as it is. For a worker that writes for a
+ * person itself (WORKER_EDGES in tests/refusals.test.mjs): a line of a journal, a page, a task.
+ * @param {unknown} refusal
+ * @param {unknown} [locale]
+ */
+export function phraseOf(refusal, locale = DEFAULT_LOCALE) {
+  if (!refusal || typeof refusal !== "object") return refusal;
+  const { error, params } = /** @type {{ error?: unknown, params?: Record<string, unknown> }} */ (refusal);
+  return refusalPhrase(error, params, locale) ?? error;
+}
+
+/**
+ * The parameters of a refusal that lists several problems, each a refusal of its own ({ error, params, problems: [...] },
+ * the rules of the text of a post or of a poll): the parameter `problems` becomes their phrases joined by "; " — the
+ * worker put their codes there, the person reads the words. Any other refusal keeps its parameters.
+ * @param {Record<string, unknown>} refusal — its problems already spoken
+ */
+function paramsOf(refusal) {
+  const params = /** @type {Record<string, unknown> | undefined} */ (refusal.params);
+  if (!Array.isArray(refusal.problems) || !params || typeof params !== "object" || !("problems" in params))
+    return params;
+  const words = refusal.problems.map((/** @type {unknown} */ p) =>
+    String(/** @type {{ error?: unknown }} */ (p)?.error ?? p),
+  );
+  return { ...params, problems: words.join("; ") };
+}
+
+/**
  * A worker's answer as the edge shows it: every refusal in it — an object whose `error` is a code of the catalog — gets its
- * phrase in `error` and keeps the code in `code`. Anything else stays as it came; an answer that already went through here
- * is left alone.
+ * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Anything
+ * else stays as it came; an answer that already went through here is left alone.
  * @template T
  * @param {T} data
  * @param {unknown} [locale]
@@ -132,7 +161,7 @@ export function spoken(data, locale = DEFAULT_LOCALE) {
     if (next !== value) (out ??= { ...source })[key] = next;
   }
   if (source.code === undefined) {
-    const phrase = refusalPhrase(source.error, /** @type {Record<string, unknown>} */ (source.params), locale);
+    const phrase = refusalPhrase(source.error, paramsOf(out ?? source), locale);
     if (phrase !== null) out = { ...(out ?? source), code: source.error, error: phrase };
   }
   return /** @type {T} */ (out ?? data);
