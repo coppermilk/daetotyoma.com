@@ -7,6 +7,7 @@
 // POST /api/oauth/whois воркера go (workers/go/src/oauth.mjs).
 
 import { epochHeaders } from "../../shared/oauth.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Владелец — Тёма под паролем админки: роль без токена, может всё. */
 export const OWNER = { id: "admin", name: "админ", kind: "owner", state: "active", right: "write" };
@@ -31,14 +32,19 @@ export function bearerOf(header) {
 /** Почему вход не удался — для текста 401. Чужому ничего лишнего: роли не называются. Облачная сессия агента подменяет Authorization
  *  секретом окружения, так что этот текст — единственное, по чему агент поймёт, что в окружении лежит не то (24.11.2026). */
 export const REFUSALS = {
-  not_bearer:
-    "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
-  unknown_token:
-    "Токен роли не найден: роль уволена или ей выдан новый токен («новый токен» в «Штате» гасит старый, копировать его нужно один раз). Проверьте значение секрета окружения; в «Штате» видно, когда роль входила по токену в последний раз",
-  oauth_unknown:
-    "Токен OAuth не найден: подключение отключено в «Штате», роль уволена или сменился пароль админки — подключите приложение заново",
-  oauth_expired:
-    "Токен OAuth просрочен (живёт час): приложение обновит его само по refresh_token, иначе — подключите заново",
+  // each reason is read when it is asked for: the language of the request
+  get not_bearer() {
+    return t("mcp.notBearerHtml");
+  },
+  get unknown_token() {
+    return t("mcp.unknownToken");
+  },
+  get oauth_unknown() {
+    return t("mcp.oauthUnknown");
+  },
+  get oauth_expired() {
+    return t("mcp.oauthExpired");
+  },
 };
 export const refusalOf = (header, who = null) => {
   const token = bearerOf(header);

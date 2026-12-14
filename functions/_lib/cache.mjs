@@ -8,6 +8,7 @@
 // этого времени, свежей не считается — «Сделано» на «Сегодня» не покажет задачу ещё раз. Записи агентов (MCP) доходят за ttl.
 // Кэш — только представление страниц: MCP, /admin/api/ и формы записи зовут run() напрямую и кэша не видят (правило 11 не тронуто).
 // Хранилища нет (тесты, локальный запуск без Cloudflare) — команда просто выполняется.
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Сколько хранится последняя удачная копия, секунд. */
 export const KEEP_S = 86_400;
@@ -96,7 +97,7 @@ export async function cachedRun(
   }
   if (copy && now - copy.at < keep * 1000) {
     note("stale");
-    return { ...copy.r, cache: { from: "stale", at: copy.at, error: r?.error || "нет ответа" } };
+    return { ...copy.r, cache: { from: "stale", at: copy.at, error: r?.error || t("usage.noAnswer") } };
   }
   note("fail");
   return r;
