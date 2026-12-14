@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
-import { REFUSALS, refusalPhrase, spoken, phraseOf } from "../shared/phrases/refusals.mjs";
+import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf, asText, fromText } from "../shared/refusal.mjs";
+import { REFUSALS, refusalPhrase, spoken, phraseOf, say } from "../shared/phrases/refusals.mjs";
 import { placeholders, LOCALES } from "../shared/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,14 +80,24 @@ test("край: в ответе воркера у каждого отказа с
   // отказ внутри ответа: в списке, во вложенном поле
   const nested = {
     ok: true,
-    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }],
-    last: { result: body },
+    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }, body],
+    last: { result: body, status: { ok: false, at: "2026-12-14", ...body } },
   };
   const out = spoken(nested);
   assert.equal(out.items[1].error, "Такой карточки нет: список — команда competitors");
   assert.equal(out.items[1].code, "competitors.not_found");
-  assert.equal(out.last.result.code, "competitors.cards_full");
+  assert.equal(out.items[2].code, "competitors.cards_full", "в списке слова с кодом остаются объектом");
   assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
+  // слова с кодом под своим полем (предупреждение, причина в журнале) — строка, как до кодов, и код рядом
+  assert.equal(out.last.result, "Карточек уже 200: сначала дополните существующие");
+  assert.equal(out.last.result_code, "competitors.cards_full");
+  // запись со своими полями и кодом среди них (статус сети) остаётся объектом
+  assert.equal(out.last.status.code, "competitors.cards_full");
+  assert.equal(out.last.status.at, "2026-12-14");
+  // поле <имя>_code у ответа уже есть — край его не затирает, слова остаются объектом
+  const own = spoken({ result: body, result_code: 7 });
+  assert.equal(own.result_code, 7);
+  assert.equal(own.result.code, "competitors.cards_full");
   // чего в каталоге нет, остаётся как пришло: прежняя ошибка словами, код новее сайта, не объект
   for (const same of [
     { error: "too many attempts" },
@@ -125,6 +135,24 @@ test("слова отказа для воркера, который сам пи�
   assert.equal(phraseOf({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
   assert.equal(phraseOf("plain"), "plain");
   assert.equal(phraseOf(null), null);
+  assert.equal(say("competitors.cards_full", { max: 200 }), "Карточек уже 200: сначала дополните существующие");
+  assert.equal(say("competitors.no_such_code"), "competitors.no_such_code", "нет фразы — сам код, а не пустота");
+});
+
+test("слова с кодом в текстовой колонке базы: JSON кода и параметров туда, отказ обратно; прежний текст как есть", () => {
+  const said = refuse("competitors.cards_full", { max: 200 });
+  const text = asText(said);
+  assert.equal(text, '{"error":"competitors.cards_full","params":{"max":200}}');
+  assert.deepEqual(fromText(text), said);
+  assert.deepEqual(spoken({ detail: fromText(text) }), {
+    detail: "Карточек уже 200: сначала дополните существующие",
+    detail_code: "competitors.cards_full",
+  });
+  for (const old of ["будильник выключен", "", null, "{не json", '{"error":"Слова, а не код"}'])
+    assert.equal(fromText(old), old, `строка до кодов: ${old}`);
+  assert.equal(asText("слова"), "слова");
+  assert.equal(asText(null), null);
+  assert.equal(asText({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
 });
 
 // ---------- the catalog and the code ----------
@@ -183,13 +211,13 @@ const needs = (phrase) =>
     : [...new Set(["n", ...Object.values(phrase).flatMap((form) => placeholders(form))])].sort();
 const LITERAL = /["']([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)["']/g;
 
-/** Every call refuse(code, params) in the services — and of a module's own shorthand with the same two first arguments,
- *  bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
+/** Every call refuse(code, params) in the services — and of say(code, params), and of a module's own shorthand with the
+ *  same two first arguments, bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
 function calls() {
   const found = [];
   for (const file of SERVICES) {
     const src = read(file);
-    for (const m of src.matchAll(/\b(?:refuse|bad)\(/g)) {
+    for (const m of src.matchAll(/\b(?:refuse|bad|say)\(/g)) {
       const [first = "", second] = argsOf(src, m.index + m[0].length - 1);
       const codes = [...first.matchAll(LITERAL)].map((c) => c[1]);
       if (!codes.length) continue; // a refusal passed on: refuse(v.error, v.params)

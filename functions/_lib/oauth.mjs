@@ -60,14 +60,14 @@ const goDown = (r) =>
   (r.status === 429 && r.data.error === LOCK_ERROR);
 const unavailable = () =>
   oauthError(503, "temporarily_unavailable", "Сервер авторизации временно недоступен, попробуйте через минуту");
-/** The reason go gives in error_description is a refusal with a code, whose phrase call() has put into its `error`
- *  (shared/phrases/refusals.mjs → spoken); a client reads error_description as a line (RFC 6749), so the phrase goes there. */
-const described = (d) => {
-  const why = d?.error_description;
-  return why && typeof why === "object" ? why.error : why;
+/** The reason go gives in error_description is a refusal with a code; call() has put its phrase there as a line (RFC 6749)
+ *  and its code alongside in error_description_code (shared/phrases/refusals.mjs → spoken). A client of OAuth gets the
+ *  line and only the fields of the RFC. */
+const forClient = (d) => {
+  if (!d || typeof d !== "object" || !("error_description_code" in d)) return d;
+  const { error_description_code: _code, ...rfc } = d;
+  return rfc;
 };
-const forClient = (d) =>
-  d?.error_description && typeof d.error_description === "object" ? { ...d, error_description: described(d) } : d;
 
 /** Зов воркера go под паролем админки (как /api/team/whois у MCP). */
 export const goCaller = (env) => (path, init) => call(env, `${goUrl(env)}${path}`, init);
@@ -327,7 +327,7 @@ async function authorizePost(request, env, url, callGo) {
       roles: await agentRoles(callGo),
       origin: url.origin,
       principal,
-      error: described(r.data) || "Код не выдан",
+      error: r.data?.error_description || "Код не выдан",
       status: 400,
     });
   return back(p, url.origin, { code: r.data.code });

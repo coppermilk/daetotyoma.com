@@ -151,12 +151,12 @@ const SOURCES = {
         can_comment: true,
         commented: 1,
         used: { 1: "2026-11-26T21:01:49Z" },
-        preview: {
+        // the worker gives the reason as a code; call() puts the phrase in as a line (shared/phrases/refusals.mjs)
+        preview: spoken({
           action: "skip",
-          // the worker gives the reason as a code; call() puts the phrase in (shared/phrases/refusals.mjs)
-          reason: spoken(refuse("socialcomment.already_commented", { at: "2026-11-26T21:01:49.127Z" })),
+          reason: refuse("socialcomment.already_commented", { at: "2026-11-26T21:01:49.127Z" }),
           video: { url: "https://www.youtube.com/shorts/x" },
-        },
+        }),
       },
       instagram: { connected: true, enabled: true, can_comment: false, commented: 0, used: {} },
       tiktok: { connected: true, enabled: false, can_comment: true },

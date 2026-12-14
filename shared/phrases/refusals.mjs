@@ -1,10 +1,12 @@
-// Phrases of the services' refusals (docs/ARCHITECTURE.md, phase 3, step M4). A worker answers { error: code, params }
-// (shared/refusal.mjs); the edge turns the code into a phrase here. One catalog per area and language:
-// shared/phrases/<language>/refusals/<area>.mjs, the area being the part of the code before the dot. A catalog holds
-// phrases only: a string with {placeholders}, or the forms of a language's plural chosen by the parameter `n`
-// ({ one, few, many, other }); what changes the wording beyond a value is a code of its own. A worker imports this
-// module only where it writes for a person itself. tests/refusals.test.mjs keeps the catalog and the code in step: every code a service names has a phrase, every
-// phrase is named by a service, and the parameters are exactly the placeholders.
+// Phrases the services say to a person (docs/ARCHITECTURE.md, phase 3, step M4): refusals first, and also the reasons in a
+// journal, the warnings of a status, the notes and pages a worker writes itself. A worker answers { error: code, params }
+// (shared/refusal.mjs) — under `error` or under any field of its own (`warning`, `detail`) — and the edge turns the code
+// into a phrase here. One catalog per area and language: shared/phrases/<language>/refusals/<area>.mjs, the area being the
+// part of the code before the dot. A catalog holds phrases only: a string with {placeholders}, or the forms of a language's
+// plural chosen by the parameter `n` ({ one, few, many, other }); what changes the wording beyond a value is a code of its
+// own. A worker imports this module only where it writes for a person itself (`say`, `phraseOf`). tests/refusals.test.mjs
+// keeps the catalog and the code in step: every code a service names has a phrase, every phrase is named by a service, and
+// the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
 import ask from "./ru/refusals/ask.mjs";
@@ -120,6 +122,16 @@ export function phraseOf(refusal, locale = DEFAULT_LOCALE) {
 }
 
 /**
+ * The phrase of a code, for a worker that writes for a person itself (WORKER_EDGES in tests/refusals.test.mjs): a note it
+ * posts on the board, a page it renders, a line of a journal it puts together from several reasons. The code itself when
+ * the catalog has no phrase for it — tests/refusals.test.mjs keeps that from happening.
+ * @param {string} code
+ * @param {Record<string, unknown>} [params]
+ * @param {unknown} [locale]
+ */
+export const say = (code, params = {}, locale = DEFAULT_LOCALE) => refusalPhrase(code, params, locale) ?? code;
+
+/**
  * The parameters of a refusal that lists several problems, each a refusal of its own ({ error, params, problems: [...] },
  * the rules of the text of a post or of a poll): the parameter `problems` becomes their phrases joined by "; " — the
  * worker put their codes there, the person reads the words. Any other refusal keeps its parameters.
@@ -136,9 +148,23 @@ function paramsOf(refusal) {
 }
 
 /**
+ * Coded words and nothing else: { error: code } or { error: code, params } — not a status or a record that carries a code
+ * among its own fields.
+ * @param {unknown} value
+ */
+const isWords = (value) =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  isRefusalCode(/** @type {{ error?: unknown }} */ (value).error) &&
+  Object.keys(value).every((k) => k === "error" || k === "params");
+
+/**
  * A worker's answer as the edge shows it: every refusal in it — an object whose `error` is a code of the catalog — gets its
- * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Anything
- * else stays as it came; an answer that already went through here is left alone.
+ * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Coded words
+ * under a field of their own (`warning: { error, params }`) become the line they were before the codes, with the code in
+ * `<field>_code`; in a list they stay objects. Anything else stays as it came; an answer that already went through here is
+ * left alone.
  * @template T
  * @param {T} data
  * @param {unknown} [locale]
@@ -160,7 +186,14 @@ export function spoken(data, locale = DEFAULT_LOCALE) {
   let out = null;
   for (const [key, value] of Object.entries(source)) {
     const next = spoken(value, locale);
-    if (next !== value) (out ??= { ...source })[key] = next;
+    if (next === value) continue;
+    out ??= { ...source };
+    if (isWords(value) && !(`${key}_code` in source)) {
+      // words under a field of their own (a warning, the reason in a journal, a hold) stay words: a line, as before the
+      // codes, with the code alongside
+      out[key] = /** @type {{ error: string }} */ (next).error;
+      out[`${key}_code`] = /** @type {{ error: string }} */ (value).error;
+    } else out[key] = next;
   }
   if (source.code === undefined) {
     const phrase = refusalPhrase(source.error, paramsOf(out ?? source), locale);
