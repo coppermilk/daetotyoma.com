@@ -1,5 +1,6 @@
 // Чистая логика воркера social: разбор подписей, нормализация фидов Instagram и Pinterest.
 // Без зависимостей и без доступа к сети, поэтому проверяется обычным node.
+import { refuse } from "../../../shared/refusal.mjs";
 
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 const norm = (s) =>
@@ -592,14 +593,23 @@ export function parseInsightsBatch(chunk, res) {
  * Приговор фиду Instagram по insights (feed.insights = { asked, got, errors }): просмотров нет ни у одного из спрошенных роликов,
  * а в прошлом фиде (prev) просмотры были — это сбой запроса, а не жизнь: fatal, прошлый фид и история остаются. Нет прошлых
  * просмотров (первая синхронизация) — фид сохраняется с предупреждением. Часть без просмотров или ошибки — warning.
+ * The error is a refusal: { error: code, params } (shared/refusal.mjs); the warning is a line of words, as before.
  */
 export function insightsVerdict(feed, prev) {
   const ins = feed?.insights || { asked: 0, got: 0, errors: [] };
   const errText = ins.errors?.length ? ins.errors.join("; ") : "";
   const prevHad = (prev?.items || []).some((i) => i.views != null);
   if (ins.asked > 0 && ins.got === 0) {
-    const error = `insights: просмотров нет ни у одного из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}`;
-    return prevHad ? { fatal: true, error, warning: null } : { fatal: false, error: null, warning: error };
+    if (prevHad)
+      return {
+        fatal: true,
+        error: errText
+          ? refuse("social.insights_none_errors", { asked: ins.asked, errors: errText })
+          : refuse("social.insights_none", { asked: ins.asked }),
+        warning: null,
+      };
+    const warning = `insights: просмотров нет ни у одного из ${ins.asked} роликов${errText ? ` — ${errText}` : ""}`;
+    return { fatal: false, error: null, warning };
   }
   if (ins.asked > 0 && ins.got < ins.asked)
     return {

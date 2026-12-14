@@ -8,6 +8,7 @@
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
 import { isRefusalCode } from "../refusal.mjs";
 import ask from "./ru/refusals/ask.mjs";
+import autopost from "./ru/refusals/autopost.mjs";
 import board from "./ru/refusals/board.mjs";
 import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
@@ -24,12 +25,18 @@ import mcpcalls from "./ru/refusals/mcpcalls.mjs";
 import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
+import publish from "./ru/refusals/publish.mjs";
+import slots from "./ru/refusals/slots.mjs";
+import social from "./ru/refusals/social.mjs";
+import socialcomment from "./ru/refusals/socialcomment.mjs";
+import socialevents from "./ru/refusals/socialevents.mjs";
 import tasks from "./ru/refusals/tasks.mjs";
 import team from "./ru/refusals/team.mjs";
 import tgedits from "./ru/refusals/tgedits.mjs";
 import tgpoll from "./ru/refusals/tgpoll.mjs";
 import tgposts from "./ru/refusals/tgposts.mjs";
 import tgtext from "./ru/refusals/tgtext.mjs";
+import threads from "./ru/refusals/threads.mjs";
 import tokens from "./ru/refusals/tokens.mjs";
 import traffic from "./ru/refusals/traffic.mjs";
 import versions from "./ru/refusals/versions.mjs";
@@ -40,6 +47,7 @@ import wake from "./ru/refusals/wake.mjs";
 export const REFUSALS = {
   ru: {
     ask,
+    autopost,
     board,
     brief,
     catchup,
@@ -56,12 +64,18 @@ export const REFUSALS = {
     oauth,
     org,
     postreview,
+    publish,
+    slots,
+    social,
+    socialcomment,
+    socialevents,
     tasks,
     team,
     tgedits,
     tgpoll,
     tgposts,
     tgtext,
+    threads,
     tokens,
     traffic,
     versions,

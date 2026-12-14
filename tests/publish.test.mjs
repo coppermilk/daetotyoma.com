@@ -27,6 +27,8 @@ import {
 import { ACKS_KEY, CLOSE_MS } from "../functions/_lib/acks.mjs";
 import { href } from "../functions/_lib/nav.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { refuse } from "../shared/refusal.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 
 const NOW = Date.parse("2026-12-01T18:08:00Z"); // вторник, 19:08 по Вене
 const form = (o) => {
@@ -151,7 +153,8 @@ const SOURCES = {
         used: { 1: "2026-11-26T21:01:49Z" },
         preview: {
           action: "skip",
-          reason: "уже был комментарий 2026-11-26T21:01:49.127Z (один на ролик)",
+          // the worker gives the reason as a code; call() puts the phrase in (shared/phrases/refusals.mjs)
+          reason: spoken(refuse("socialcomment.already_commented", { at: "2026-11-26T21:01:49.127Z" })),
           video: { url: "https://www.youtube.com/shorts/x" },
         },
       },
@@ -206,6 +209,11 @@ test("одна модель для четырёх каналов: статусы
   );
   assert.deepEqual(by("draft"), ["comment:tiktok"]);
   assert.deepEqual(by("published").sort(), ["comment:youtube", "edit:published", "telegram:d0"]);
+  assert.equal(
+    rows.find((r) => r.id === "comment:youtube").note,
+    "комментариев вышло: 1; последний ролик — уже был комментарий (один на ролик)",
+    "причина последнего решения — фразой, без времени",
+  );
   assert.deepEqual(by("closed"), ["telegram:dx"], "снятое больше двух недель назад в список не попадает");
   assert.deepEqual(
     rows.map((r) => STATUS_ORDER.indexOf(r.status)).filter((i) => i >= 0),

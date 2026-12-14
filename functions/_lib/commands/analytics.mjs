@@ -603,7 +603,7 @@ export const commands = [
       Object.entries(d.networks || {})
         .map(
           ([p, n]) =>
-            `${NET_NAMES[p] || p}: ${!n.connected ? "не подключена" : n.error ? `ошибка — ${n.error}` : n.preview ? `${n.preview.action} — ${n.preview.reason}` : "роликов нет"}`,
+            `${NET_NAMES[p] || p}: ${!n.connected ? "не подключена" : n.error ? `ошибка — ${n.error}` : n.preview ? `${n.preview.action} — ${n.preview.reason?.error}` : "роликов нет"}`,
         )
         .join("; ") || "сетей нет",
   },

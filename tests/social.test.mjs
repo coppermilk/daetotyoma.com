@@ -62,7 +62,15 @@ test("приговор: просмотров нет ни у одного, а р�
     prev,
   );
   assert.equal(v.fatal, true);
-  assert.match(v.error, /просмотров нет ни у одного из 100 роликов — 400 \(#4\)/);
+  assert.deepEqual(v.error, {
+    error: "social.insights_none_errors",
+    params: { asked: 100, errors: "400 (#4) Application request limit reached ×100" },
+  });
+  assert.deepEqual(
+    insightsVerdict({ insights: { asked: 100, got: 0, errors: [] } }, prev).error,
+    { error: "social.insights_none", params: { asked: 100 } },
+    "без ошибок — без хвоста",
+  );
 });
 
 test("приговор: первая синхронизация без просмотров — не fatal, но warning; часть без просмотров — warning; всё есть — ничего", () => {

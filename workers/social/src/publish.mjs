@@ -8,6 +8,8 @@
 // аккаунта (свой вход — threads.mjs). Видео — как есть.
 // Meta забирает файл сама по публичному адресу: воркер отдаёт его из R2 по ссылке с одноразовым ключом записи (fileResponse).
 import { NETWORK, networkName, captionLimit } from "../../../shared/networks.mjs";
+import { refuse, Refused } from "../../../shared/refusal.mjs";
+import { refusalPhrase } from "../../../shared/phrases/refusals.mjs";
 import { THREADS_GRAPH } from "./threads.mjs";
 
 export const MAX_TRIES = 3;
@@ -23,17 +25,25 @@ const YT_CATEGORY_ENTERTAINMENT = "24";
 const YT_TITLE_MAX = 100;
 
 /**
- * Ошибка публикации. retry: false — повтор не поможет (предел сети, нет права): сеть сразу получает статус «ошибка».
+ * Ошибка публикации — отказ кодом и параметрами (refuse в shared/refusal.mjs; фраза — в каталоге, слова сети — параметром).
+ * retry: false — повтор не поможет (предел сети, нет права): сеть сразу получает статус «ошибка».
  * restart: true — сеть сама забраковала уже отданный ролик: повтор начинает с начала. Без него сбой во время ожидания
  * (сеть не ответила на вопрос «готово?») оставляет ролик в обработке: начать заново значило бы выложить его второй раз.
  */
-export class PublishError extends Error {
-  constructor(message, { retry = true, restart = false } = {}) {
-    super(message);
+export class PublishError extends Refused {
+  /**
+   * @param {{ error: string, params?: Record<string, string | number> }} refusal
+   * @param {{ retry?: boolean, restart?: boolean }} [options]
+   */
+  constructor(refusal, { retry = true, restart = false } = {}) {
+    super(refusal.error, refusal.params);
     this.retry = retry;
     this.restart = restart;
   }
 }
+/** The reason in words, for the lines this module writes for a person itself: the summary of a failed record of the queue
+ *  («network: reason; …») and the lines of a run for the journal. */
+const said = (x) => refusalPhrase(x.error, x.params) ?? x.error;
 
 const chars = (s, max) => [...String(s ?? "")].slice(0, max).join("");
 /** Подпись ролика для сети: своя, если задана, иначе общая — не длиннее предела сети. */
@@ -57,27 +67,47 @@ async function readJson(res) {
     return { raw: text.slice(0, 200) };
   }
 }
-/** Запрос к сети с разбором ответа; ошибка сети — PublishError с её словами и кодом. */
-async function call(fetchImpl, label, url, init) {
+/** Шаги сетей: код отказа шага, когда сеть сказала причину (её слова — параметром), и когда пришёл один статус ответа. */
+const STEP = {
+  upload_start: ["publish.upload_start_failed", "publish.upload_start_status"],
+  upload: ["publish.upload_failed", "publish.upload_status"],
+  container: ["publish.container_failed", "publish.container_status"],
+  processing: ["publish.processing_step_failed", "publish.processing_step_status"],
+  publication: ["publish.publication_failed", "publish.publication_status"],
+  link: ["publish.link_failed", "publish.link_status"],
+  boards: ["publish.boards_failed", "publish.boards_status"],
+  pin: ["publish.pin_failed", "publish.pin_status"],
+};
+/** Запрос к сети с разбором ответа; ошибка сети — PublishError: шаг сети (network — её название, step — из STEP) и её слова или статус. */
+async function call(fetchImpl, network, step, url, init) {
   const res = await fetchImpl(url, init);
   const data = await readJson(res);
-  if (!res.ok || data?.error)
+  if (!res.ok || data?.error) {
+    const message = data?.error?.message || data?.error_description || data?.raw;
     throw new PublishError(
-      `${label}: ${String(data?.error?.message || data?.error_description || data?.raw || `ответ ${res.status}`).slice(0, 300)}`,
+      message
+        ? refuse(step[0], { network, message: String(message).slice(0, 300) })
+        : refuse(step[1], { network, status: res.status }),
       { retry: res.status !== 401 && res.status !== 403 },
     );
+  }
   return { data, res };
 }
 const form = (params) => ({ method: "POST", body: new URLSearchParams(params) });
-/** Ролик длиннее предела сети (справочник, max_seconds) — ошибка словами до похода в сеть; длина неизвестна — решит сама сеть. */
+/** Ролик длиннее предела сети (справочник, max_seconds) — отказ до похода в сеть; длина неизвестна — решит сама сеть. */
 function checkLength(item, network) {
   const limit = NETWORK[network].max_seconds;
   if (limit && item.duration != null && item.duration > limit)
     throw new PublishError(
-      `Ролик длиннее ${limit} секунд (${Math.round(item.duration)} с): ${networkName(network)} такой не берёт`,
+      refuse("publish.too_long", { limit, seconds: Math.round(item.duration), network: networkName(network) }),
       { retry: false },
     );
 }
+/** Сеть забраковала ролик: её причина — параметром; причины нет — так и сказано. */
+const notProcessed = (network, reason) =>
+  reason
+    ? refuse("publish.processing_failed", { network, reason: String(reason) })
+    : refuse("publish.processing_failed_no_reason", { network });
 
 // ---------- длина ролика (MP4/MOV) ----------
 
@@ -125,18 +155,14 @@ export async function mp4Duration(read, size) {
 // { status: "published", id, url }. ctx: { env, item, caption, fileUrl, fetchImpl, access } — access даёт index.mjs (токены).
 
 const youtube = {
-  /** Права и токен: { token } или PublishError словами — что сделать Тёме. */
+  /** Права и токен: { token } или PublishError — отказ кодом: что сделать Тёме. */
   async step({ env, item, caption, fetchImpl, access }) {
     const google = await access.google();
-    if (!google?.token)
-      throw new PublishError("YouTube не подключён: войдите через /login/youtube?upload=1", { retry: false });
+    if (!google?.token) throw new PublishError(refuse("publish.youtube_not_connected"), { retry: false });
     if (!String(google.scope || "").includes(YT_UPLOAD_SCOPE))
-      throw new PublishError(
-        "У входа YouTube нет права загружать видео: войдите через /login/youtube?upload=1 и оставьте все галочки",
-        { retry: false },
-      );
+      throw new PublishError(refuse("publish.youtube_upload_scope_missing"), { retry: false });
     const file = await env.AUTOPOST.get(item.key);
-    if (!file) throw new PublishError("Файл ролика пропал из хранилища", { retry: false });
+    if (!file) throw new PublishError(refuse("publish.file_gone"), { retry: false });
     const mime = file.httpMetadata?.contentType || "video/mp4";
     // Shorts YouTube определяет сам — по вертикальному кадру и длине до 3 минут; отдельного флага у загрузки нет
     const meta = {
@@ -145,7 +171,8 @@ const youtube = {
     };
     const { res: session } = await call(
       fetchImpl,
-      "YouTube, начало загрузки",
+      "YouTube",
+      STEP.upload_start,
       `${YT_UPLOAD}?uploadType=resumable&part=snippet,status`,
       {
         method: "POST",
@@ -159,17 +186,17 @@ const youtube = {
       },
     );
     const uploadUrl = session.headers.get("location");
-    if (!uploadUrl) throw new PublishError("YouTube не выдал адрес загрузки");
+    if (!uploadUrl) throw new PublishError(refuse("publish.no_upload_url", { network: "YouTube" }));
     // поток известной длины: без неё тело уйдёт кусками, а Google ждёт Content-Length
     const body =
       typeof FixedLengthStream === "function" ? file.body.pipeThrough(new FixedLengthStream(file.size)) : file.body;
-    const { data } = await call(fetchImpl, "YouTube, загрузка", uploadUrl, {
+    const { data } = await call(fetchImpl, "YouTube", STEP.upload, uploadUrl, {
       method: "PUT",
       headers: { "Content-Type": mime },
       body,
       duplex: "half",
     });
-    if (!data.id) throw new PublishError("YouTube не вернул id ролика");
+    if (!data.id) throw new PublishError(refuse("publish.youtube_no_video_id"));
     return { status: "published", id: data.id, url: `https://www.youtube.com/shorts/${data.id}` };
   },
 };
@@ -177,46 +204,44 @@ const youtube = {
 const instagram = {
   async step({ caption, fileUrl, fetchImpl, access }, post) {
     const ig = await access.instagram();
-    if (!ig?.auth) throw new PublishError("Instagram не подключён: войдите через /login/instagram", { retry: false });
+    if (!ig?.auth) throw new PublishError(refuse("publish.instagram_not_connected"), { retry: false });
     if (ig.scopes && !ig.scopes.includes("instagram_content_publish"))
-      throw new PublishError(
-        "У входа Instagram нет права публикации (instagram_content_publish): добавьте его в конфигурацию входа Meta и войдите через /login/instagram",
-        { retry: false },
-      );
+      throw new PublishError(refuse("publish.instagram_publish_scope_missing"), { retry: false });
     if (!post.ref) {
       // обычный Reel в ленту: share_to_feed включён, trial_params не шлём (Trial Reel бывает только с ним)
       const { data } = await call(
         fetchImpl,
-        "Instagram, контейнер",
+        "Instagram",
+        STEP.container,
         `${GRAPH}/${ig.user_id}/media`,
         form({ media_type: "REELS", video_url: fileUrl, caption, share_to_feed: "true", ...ig.auth }),
       );
-      if (!data.id) throw new PublishError("Instagram не вернул id контейнера");
+      if (!data.id) throw new PublishError(refuse("publish.no_container_id", { network: "Instagram" }));
       return { status: "processing", ref: data.id };
     }
     const { data: state } = await call(
       fetchImpl,
-      "Instagram, обработка",
+      "Instagram",
+      STEP.processing,
       `${GRAPH}/${post.ref}?${new URLSearchParams({ fields: "status_code,status", ...ig.auth })}`,
     );
     if (state.status_code === "IN_PROGRESS") return { status: "processing", ref: post.ref };
     // media_publish прошёл у Meta, а ответ не дошёл: контейнер уже опубликован — второй Reel не создаём
     if (state.status_code === "PUBLISHED") return { status: "published", id: post.ref, url: null };
     if (state.status_code !== "FINISHED")
-      throw new PublishError(
-        `Instagram не обработал ролик: ${state.status || state.status_code || "причина не названа"}`,
-        { restart: true },
-      );
+      throw new PublishError(notProcessed("Instagram", state.status || state.status_code), { restart: true });
     const { data: done } = await call(
       fetchImpl,
-      "Instagram, публикация",
+      "Instagram",
+      STEP.publication,
       `${GRAPH}/${ig.user_id}/media_publish`,
       form({ creation_id: post.ref, ...ig.auth }),
     );
-    if (!done.id) throw new PublishError("Instagram не вернул id поста");
+    if (!done.id) throw new PublishError(refuse("publish.no_post_id", { network: "Instagram" }));
     const link = await call(
       fetchImpl,
-      "Instagram, ссылка",
+      "Instagram",
+      STEP.link,
       `${GRAPH}/${done.id}?${new URLSearchParams({ fields: "permalink", ...ig.auth })}`,
     ).catch(() => null);
     return { status: "published", id: done.id, url: link?.data?.permalink || null };
@@ -228,28 +253,30 @@ const facebook = {
   async step({ item, caption, fileUrl, fetchImpl, access }, post) {
     checkLength(item, "facebook");
     const page = await access.facebook();
+    // access.facebook() names its own reason as a refusal ({ error: code, params }); no login at all — ours
     if (!page?.token)
-      throw new PublishError(
-        page?.error ||
-          "Facebook не подключён: добавьте права страницы в конфигурацию входа Meta и войдите через /login/instagram",
-        { retry: false },
-      );
+      throw new PublishError(page?.error ? refuse(page.error, page.params) : refuse("publish.facebook_not_connected"), {
+        retry: false,
+      });
     const edge = `${GRAPH}/${page.id}/video_reels`;
     if (!post.ref) {
       const { data: start } = await call(
         fetchImpl,
-        "Facebook, начало загрузки",
+        "Facebook",
+        STEP.upload_start,
         edge,
         form({ upload_phase: "start", ...page.auth }),
       );
-      if (!start.video_id || !start.upload_url) throw new PublishError("Facebook не выдал адрес загрузки");
-      await call(fetchImpl, "Facebook, загрузка", start.upload_url, {
+      if (!start.video_id || !start.upload_url)
+        throw new PublishError(refuse("publish.no_upload_url", { network: "Facebook" }));
+      await call(fetchImpl, "Facebook", STEP.upload, start.upload_url, {
         method: "POST",
         headers: { Authorization: `OAuth ${page.token}`, file_url: fileUrl },
       });
       await call(
         fetchImpl,
-        "Facebook, публикация",
+        "Facebook",
+        STEP.publication,
         edge,
         form({
           upload_phase: "finish",
@@ -263,7 +290,8 @@ const facebook = {
     }
     const { data } = await call(
       fetchImpl,
-      "Facebook, обработка",
+      "Facebook",
+      STEP.processing,
       `${GRAPH}/${post.ref}?${new URLSearchParams({ fields: "status,permalink_url", ...page.auth })}`,
     );
     const s = data.status || {},
@@ -271,7 +299,7 @@ const facebook = {
     const broken = phases.find((p) => p.status === "error");
     if (broken || FB_FAILED.includes(s.video_status))
       throw new PublishError(
-        `Facebook не обработал ролик: ${broken?.errors?.[0]?.message || broken?.error?.message || s.video_status || "причина не названа"}`,
+        notProcessed("Facebook", broken?.errors?.[0]?.message || broken?.error?.message || s.video_status),
         { restart: true },
       );
     if (s.publishing_phase?.status !== "complete") return { status: "processing", ref: post.ref };
@@ -286,40 +314,41 @@ const threads = {
   async step({ item, caption, fileUrl, fetchImpl, access }, post) {
     checkLength(item, "threads");
     const th = await access.threads();
-    if (!th?.token) throw new PublishError("Threads не подключён: войдите через /login/threads", { retry: false });
+    if (!th?.token) throw new PublishError(refuse("publish.threads_not_connected"), { retry: false });
     const api = `${THREADS_GRAPH}/v1.0`,
       auth = { access_token: th.token };
     if (!post.ref) {
       const { data } = await call(
         fetchImpl,
-        "Threads, контейнер",
+        "Threads",
+        STEP.container,
         `${api}/${th.user_id}/threads`,
         form({ media_type: "VIDEO", video_url: fileUrl, text: caption, ...auth }),
       );
-      if (!data.id) throw new PublishError("Threads не вернул id контейнера");
+      if (!data.id) throw new PublishError(refuse("publish.no_container_id", { network: "Threads" }));
       return { status: "processing", ref: data.id };
     }
     const { data: state } = await call(
       fetchImpl,
-      "Threads, обработка",
+      "Threads",
+      STEP.processing,
       `${api}/${post.ref}?${new URLSearchParams({ fields: "status,error_message", ...auth })}`,
     );
     if (state.status === "IN_PROGRESS") return { status: "processing", ref: post.ref };
     if (state.status !== "FINISHED")
-      throw new PublishError(
-        `Threads не обработал ролик: ${state.error_message || state.status || "причина не названа"}`,
-        { restart: true },
-      );
+      throw new PublishError(notProcessed("Threads", state.error_message || state.status), { restart: true });
     const { data: done } = await call(
       fetchImpl,
-      "Threads, публикация",
+      "Threads",
+      STEP.publication,
       `${api}/${th.user_id}/threads_publish`,
       form({ creation_id: post.ref, ...auth }),
     );
-    if (!done.id) throw new PublishError("Threads не вернул id поста");
+    if (!done.id) throw new PublishError(refuse("publish.no_post_id", { network: "Threads" }));
     const link = await call(
       fetchImpl,
-      "Threads, ссылка",
+      "Threads",
+      STEP.link,
       `${api}/${done.id}?${new URLSearchParams({ fields: "permalink", ...auth })}`,
     ).catch(() => null);
     return { status: "published", id: done.id, url: link?.data?.permalink || null };
@@ -367,26 +396,25 @@ const pinterest = {
   /** Видеопин: зарегистрировать загрузку и отдать файл → дождаться обработки → создать пин на первой доске аккаунта. */
   async step({ env, item, caption, fetchImpl, access }, post) {
     const pin = await access.pinterest();
-    if (!pin?.token)
-      throw new PublishError("Pinterest не подключён: войдите через /login/pinterest?publish=1", { retry: false });
+    if (!pin?.token) throw new PublishError(refuse("publish.pinterest_not_connected"), { retry: false });
     if (!String(pin.scope || "").includes(PIN_WRITE_SCOPE))
-      throw new PublishError(
-        `У входа Pinterest нет права создавать пины (${PIN_WRITE_SCOPE}): войдите через /login/pinterest?publish=1`,
-        { retry: false },
-      );
+      throw new PublishError(refuse("publish.pinterest_write_scope_missing", { scope: PIN_WRITE_SCOPE }), {
+        retry: false,
+      });
     const headers = { Authorization: `Bearer ${pin.token}` },
       json = { ...headers, "Content-Type": "application/json" };
     if (!post.ref) {
       const file = await env.AUTOPOST.get(item.key);
-      if (!file) throw new PublishError("Файл ролика пропал из хранилища", { retry: false });
-      const { data: media } = await call(fetchImpl, "Pinterest, начало загрузки", `${PIN_API}/media`, {
+      if (!file) throw new PublishError(refuse("publish.file_gone"), { retry: false });
+      const { data: media } = await call(fetchImpl, "Pinterest", STEP.upload_start, `${PIN_API}/media`, {
         method: "POST",
         headers: json,
         body: JSON.stringify({ media_type: "video" }),
       });
-      if (!media.media_id || !media.upload_url) throw new PublishError("Pinterest не выдал адрес загрузки");
+      if (!media.media_id || !media.upload_url)
+        throw new PublishError(refuse("publish.no_upload_url", { network: "Pinterest" }));
       const upload = pinUploadBody(media.upload_parameters || {}, file);
-      await call(fetchImpl, "Pinterest, загрузка", media.upload_url, {
+      await call(fetchImpl, "Pinterest", STEP.upload, media.upload_url, {
         method: "POST",
         headers: { "Content-Type": `multipart/form-data; boundary=${PIN_BOUNDARY}` },
         body: upload.body,
@@ -394,18 +422,19 @@ const pinterest = {
       });
       return { status: "processing", ref: media.media_id };
     }
-    const { data: state } = await call(fetchImpl, "Pinterest, обработка", `${PIN_API}/media/${post.ref}`, { headers });
+    const { data: state } = await call(fetchImpl, "Pinterest", STEP.processing, `${PIN_API}/media/${post.ref}`, {
+      headers,
+    });
     if (state.status !== "succeeded") {
       if (state.status === "failed")
-        throw new PublishError(`Pinterest не обработал ролик: ${state.failure_code || "причина не названа"}`, {
-          restart: true,
-        });
+        throw new PublishError(notProcessed("Pinterest", state.failure_code), { restart: true });
       return { status: "processing", ref: post.ref };
     }
-    const { data: boards } = await call(fetchImpl, "Pinterest, доски", `${PIN_API}/boards?page_size=1`, { headers });
+    const { data: boards } = await call(fetchImpl, "Pinterest", STEP.boards, `${PIN_API}/boards?page_size=1`, {
+      headers,
+    });
     const board = boards.items?.[0]?.id;
-    if (!board)
-      throw new PublishError("На аккаунте Pinterest нет ни одной доски: создайте доску для роликов", { retry: false });
+    if (!board) throw new PublishError(refuse("publish.pinterest_no_board"), { retry: false });
     const title =
       chars(
         String(item.caption || item.name || "")
@@ -413,7 +442,7 @@ const pinterest = {
           .trim(),
         PIN_TITLE_MAX,
       ) || "Видео";
-    const { data: done } = await call(fetchImpl, "Pinterest, пин", `${PIN_API}/pins`, {
+    const { data: done } = await call(fetchImpl, "Pinterest", STEP.pin, `${PIN_API}/pins`, {
       method: "POST",
       headers: json,
       body: JSON.stringify({
@@ -423,7 +452,7 @@ const pinterest = {
         media_source: { source_type: "video_id", media_id: post.ref, cover_image_key_frame_time: 0 },
       }),
     });
-    if (!done.id) throw new PublishError("Pinterest не вернул id пина");
+    if (!done.id) throw new PublishError(refuse("publish.pinterest_no_pin_id"));
     return { status: "published", id: done.id, url: `https://www.pinterest.com/pin/${done.id}/` };
   },
 };
@@ -440,15 +469,16 @@ export const publishedLastDay = (items, network, now) =>
   items.filter((x) => x.posts?.[network]?.status === "published" && now - Date.parse(x.posts[network].at) < DAY_MS)
     .length;
 
-/** Итог записи по её сетям: идёт публикация, вышла или ошибка (с перечнем сетей и причин). */
+/** Итог записи по её сетям: идёт публикация, вышла или ошибка. Не вышло в сети — error одной строкой «сеть: причина; …»: эту сводку
+ *  воркер пишет для человека сам (причины — фразами каталога; кодом и параметрами они лежат в posts[сеть]); иначе error — код отказа. */
 export function settle(item) {
   const posts = Object.entries(item.posts || {});
   if (item.networks.some((n) => isLive(item.posts?.[n]))) return { status: "publishing" };
   const failed = posts.filter(([, p]) => p.status === "error");
   if (failed.length)
-    return { status: "error", error: failed.map(([n, p]) => `${networkName(n)}: ${p.error}`).join("; ") };
+    return { status: "error", error: failed.map(([n, p]) => `${networkName(n)}: ${said(p)}`).join("; ") };
   if (!posts.some(([, p]) => p.status === "published"))
-    return { status: "error", error: "Ни в одну из выбранных сетей сервис публиковать ещё не умеет" };
+    return { status: "error", ...refuse("publish.no_network_supported") };
   return { status: "published" };
 }
 
@@ -458,24 +488,34 @@ export function settle(item) {
  */
 async function advance(ctx, network, post, now) {
   const at = new Date(now).toISOString();
+  const { params: _stale, ...was } = post; // the parameters of an earlier refusal do not outlive it
   try {
-    return { ...post, ...(await PUBLISHERS[network].step(ctx, post)), error: null, at };
+    return { ...was, ...(await PUBLISHERS[network].step(ctx, post)), error: null, at };
   } catch (err) {
     const tries = (post.tries || 0) + 1,
-      error = String(err?.message || err).slice(0, 400);
-    if (err?.retry === false || tries >= MAX_TRIES) return { status: "error", tries, ref: null, error, at };
+      failure = failureOf(err);
+    if (err?.retry === false || tries >= MAX_TRIES) return { status: "error", tries, ref: null, ...failure, at };
     return post.ref && !err?.restart
-      ? { ...post, tries, error, at }
-      : { status: "pending", tries, ref: null, error, at };
+      ? { ...was, tries, ...failure, at }
+      : { status: "pending", tries, ref: null, ...failure, at };
   }
 }
+/** Что записать в пост о сбое: наш отказ — кодом и параметрами (слова сети в них — не длиннее 400 знаков), чужая ошибка — её словами. */
+const failureOf = (err) =>
+  err instanceof Refused
+    ? refuse(
+        err.code,
+        Object.fromEntries(
+          Object.entries(err.params).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 400) : v]),
+        ),
+      )
+    : { error: String(err?.message || err).slice(0, 400) };
 
 /**
  * Опубликовать всё, чьё время пришло. deps: read/write очереди, settings, access (токены сетей), fileUrl(item), log(entry),
  * sleep(ms), now(). Возвращает { ok, idle?, published: [...], errors: [...] }. Публикация выключена в настройках — { idle: true }:
  * слияние кода само ничего не публикует, включает Тёма.
  */
-export const HELD_NOTE = "создана до включения публикации, не публикуется";
 /** Готовая запись, созданная раньше момента включения publish: её ролик мог выйти другим путём, в сети она не уходит. */
 export const heldBeforePublish = (x, settings) =>
   x.status === "ready" &&
@@ -490,7 +530,7 @@ export async function publishDue(env, deps) {
     sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const settings = await deps.settings();
   if (!settings.publish) return { ok: true, idle: true };
-  if (!env.AUTOPOST) return { ok: false, error: "У воркера social нет хранилища R2 (привязка AUTOPOST)" };
+  if (!env.AUTOPOST) return { ok: false, ...refuse("autopost.storage_missing") };
   if (await env.SOCIAL.get(LOCK_KEY)) return { ok: true, idle: true, busy: true };
   await env.SOCIAL.put(LOCK_KEY, new Date(now()).toISOString(), { expirationTtl: LOCK_TTL });
   const out = { ok: true, published: [], errors: [] };
@@ -518,14 +558,14 @@ export async function publishDue(env, deps) {
           if (!PUBLISHERS[network]) {
             posts[network] = {
               status: "skipped",
-              error: "публикация в эту сеть ещё не построена",
+              ...refuse("publish.network_not_built"),
               at: new Date(now()).toISOString(),
             };
             continue;
           }
           const cap = NETWORK[network].publish_daily;
           if (cap && publishedLastDay(all, network, now()) >= cap) {
-            posts[network] = { ...post, status: "pending", error: `суточный предел сети (${cap}) — выйдет позже` };
+            posts[network] = { ...post, status: "pending", ...refuse("publish.daily_cap", { cap }) };
             continue;
           }
           // начало шага сети — один раз за запуск: повтор после ошибки ждёт следующего часа, а не бьётся в сеть подряд
@@ -550,7 +590,7 @@ export async function publishDue(env, deps) {
           );
           const p = posts[network];
           if (p.status === "published") out.published.push({ id: item.id, network, url: p.url });
-          if (p.status === "error") out.errors.push(`${item.name || item.id} → ${networkName(network)}: ${p.error}`);
+          if (p.status === "error") out.errors.push(`${item.name || item.id} → ${networkName(network)}: ${said(p)}`);
           // состояние сети — сразу: оборвётся запуск на следующей сети, ролик не уйдёт в эту сеть второй раз
           item = await deps.patch(item.id, { posts });
           if (!item) break;

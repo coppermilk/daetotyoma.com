@@ -3,6 +3,7 @@
 // Здесь же единственный перевод «время на часах пояса → момент»: смещение подбирается по самой дате, летнее время учтено.
 
 import { TIME_ZONE } from "./i18n.mjs";
+import { refuse } from "./refusal.mjs";
 
 export const SLOT_TZ = TIME_ZONE;
 /** Расписание по умолчанию (№409, №411): понедельник и четверг, 17:00–19:00 по Вене. Меняется в админке, хранит воркер social. */
@@ -46,17 +47,16 @@ export function zonedMs(tz, y, mo, d, h = 0, mi = 0) {
   return t;
 }
 
-/** Расписание из формы или JSON: { ok, value: { days, from, to } } или { ok: false, error } словами. */
+/** Расписание из формы или JSON: { ok, value: { days, from, to } } или { ok: false, error, params } — отказ кодом (shared/refusal.mjs). */
 export function parseSchedule(input = {}) {
   const raw = Array.isArray(input.days) ? input.days : String(input.days ?? "").split(/[\s,]+/);
   const days = [...new Set(raw.filter((d) => d !== "" && d != null).map(Number))].sort((a, b) => a - b);
-  if (!days.length) return { ok: false, error: "Выберите хотя бы один день недели" };
-  if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6))
-    return { ok: false, error: "Дни недели — числа от 0 (вс) до 6 (сб)" };
+  if (!days.length) return { ok: false, ...refuse("slots.days_required") };
+  if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return { ok: false, ...refuse("slots.days_invalid") };
   const from = minutes(input.from),
     to = minutes(input.to);
-  if (from == null || to == null) return { ok: false, error: "Время слота — ЧЧ:ММ, например 17:00 и 19:00" };
-  if (to <= from) return { ok: false, error: "Конец слота должен быть позже начала" };
+  if (from == null || to == null) return { ok: false, ...refuse("slots.time_invalid") };
+  if (to <= from) return { ok: false, ...refuse("slots.end_before_start") };
   return {
     ok: true,
     value: {

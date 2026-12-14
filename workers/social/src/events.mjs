@@ -4,6 +4,7 @@
 // Модуль чистый: KV, fetch и адрес приходят снаружи, поэтому tests/social-events.test.mjs гоняет его без Cloudflare.
 
 import { GO_URL } from "../../../shared/site.mjs";
+import { refuse } from "../../../shared/refusal.mjs";
 
 export const PENDING_KEY = "fresh:pending"; // неотправленные события: [{ network, id, title, published_at, queued_at }]
 export const LAST_ERROR_KEY = "fresh:events:error"; // последняя записанная в журнал ошибка отправки (чтобы не писать одно и то же каждые пять минут)
@@ -46,13 +47,13 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
   return out;
 }
 
-/** Запрос в go. Ошибка — словами, без секретов; исключений не бросает. */
+/** Запрос в go. Ошибка — отказ кодом (shared/refusal.mjs), без секретов; исключений не бросает. */
 export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_URL } = {}) {
   // Over the service binding (env.GO_API, entrypoint Internal of the worker go) the call needs no password; without the
   // binding it goes to the public address with the password, as before.
   const bound = env.GO_API?.fetch ? env.GO_API : null;
   const auth = bound ? null : eventsAuth(env);
-  if (!bound && !auth) return { ok: false, error: "нет пароля службы (DASHBOARD_PASSWORD) — go не примет вызов" };
+  if (!bound && !auth) return { ok: false, ...refuse("socialevents.no_service_password") };
   try {
     const init = {
       method: "POST",
@@ -63,9 +64,12 @@ export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_UR
     const res = bound ? await bound.fetch(`${goUrl}${path}`, init) : await fetchImpl(`${goUrl}${path}`, init);
     return res.ok
       ? { ok: true, status: res.status }
-      : { ok: false, status: res.status, error: `go ответил ${res.status}` };
+      : { ok: false, status: res.status, ...refuse("socialevents.go_answered", { status: res.status }) };
   } catch (err) {
-    return { ok: false, error: `go не ответил: ${String(err.message || err).slice(0, 120)}` };
+    return {
+      ok: false,
+      ...refuse("socialevents.go_unreachable", { message: String(err.message || err).slice(0, 120) }),
+    };
   }
 }
 
@@ -84,7 +88,8 @@ export async function queueFresh(kv, events, now = Date.now()) {
 
 /**
  * Отправить очередь в go: каждое событие — отдельный POST /api/signals; снимается только после ответа 2xx.
- * `skip` — ключи, которые этот запуск уже пробовал (повторять в тот же запуск нечего). Возвращает { sent, failed, errors, tried }.
+ * `skip` — ключи, которые этот запуск уже пробовал (повторять в тот же запуск нечего). Возвращает { sent, failed, errors, tried };
+ * errors: [{ event: "<network> <id>", error, params }] — the refusal as a code; index.mjs writes the line of the journal.
  */
 export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), now = Date.now() } = {}) {
   const pending = await pendingOf(kv);
@@ -108,7 +113,7 @@ export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), 
     if (r.ok) sent++;
     else {
       keep.push(e);
-      errors.push(`${e.network} ${e.id}: ${r.error}`);
+      errors.push({ event: `${e.network} ${e.id}`, error: r.error, ...(r.params ? { params: r.params } : {}) });
     }
   }
   if (keep.length !== pending.length) await kv.put(PENDING_KEY, keep);
