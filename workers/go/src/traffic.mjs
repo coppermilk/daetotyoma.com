@@ -1,20 +1,20 @@
-// Архив посещаемости сайта daetotyoma.com (раздел «Трафик» админки). Каждую ночь (cron) и по кнопке воркер забирает у
-// Cloudflare GraphQL Analytics два набора и складывает по дням в D1 навсегда — у Cloudflare они хранятся ограниченный срок,
-// у нас не теряются:
-//  - zone: серверная статистика зоны (httpRequests1dGroups) — все запросы на уровне сети, 100 % без сэмплирования и без влияния
-//    блокировщиков: запросы, просмотры страниц, уникальные адреса, байты, угрозы, страны, коды ответов, браузеры;
-//  - rum: Cloudflare Web Analytics (rumPageloadEventsAdaptiveGroups) — живые люди по маячку: визиты и просмотры по дням, страницы,
-//    откуда пришли, страны, устройства, браузеры (маячок режут блокировщики, Cloudflare адаптивно сэмплирует при большом потоке).
-// Секрет CF_API_TOKEN (права: Account Analytics Read, Zone Analytics Read), переменные CF_ACCOUNT_ID, CF_ZONE_ID, CF_SITE_TAG.
-// Для тестов адрес API подменяется переменной CF_API_BASE.
+// The daetotyoma.com traffic archive (the admin's traffic section). Every night (cron) and on a button press the worker fetches two sets from
+// Cloudflare GraphQL Analytics and stores them by day in D1 for good — Cloudflare keeps them for a limited time,
+// we do not lose them:
+//  - zone: server-side zone statistics (httpRequests1dGroups) — all requests at the network level, 100 % without sampling and unaffected by
+//    blockers: requests, page views, unique addresses, bytes, threats, countries, response codes, browsers;
+//  - rum: Cloudflare Web Analytics (rumPageloadEventsAdaptiveGroups) — real people by the beacon: visits and views by day, pages,
+//    where they came from, countries, devices, browsers (blockers cut the beacon, Cloudflare samples adaptively under heavy load).
+// Secret CF_API_TOKEN (rights: Account Analytics Read, Zone Analytics Read), variables CF_ACCOUNT_ID, CF_ZONE_ID, CF_SITE_TAG.
+// For tests the API address is overridden by the CF_API_BASE variable.
 
 import { refuse } from "../../../shared/refusal.mjs";
 
 const API = (env) => (env.CF_API_BASE || "https://api.cloudflare.com/client/v4").replace(/\/$/, "");
-const RECENT_DAYS = 3; // сколько последних дней перечитывать каждый раз (Cloudflare дописывает данные с задержкой)
-const BACKFILL_ZONE = 365; // при пустом архиве: сколько дней зоны можно забрать назад (столько хранит Cloudflare)
-const BACKFILL_RUM = 30; // то же для Web Analytics
-const TOP = 60; // сколько значений хранить в каждой разбивке за день
+const RECENT_DAYS = 3; // how many latest days to reread every time (Cloudflare fills in data with a delay)
+const BACKFILL_ZONE = 365; // with an empty archive: how many days of the zone can be fetched back (as long as Cloudflare keeps)
+const BACKFILL_RUM = 30; // the same for Web Analytics
+const TOP = 60; // how many values to keep in each breakdown per day
 
 export const TRAFFIC_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS traffic_days (date TEXT PRIMARY KEY, zone TEXT, rum TEXT, fetched_at TEXT NOT NULL)",
@@ -23,7 +23,7 @@ export const TRAFFIC_SCHEMA = [
 
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 const configured = (env) => !!(env.CF_API_TOKEN && env.CF_ACCOUNT_ID && env.CF_ZONE_ID);
-const q = (s) => JSON.stringify(String(s)); // строка в GraphQL-литерал
+const q = (s) => JSON.stringify(String(s)); // string into a GraphQL literal
 
 async function graphql(env, query) {
   const res = await fetch(`${API(env)}/graphql`, {
@@ -50,7 +50,7 @@ const top = (map) =>
     .slice(0, TOP)
     .map(([k, n]) => ({ k, n }));
 
-/** Серверная статистика зоны по дням: 100 % запросов. */
+/** Server-side zone statistics by day: 100 % of requests. */
 async function fetchZone(env, from, to) {
   const data = await graphql(
     env,
@@ -86,7 +86,7 @@ async function fetchZone(env, from, to) {
   return out;
 }
 
-/** Web Analytics по дням с разбивками; одна группа запросов на окно, чтобы уложиться в лимит внешних запросов. */
+/** Web Analytics by day with breakdowns; one query group per window, to stay within the subrequest limit. */
 async function fetchRum(env, from, to) {
   const site = env.CF_SITE_TAG;
   if (!site) return {};
@@ -130,7 +130,7 @@ async function fetchRum(env, from, to) {
   return out;
 }
 
-/** Адреса, на которые приходят, а там пусто: запросы сети с ответом 404 по путям (сэмплированная выборка, счёт взвешен). */
+/** Addresses people come to and find nothing: network requests answered 404 by path (a sampled selection, the count is weighted). */
 async function fetchNotFound(env, from, to) {
   const data = await graphql(
     env,
@@ -140,7 +140,7 @@ async function fetchNotFound(env, from, to) {
   for (const g of data?.viewer?.zones?.[0]?.nf || []) {
     const d = g.dimensions.date,
       p = (g.dimensions.clientRequestPath || "/").slice(0, 120);
-    if (/^\/(_astro|images|icons|cdn-cgi)\//.test(p)) continue; // мусор ботов и старые ассеты не интересны
+    if (/^\/(_astro|images|icons|cdn-cgi)\//.test(p)) continue; // bot junk and old assets are not interesting
     (out[d] ??= {})[p] = (out[d][p] || 0) + Math.round((g.count || 0) * (g.avg?.sampleInterval || 1));
   }
   for (const d of Object.keys(out)) out[d] = top(out[d], 30);
@@ -165,15 +165,15 @@ function failure({ zone, rum }) {
 
 // The status of a sync carries a refusal as a code in error (and params), a warning as a refusal object in `warning`
 // (shared/refusal.mjs); the edge puts the phrases in.
-/** Забрать свежие дни (и всё, что можно, если архив пуст или просят backfill) и сохранить; ничего не удаляется. */
+/** Fetch the fresh days (and everything possible if the archive is empty or backfill is requested) and store them; nothing is deleted. */
 export async function syncTraffic(env, { backfill = false } = {}) {
   if (!configured(env)) return { ok: false, ...refuse("traffic.not_configured") };
   const now = Date.now();
   const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM traffic_days").first())?.n || 0;
   const to = ymd(now);
   const from = (span) => ymd(now - (span - 1) * 86_400_000);
-  // При пустом архиве (или по просьбе backfill — например, после смены CF_SITE_TAG) берём как можно больше назад; если Cloudflare
-  // не отдаёт такое окно (лимит плана) — пробуем короче. Непустые дни архива при этом не затираются (COALESCE ниже).
+  // With an empty archive (or on a backfill request — e.g. after changing CF_SITE_TAG) take as far back as possible; if Cloudflare
+  // does not give such a window (plan limit) — try a shorter one. Non-empty archive days are not overwritten (COALESCE below).
   const full = backfill || !count;
   const spansZone = full ? [BACKFILL_ZONE, 180, 90, 30, RECENT_DAYS] : [RECENT_DAYS];
   const spansRum = full ? [BACKFILL_RUM, 7, RECENT_DAYS] : [RECENT_DAYS];
@@ -199,10 +199,10 @@ export async function syncTraffic(env, { backfill = false } = {}) {
   const rum = await attempt("rum", spansRum, fetchRum);
   status.rum = Object.keys(rum).length;
   if (!status.ok) Object.assign(status, failure(failed));
-  // Пустой ответ Web Analytics — не ошибка API, но и не ноль визитов: чаще всего это не тот CF_SITE_TAG. Говорим прямо.
+  // An empty Web Analytics answer is not an API error, but not zero visits either: most often it is the wrong CF_SITE_TAG. Say so plainly.
   if (!env.CF_SITE_TAG) status.warning = refuse("traffic.rum_skipped");
   else if (status.ok && status.rum === 0 && status.zone > 0) status.warning = refuse("traffic.rum_empty");
-  // 404 по путям — только к дням, у которых есть сетевая статистика (иначе затёрли бы полный день пустым)
+  // 404s by path — only for days that have network statistics (otherwise a full day would be overwritten with an empty one)
   const nf = await fetchNotFound(env, from(RECENT_DAYS), to).catch(() => ({}));
   for (const d of Object.keys(nf)) if (zone[d]) zone[d].notFound = nf[d];
   const dates = [...new Set([...Object.keys(zone), ...Object.keys(rum)])].sort();
@@ -219,7 +219,7 @@ export async function syncTraffic(env, { backfill = false } = {}) {
   return status;
 }
 
-/** Архив за последние N дней плюс сводные разбивки за окно — для раздела «Трафик». */
+/** The archive for the last N days plus summary breakdowns for the window — for the traffic section. */
 export async function readTraffic(env, days = 30) {
   const since = ymd(Date.now() - (Math.min(Math.max(days, 1), 3660) - 1) * 86_400_000);
   const rows = (
@@ -239,7 +239,7 @@ export async function readTraffic(env, days = 30) {
     for (const d of list) for (const it of d[part]?.[key] || []) m[it.k] = (m[it.k] || 0) + it.n;
     return top(m);
   };
-  // rumMissing — дни окна, где сеть есть, а Web Analytics нет: отличает «0 визитов» от «данных не было»
+  // rumMissing — window days where the network data exists but Web Analytics does not: tells "0 visits" from "no data"
   const totals = {
     requests: 0,
     pageViews: 0,

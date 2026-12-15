@@ -1,6 +1,6 @@
-// Разбор публичной страницы канала Telegram (workers/social/src/lib.mjs) на снимке t.me/s/da_eto_tyoma от 20.11.2026:
-// пять постов — без текста, с превью, с цитатой-ответом, с инлайн-кнопкой, со ссылками и кастомными эмодзи. Проверяет, что в фиде
-// остаются ссылки (href, подпись, откуда, трекабельная ли), текст без тегов и html только из белого списка. Запуск: npm test.
+// Parsing the public Telegram channel page (workers/social/src/lib.mjs) on a capture of t.me/s/da_eto_tyoma:
+// five posts — without text, with a preview, with a reply quote, with an inline button, with links and custom emoji. Checks that
+// the feed keeps links (href, caption, source, trackable or not), text without tags and html only from the allowlist. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -111,15 +111,15 @@ test("tgRich: эмодзи, хештеги, спойлер, цитата, чис
 });
 
 test("tgRich: ломаная разметка — незакрытый и вложенный <a> не проносят onclick и javascript:", () => {
-  // незакрытый <a> с javascript: и onclick — тег исчезает, текст остаётся
+  // an unclosed <a> with javascript: and onclick — the tag disappears, the text stays
   assert.equal(tgRich('<a href="javascript:alert(1)" onclick="alert(2)">click').html, "click");
-  // вложенный <a> с onmouseover — пересобирается только с href, закрывающие теги становятся голыми </a>
+  // a nested <a> with onmouseover — rebuilt with href only, closing tags become bare </a>
   const nested = tgRich('<a href="https://z.com"><a href="https://y.com" onmouseover="alert(1)">z</a>');
   assert.doesNotMatch(nested.html, /onmouseover|javascript:/);
   for (const [, attrs] of nested.html.matchAll(/<a\b([^>]*)>/g)) assert.match(attrs, /^ href="https?:[^"]*"$/);
-  // одинокий закрывающий тег с атрибутами — просто </a>
+  // a lone closing tag with attributes — just </a>
   assert.equal(tgRich('x</a onclick="1">').html, "x</a>");
-  // незакрытый <a> с нормальным адресом остаётся ссылкой, но только с href
+  // an unclosed <a> with a normal address stays a link, but only with href
   assert.equal(tgRich('<a href="https://ok.example/p" class="x">text').html, '<a href="https://ok.example/p">text');
 });
 

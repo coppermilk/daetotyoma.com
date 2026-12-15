@@ -1,12 +1,12 @@
-// Сети дата-центров по номеру автономной системы (ASN): переход оттуда — робот (bot=1), даже с языком и браузерным User-Agent.
-// Сканеры, загрузчики ссылок и прокси предпросмотра живут на серверах хостингов и облаков; люди с телефона приходят из сетей
-// операторов. Выборка clicks 20–25.11.2026 (1000 строк): из 461 «перехода людей» 339 — из сетей ниже (#420, №105).
-// Номер — из request.cf.asn; имя в комментарии — cf.asOrganization из тех же строк clicks (Cloudflare берёт его из реестров RIR).
-// Сеть, которую по номеру не закрыть (транзит, где и обычные клиенты), — по имени организации: HOSTING_ORGS.
-// Не входят: сети операторов связи и домашних провайдеров, Cloudflare (WARP) и Akamai 36183 (iCloud Private Relay) — за ними люди.
-// Тест — tests/bots.test.mjs; описание поля `bot` — README воркера.
+// Data-centre networks by autonomous system number (ASN): a click from there is a robot (bot=1), even with a language and a browser User-Agent.
+// Scanners, link fetchers and preview proxies live on hosting and cloud servers; people on phones come from carrier
+// networks. In a sample of 1000 clicks rows, 339 of 461 "human clicks" came from the networks below.
+// The number is from request.cf.asn; the name in the comment is cf.asOrganization from the same clicks rows (Cloudflare takes it from the RIR registries).
+// A network that cannot be closed by number (transit that ordinary clients also use) — by organisation name: HOSTING_ORGS.
+// Not included: carrier and home ISP networks, Cloudflare (WARP) and Akamai 36183 (iCloud Private Relay) — people are behind them.
+// Test — tests/bots.test.mjs; the `bot` field is described in the worker README.
 export const HOSTING_ASNS = new Set([
-  // облака
+  // clouds
   16509,
   14618, // Amazon (AWS)
   8075, // Microsoft (Azure)
@@ -19,7 +19,7 @@ export const HOSTING_ASNS = new Set([
   45090, // Tencent Cloud
   135377,
   58466, // UCloud
-  // хостинги и выделенные серверы
+  // hosting and dedicated servers
   14061, // DigitalOcean
   16276, // OVH
   24940,
@@ -59,21 +59,21 @@ export const HOSTING_ASNS = new Set([
   202448, // MVPS LTD
   34343, // Eweka
   400529, // Infraly
-  // сканеры интернета и прокси предпросмотра
+  // internet scanners and preview proxies
   211298, // Driftnet
   398324, // Censys
   209334, // Modat
   213412, // ONYPHE
   209366, // SEMrush
-  32934, // Meta (загрузчик ссылок)
-  62041, // Telegram (предпросмотр ссылок)
+  32934, // Meta (link fetcher)
+  62041, // Telegram (link preview)
 ]);
 
-// Подстроки имени сети (cf.asOrganization, без учёта регистра). AS3356 — транзит Lumen: номер общий с обычными клиентами,
-// а сканер приходит под именем «Palo Alto Networks, Inc» (Chrome 79/83, Даллас, 5 переходов за 11 с 26.11.2026, #564, №130).
+// Network name substrings (cf.asOrganization, case-insensitive). AS3356 is Lumen transit: the number is shared with ordinary clients,
+// but the scanner comes under the name "Palo Alto Networks, Inc" (Chrome 79/83, Dallas, 5 clicks in 11 s).
 export const HOSTING_ORGS = ["palo alto networks"];
 
-/** true — сеть хостинга, облака или сканера: по номеру (cf.asn) или по имени (cf.asOrganization); пустые — нет (решают другие правила). */
+/** true — a hosting, cloud or scanner network: by number (cf.asn) or by name (cf.asOrganization); empty ones — no (other rules decide). */
 export const hostingNet = (asn, org) => {
   if (HOSTING_ASNS.has(Number(asn))) return true;
   const name = String(org ?? "").toLowerCase();

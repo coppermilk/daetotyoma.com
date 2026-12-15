@@ -1,5 +1,5 @@
-// Замок перебора воркера go (workers/go/src/gate.mjs) на настоящем SQLite: ключ счётчика — IP у людей и зона сайта
-// у его подзапросов (CF-Worker), чтобы чужие воркеры с общего адреса Cloudflare не запирали админку и MCP (#188, #189).
+// The go worker's brute-force lock (workers/go/src/gate.mjs) on real SQLite: the counter key is the IP for people and the site's
+// zone for its subrequests (CF-Worker), so other workers on a shared Cloudflare address do not lock the admin and MCP.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gate, failKey, isCloudflareIp, FAIL_LIMIT, LOCK_SECONDS, AUTH_FAIL_SCHEMA } from "../workers/go/src/gate.mjs";
@@ -23,7 +23,7 @@ async function freshEnv() {
   return env;
 }
 
-const POOL_IP = "172.70.1.1"; // общий исходящий адрес Cloudflare (пример, 172.64.0.0/13)
+const POOL_IP = "172.70.1.1"; // a shared Cloudflare egress address (example, 172.64.0.0/13)
 const GOOD = "Basic " + btoa("admin:right"),
   BAD = "Basic " + btoa("admin:wrong");
 const req = (auth, worker, ip = POOL_IP) =>
@@ -53,7 +53,7 @@ test(
     for (let i = 0; i < FAIL_LIMIT; i++) await gate(env, req(BAD), check, { now: NOW });
     assert.deepEqual(await gate(env, req(BAD), check, { now: NOW + 1 }), { locked: true }, "адрес пула заперт");
     assert.deepEqual(await gate(env, req(GOOD, LINK_DOMAIN), check, { now: NOW + 2 }), { ok: true }, "сайт проходит");
-    // чужой воркер с того же адреса (своя зона в CF-Worker) — по-прежнему под замком IP
+    // another worker from the same address (its own zone in CF-Worker) — still under the IP lock
     assert.deepEqual(await gate(env, req(GOOD, "someone-else.dev"), check, { now: NOW + 3 }), { locked: true });
   },
 );
@@ -110,7 +110,7 @@ test("IPv4 на границах диапазонов", () => {
   assert.equal(isCloudflareIp("104.16.0.0"), true);
   assert.equal(isCloudflareIp("104.23.255.255"), true);
   assert.equal(isCloudflareIp("104.15.255.255"), false);
-  // 104.24.0.0/14 = 104.24.0.0–104.27.255.255 (WARP 104.28.x — уже за ним, в 104.28 не входит ни один диапазон)
+  // 104.24.0.0/14 = 104.24.0.0–104.27.255.255 (WARP 104.28.x is beyond it; no range covers 104.28)
   assert.equal(isCloudflareIp("104.27.255.255"), true);
   assert.equal(isCloudflareIp("104.28.0.1"), false);
   // 162.158.0.0/15 = 162.158.0.0–162.159.255.255

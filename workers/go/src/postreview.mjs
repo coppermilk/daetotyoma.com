@@ -1,18 +1,18 @@
-// Согласование автопоста без доски (решение Тёмы #1851/#1852, задача №404). Юзербот minion2 кладёт свои черновики постов в
-// outbox/post-drafts.json, nas-update пересылает файл во входящие (вид post-drafts, inbox.mjs): последнее сообщение вида — все
-// черновики, которые сейчас ждут. Решение «да» или «нет» пишет audience-head или Тёма (POST_APPROVERS) командой post_approve;
-// оно ложится сюда вместе с копией текста черновика и больше не меняется. Публичный фид /post-approvals.json (функция Pages)
-// отдаёт юзерботу согласованные тексты; юзербот публикует свой черновик, только если текст в фиде совпал с его текстом знак в знак.
+// Autopost approval without the board. The minion2 userbot puts its post drafts into
+// outbox/post-drafts.json, nas-update forwards the file to the inbox (kind post-drafts, inbox.mjs): the latest message of the kind is all
+// drafts waiting right now. The "yes" or "no" decision is written by audience-head or Tyoma (POST_APPROVERS) with the post_approve command;
+// it is stored here together with a copy of the draft text and never changes. The public feed /post-approvals.json (a Pages function)
+// gives the userbot the approved texts; the userbot publishes its draft only if the text in the feed matches its own character for character.
 import { messageHistory } from "./inbox.mjs";
 import { mayAct } from "./grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
 export const DRAFTS_KIND = "post-drafts";
-/** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
+/** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
 export const POST_APPROVERS = ["admin", "audience-head"];
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
-/** Сколько последних решений отдаёт чтение: черновиков в файле не больше DRAFTS_MAX, запас — на опоздавший фид. */
+/** How many latest decisions a read returns: the file holds at most DRAFTS_MAX drafts, the headroom is for a late feed. */
 export const DECIDED_LIMIT = 100;
 
 export const POST_REVIEW_SCHEMA = [
@@ -33,7 +33,7 @@ const oneLine = (s, n) =>
     .trim()
     .slice(0, n);
 
-/** Последнее сообщение вида post-drafts: { received_at, drafts, published } или null, если юзербот ещё не присылал. */
+/** The latest post-drafts message: { received_at, drafts, published } or null if the userbot has not sent one yet. */
 export async function latestDrafts(env) {
   const [last] = await messageHistory(env, DRAFTS_KIND, 1);
   return last ? { received_at: last.received_at, drafts: last.body.drafts, published: last.body.published } : null;
@@ -49,8 +49,8 @@ async function decisions(env) {
   ).results;
 }
 
-/** Черновики со статусом: pending — ждёт решения, yes / no — решено, published — юзербот сообщил, что пост вышел.
- *  decided — последние решения целиком: текст в них — копия, сделанная в миг решения, из неё строится публичный фид. */
+/** Drafts with status: pending — waits for a decision, yes / no — decided, published — the userbot reported the post went out.
+ *  decided — the latest decisions in full: the text in them is a copy made at the moment of the decision, the public feed is built from it. */
 export function draftsModel(latest, decided) {
   const byId = new Map(decided.map((d) => [d.id, d]));
   const posted = new Map((latest?.published || []).map((p) => [p.id, p.posts]));
@@ -68,8 +68,8 @@ export function draftsModel(latest, decided) {
   };
 }
 
-/** Решение по черновику: проверки по порядку — кто, что, есть ли такой черновик сейчас, не решён ли он уже. Отказ — код и
- *  параметры (shared/refusal.mjs); три первые причины — те же, что у автопоста, и коды у них его (tgposts). */
+/** A decision on a draft: checks in order — who, what, does such a draft exist now, has it been decided already. A refusal is a code and
+ *  parameters (shared/refusal.mjs); the first three reasons are the same as for the autopost, and their codes are its own (tgposts). */
 export async function decide(env, input) {
   const by = String(input?.actor_id ?? "");
   if (!(POST_APPROVERS.includes(by) || (await mayAct(env, by, "post_approve", { scope: "all" })).ok))
@@ -92,7 +92,7 @@ export async function decide(env, input) {
         : refuse("postreview.draft_not_found", { id, received_at: latest.received_at })),
     };
   const at = new Date().toISOString();
-  // INSERT … ON CONFLICT DO NOTHING: решение одно и окончательное, параллельный второй ответ его не перепишет
+  // INSERT … ON CONFLICT DO NOTHING: there is one final decision, a parallel second answer does not overwrite it
   const saved = await env.DB.prepare(
     `INSERT INTO post_reviews (id, title, text, verdict, reason, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT (id) DO NOTHING RETURNING *`,
@@ -114,7 +114,7 @@ export async function decide(env, input) {
   return { status: 201, review: saved };
 }
 
-/** Маршруты /api/post-reviews: GET — черновики со статусом и решения; POST { id, verdict, reason, actor_id } — решение. Доступ — api(). */
+/** Routes /api/post-reviews: GET — drafts with status and decisions; POST { id, verdict, reason, actor_id } — a decision. Access — api(). */
 export async function handlePostReviews(request, env) {
   if (request.method === "GET") return json(draftsModel(await latestDrafts(env), await decisions(env)));
   if (request.method !== "POST") return json({ error: "method" }, 405);

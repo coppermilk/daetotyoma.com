@@ -1,5 +1,5 @@
-// Модель роли-агента Actions: выпадающий список в карточке роли (default и разрешённые маршруты), проверка списка в команде team_wake,
-// сразу выставленная модель в воркере go (без задачи Тёме), маршрут шлюза с косой чертой как допустимое имя. Запуск: npm test.
+// The model of an Actions agent role: a dropdown in the role card (default and allowed routes), the list check in the team_wake
+// command, the model set at once in the go worker (no task for Tyoma), a gateway route with a slash as an allowed name. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -130,19 +130,19 @@ test("воркер go: applied — модель сразу выставлена,
     model: "cloudflare/dynamic/haiku",
     applied: true,
     actor_id: "lead-site",
-    reason: "Тесты три запуска подряд красные",
+    reason: "Tests red three runs in a row",
   });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model, "cloudflare/dynamic/haiku");
   assert.equal(a.body.role.model_waits, false, "щелчок в рутине не нужен");
   assert.equal(a.body.owner_task, undefined);
   assert.equal(
-    (await post({ model: "", applied: true, actor_id: "lead-site", reason: "Тесты три запуска подряд красные" })).body
-      .role.model_waits,
+    (await post({ model: "", applied: true, actor_id: "lead-site", reason: "Tests red three runs in a row" })).body.role
+      .model_waits,
     false,
     "default снимает без ожидания",
   );
-  const b = await post({ model: "Model X", actor_id: "lead-site", reason: "Тесты три запуска подряд красные" });
+  const b = await post({ model: "Model X", actor_id: "lead-site", reason: "Tests red three runs in a row" });
   assert.equal(b.body.role.model_waits, true, "без applied — как раньше");
   assert.ok(b.body.owner_task?.task_no);
 });

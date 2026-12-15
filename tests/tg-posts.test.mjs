@@ -1,5 +1,5 @@
-// Автопост канала без пинг-понга (№421): готовый пост собирает сайт (shared/tgpost.mjs), ждёт «да» audience-head или Тёмы
-// (workers/go/src/tgposts.mjs), юзербот minion2 читает согласованное из публичного /post-approvals.json. Запуск: npm test.
+// Channel autopost without ping-pong: the site builds the ready post (shared/tgpost.mjs), it waits for "yes" from audience-head
+// or Tyoma (workers/go/src/tgposts.mjs), the userbot minion2 reads what was approved from the public /post-approvals.json. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -50,7 +50,7 @@ const skip = sqlite ? false : "в этой версии Node нет node:sqlite"
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
-  T0 = Date.parse("2026-12-03T16:30:00Z");
+  T0 = Date.parse("2026-12-02T16:30:00Z");
 const OLD = {
   id: "old1111",
   title: "Старый ролик",
@@ -64,9 +64,9 @@ const NEW = {
   links: { tiktok: "https://tiktok.daetotyoma.com/kot", youtube: "https://youtube.daetotyoma.com/kot" },
 };
 const BASIS = "образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет";
-const first = () => 0; // «случайность» тестов: всегда первый из свободных
+const first = () => 0; // the tests' "randomness": always the first free one
 
-/** Воркер go понарошку: фид постов сайта и фид канала — из переменных теста. */
+/** A pretend go worker: the site's post feed and the channel feed come from test variables. */
 async function stack() {
   const env = await migratedEnv();
   const state = {
@@ -124,7 +124,7 @@ test("сборка: заголовок, под ним строка ссылок 
   const picks = drawPicks([], first);
   const text = composePost(NEW, picks);
   const lines = text.split("\n");
-  // решение Тёмы 08.12.2026: вид поста — по образцу, прежний стиль канала не сохраняется
+  // the post's look follows the template; the channel's old style is not kept
   assert.equal(
     lines[0],
     "Кот &amp; &lt;пылесос&gt;",
@@ -233,7 +233,7 @@ test(
           .error,
         /нет среди ждущих/,
       );
-      // сеть вышла позже, до решения: пост пересобран с теми же фразой и эмодзи, старый rev больше не годится
+      // a network came out later, before the decision: the post is rebuilt with the same phrase and emoji, the old rev no longer works
       state.posts = [{ ...NEW, links: { ...NEW.links, instagram: "https://instagram.daetotyoma.com/kot" } }, OLD];
       assert.deepEqual((await tick(T0 + 2 * H)).sync.updated, [NEW.id]);
       assert.match(
@@ -254,7 +254,7 @@ test(
         (await run("post_approve", await as(pages, "admin"), { id: NEW.id, verdict: "no", reason: "передумал" })).error,
         /уже решено: yes/,
       );
-      // после «да» пост заморожен: новая сеть его не меняет (её допишет движок grid юзербота)
+      // after "yes" the post is frozen: a new network does not change it (the userbot's grid engine adds it)
       state.posts = [
         {
           ...NEW,
@@ -298,7 +298,7 @@ test("«нет» с причиной: пост не выйдет, в публи�
   });
 });
 
-/** Пост NEW со «да» audience-head: общий старт тестов отзыва. */
+/** Post NEW with "yes" from audience-head: the shared start of the revoke tests. */
 async function approved() {
   const st = await stack();
   await st.tick(T0);
@@ -364,7 +364,7 @@ test(
       const note = notes(env).find((n) => n.ref === `tg-post-revoked:${NEW.id}`);
       assert.ok(note && note.tags.includes("для-audience-head"), "заметка согласующему");
       assert.match(note.text, /отозвано/);
-      // «нет» окончательное: ни второй отзыв, ни новое решение
+      // "no" is final: neither a second revoke nor a new decision
       assert.match(
         (await run("post_revoke", await as(pages, "admin"), { id: NEW.id, reason: "ещё раз" })).error,
         /нет «да» \(статус no\)/,
@@ -409,7 +409,7 @@ test(
     const { env, state, tick, go, pages } = await approved();
     await withGo(go, async () => {
       const ah = await as(pages, "audience-head");
-      // 1. пост уже в снимке канала, а сверка (крон) его ещё не отметила
+      // 1. the post is already in the channel snapshot, but the check (cron) has not marked it yet
       state.channel = {
         fetched_at: new Date(T0 + 2 * H).toISOString(),
         posts: [{ id: 1201, date: "2026-12-04T17:05:00Z", links: [{ href: NEW.links.youtube }] }],
@@ -422,14 +422,14 @@ test(
         [NEW.id],
         "из фида ничего не ушло",
       );
-      // 2. сверка отметила выход: отказ без обращения к каналу (published_at)
+      // 2. the check marked the publication: a refusal without asking the channel (published_at)
       assert.deepEqual((await tick(T0 + 3 * H)).channel.published, [NEW.id]);
       state.channelStatus = 500;
       assert.match((await run("post_revoke", ah, { id: NEW.id, reason: "ролик старый" })).error, /уже вышел в канал/);
       const done = (await run("post_drafts", ah)).data.decided[0];
       assert.deepEqual([done.status, done.posts], ["published", [1201]], "вышедший пост остаётся published");
     });
-    // 3. «да» ещё не вышло, а снимка канала нет — вслепую не отзываем
+    // 3. "yes" has not been published yet and there is no channel snapshot — no blind revoke
     const second = await approved();
     second.state.channelStatus = 500;
     await withGo(second.go, async () => {
@@ -449,7 +449,7 @@ test(
   { skip },
   async () => {
     const { env, state, go, pages } = await approved();
-    // пост «выходит» ровно пока отзыв читает снимок канала
+    // the post is "being published" exactly while the revoke reads the channel snapshot
     const channel = { fetched_at: new Date(T0 + 2 * H).toISOString() };
     Object.defineProperty(channel, "posts", {
       enumerable: true,
@@ -491,7 +491,7 @@ test(
       env.DB.raw.prepare("SELECT decided_at FROM tg_posts WHERE id = ?").get(NEW.id).decided_at,
     );
     const model = async () => withGo(go, async () => (await run("post_drafts", await as(pages, "admin"))).data);
-    // снимок канала свежее «да» меньше чем на 6 ч — рано судить, сколько бы ни прошло по часам (замечание architect №2, #1960)
+    // the channel snapshot is less than 6 h newer than "yes" — too early to judge, however much clock time has passed
     state.channel = { fetched_at: new Date(approvedAt + H).toISOString(), posts: [] };
     assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel, { published: [], stuck: [] });
     const early = await model();
@@ -500,7 +500,7 @@ test(
       ["yes", 1, 0],
       "«да» 7 ч назад, снимок старый — ждёт выхода, не stuck",
     );
-    // снимок позже 6 ч, поста нет — заметка, одна на пост
+    // the snapshot is more than 6 h later, no post — a note, one per post
     state.channel = {
       fetched_at: new Date(approvedAt + STUCK_MS + H).toISOString(),
       posts: [{ id: 1200, date: "2026-12-03T10:00:00Z", links: [{ href: "https://tiktok.daetotyoma.com/drugoy" }] }],
@@ -514,7 +514,7 @@ test(
       ["stuck", 1, 0],
       "снимок позже 6 ч после «да», поста нет — stuck",
     );
-    // пост появился в канале
+    // the post appeared in the channel
     state.channel.posts.push({
       id: 1201,
       date: "2026-12-04T17:05:00Z",
@@ -541,7 +541,7 @@ test(
     const ins = env.DB.raw.prepare(
       "INSERT INTO tg_posts (id, title, text, links, status, by, created_at, decided_at) VALUES (?, 't', 'x', ?, 'yes', 'admin', ?, ?)",
     );
-    // собран раньше всех, согласован позже всех; новее него — больше постов, чем держит фид
+    // built first of all, approved last of all; newer than it — more posts than the feed holds
     ins.run("late", JSON.stringify({ tiktok: "https://tiktok.daetotyoma.com/late" }), at(-H), at(2 * H));
     for (let i = 0; i < FEED_LIMIT; i++)
       ins.run(`p${i}`, JSON.stringify({ tiktok: `https://tiktok.daetotyoma.com/p${i}` }), at(i * 1000), at(i * 1000));
@@ -552,7 +552,7 @@ test(
         [FEED_LIMIT, "p0", false],
         "сначала давно согласованные",
       );
-      // первые два вышли в канал: из фида уходят, очередь доходит до поздно согласованного
+      // the first two were published in the channel: they leave the feed, the queue reaches the late-approved one
       state.channel = {
         fetched_at: at(3 * H),
         posts: [0, 1].map((i) => ({
@@ -614,7 +614,7 @@ test(
     } finally {
       console.error = orig;
     }
-    // причина в журнале — код отказа и его параметры (фид ответил, но не 200)
+    // the reason in the log is the refusal code and its params (the feed answered, but not 200)
     assert.ok(logged.some((l) => l.includes('автопост: фид постов: tgposts.posts_feed_status {"status":502}')));
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM tg_posts").get().n, 1);
   },
@@ -696,7 +696,7 @@ test(
       });
       assert.equal(done.ok, true, done.error);
       const line = done.data.draft.text.split("\n")[0];
-      // текст блоками (слова Тёмы 08.12.2026): первая строка — заголовок, вторая — тело; сайт ничего не добавляет (решение Тёмы 10.12.2026)
+      // text in blocks: the first line is the title, the second the body; the site adds nothing
       assert.equal(line, "вышло: &lt;я&gt; &amp; кот", "первая строка — заголовок автора, разметка экранирована");
       assert.notEqual(done.data.draft.rev, draft.rev);
       assert.deepEqual(
@@ -704,7 +704,7 @@ test(
         ["вышло: &lt;я&gt; &amp; кот", "вторая строка"],
         "пост — ровно текст автора, строку ссылок сайт не ставит",
       );
-      // опоздавшая сеть: текст автора не меняется — сайт ничего к нему не добавляет, rev тот же
+      // a late network: the author's text does not change — the site adds nothing to it, rev is the same
       state.posts = [{ ...NEW, links: { ...NEW.links, instagram: "https://instagram.daetotyoma.com/kot" } }, OLD];
       await tick(T0 + 2 * H);
       const [fresh] = (await run("post_drafts", ah)).data.drafts;
@@ -738,7 +738,7 @@ test("пост целиком помещается в подпись к обло
 const PREMIUM = '<tg-emoji emoji-id="5413397065008981625">🤭</tg-emoji>';
 
 test("строка автора: эмодзи только из набора, без ⬇️ и тегов не по форме", () => {
-  // отказ правила — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a rule refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   const hint = { token: "{eN}", example: "{e3}" };
   assert.deepEqual(checkAuthorLine(`${PREMIUM} новый скетч, смотри где удобно`).errors, []);
   assert.deepEqual(checkAuthorLine("🤭 новый скетч").errors[0], {
@@ -876,7 +876,7 @@ test(
   },
 );
 
-// ---------- опросы (эпик №501, задача №518) ----------
+// ---------- polls ----------
 const Q = {
   question: "Какой скетч снять следующим?",
   options: ["Про соседа", "Про курьера", "Про отпуск"],
@@ -889,7 +889,7 @@ test("опрос, правила кодом: вопрос 1–255 знаков �
   assert.deepEqual(ok.errors, []);
   assert.deepEqual(ok.poll, { question: Q.question, options: Q.options });
   assert.equal(ok.basis, BASIS);
-  // отказы — коды с параметрами (shared/refusal.mjs), каждый своей причиной; фразы по ним собирает сайт
+  // refusals are codes with params (shared/refusal.mjs), each with its own reason; the site builds the phrases from them
   const bad = (patch) => checkPoll({ ...Q, ...patch }).errors;
   const one = (error, params = {}) => [{ error, params }];
   assert.deepEqual(bad({ question: "  " }), one("tgpoll.question_required"));
@@ -983,7 +983,7 @@ test(
       );
       assert.equal(draft.rev, revOf(canonicalPoll(Q)));
       assert.match(made.summary ?? "", /./);
-      // в post_drafts опрос и пост о ролике рядом; счётчики общие
+      // in post_drafts a poll and a video post sit side by side; the counters are shared
       const d = (await run("post_drafts", await as(pages, "audience-head"))).data;
       assert.deepEqual(
         d.drafts.map((x) => [x.kind, x.title]).sort(),
@@ -994,13 +994,13 @@ test(
       );
       assert.equal(d.counts.pending, 2);
       assert.deepEqual((await feed(pages)).body.posts, [], "ждущий опрос в публичный фид не попадает");
-      // заметка согласующему (создал Тёма — будильник идёт)
+      // a note to the approver (Tyoma created it — the wake goes)
       const n = notes(env).filter((x) => x.ref === `tg-post:${draft.id}`);
       assert.equal(n.length, 1);
       assert.ok(
         n[0].tags.includes("для-audience-head") && n[0].text.includes(draft.id) && n[0].text.includes(Q.question),
       );
-      // решение — те же правила, что у поста: только свои, «да» на rev, одно и окончательное
+      // the decision follows the same rules as for a post: only one's own, "yes" on rev, one and final
       assert.match(
         (await run("post_approve", await as(pages, "site-lead"), { id: draft.id, verdict: "yes", rev: draft.rev }))
           .error,
@@ -1096,12 +1096,12 @@ test(
       assert.match((await at(4.5, () => make(4))).error, /не больше 3 опросов за семь дней/);
       assert.equal(POLLS_PER_WEEK, 3);
       assert.equal((await at(8.5, () => make(4))).ok, true, "первый опрос ушёл из недели");
-      // отклонённый опрос ни повтор, ни лимит: исправленный вопрос ставится сразу
+      // a rejected poll is neither a repeat nor counted in the limit: a corrected question is set at once
       const last = env.DB.raw.prepare("SELECT id FROM tg_posts WHERE kind = 'poll' ORDER BY created_at DESC").get().id;
       await run("post_approve", ah, { id: last, verdict: "no", reason: "вопрос с опечаткой" });
       const again = await at(8.6, () => make(4, { question: "Вопрос номер 4, поправленный?" }));
       assert.equal(again.ok, true, again.error);
-      // за 30 дней вопрос забыт
+      // after 30 days the question is forgotten
       assert.equal((await at(40, () => make(1))).ok, true, "вопрос из прошлого месяца можно повторить");
       assert.equal(DUPLICATE_DAYS, 30);
     });
@@ -1143,7 +1143,7 @@ test(
         env.DB.raw.prepare("SELECT decided_at FROM tg_posts WHERE id = ?").get(made.id).decided_at,
       );
       const model = async () => (await run("post_drafts", ah)).data;
-      // снимок канала позже 6 ч, а опроса в нём нет (чужой пост с другим текстом)
+      // the channel snapshot is more than 6 h later, and the poll is not in it (another post with different text)
       state.channel = {
         fetched_at: new Date(approvedAt + STUCK_MS + H).toISOString(),
         posts: [{ id: 1, date: new Date(approvedAt + H).toISOString(), text: "другой пост", links: [] }],
@@ -1151,7 +1151,7 @@ test(
       assert.deepEqual((await tick(approvedAt + STUCK_MS + H)).channel.stuck, [`tg-post-stuck:${made.id}`]);
       assert.equal((await model()).decided[0].status, "stuck");
       assert.ok(notes(env).some((n) => n.ref === `tg-post-stuck:${made.id}` && n.text.includes(Q.question)));
-      // пост канала с таким же вопросом, но вышедший ДО «да», — не он
+      // a channel post with the same question but published BEFORE "yes" — not it
       state.channel.posts.push({
         id: 2,
         date: new Date(approvedAt - 10 * D).toISOString(),
@@ -1159,7 +1159,7 @@ test(
         links: [],
       });
       assert.deepEqual((await tick(approvedAt + STUCK_MS + 2 * H)).channel.published, []);
-      // блок опроса (poll.question) после «да» — вышел
+      // a poll block (poll.question) after "yes" — published
       state.channel.posts.push({
         id: 1501,
         date: new Date(approvedAt + 2 * H).toISOString(),
@@ -1241,7 +1241,7 @@ test(
         (await run("post_archive", await as(pages, "admin"), { id: OLD.id, basis: ARCHIVE_BASIS })).error,
         /статус pending/,
       );
-      // обычный путь: своя строка и «да» на новый rev; в публичный фид — только после «да»
+      // the normal path: its own line and "yes" on the new rev; into the public feed — only after "yes"
       const t = await run("post_text", await as(pages, "audience-head"), {
         id: OLD.id,
         rev: d.drafts[0].rev,
@@ -1280,11 +1280,11 @@ test(
     await tick(T0);
     await withGo(go, async () => {
       const ah = await as(pages, "audience-head");
-      // ролик пропал из фида — собирать нечего
+      // the video left the feed — nothing to build
       state.posts = [OLD2];
       assert.match((await run("post_archive", ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error, /нет в фиде постов/);
       state.posts = [OLD2, OLD];
-      // ссылка уже в посте канала — ролик вышел
+      // the link is already in a channel post — the video was published
       state.channel = {
         fetched_at: new Date(T0).toISOString(),
         posts: [{ id: 77, date: new Date(T0).toISOString(), links: [{ href: OLD.links.tiktok }] }],
@@ -1293,7 +1293,7 @@ test(
         (await run("post_archive", ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error,
         /уже в посте канала 77/,
       );
-      // снимок канала недоступен — вслепую не собираем
+      // the channel snapshot is unavailable — no blind build
       state.channelStatus = 503;
       assert.match(
         (await run("post_archive", ah, { id: OLD.id, basis: ARCHIVE_BASIS })).error,
@@ -1307,7 +1307,7 @@ test(
         /фид роликов сайта недоступен/,
       );
       state.postsStatus = 200;
-      // первый из архива проходит, второй в те же сутки — 429; отклонённый первый лимит снимает
+      // the first from the archive passes, a second the same day — 429; a rejected first lifts the limit
       assert.equal((await run("post_archive", ah, { id: OLD.id, basis: ARCHIVE_BASIS })).ok, true);
       assert.match(
         (await run("post_archive", ah, { id: OLD2.id, basis: ARCHIVE_BASIS })).error,
@@ -1319,7 +1319,7 @@ test(
         true,
       );
       assert.equal((await run("post_archive", ah, { id: OLD2.id, basis: ARCHIVE_BASIS })).ok, true);
-      // «да» в те же сутки лимит держит: второй baseline не из чего собирать, а собранный обходом ролик — не из архива
+      // "yes" the same day holds the limit: there is nothing to build a second baseline from, and a video built by the sweep is not from the archive
       const [d2] = (await run("post_drafts", ah)).data.drafts;
       assert.equal((await run("post_approve", ah, { id: OLD2.id, verdict: "yes", rev: d2.rev })).ok, true);
       state.posts = [NEW, OLD2, OLD];
@@ -1357,7 +1357,7 @@ test(
   },
 );
 
-// ---------- текстовый пост без ролика (задача №532) ----------
+// ---------- a text post without a video ----------
 const OWN = "тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге";
 
 test(
@@ -1427,7 +1427,7 @@ test(
       assert.equal(yes.ok, true, yes.error);
       const [item] = (await feed(pages)).body.posts;
       assert.deepEqual([item.id, item.text, item.links, item.cover], [draft.id, draft.text, {}, null]);
-      // сверка: пост канала с тем же текстом (эмодзи и пробелы в снимке другие) — вышел
+      // the check: a channel post with the same text (emoji and spaces differ in the snapshot) — published
       state.channel = {
         fetched_at: new Date(T0 + 2 * H).toISOString(),
         posts: [
@@ -1491,7 +1491,7 @@ test(
       });
       assert.equal(bad.ok, false);
       assert.match(bad.error, /длину ролика в тексте не пишем \(60 секунд\)/);
-      // слова названия («Кот», «пылесос») — можно: название ролика сказал сам Тёма, это не пересказ
+      // words of the title («Кот», «пылесос») are allowed: Tyoma himself named the video, this is not a retelling
       const good = await run("post_text", ah, {
         id: NEW.id,
         rev: draft.rev,
@@ -1581,7 +1581,7 @@ test(
       assert.equal(bad.ok, false);
       assert.match(bad.error, /https:\/\/evil\.example\/x — не из ссылок этого ролика/);
       assert.match(bad.error, /https:\/\/t\.me\/other — не из ссылок этого ролика/);
-      // адреса ссылок в лимит знаков не идут: читатель видит подписи
+      // link addresses do not count toward the character limit: the reader sees the captions
       const wide = `${"я".repeat(AUTHOR_TEXT_LIMIT - 20)}\n[TikTok](${tiktok}) [YouTube](${youtube})`;
       assert.equal(
         (await run("post_text", ah, { id: NEW.id, rev: done.data.draft.rev, text: wide, basis: BASIS })).ok,

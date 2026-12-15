@@ -1,6 +1,7 @@
-// Вкладка «Права» карточки роли (эпик №496, часть 3, дизайн №2367): выданные разрешения, форма «выдать», «снять» с причиной и журнал.
-// Единственное место, где разрешения пишутся: страница под паролем Тёмы шлёт POST /api/grants воркера go с actor_id admin. Команды
-// реестра для выдачи нет нарочно (AGENTS.md, правило 11): роль не должна уметь выдать права себе. Правила — shared/grants.mjs.
+// The «Rights» tab of the role card: granted permissions, the «grant» form, «revoke» with a reason and the log.
+// The only place permissions are written: the page under Tyoma's password sends POST /api/grants to the go worker with actor_id admin.
+// There is deliberately no registry command for granting (AGENTS.md, rule 11): a role must not be able to grant rights to itself.
+// Rules — shared/grants.mjs.
 import { esc, when, call, goUrl, workerProblem, GO_NAME } from "./html.mjs";
 import { st, alertBox, empty } from "./components.mjs";
 import { fld, select } from "./org.mjs";
@@ -13,7 +14,7 @@ const SCOPE_WORDS = { own: "grants.scopeOwn", dept: "grants.scopeDept", all: "gr
 const scopeWord = (s) => (Object.hasOwn(SCOPE_WORDS, s) ? t(SCOPE_WORDS[s]) : s);
 const gmt = (iso) => (iso ? when(iso) : "—");
 
-/** Выданное сейчас и журнал роли из воркера go: { grants, log } или { error }. Истёкшие остаются в списке с пометкой, пока их не сняли. */
+/** The current grants and the role's log from the go worker: { grants, log } or { error }. Expired ones stay in the list with a mark until removed. */
 export async function loadGrants(env, roleId) {
   const [now, log] = await Promise.all([
     call(env, `${goUrl(env)}/api/grants?role=${encodeURIComponent(roleId)}`),
@@ -26,7 +27,7 @@ export async function loadGrants(env, roleId) {
   };
 }
 
-/** Записать выдачу или снятие: только со страницы под паролем. Возвращает { ok, text }. */
+/** Write a grant or a revocation: only from the page under the password. Returns { ok, text }. */
 export async function writeGrant(env, roleId, op, f) {
   const body = {
     op,
@@ -38,7 +39,7 @@ export async function writeGrant(env, roleId, op, f) {
   if (op === "grant") {
     body.scope = String(f.scope ?? "");
     const until = String(f.expires_at ?? "").trim();
-    if (until) body.expires_at = /^\d{4}-\d{2}-\d{2}$/.test(until) ? `${until}T23:59:59+01:00` : until; // дата без времени — до конца этого дня по Вене
+    if (until) body.expires_at = /^\d{4}-\d{2}-\d{2}$/.test(until) ? `${until}T23:59:59+01:00` : until; // a date without a time — until the end of that day in Vienna
     body.note = String(f.note ?? "");
   }
   const r = await call(env, `${goUrl(env)}/api/grants`, {
@@ -79,7 +80,7 @@ ${fld(t("grants.note"), '<input name="note" maxlength="200">')}
 <button type="submit">${t("grants.grant")}</button></form>`;
 }
 
-/** Содержимое вкладки «Права». data — результат loadGrants (null — не загружалось). Выдача поверх прав по умолчанию; запретное и пауза сильнее. */
+/** Contents of the «Rights» tab. data — the loadGrants result (null — not loaded). A grant is on top of the default rights; forbidden and pause win. */
 export function rightsTab({ r, base, data, now = Date.now() }) {
   if (!data) return "";
   if (data.error) return alertBox("bad", t("grants.notLoaded"), esc(data.error));

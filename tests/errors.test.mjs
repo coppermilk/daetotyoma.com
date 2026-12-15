@@ -31,7 +31,7 @@ const sources = fs
   .map((f) => [f, fs.readFileSync(new URL(f, DIR), "utf8")]);
 
 test('в командах нет отказов одной фразой: fail("…") не осталось, отказ — код и параметры', () => {
-  // errors.mjs только рассказывает о прежнем fail("…") в комментарии
+  // errors.mjs only mentions the old fail("…") in a comment
   const left = sources.flatMap(([f, src]) =>
     f === "errors.mjs"
       ? []
@@ -84,7 +84,7 @@ test("воркер не ответил как надо: код причины, �
     assert.equal(f.error, workerProblem(r, GO_NAME), "фраза — та же, что у workerProblem");
     assert.deepEqual(f.params, { worker: "go", status: r.status });
   }
-  // правило доски: воркер ответил 400 со своим текстом — команда отдаёт его как есть
+  // a board rule: the worker answered 400 with its own text — the command returns it as is
   const refused = fromGo({ ok: false, status: 400, data: { error: "Задача без срока" } });
   assert.deepEqual(
     { code: refused.code, error: refused.error, params: refused.params },
@@ -95,7 +95,7 @@ test("воркер не ответил как надо: код причины, �
     },
   );
   assert.equal(workerRefused("go", { status: 409, data: { error: "занято" } }).error, "занято");
-  // а 401 и лимиты — причина, даже если в теле есть текст
+  // but 401 and limits are a reason, even if the body has text
   assert.equal(fromGo({ ok: false, status: 401, data: { error: "unauthorized" } }).code, "worker_auth");
   const social = fromSocial({ ok: false, status: 500, data: null });
   assert.equal(social.code, "worker_crashed");
@@ -114,7 +114,7 @@ test("run(): у отказа всегда есть code и params; у успех
   assert.equal(noRole.code, "no_role");
   assert.equal(noRole.error, NO_ROLE);
   assert.equal(noRole.summary, NO_ROLE, "summary отказа — его фраза, как раньше");
-  // команда, которая упала исключением: код crashed, фраза «Название: сообщение»
+  // a command that threw: code crashed, phrase «Название: сообщение»
   const boom = COMMANDS.find((c) => c.name === "board");
   const crashed = await run("board", {
     env: {},
@@ -126,7 +126,7 @@ test("run(): у отказа всегда есть code и params; у успех
   assert.equal(crashed.code, "crashed");
   assert.equal(crashed.error, `${boom.title}: сеть`);
   assert.deepEqual(crashed.params, { title: boom.title, message: "сеть" });
-  // отказ, у которого пока только фраза
+  // a refusal that so far has only a phrase
   assert.deepEqual(coded({ ok: false, error: "что-то", data: null }), {
     ok: false,
     error: "что-то",

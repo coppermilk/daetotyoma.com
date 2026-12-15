@@ -6,10 +6,10 @@ import HandNote from '../components/HandNote.astro';
 import Phrase from '../components/Phrase.astro';
 import { BRIEF_HREF } from '../lib/data';
 /**
- * 404 в духе artlebedev.com/euo: одна фраза, в которой «ломается» ключевое слово, под ней логотип и несколько ссылок.
- * Варианты сломанного слова собираются при сборке из комбинируемых диакритик (с фиксированным зерном, сборка
- * воспроизводима), а маленький скрипт перебирает их, пока страница открыта. Без JS и при prefers-reduced-motion слово
- * просто стоит сломанным. Astro кладёт страницу в dist/404.html, Cloudflare Pages показывает её сам.
+ * A 404 in the spirit of artlebedev.com/euo: one phrase whose key word "breaks", with the logo and a few links below.
+ * Variants of the broken word are built at build time from combining diacritics (with a fixed seed, so the build is
+ * reproducible), and a small script cycles through them while the page is open. Without JS and with prefers-reduced-motion
+ * the word just stays broken. Astro puts the page in dist/404.html, and Cloudflare Pages serves it by itself.
  */
 const t = phrases('notFound');
 const WORD = t.word;

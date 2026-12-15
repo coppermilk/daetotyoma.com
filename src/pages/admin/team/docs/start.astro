@@ -1,6 +1,6 @@
 ---
 import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
-import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // the shared admin header, bottom bar and styles
 import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { MCP_INSTRUCTIONS } from '../../../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../../../functions/_lib/team.mjs';
@@ -10,11 +10,11 @@ import { mirrorDocs, codeDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
 
 /**
- * «Команда» → «Документы» → «Что получает агент при запуске» (/admin/team/docs/start/, бывш. «Правила»): всё, что получает агент команды, в том порядке, в каком получает, — для Тёмы, чтобы видеть то
- * же, что читают агенты (решения 24.11.2026: «нужно зеркало для этих правил, но именно зеркало» и «источники истины — MCP, все документы
- * зеркалом на сайте»). Тексты берутся из тех самых мест, откуда их отдаёт сервер: заготовка промпта роли (tokenPrompt), сигнал будильника
- * (wakeText), инструкция MCP (MCP_INSTRUCTIONS), права по видам (RIGHTS — их же отдаёт команда team), регламент docs/TEAM.md (ресурс
- * team://rules). Руками здесь ничего не пишется. Страница статическая, отдаётся после пароля (functions/admin/[[path]].js → STATIC).
+ * «Team» → «Documents» → «What an agent gets at start» (/admin/team/docs/start/): everything a team agent gets, in the
+ * order it gets it — so Tyoma sees what the agents read (a mirror, not a retelling). The texts come from the very places the
+ * server serves them from: the role prompt template (tokenPrompt), the wake signal (wakeText), the MCP instructions
+ * (MCP_INSTRUCTIONS), rights per role kind (RIGHTS — the team command serves the same), the team rules docs/TEAM.md (the
+ * team://rules resource). Nothing written here by hand. The page is static, served after the password (functions/admin/[[path]].js → STATIC).
  */
 // what the agents read is content (it is in their language); the titles and the lines «where it comes from» are the page's
 const role = t('docs.sampleRole');

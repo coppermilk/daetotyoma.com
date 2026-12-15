@@ -1,5 +1,5 @@
-// «Команда» → «Табель» → «Инструменты» (№344, раскладка №298; слова Тёмы №269 п.12): заявки ролей «нужен инструмент» — выборка доски
-// по тегу, команда tool_requests реестра и страница ?view=tools — два её представления.
+// Team → Timesheet → Tools: role requests "a tool is needed" — a board selection by tag,
+// the registry command tool_requests and the page ?view=tools are its two views.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOL_TAG, lackOf, toolRequest, toolRequests, toolsBody } from "../functions/_lib/tools.mjs";

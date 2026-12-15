@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { HTML_TYPE, patternRe, parseHeaders } from "./charset.mjs";
 
-// Двоичные типы — для локального просмотра; текстовые (с charset) берутся из правил _headers, как на Pages (scripts/lib/charset.mjs)
+// Binary types are for local viewing; text types (with charset) come from the _headers rules, as on Pages
+// (scripts/lib/charset.mjs)
 const BINARY_TYPES = {
   ".webp": "image/webp",
   ".jpg": "image/jpeg",
@@ -15,13 +16,16 @@ const BINARY_TYPES = {
   ".mp4": "video/mp4",
 };
 
-/** Правила из dist/_headers (формат Cloudflare Pages); нет файла — правил нет. */
+/** Rules from dist/_headers (Cloudflare Pages format); no file — no rules. */
 const loadHeaderRules = (dist) => {
   const file = path.join(dist, "_headers");
   return fs.existsSync(file) ? parseHeaders(fs.readFileSync(file, "utf8")) : [];
 };
 
-/** Простой статический сервер для dist/: как отдаст любой хостинг (папка → index.html, 404 → 404.html, заголовки из _headers по шаблонам Pages). */
+/**
+ * A simple static server for dist/, serving it as any host would (folder → index.html, 404 → 404.html, headers from
+ * _headers by Pages patterns).
+ */
 export function serveDist(dist) {
   const rules = loadHeaderRules(dist);
   const server = http.createServer((req, res) => {
@@ -52,7 +56,7 @@ export function serveDist(dist) {
   });
 }
 
-// node scripts/lib/server.mjs — поднять сервер и держать, печатает адрес
+// node scripts/lib/server.mjs — start the server and keep it running, prints the address
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
   const dist = path.resolve(process.argv[2] || "dist");
   const { base } = await serveDist(dist);

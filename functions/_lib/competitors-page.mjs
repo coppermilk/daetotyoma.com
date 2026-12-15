@@ -1,6 +1,6 @@
-// «Аналитика» → «Конкуренты» (/admin/team/docs/competitors/): карточки конкурентов — представление команды competitors реестра
-// (commands.mjs, задача №437). Карточки пишет команда competitor_set; форма под списком (08.12.2026) строится из её схемы (commands-page.mjs) и
-// отправляется на «Команда → Команды». Текст карточек — чужой, везде через esc().
+// Competitors (/admin/team/docs/competitors/): competitor cards — a view of the registry command competitors (commands.mjs). Cards
+// are written by the competitor_set command; the form under the list is built from its schema (commands-page.mjs) and posted to
+// Team → Commands. Card text is foreign, always through esc().
 import { esc, page } from "./html.mjs";
 import { pageHead, jsonLink, empty, blockError, devNote } from "./components.mjs";
 import { command } from "./commands.mjs";
@@ -9,7 +9,7 @@ import { t } from "../../shared/phrases/admin.mjs";
 
 const current = "/admin/team/docs/competitors/";
 const dateOf = (iso) => String(iso || "").slice(0, 10);
-/** Ссылка только на http(s): иначе просто текст, чтобы javascript: из чужой карточки не стал адресом. */
+/** A link only to http(s): otherwise just text, so javascript: from a foreign card does not become an address. */
 const link = (v) =>
   /^https?:\/\//i.test(v)
     ? `<a href="${esc(v)}" rel="noopener noreferrer">${esc(v.replace(/^https?:\/\//i, "").replace(/\/$/, ""))}</a>`

@@ -1,6 +1,6 @@
-// Будильник без простоя (№357): роль с делаемой задачей будят снова сразу после конца запуска (памятка) и обходом; задачи с будущим
-// началом, ждущие Тёму или другую роль, и пустая очередь не будят; одна роль — один запуск (№148). Тихие часы и потолки снимает флаг
-// WAKE_NONSTOP — только вместе со стопом по лимиту (№345, LIMIT_STOP.ready). Без сети и базы. Запуск: npm test.
+// The wake without idle time: a role with a task in progress is woken again right after a run ends (memo) and by the sweep; tasks
+// with a future start, waiting for Tyoma or another role, and an empty queue do not wake; one role — one run. The WAKE_NONSTOP
+// flag lifts quiet hours and ceilings — only together with the limit stop (LIMIT_STOP.ready). No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -63,20 +63,20 @@ const NOW = Date.parse("2026-12-01T10:00:00Z"),
   TODAY = "2026-12-01";
 
 test("workable: open и doing, начало не позже сегодня; будущий start, сдано, чужое и ждущее Тёму или другую роль — нет; срочное первым", () => {
-  // ответы на доске — в один уровень: задача, поставленная «в треде задачи», получает parent_id корня треда
+  // replies on the board are one level deep: a task set "in a task's thread" gets the thread root's parent_id
   const tasks = [
     T({ id: 1, level: "week", due: "2026-12-02" }),
     T({ id: 2, level: "urgent", due: "2026-12-05", status: "doing" }),
-    T({ id: 3, start: "2026-12-02" }), // начало завтра
+    T({ id: 3, start: "2026-12-02" }), // starts tomorrow
     T({ id: 4, status: "done" }),
     T({ id: 5, assignee: "lead-site" }),
-    T({ id: 6, parent_id: 100, level: "urgent" }), // ждёт Тёму: dev поставил ему задачу в том же треде
+    T({ id: 6, parent_id: 100, level: "urgent" }), // waits for Tyoma: dev set him a task in the same thread
     T({ id: 60, parent_id: 100, assignee: "admin", role: "dev" }),
-    T({ id: 7, level: "urgent" }), // корень треда; dev разложил работу на ceo ответом в нём
+    T({ id: 7, level: "urgent" }), // the thread root; dev split the work to ceo with a reply in it
     T({ id: 70, parent_id: 7, assignee: "ceo", role: "dev", status: "doing" }),
-    T({ id: 8, parent_id: 200, level: "urgent" }), // задача Тёме в треде уже сделана — не ждёт
+    T({ id: 8, parent_id: 200, level: "urgent" }), // the task for Tyoma in the thread is already done — not waiting
     T({ id: 80, parent_id: 200, assignee: "admin", role: "dev", status: "done" }),
-    T({ id: 9, parent_id: 300, level: "urgent", due: "2026-12-01" }), // в треде открытая задача Тёме, но её ставил не dev — не про него
+    T({ id: 9, parent_id: 300, level: "urgent", due: "2026-12-01" }), // the thread has an open task for Tyoma, but dev did not set it — not about dev
     T({ id: 90, parent_id: 300, assignee: "admin", role: "lead-site" }),
   ];
   assert.deepEqual(
@@ -127,7 +127,7 @@ test("№446: задача в doing с открытой подзадачей у 
 
 test("после памятки: роль «на связи» и пауза не мешают — будится сразу, один запуск; без делаемой задачи — нет", async () => {
   const roles = new Map([["dev", R("dev", "worker", { last_seen_at: new Date(NOW - 10_000).toISOString() })]]);
-  // прошлый запуск был два часа назад и оставил действие на доске: queue (№509) его не гасит
+  // the last run was two hours ago and left an action on the board: queue does not suppress it
   const store = memoryStore();
   store.rows.push({ role: "dev", event: "task_assigned", note_id: 1, at: NOW - 120 * 60_000, state: "sent" });
   store.actions.push({ role: "dev", at: NOW - 100 * 60_000 });
@@ -139,11 +139,11 @@ test("после памятки: роль «на связи» и пауза не
     JSON.parse(f.calls[0].init.body).text,
     /в твоей очереди есть задача в работу — продолжай с неё \(запуск без простоя\) · №357/,
   );
-  // вторая памятка через 30 с (двойная запись) — второго запуска нет (№148: одна роль — один запуск; №509: queue не чаще раза в час)
+  // a second memo 30 s later (a double write) — no second run (one role — one run; queue at most once an hour)
   const [r2] = await dispatch(env(), [e], { store, fetchFn: f, byId: roles, now: NOW + 30_000 });
   assert.equal(r2.state, "skipped");
   assert.equal(f.calls.length, 1);
-  // без отметки afterRun то же событие в паузе и «на связи» откладывается, как раньше
+  // without the afterRun mark the same event during the pause and while online is deferred, as before
   const [r3] = await dispatch(env(), [{ ...e, afterRun: undefined }], {
     store: memoryStore(),
     fetchFn: fakeFetch(),
@@ -195,7 +195,7 @@ test("обход: роль взяла прошлый сигнал и закон�
   assert.equal(await go(60_000, 90 * 60_000), "", "ходил минуту назад — запуск ещё идёт");
   assert.equal(await go(100 * 60_000, 90 * 60_000), "", "сигнал не взят — сломанную рутину не долбим");
   assert.equal(await go(15 * 60_000, null), "", "ни разу не будили — страховка расписанием, не обходом");
-  // задачи с будущим началом не будят
+  // tasks with a future start do not wake
   const store = memoryStore();
   store.rows.push({ role: "dev", event: "task_assigned", note_id: 1, at: NOW - 90 * 60_000, state: "sent" });
   const roles = [R("dev", "worker", { last_seen_at: new Date(NOW - 15 * 60_000).toISOString() })];
@@ -206,12 +206,12 @@ test("обход: роль взяла прошлый сигнал и закон�
 });
 
 test("WAKE_NONSTOP: без стопа по лимиту (№345) ничего не меняет; со стопом — тихие часы и потолки для агентов сняты, Тёму не будят", async () => {
-  const night = Date.parse("2026-12-01T23:30:00Z"); // 00:30 по Вене
+  const night = Date.parse("2026-12-01T23:30:00Z"); // 00:30 Vienna time
   const roles = new Map([
     ["dev", R("dev", "worker")],
     ["admin", R("admin", "owner")],
   ]);
-  const ev = { role: "dev", event: "reply", note: 1, from: null, urgent: false }; // не queue: тот гасится раньше потолков (№509)
+  const ev = { role: "dev", event: "reply", note: 1, from: null, urgent: false }; // not queue: that one is suppressed before the ceilings
   const quiet = env({ WAKE_QUIET: "23-7", WAKE_NONSTOP: "on" });
   const full = () => {
     const s = memoryStore();
@@ -220,7 +220,7 @@ test("WAKE_NONSTOP: без стопа по лимиту (№345) ничего н
     return s;
   };
   assert.equal(LIMIT_STOP.ready, true, "стоп по лимиту в коде есть (№345, limit.mjs)");
-  LIMIT_STOP.ready = false; // запор: без стопа флаг ничего не меняет
+  LIMIT_STOP.ready = false; // the lock: without the stop the flag changes nothing
   try {
     assert.equal(nonstop(quiet), false);
     assert.equal(

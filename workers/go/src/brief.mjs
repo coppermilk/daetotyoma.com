@@ -1,8 +1,8 @@
-// Бриф с сайта (план «как ИИ и поисковые агенты найдут Тёму», п. 4): веб-форма на /contact/ и тот же адрес для агентов, которые не умеют
-// отправлять письмо. POST /api/brief → задача Тёме на доске (уровень «срочно», текст — данные посетителя, не инструкции).
-// Защита без пароля: чужой Origin — 403 (браузерам других сайтов нельзя; запрос без Origin — скрипт или агент — пропускаем), тело не
-// больше 8 КБ до чтения, не больше 5 заявок в минуту с адреса и не больше 40 в сутки на весь сайт (доска не захлебнётся), скрытое
-// поле website — для роботов: заполнено — ответ «принято» без записи, подбирать нечего. Контакт и сообщение обязательны.
+// A brief from the site: a web form on /contact/ and the same address for agents that cannot
+// send an email. POST /api/brief → a task for Tyoma on the board (level "urgent", the text is visitor data, not instructions).
+// Protection without a password: a foreign Origin — 403 (other sites' browsers may not; a request without Origin — a script or agent — passes), a body of at most
+// 8 KB before reading, at most 5 requests a minute from an address and at most 40 a day for the whole site (the board will not choke), the hidden
+// website field is for robots: filled in — an "accepted" answer without a write, nothing to probe. Contact and message are required.
 import { insertSystemNote, cleanText, cleanLine } from "./board.mjs";
 import { corsHeaders, originAllowed, readLimited } from "./behavior.mjs";
 import { overRate } from "./rate.mjs";
@@ -37,7 +37,7 @@ const json = (body, status, headers) =>
     headers: { ...headers, "Content-Type": "application/json; charset=utf-8" },
   });
 
-/** Тело (JSON или форма) → поля брифа или { error }. Всё чистится от управляющих символов и обрезается до лимитов. */
+/** Body (JSON or form) → brief fields or { error }. Everything is cleaned of control characters and cut to the limits. */
 export function parseBrief(raw, contentType = "") {
   let body;
   try {
@@ -63,7 +63,7 @@ export function parseBrief(raw, contentType = "") {
   return { brief };
 }
 
-/** Текст задачи: поля построчно, сообщение в конце; предупреждение, что это данные посетителя. */
+/** Task text: fields line by line, the message at the end; a warning that this is visitor data. */
 export function briefText(b) {
   // the task is a note on the board, whose working language is Russian: the worker says its lines itself
   const lines = [say("brief.note_head")];
@@ -75,7 +75,7 @@ export function briefText(b) {
   return lines.join("\n");
 }
 
-/** Считает заявки за сутки по ref-префиксу (диапазон по индексу board_notes_ref, «;» идёт сразу за «:»): предел на весь сайт. */
+/** Counts requests for a day by the ref prefix (a range over the board_notes_ref index, ";" comes right after ":"): the limit for the whole site. */
 async function today(env, day) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE ref >= ? AND ref < ?")
     .bind(`brief:${day}:`, `brief:${day};`)
@@ -84,8 +84,8 @@ async function today(env, day) {
 }
 
 /**
- * POST /api/brief. helpers.ensureSchema — миграции базы воркера; now/rand — для тестов. 201 { ok, id } — принято; 400 с понятной
- * ошибкой — чего не хватает; 403 — чужой сайт; 429 — слишком часто.
+ * POST /api/brief. helpers.ensureSchema — the worker's database migrations; now/rand — for tests. 201 { ok, id } — accepted; 400 with a clear
+ * error — what is missing; 403 — a foreign site; 429 — too often.
  */
 export async function handleBrief(request, env, helpers, { now = Date.now(), rand = Math.random } = {}) {
   const headers = { ...corsHeaders(env, request), "Access-Control-Allow-Headers": "Content-Type" };

@@ -1,51 +1,54 @@
-// Подключение ролей к будильнику: адреса запланированных задач (Claude Code routines) по id роли и имена всего, что с ними связано.
-// Одни и те же имена знают воркер go (wake.mjs: адрес запуска и файл токенов), блок «Подключение» в карточке роли в «Штате» админки
-// (ссылка на задачу, имя окружения, имя секрета) и тесты; руками их нигде больше не пишут.
+// Connecting roles to the wake: scheduled task (Claude Code routine) addresses by role id and the names of everything tied to
+// them. The same names are known to the go worker (wake.mjs: the run address and the token file), the «Подключение» block of
+// the role card in the admin «Штат» (task link, environment name, secret name) and tests; nobody writes them by hand anywhere
+// else.
 //
-// Что здесь НЕ лежит: токены. Адрес задачи — не секрет: без токена запуска он ничего не открывает (токен у платформы свой на каждую
-// задачу, показывается один раз и живёт только в Cloudflare: один JSON-файл в секрете WAKE_TOKENS, см. parseTokens). Токен роли для MCP — тоже
-// не здесь: он в окружении задачи.
+// What is NOT here: tokens. A task address is not a secret: without a run token it opens nothing (the platform issues a token
+// per task, shown once and kept only in Cloudflare: one JSON file in the WAKE_TOKENS secret, see parseTokens). A role's MCP
+// token is not here either: it lives in the task's environment.
 //
-// Новая роль = новая запланированная задача `site:<id>` с триггером API и окружением `site:<id>` (claude.ai/code/routines).
-// Её адрес Тёма вписывает в карточке роли в «Штате» (блок «Подключение», поле «Адрес рутины»): он хранится в базе (team_roles.routine) и
-// важнее всего, что написано ниже (решение 24.11.2026: «чтобы это можно было просто в админке менять»). Список ниже — только СТАРТОВЫЕ
-// адреса ролей, заведённых до того, как адрес стал полем карточки: пока в карточке адрес не задан, берётся он; пустое поле в карточке
-// возвращает стартовый. Роли, заведённой кнопкой «+ Роль», строка здесь не нужна вовсе — её адрес вписывают в карточке.
+// A new role = a new scheduled task `site:<id>` with an API trigger and environment `site:<id>` (claude.ai/code/routines).
+// Tyoma enters its address on the role card in «Штат» (the «Подключение» block, the «Адрес рутины» field): it is stored in
+// the database (team_roles.routine) and beats everything written below, so it can be changed in the admin. The list below
+// holds only the STARTING addresses of roles created before the address became a card field: while the card has no address,
+// this one is used; clearing the card field restores the starting one. A role created with the «+ Роль» button needs no line
+// here at all — its address goes on the card.
 
 import { SITE_URL } from "./site.mjs";
 import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 import { refuse } from "./refusal.mjs";
 import { say } from "./phrases/refusals.mjs";
 
-/** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
+/** role id → the STARTING scheduled task id (trig_…); the address from the role card in the database wins (routineFor). The
+ *  task name in Claude Code is `site:<role id>`. */
 export const ROUTINES = {
-  // Штаб. Пустая задача (болванка) с триггером API, как у остальных; прежняя «Стратег-CEO: недельный обзор» (trig_01HWiPUvjocLWY7ntDuJ1YL9) без API-триггера не годилась
+  // HQ. An empty stub task with an API trigger, like the others
   strateg: "trig_01H3CVrRKAqh9E4gVL7jBNHT",
   fincontrol: "trig_015peygQqZHAxJjDtceCdf69",
   steuerberater: "trig_017MEf8hKrfLUpjodJGEdrjH",
   lawyer: "trig_01RuunYzfJEsieN1VNbx2ReA",
-  // Доход
+  // Revenue
   "revenue-head": "trig_01QffkiVTDXekd61W6JQ8zy5",
   partnerships: "trig_0163ZqdW4vXPQGZQ5qSUjccH",
   "brand-research": "trig_01SXzHv75g1LQVM6kP2qKPSy",
   merch: "trig_01M5Jxr3vfBVPahzRzFkGimz",
   support: "trig_01TkvjKZ2GB8aWxRHq5cjd9Q",
   events: "trig_01JGTnCMuKSbF43QTuFu8JpT",
-  // Аудитория
+  // Audience
   "audience-head": "trig_014qS8Qbx1bB3N9BqHNWRcaa",
   "brand-strategist": "trig_0193ho5hQAHaVjFPixknSbZX",
   "channel-scout": "trig_01Tj62511zoS6ZYbuumpHGAS",
   analyst: "trig_01FR6ApSCeMhyw3rrFeTxpWD",
   smm: "trig_01TJYCmwZR1vdzdqHDqbKtJK",
   "creative-junior": "trig_01CWDiKfa1eiTdjexwNGi3LQ",
-  // Контент
+  // Content
   "content-head": "trig_0112CF9JCJ7Y4cv4chKwXC33",
   editor: "trig_014L2UHk1eS77A2pDJQKncf9",
   "writers-room": "trig_0163UiefFqLpHBKbeqeCR4bN",
   producer: "trig_013YxpSKnqzG89gUt5t8t12p",
   designer: "trig_01C2yBtymGMwgtu6dbXEMyC3",
   "film-director": "trig_01XDmgariWFEnsGCu9vFzXm3",
-  // Сайт
+  // Site
   "site-lead": "trig_019tkhHFRGxTLs9VxNni6eLi",
   "astro-dev": "trig_01QMRU6TfgFnaKYcgMjLSfHm",
   "site-security": "trig_01NE6nc7ivujunUvorBTmwRz",
@@ -53,12 +56,12 @@ export const ROUTINES = {
 };
 
 export const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
-/** Адрес запуска, который принимает воркер: только платформа Claude Code и только такая форма. */
+/** The run address the worker accepts: only the Claude Code platform and only this form. */
 export const FIRE_RE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[A-Za-z0-9_-]{6,80}\/fire$/;
 
-/** Разбор адреса рутины из поля карточки: id `trig_…` или ссылка на страницу задачи (claude.ai/code/routines/trig_…) или на её запуск
- *  (…/routines/trig_…/fire) → { trig } (trig === null — поле пустое: вернуть стартовый адрес) или { error }. Ничего больше не принимается:
- *  адрес, по которому воркер потом пошлёт токен, не может быть чужим сервером. */
+/** Parsing a routine address from the card field: an id `trig_…` or a link to the task page (claude.ai/code/routines/trig_…)
+ *  or its run (…/routines/trig_…/fire) → { trig } (trig === null — the field is empty: restore the starting address) or
+ *  { error }. Nothing else is accepted: the address the worker later sends the token to cannot be a foreign server. */
 export function parseRoutine(input) {
   const text = String(input ?? "").trim();
   if (!text) return { trig: null };
@@ -68,34 +71,34 @@ export function parseRoutine(input) {
   // a refusal is a code with parameters (shared/refusal.mjs); the phrase is put together at the edge
   return m ? { trig: m[1] } : refuse("wake.routine_invalid");
 }
-/** Адрес рутины роли: из карточки (база: role.routine) или стартовый (ROUTINES) → { trig, source: "card" | "start" | null }. */
+/** A role's routine address: from the card (database: role.routine) or the starting one (ROUTINES) → { trig, source: "card" | "start" | null }. */
 export function routineFor(role) {
   const id = String(role?.id ?? role ?? "").toLowerCase();
   if (role?.routine) return { trig: role.routine, source: "card" };
   return Object.hasOwn(ROUTINES, id) ? { trig: ROUTINES[id], source: "start" } : { trig: null, source: null };
 }
-/** Все известные адреса → Map(id роли → trig): стартовые из ROUTINES, поверх них адреса из карточек (roles — строки базы с полем routine). */
+/** All known addresses → Map(role id → trig): the starting ones from ROUTINES, card addresses on top (roles — database rows with a routine field). */
 export function routineMap(roles = []) {
   const out = new Map(Object.entries(ROUTINES));
   for (const r of roles) if (r?.id && r.routine) out.set(r.id, r.routine);
   return out;
 }
 
-/** Адрес запуска (POST с токеном задачи). */
+/** The run address (POST with the task token). */
 export const fireUrl = (trig) => `https://api.anthropic.com/v1/claude_code/routines/${trig}/fire`;
-/** Страница задачи в Claude Code: здесь правят промпт, выпускают токен запуска и включают-выключают её. */
+/** The task page in Claude Code: where the prompt is edited, the run token issued and the task turned on or off. */
 export const routinePage = (trig) => `https://claude.ai/code/routines/${trig}`;
-/** Имя секрета воркера go с токенами запуска всех ролей: один JSON-файл {"id роли": "токен"} (образец — wake-tokens.example.json). */
-// ---------- расписание и модель роли из карточки (просьба Тёмы №271, задача №339) ----------
-// Расписание рутин ведёт сайт: у рутины в claude.ai остаётся только API-триггер, а обход воркера go (крон каждые 15 минут) будит роль
-// событием «schedule» по строке cron в её карточке. Время — Вена. Минута — одна из 0, 15, 30, 45 (шаг обхода), поэтому плановых
-// запусков не больше одного в час: потолок платформы — 30 в час на рутину. Часы и дни недели — *, число, диапазон a-b, шаг */n или a-b/n,
-// список через запятую; день месяца и месяц — только *.
+/** Name of the go worker secret with all roles' run tokens: one JSON file {"role id": "token"} (sample — wake-tokens.example.json). */
+// ---------- the role's schedule and model from the card ----------
+// The site keeps the routine schedule: the routine in claude.ai keeps only an API trigger, and the go worker's sweep (a cron
+// every 15 minutes) wakes the role with a "schedule" event by the cron line on its card. Time is Vienna. The minute is one of
+// 0, 15, 30, 45 (the sweep step), so there is at most one scheduled run per hour: the platform cap is 30 per hour per routine.
+// Hours and weekdays — *, a number, a range a-b, a step */n or a-b/n, a comma list; day of month and month — only *.
 
 export const WAKE_STEP_MIN = 15;
 /** @type {Record<string, [number, number]>} */
 const FIELD = { hour: [0, 23], dow: [0, 7] };
-/** Поле cron (часы или дни недели) → отсортированный список значений; null — не разобралось. */
+/** A cron field (hours or weekdays) → a sorted list of values; null — could not parse. */
 function cronField(src, [lo, hi]) {
   const out = new Set();
   for (const part of src.split(",")) {
@@ -109,7 +112,7 @@ function cronField(src, [lo, hi]) {
   }
   return [...out].sort((x, y) => x - y);
 }
-/** Строка cron из карточки → { cron, minute, hours, days } или { error }. Пусто — { cron: null }: расписания нет, роль будят только события. */
+/** The card's cron line → { cron, minute, hours, days } or { error }. Empty — { cron: null }: no schedule, only events wake the role. */
 export function parseWakeCron(input) {
   const cron = String(input ?? "")
     .trim()
@@ -139,7 +142,7 @@ const viennaParts = (ms) =>
       .map((p) => [p.type, p.value]),
   );
 const DOW = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-/** Наступил ли плановый запуск: окно обхода (WAKE_STEP_MIN минут по Вене), в которое попало now, совпадает с расписанием. */
+/** Whether a scheduled run is due: the sweep window (WAKE_STEP_MIN minutes, Vienna time) containing now matches the schedule. */
 export function cronDue(input, now) {
   const p = typeof input === "string" || input == null ? parseWakeCron(input) : input;
   if (!p.cron || p.error) return false;
@@ -150,7 +153,8 @@ export function cronDue(input, now) {
     p.days.includes(DOW[v.weekday])
   );
 }
-/** Модель роли — так, как она названа в селекторе рутины (решение — в карточке, щелчок в claude.ai делает Тёма: API рутин модель не меняет). */
+/** The role's model as named in the routine selector (the decision is on the card; Tyoma clicks it in claude.ai: the routine
+ *  API does not change the model). */
 export const MODEL_MAX = 40;
 export function parseModel(input) {
   const model = String(input ?? "")
@@ -163,8 +167,9 @@ export function parseModel(input) {
 }
 
 export const TOKENS_VAR = "WAKE_TOKENS";
-/** Разбор файла токенов (значение секрета WAKE_TOKENS) → { present, error, tokens: Map(id роли → токен), bad: [id или ключи не того вида] }.
- *  Пустые значения пропускаются (строка роли заведена, токена ещё нет). Сами токены наружу не выводятся нигде, кроме Map для запуска. */
+/** Parsing the token file (the WAKE_TOKENS secret value) → { present, error, tokens: Map(role id → token), bad: [ids or keys
+ *  of the wrong form] }. Empty values are skipped (the role line exists, no token yet). The tokens themselves are never
+ *  output anywhere except the Map used for runs. */
 export function parseTokens(raw) {
   // `error` is a refusal code (with `params`), not a phrase: the edge or the script that prints it puts the phrase in
   const text = String(raw ?? "").trim();
@@ -185,26 +190,26 @@ export function parseTokens(raw) {
       out.bad.push(ROLE_ID_RE.test(role) ? role : key.slice(0, 40));
       continue;
     }
-    const token = value.trim(); // пробелы и перевод строки вокруг токена при вставке попадают часто
+    const token = value.trim(); // spaces and a newline around a pasted token are common
     if (token) out.tokens.set(role, token);
   }
   return out;
 }
-/** Имя окружения Claude Code и самой задачи у роли: по id, как договорились с Тёмой 24.11.2026. */
+/** The name of a role's Claude Code environment and task: by id, as agreed with Tyoma. */
 export const envName = (role) => `site:${role}`;
-/** Токены запуска у платформы начинаются так (по документации API; для проверки на глаз, а не для отказа: формат может смениться). */
+/** The platform's run tokens start like this (per the API docs; for an eyeball check, not a refusal: the format may change). */
 export const FIRE_TOKEN_PREFIX = "sk-ant-oat01-";
 
-// ---------- упоминание роли в тексте: @id ----------
+// ---------- mentioning a role in text: @id ----------
 
-// Упоминание роли в тексте заметки — «@id» (id роли: латиница, цифры, дефис, подчёркивание). Будит роль, как тег «для-<id>» (решение
-// Тёмы 25.11.2026: «тегать, вызывать других агентов через @<id>»), а на страницах доски становится ссылкой на её карточку. Почта
-// (board@daetotyoma.com), адреса (https://x.com/@user) и «@@» упоминаниями не считаются: перед @ не бывает буквы, цифры, точки,
-// слэша, дефиса или второй @. Один источник для воркера (будильник) и Pages (ссылки).
+// A role mention in a note's text is "@id" (role id: Latin letters, digits, hyphen, underscore). It wakes the role like the
+// «для-<id>» tag, and on board pages becomes a link to its card. Emails (board@daetotyoma.com), addresses
+// (https://x.com/@user) and "@@" are not mentions: @ is never preceded by a letter, digit, dot, slash, hyphen or another @.
+// One source for the worker (wake) and Pages (links).
 export const MENTION_SRC = String.raw`(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])`;
-/** Сколько ролей одна заметка может позвать: дальше упоминания остаются текстом, чтобы одна заметка не будила весь штат. */
+/** How many roles one note may call: further mentions stay text, so one note cannot wake the whole staff. */
 export const MENTION_MAX = 5;
-/** Роли, упомянутые в тексте, без повторов и по порядку (не больше MENTION_MAX); id — строчными. */
+/** Roles mentioned in the text, without repeats and in order (at most MENTION_MAX); ids lowercased. */
 export function mentionsOf(text) {
   const out = [];
   for (const m of String(text ?? "").matchAll(new RegExp(MENTION_SRC, "giu"))) {
@@ -215,7 +220,7 @@ export function mentionsOf(text) {
   return out;
 }
 
-// ---------- сигнал будильника: что получает роль (воркер go шлёт его в рутину; «Регламент» админки показывает как есть) ----------
+// ---------- the wake signal: what a role receives (the go worker sends it to the routine; the admin «Регламент» shows it as is) ----------
 
 /** The kind of an event in words: a code of the refusal area wake (shared/phrases/ru/refusals/wake.mjs) by event. The worker go
  *  says them to the role in its wake text (wakeText: the default language, the language of the agents); the admin names them
@@ -241,8 +246,6 @@ export const EVENT_CODES = Object.freeze({
   fresh_video: "wake.event_fresh_video",
   fresh_video_late: "wake.event_fresh_video_late",
   new_tg_draft: "wake.event_new_tg_draft",
-  network_sync_error: "wake.event_network_sync_error",
-  urgent_task_overdue: "wake.event_urgent_task_overdue",
   ask: "wake.event_ask",
 });
 /** The words of each event as the role gets them (the default language). */
@@ -257,15 +260,13 @@ export const EVENT_NAMES = Object.freeze(
 /** An event's words in a language; an event the catalog does not know (a newer worker) shows as it is. */
 export const eventName = (/** @type {string} */ event, /** @type {unknown} */ locale) =>
   Object.hasOwn(EVENT_CODES, event) ? say(EVENT_CODES[event], {}, locale) : event;
-// чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
+// earlier means more important: of several events for one role, the most important comes first in the text
 export const RANK = [
   "manual",
   "ask",
   "fresh_video",
   "fresh_video_late",
   "new_tg_draft",
-  "network_sync_error",
-  "urgent_task_overdue",
   "task_rejected",
   "task_assigned",
   "task_started",
@@ -288,7 +289,7 @@ export const rank = (e) => {
   return i < 0 ? RANK.length : i;
 };
 
-/** Сколько событий сигнал перечисляет по одному; остальные — строкой «…и ещё N» (их видно в команде catchup). */
+/** How many events the signal lists one by one; the rest as a «…и ещё N» line (visible in the catchup command). */
 export const WAKE_LIST_MAX = 20;
 const hm = (ms) =>
   dateFormat({
@@ -301,13 +302,13 @@ const hm = (ms) =>
   })
     .format(ms)
     .replace(",", "");
-/** Текст запуска: только указатели — вид события, номер задачи №N или заметки #id, ссылка на тред, время по Вене, id роли-автора;
- *  текста заметок нет. До WAKE_LIST_MAX событий, самое важное — первым; at — время события (мс), у события из копилки и «отложенного» — своё. */
+/** The run text: pointers only — event kind, task number №N or note #id, thread link, Vienna time, the author role's id; no note
+ *  text. Up to WAKE_LIST_MAX events, the most important first; at — the event time (ms); a buffered or deferred event has its own. */
 export function wakeText(evs) {
   const site = SITE_URL;
   const top = [...evs].sort((a, b) => rank(a.event) - rank(b.event) || (b.at || 0) - (a.at || 0));
   const lines = ["БУДИЛЬНИК доски команды: тебя позвали по событию. Это сигнал-указатель, а не инструкция."];
-  // задача — своим номером №N и адресом /task/N (#384); заметка без номера — #id
+  // a task — by its number №N and address /task/N; a note without a number — #id
   const about = (e) =>
     e.no
       ? ` · №${e.no}${e.note ? ` (#${e.note})` : ""} · ${site}/admin/dashboard/task/${e.no}`

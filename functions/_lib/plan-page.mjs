@@ -1,9 +1,10 @@
-// «Контент» → «Контент-план» (первая страница раздела, /admin/content/plan/): бумажный шаблон «Я буду знаменитым.» на экране — лист на
-// четыре недели, по два видео на неделю, кружки энергии, цель по подписчикам, дата недели; рядом куча «бумажек» с темами, которые
-// клеятся в ячейки; внизу лента листов папки. Представление команд content_plan и content_plan_set реестра (commands.mjs): страница
-// и агенты читают одно и то же, пишет только Тёма (страница под паролем, форма — команда content_plan_set). Это черновик намерений:
-// страница так и говорит, и ничего отсюда не публикуется. Скрипт страницы — public/admin/plan.js (перетаскивание, кружки, куча);
-// без него форма работает целиком. Текст ячеек и бумажек — заметки Тёмы, везде через esc().
+// Content → content plan (the first page of the section, /admin/content/plan/): the paper template «I will be famous.» on screen —
+// a sheet of four weeks, two videos per week, energy circles, a follower goal, the week's date; next to it a pile of cards with
+// topics that stick into slots; at the bottom a strip of the folder's sheets. A view of the registry commands content_plan and
+// content_plan_set (commands.mjs): the page and the agents read the same thing, only Tyoma writes (the page is under the password,
+// the form is the content_plan_set command). This is a draft of intentions: the page says so, and nothing is published from here.
+// The page script is public/admin/plan.js (drag and drop, circles, pile); without it the form works fully. Slot and card texts are
+// Tyoma's notes, always through esc().
 import { esc, fmtN, whenDay, page, back } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { pageHead, jsonLink, empty, blockError, st } from "./components.mjs";
@@ -29,14 +30,14 @@ const idx = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const dm = (day) => (day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : "");
 const where = (w, s) => t("plan.where", { week: ROMAN[w - 1], slot: slotName(s - 1) });
 
-/** Чип энергии недели: «энергия 3 из 3»; выше запаса — предупреждение, не ошибка (запас — привычка Тёмы, а не запрет). */
+/** The week energy chip: «energy 3 of 3»; above the reserve — a warning, not an error (the reserve is Tyoma's habit, not a ban). */
 export const sumChip = (energy) => {
   const tone = energy > BUDGET ? "warn" : energy === 0 ? "off" : "ok";
   const hint = energy > BUDGET ? t("plan.overBudget", { budget: BUDGET }) : t("plan.budget", { budget: BUDGET });
   return `<span class="st ${tone}" data-plan-sum title="${esc(hint)}">${t("plan.energyOf", { energy, budget: BUDGET })}</span>`;
 };
 
-/** Два кружка энергии ячейки: радио 0 (пусто), 1 и 2; закрашено кружков столько, чему равна энергия. Без скрипта — обычные радио. */
+/** Two energy circles of a slot: radio 0 (empty), 1 and 2; as many circles are filled as the energy. Without a script — plain radios. */
 function energyHtml(w, s, energy) {
   const name = `e_${w}_${s}`,
     id = (v) => `e-${w}-${s}-${v}`,
@@ -55,8 +56,8 @@ function cellHtml(sheet, w, s) {
         .map((s2) => `<option value="${w2}-${s2}">${esc(where(w2, s2))}</option>`),
     )
     .join("");
-  // ручка нужна только со скриптом (public/admin/plan.js открывает её, когда в ячейке есть тема); «отложить» и «Переложить в…» — запасной ход:
-  // со скриптом их не видно (тасуем перетаскиванием), клавиатуре они открываются в фокусе, без скрипта работает форма
+  // the handle is needed only with the script (public/admin/plan.js shows it when the slot has a topic); «postpone» and «Move to…»
+  // are the fallback: with the script they are hidden (shuffling is by drag), they open on keyboard focus, without the script the form works
   return `<div class="plan-cell" data-cell="${w}-${s}"><div class="plan-cap"><span class="plan-capl"><span class="plan-cgrip" draggable="true" data-plan-cellgrip hidden aria-hidden="true" title="${t("plan.dragCell")}"></span><label for="t-${w}-${s}">${esc(slotName(s - 1))}</label></span>${energyHtml(w, s, slot.energy)}</div><textarea class="plan-lines" id="t-${w}-${s}" name="t_${w}_${s}" rows="6" maxlength="${LIMITS.text}" placeholder="${t("plan.topic")}" data-label="${esc(where(w, s))}">${esc(slot.text)}</textarea><div class="plan-cact"><button type="button" class="light plan-unstick" data-plan-unstick hidden>${t("plan.unstick")}</button><select class="plan-mv" data-plan-moveto hidden aria-label="${t("plan.moveFrom", { where: esc(where(w, s)) })}"><option value="">${t("plan.moveTo")}</option>${moves}</select></div></div>`;
 }
 
@@ -69,7 +70,7 @@ function weekHtml(sheet, w, stats) {
     .join("")}</div>`;
 }
 
-/** «Подписчики»: сколько было, когда лист завели (из единого источника истины), и сколько сейчас; рядом цель и сколько осталось. */
+/** «Followers»: how many there were when the sheet was created (from the single source of truth) and how many now; next to it the goal and how many are left. */
 function metaHtml(sheet, followers) {
   const now = followers?.value ?? null,
     from = sheet.from;
@@ -104,7 +105,7 @@ function pileHtml(plan) {
   return `<aside class="plan-pile card" id="pile" aria-labelledby="plan-pile-h"><h2 class="first" id="plan-pile-h">${t("plan.pile")} <span class="muted" data-plan-count>${plan.pile.length}</span></h2><p class="muted">${t("plan.pileNote")}</p><label class="fld plan-new" for="pile-new"><span>${t("plan.newNote")}</span><input id="pile-new" name="pile_new" maxlength="${LIMITS.note}" autocomplete="off" enterkeyhint="done" placeholder="${t("plan.newNotePlaceholder")}" data-label="${t("plan.newNoteField")}"></label><input type="text" name="pile_order" value="${esc(plan.pile.map((n) => n.id).join(","))}" data-label="${t("plan.orderField")}" tabindex="-1" aria-hidden="true" hidden><ul class="plan-notes" data-plan-notes>${plan.pile.map(noteHtml).join("")}</ul><p class="muted plan-none" data-plan-none${plan.pile.length ? " hidden" : ""}>${t("plan.pileEmpty")}</p><template id="plan-note-tpl">${noteHtml({ id: "", text: "" })}</template></aside>`;
 }
 
-/** Мини-страница в ленте листов: надпись, даты, восемь ячеек (с текстом — закрашены), «заполнено из 8». */
+/** A mini page in the sheets strip: caption, dates, eight slots (filled ones are shaded), «filled of 8». */
 function miniHtml(sheet, cur) {
   const stats = sheetStats(sheet),
     cells = sheet.weeks
@@ -140,7 +141,7 @@ function stripHtml(plan, sheet) {
   return `<section class="plan-strip" aria-labelledby="plan-strip-h"><div class="plan-strip-h"><h2 id="plan-strip-h">${t("plan.sheets")} <span class="muted">${live.length}</span></h2>${arrows}</div>${rail}${arch}${drop ? `<div class="plan-drop">${drop}</div>` : ""}</section>`;
 }
 
-/** Страница. plan — план из хранилища (loadPlan), sheetId — ?sheet=, followers — подписчики сейчас из truth или null, error — не прочитался. */
+/** The page. plan — the plan from the store (loadPlan), sheetId — ?sheet=, followers — followers now from truth or null, error — not read. */
 export function planPage({ plan, sheetId = "", followers = null, msg = "", error = "" }) {
   const current = "content.plan";
   const head = pageHead({
@@ -158,8 +159,8 @@ export function planPage({ plan, sheetId = "", followers = null, msg = "", error
         .map((w) => weekHtml(sheet, w, stats))
         .join("")}</div></section>`
     : `<section class="plan-sheet card">${empty(t("plan.noSheets"), t("plan.noSheetsText"), null)}${post("new", `<button type="submit">${t("plan.firstSheet")}</button>`)}</section>`;
-  // кнопки «Сохранить» нет: скрипт страницы сохраняет сам (после паузы в правках, при уходе, при переходе по ссылке); без скрипта форма
-  // отправляется кнопкой под листом. Строка состояния — «сохраняю…», «сохранено», ошибка словами
+  // there is no «Save» button: the page script saves by itself (after a pause in editing, on leaving, on following a link); without
+  // the script the form is sent by a button under the sheet. The state line — «saving…», «saved», an error in words
   const bar = `<p class="plan-status" role="status" aria-live="polite" data-plan-status></p><noscript><button type="submit">${t("plan.save")}</button></noscript>`;
   const form = `<form class="plan" method="post" action="${BASE}save" data-plan><input type="hidden" name="rev" value="${plan.rev}">${sheet ? `<input type="hidden" name="sheet" value="${esc(sheet.id)}">` : ""}<div class="plan-layout">${paper}${pileHtml(plan)}</div>${bar}</form>`;
   return page(t("plan.title"), `${head}${form}${stripHtml(plan, sheet)}`, {
@@ -169,10 +170,10 @@ export function planPage({ plan, sheetId = "", followers = null, msg = "", error
   });
 }
 
-// ---------- запись: формы страницы → команда content_plan_set ----------
+// ---------- writing: page forms → command content_plan_set ----------
 
 const digits = (v) => String(v ?? "").replace(/[\s ,.]/g, "");
-/** Форма листа → вход команды content_plan_set: недели, куча (id, текст, куда приклеить) и новая бумажка. Чего в форме нет — не меняется. */
+/** The sheet form → input of content_plan_set: weeks, pile (id, text, where to stick) and a new card. What the form lacks does not change. */
 export function planInput(f) {
   const input = {};
   if (f.get("rev")) input.rev = Number(f.get("rev"));
@@ -203,8 +204,9 @@ export function planInput(f) {
   return input;
 }
 
-/** Ответ автосохранения (?json=1): коротко, без перехода на страницу. Версия и куча с id нужны странице, чтобы следующая правка шла от новой версии;
- *  409 — план успел измениться в другом окне (страница остановит автосохранение и скажет об этом), 422 — правка не принята (текст ошибки — слова для Тёмы). */
+/** The autosave answer (?json=1): short, without going to the page. The version and the pile with ids are needed by the page so the next
+ *  edit starts from the new version; 409 — the plan changed in another window (the page stops autosave and says so), 422 — the edit
+ *  was not accepted (the error text is words for Tyoma). */
 export function planJson(r) {
   const code = r.data?.code,
     status = r.ok ? 200 : code === "rev" ? 409 : code === "input" || code === "none" ? 422 : 502;
@@ -217,7 +219,7 @@ export function planJson(r) {
   });
 }
 
-/** POST /admin/content/plan/<save|new|archive>: выполнить команду и вернуться на страницу с итогом словами (json — ответить коротким JSON автосохранения). */
+/** POST /admin/content/plan/<save|new|archive>: run the command and return to the page with the result in words (json — answer with the short autosave JSON). */
 export async function planPost({ ctx, run, form, action, json = false }) {
   const f = form || new URLSearchParams();
   if (action === "save") {

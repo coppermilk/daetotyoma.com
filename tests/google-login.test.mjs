@@ -1,5 +1,5 @@
-// Вход в админку через Google (задача №332): cookie сессии с HMAC, state + PKCE, список адресов, пароль работает как раньше.
-// Запуск: npm test.
+// Admin sign-in with Google: a session cookie with HMAC, state + PKCE, an address list, the password works as before.
+// Run: npm test.
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -45,14 +45,14 @@ const claims = (over = {}) => ({
 });
 const cookiesOf = (res) => res.headers.getSetCookie();
 
-/** Начать вход и вернуть state, verifier-cookie и адрес Google. */
+/** Start the sign-in and return state, the verifier cookie and the Google address. */
 async function begin(e) {
   const res = await handleGoogleLogin(req("/admin/auth/google"), e, "/auth/google");
   const loc = new URL(res.headers.get("location"));
   const cookie = cookiesOf(res).find((c) => c.startsWith("__Host-admin-google="));
   return { res, loc, state: loc.searchParams.get("state"), cookie: cookie.split(";")[0] };
 }
-/** Ответ Google на код: подменяем токен-сервер. */
+/** Google's answer to the code: the token server is replaced. */
 const googleSays = (c) => async (url, init) => {
   assert.equal(url, "https://oauth2.googleapis.com/token");
   assert.equal(new URLSearchParams(init.body).get("redirect_uri"), REDIRECT_URI);
@@ -218,7 +218,7 @@ test("роутер админки: /admin/auth/google открыт до паро
 test("подпись только в канонической записи: младшие биты-заполнение последнего знака base64url не дают второй верной cookie", async () => {
   const value = await sign(KEY, { sub: "1", email: ME, exp: now() + 600 });
   assert.ok(await unsign(KEY, value));
-  // 32 байта HMAC = 43 знака; у последнего знака 2 младших бита — заполнение: соседний знак декодируется в те же байты
+  // 32 bytes of HMAC = 43 characters; the last character's 2 low bits are padding: a neighbouring character decodes to the same bytes
   const last = value.at(-1);
   const twin =
     value.slice(0, -1) +

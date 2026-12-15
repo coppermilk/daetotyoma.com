@@ -1,36 +1,41 @@
-// Реестр «событие → роль» (эпик №595): какое событие кого будит, насколько срочно и что проверить, если дело не сделано.
-// Новое событие — строка в EVENT_RULES, не код: движок (workers/go/src/events.mjs) читает только этот файл, документ docs/EVENTS.md строится
-// из него же (npm run events:doc), схему проверяют validateRules() при загрузке воркера и tests/events.test.mjs.
+// The "event → role" registry: which event wakes whom, how urgently, and what to check if the job is not done.
+// A new event is a line in EVENT_RULES, not code: the engine (workers/go/src/events.mjs) reads only this file, the docs/EVENTS.md
+// document is built from it (npm run events:doc), and validateRules() checks the schema on worker load and in
+// tests/events.test.mjs.
 //
-// Поля правила:
-//   id           — имя правила (латиница, дефис), ключ журнала event_log вместе с key
-//   event        — имя входящего события (POST /api/events {event, payload})
-//   implemented  — false: правило заведено в схеме, а срабатывать не умеет (движок его пропускает, пока код не написан)
-//   when         — условие над полезной нагрузкой: require — обязательные строковые поля; oneOf — поле → допустимые значения
-//   key          — поля нагрузки, из которых собирается ключ идемпотентности (повтор с тем же ключом второй раз не будит)
-//   maxAgeMin    — событие о случившемся раньше этого срока (поле fresh) не будит: защита от пересылки архива после сбоя; null — не проверять
-//   fresh        — поле нагрузки с временем самого события (ISO)
-//   wake         — id ролей, которых будит событие
-//   signal       — имя события будильника (EVENT_NAMES в shared/wake.mjs) для первого сигнала
-//   info         — шаблон строки «о чём сигнал», которую роль видит в тексте будильника: {поле} — поле нагрузки, {поле|time} — время по Вене
-//   urgent       — срочное: тихие часы его не держат (если не quiet), пауза между запусками, «роль на связи» и потолки роли в час/сутки не глушат
-//   quiet        — true: правило держит тихие часы, даже срочное
-//   slaMin       — срок реакции в минутах: то, что замеряет метрика правила
-//   followup     — null или { afterMin, unless, signal, wake, note_to }: через afterMin проверка unless (имя из DONE_CHECKS); дело не сделано —
-//                  повторный сигнал signal ролям wake и заметка роли note_to; текст заметки — шаблон note: те же {поля}, плюс {info}, {late} (минуты
-//                  с сигнала), {sla}, {wake}, {rule}
-//   capHour, capDay — потолок срабатываний самого правила (сверх него событие записывается как capped и не будит; первое capped за сутки —
-//                  заметка роли note_to или site-lead). Считается только первый сигнал: повторных followup не больше, чем первых, так что
-//                  худший случай — 2 × capHour в час на роль при потолке платформы 30 (POLICY.platformRoleHour)
+// Rule fields:
+//   id           — rule name (Latin, hyphen), the event_log key together with key
+//   event        — name of the incoming event (POST /api/events {event, payload})
+//   implemented  — false: the rule is in the schema but cannot fire yet (the engine skips it until the code is written)
+//   when         — condition on the payload: require — required string fields; oneOf — field → allowed values
+//   key          — payload fields the idempotency key is built from (a repeat with the same key does not wake twice)
+//   maxAgeMin    — an event about something older than this (the fresh field) does not wake: protection against an archive
+//                  being forwarded after a failure; null — no check
+//   fresh        — payload field with the time of the event itself (ISO)
+//   wake         — ids of the roles the event wakes
+//   signal       — wake event name (EVENT_NAMES in shared/wake.mjs) for the first signal
+//   info         — template of the "what the signal is about" line the role sees in the wake text: {field} — a payload field,
+//                  {field|time} — a time in Vienna
+//   urgent       — urgent: quiet hours do not hold it (unless quiet), and the pause between runs, "role is active" and the
+//                  role's hourly/daily caps do not mute it
+//   quiet        — true: the rule respects quiet hours, even if urgent
+//   slaMin       — reaction time in minutes: what the rule's metric measures
+//   followup     — null or { afterMin, unless, signal, wake, note_to }: after afterMin the unless check (a name from DONE_CHECKS);
+//                  job not done — a repeat signal `signal` to the `wake` roles and a note to role note_to; the note text is the
+//                  note template: the same {fields}, plus {info}, {late} (minutes since the signal), {sla}, {wake}, {rule}
+//   capHour, capDay — cap on the rule's own firings (above it the event is recorded as capped and does not wake; the first
+//                  capped of the day — a note to role note_to or site-lead). Only the first signal counts: there are no more
+//                  followups than first signals, so the worst case is 2 × capHour per hour per role against the platform cap
+//                  of 30 (POLICY.platformRoleHour)
 
 import { NETWORKS } from "./networks.mjs";
 import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 import { refuse } from "./refusal.mjs";
 
-/** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
+/** "Job done" checks for followup.unless: the engine implements them (events.mjs, CHECKS); the names live only here. */
 export const DONE_CHECKS = ["tg_post_published"];
-/** Сигналы будильника, которые умеют слать правила (тексты — EVENT_NAMES в shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft", "network_sync_error", "urgent_task_overdue"];
+/** Wake signals rules can send (texts — EVENT_NAMES in shared/wake.mjs). */
+export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -62,9 +67,10 @@ export const EVENT_RULES = [
     capHour: 6,
     capDay: 60,
   },
-  // Новый черновик Тёмы в @draft_tg (№645): шлёт воркер go сам, когда во входящих приходит файл tg-drafts с сообщением, которого не было в прежнем
-  // (workers/go/src/inbox.mjs, newDraftEvents). Ключ — msg_id первого сообщения (альбом — одно событие); событие о черновике старше суток
-  // не будит: первый файл после перерыва не должен поднять роль по старым черновикам.
+  // A new draft by Tyoma in @draft_tg: the go worker sends it itself when the inbox receives a tg-drafts file with a message
+  // that was not in the previous one (workers/go/src/inbox.mjs, newDraftEvents). Key — the msg_id of the first message (an
+  // album is one event); an event about a draft older than a day does not wake: the first file after a break must not raise
+  // a role over old drafts.
   {
     id: "tg-draft-new",
     event: "tg_draft_new",
@@ -83,47 +89,20 @@ export const EVENT_RULES = [
     capHour: 4,
     capDay: 20,
   },
-  // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
-  {
-    id: "network-sync-error",
-    event: "network_sync_error",
-    implemented: false,
-    when: { require: ["network"], oneOf: { network: VIDEO_NETWORKS } },
-    key: ["network"],
-    fresh: null,
-    maxAgeMin: null,
-    wake: ["site-lead"],
-    signal: "network_sync_error",
-    urgent: false,
-    quiet: true,
-    slaMin: 60,
-    info: "сеть {network}",
-    followup: null,
-    capHour: 2,
-    capDay: 6,
-  },
-  {
-    id: "urgent-task-overdue",
-    event: "urgent_task_overdue",
-    implemented: false,
-    when: { require: ["no"] },
-    key: ["no"],
-    fresh: null,
-    maxAgeMin: null,
-    wake: ["ceo"],
-    signal: "urgent_task_overdue",
-    urgent: false,
-    quiet: true,
-    slaMin: 60,
-    info: "задача №{no}",
-    followup: null,
-    capHour: 2,
-    capDay: 6,
-  },
 ];
 
+/** How many minutes an urgent signal stays urgent in the wake buffer. The maxAgeMin window decides whether to wake about the
+ *  event at all (emit); if the role missed the signal because of a run stop or the platform cap, after the reset the signal
+ *  goes out like a fresh one — past quiet hours and the pause — within a day: a stop lasts hours, and a post about a
+ *  released video is still needed five hours later. 0 — the signal is not urgent. */
+export const URGENT_HELD_MIN = 1440;
+export function urgentWindowMin(signal, rules = EVENT_RULES) {
+  const r = rules.find((x) => x.signal === signal || x.followup?.signal === signal);
+  return r && r.urgent && !r.quiet ? URGENT_HELD_MIN : 0;
+}
+
 const NOTE_VARS = ["info", "late", "sla", "wake", "rule"];
-/** Шаблон — непустая строка, в которой каждый {имя} или {имя|time} — поле нагрузки или служебное имя. */
+/** A template is a non-empty string in which every {name} or {name|time} is a payload field or a service name. */
 const template = (t, fields = [], extra = [], max = 300) =>
   typeof t === "string" &&
   t.trim() !== "" &&
@@ -134,7 +113,7 @@ const template = (t, fields = [], extra = [], max = 300) =>
 const ID = /^[a-z][a-z0-9-]{1,39}$/,
   FIELD = /^[a-z_]{1,30}$/;
 
-/** Проверка схемы реестра → список ошибок словами (пустой — схема верна). */
+/** Registry schema check → a list of errors in words (empty — the schema is valid). */
 export function validateRules(rules = EVENT_RULES) {
   const errs = [],
     ids = new Set(),
@@ -189,18 +168,18 @@ export function validateRules(rules = EVENT_RULES) {
   return errs;
 }
 
-/** Первая ошибка схемы выбрасывается при загрузке воркера: битый реестр не доезжает до боя. */
+/** The first schema error is thrown on worker load: a broken registry never reaches production. */
 export function assertRules(rules = EVENT_RULES) {
   const errs = validateRules(rules);
   if (errs.length) throw new Error(`реестр событий (shared/event-rules.mjs): ${errs.join("; ")}`);
   return rules;
 }
 
-/** Ключ идемпотентности: значения полей key через «:». */
+/** Idempotency key: the values of the key fields joined by ":". */
 export const keyOf = (rule, payload) => rule.key.map((f) => String(payload[f])).join(":");
 
 // The reason is a refusal with a code and parameters (shared/refusal.mjs), not words: the edge puts the phrase in.
-/** Проверка нагрузки по when: null — подходит, иначе причина словами. */
+/** Payload check against when: null — it fits, otherwise the reason in words. */
 export function whyNotMatch(rule, payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload))
     return refuse("event_rules.payload_not_object");
@@ -218,7 +197,7 @@ export function whyNotMatch(rule, payload) {
 const viennaTime = (iso) =>
   dateFormat({ timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso) || 0);
 
-/** Подставить в шаблон поля нагрузки (vars — значения служебных имён) и время; значения приходят уже очищенными (clean). */
+/** Fill a template with payload fields (vars — values of service names) and the time; values arrive already cleaned (clean). */
 export function render(tpl, payload, clean, vars = {}) {
   return tpl.replace(/\{([a-z_]+)(\|time)?\}/g, (_, name, time) => {
     if (name in vars) return String(vars[name]);

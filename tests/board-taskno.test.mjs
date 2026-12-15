@@ -1,6 +1,6 @@
-// Номер задачи №N (#384, решение Тёмы в #383): у задач свой сквозной ряд, отдельный от id (id общий с ответами и заметками).
-// Воркер: новая задача — MAX+1 по доске, бэкфилл старых задач по created_at, id без дыр, задача по номеру /api/board/task/<№>.
-// Админка: «#<id>» задачи в старом тексте — ссылка «№N», ответа — «ответ»; старый адрес задачи /<id> — 302 на /task/<№>. Запуск: npm test.
+// Task number №N: tasks have their own running series, separate from id (id is shared with replies and notes).
+// Worker: a new task — MAX+1 over the board, backfill of old tasks by created_at, ids without gaps, task by number /api/board/task/<№>.
+// Admin: a task's "#<id>" in old text — a «№N» link, a reply's — «ответ»; the old task address /<id> — 302 to /task/<№>. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -34,7 +34,7 @@ const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 const CLIENT = { ip: "", ua: "", country: null, voter: "agent:тест" };
-// Тёма (admin) ставит задачи себе — так не нужен штат: задаче Тёме из плана обязателен только expect
+// Tyoma (admin) sets tasks for himself — so no staff is needed: a task for Tyoma from the plan needs only expect
 const task = (env, extra = {}) =>
   createNote(
     env,
@@ -58,7 +58,7 @@ test("новая задача — MAX+1 по доске; заметки и от�
   const n1 = (await note(env)).body.note;
   const r1 = (await note(env, { parent: a.id })).body.note;
   const r2 = (await note(env, { parent: a.id, kind: "report" })).body.note;
-  const b = (await task(env, { parent: a.id })).body.note; // задача ответом в треде — тоже в ряду
+  const b = (await task(env, { parent: a.id })).body.note; // a task as a thread reply — in the series too
   const c = (await task(env)).body.note;
   assert.deepEqual([a.task_no, b.task_no, c.task_no], [1, 2, 3], "соседние задачи отличаются ровно на 1");
   assert.deepEqual([n1.task_no, r1.task_no, r2.task_no], [null, null, null], "у заметок и ответов номера нет");
@@ -79,7 +79,7 @@ test(
   async () => {
     const env = await migratedEnv();
     const db = env.DB;
-    // старая база до #384: задачи без номера, вперемешку с заметками, created_at не по порядку id, одна миллисекунда у двух задач
+    // an old database before task numbers: tasks without a number, mixed with notes, created_at not in id order, two tasks in one millisecond
     const ins = (kind, created, extra = "") =>
       db
         .prepare(
@@ -90,12 +90,12 @@ test(
         .then((r) => r.meta.last_row_id);
     const t1 = await ins("task", "2026-11-20T10:00:00.000Z");
     await ins("note", "2026-11-20T11:00:00.000Z");
-    const t3 = await ins("task", "2026-11-20T09:00:00.000Z"); // создана раньше t1, id больше
+    const t3 = await ins("task", "2026-11-20T09:00:00.000Z"); // created before t1, larger id
     const t4 = await ins("task", "2026-11-21T10:00:00.000Z", "archived_at='2026-11-22T00:00:00Z'");
-    const t5 = await ins("task", "2026-11-21T10:00:00.000Z", "parent_id=1"); // та же миллисекунда — порядок по id
+    const t5 = await ins("task", "2026-11-21T10:00:00.000Z", "parent_id=1"); // the same millisecond — order by id
     await ins("report", "2026-11-21T12:00:00.000Z", "parent_id=1");
     const t7 = await ins("task", "2026-11-22T10:00:00.000Z", "hidden=1");
-    await db.prepare("UPDATE board_notes SET task_no = NULL").run(); // migrate на пустой базе уже прошёл: возвращаем «как до #384»
+    await db.prepare("UPDATE board_notes SET task_no = NULL").run(); // migrate already ran on the empty database: put it back to "before task numbers"
     assert.equal(await backfillTaskNo(db), 5);
     const nos = (await db.prepare("SELECT id, task_no FROM board_notes WHERE kind = 'task' ORDER BY task_no").all())
       .results;
@@ -224,7 +224,7 @@ const ROLES = [
 test("админка: задача — «№N» и /task/N, ответ — «ответ» с якорем, старый «#<id>» в тексте рендерится по номеру", () => {
   const known = new Map([ROOT, T, REPLY].map((n) => [n.id, n]));
   assert.deepEqual([noteLabel(T), noteLabel(REPLY), noteLabel({ id: 7, kind: "note" })], ["№52", "ответ", "#7"]);
-  // страница задачи в админке — под доской (nav.mjs taskPage); записи форм и форматы для машин остаются на /admin/dashboard…
+  // the task page in the admin is under the board (nav.mjs taskPage); form writes and machine formats stay at /admin/dashboard…
   assert.equal(noteHref(base, T), "/admin/team/board/task/52");
   assert.deepEqual(
     [taskPage(52), taskHref(base, 52), taskHref("/x", "52")],

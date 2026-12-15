@@ -1,22 +1,22 @@
-// Расход Cloudflare AI Gateway за текущий месяц (№454): третья строка «Стоп запусков» рядом с процентами плана Claude.
-// Агент в GitHub Actions тратит через шлюз, и стоп по процентам подписки этого расхода не видел. Раз в час (крон go) воркер берёт
-// сумму оценки стоимости из GraphQL Analytics Cloudflare (датасет aiGatewayRequestsAdaptiveGroups, sum { cost }; окно — календарный
-// месяц по UTC, это меньше 32 дней) и хранит в `meta` под ключом team_gateway. Это оценка по токенам, а не счёт провайдера.
-// Потолок и порог вводит Тёма на странице (limit.mjs); сам потолок Spend limits у Cloudflare по API не читается.
-// Секрет CF_API_TOKEN (Account Analytics Read) и переменная CF_ACCOUNT_ID — те же, что у архива посещаемости (traffic.mjs, docs/SECRETS.md).
-// Нет настройки или ответ не получен — ошибка пишется рядом с прежним числом, а стоп не включается: сбой чтения не должен останавливать команду.
+// Cloudflare AI Gateway spend for the current month: the third line of the run stop next to the Claude plan percentages.
+// An agent in GitHub Actions spends through the gateway, and the subscription percentage stop did not see that spend. Once an hour (the go cron) the worker takes
+// the sum of the cost estimate from Cloudflare GraphQL Analytics (dataset aiGatewayRequestsAdaptiveGroups, sum { cost }; the window is the calendar
+// month in UTC, which is under 32 days) and stores it in `meta` under the key team_gateway. This is an estimate by tokens, not the provider's bill.
+// Tyoma enters the ceiling and threshold on the page (limit.mjs); Cloudflare's own Spend limits ceiling cannot be read through the API.
+// Secret CF_API_TOKEN (Account Analytics Read) and variable CF_ACCOUNT_ID — the same as for the traffic archive (traffic.mjs, docs/SECRETS.md).
+// No setting or no answer — the error is written next to the previous number and the stop does not turn on: a read failure must not stop the team.
 
 import { Refused } from "../../../shared/refusal.mjs";
 
 export const GATEWAY = { key: "team_gateway", capUsd: 20, refreshMs: 50 * 60_000, timeoutMs: 25_000 };
 
 const API = (env) => (env.CF_API_BASE || "https://api.cloudflare.com/client/v4").replace(/\/$/, "");
-/** Начало календарного месяца по UTC для момента ms. */
+/** Start of the calendar month in UTC for the moment ms. */
 export const monthStart = (ms) => {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
-/** Начало следующего месяца по UTC: когда счётчик шлюза обнуляется. */
+/** Start of the next month in UTC: when the gateway counter resets. */
 export const nextMonthStart = (ms) => {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
@@ -24,7 +24,7 @@ export const nextMonthStart = (ms) => {
 export const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
 
 // Our own reason is thrown as Refused with a code (shared/refusal.mjs); the words of Cloudflare stay an Error with text.
-/** Запрос к Cloudflare: сумма оценки стоимости за месяц, доллары. Бросает Error с понятной строкой. */
+/** Query to Cloudflare: the sum of the cost estimate for the month, in dollars. Throws an Error with a clear message. */
 export async function fetchGatewaySpend(env, now = Date.now()) {
   if (!env?.CF_API_TOKEN || !env?.CF_ACCOUNT_ID) throw new Refused("gateway.not_configured");
   const from = new Date(monthStart(now)).toISOString(),
@@ -51,7 +51,7 @@ export async function fetchGatewaySpend(env, now = Date.now()) {
   return Math.round(usd * 10_000) / 10_000;
 }
 
-/** Сохранённое число → { usd, month, fetched_at, checked_at, error } или null. Битое — как пустое. */
+/** Stored number → { usd, month, fetched_at, checked_at, error } or null. Broken — as empty. */
 export function parseSpend(raw) {
   let s = null;
   try {
@@ -77,7 +77,7 @@ export async function readSpend(env) {
   return parseSpend(row?.v ?? null);
 }
 
-/** Крон раз в час: обновить число. Свежее (≤ refreshMs, тот же месяц, без ошибки) не перечитывается. Возвращает сохранённое состояние. */
+/** Hourly cron: refresh the number. A fresh one (≤ refreshMs, same month, no error) is not reread. Returns the stored state. */
 export async function refreshGateway(env, now = Date.now(), { fetchFn } = {}) {
   if (!env?.DB) return null;
   const prev = await readSpend(env);
@@ -94,7 +94,7 @@ export async function refreshGateway(env, now = Date.now(), { fetchFn } = {}) {
     const usd = await (fetchFn ? fetchFn(env, now) : fetchGatewaySpend(env, now));
     next = { usd, month: monthKey(now), fetched_at: stamp, checked_at: stamp, error: null };
   } catch (e) {
-    // прежнее число (если это тот же месяц) остаётся видно; стоп по нему считается как раньше, ошибка — рядом
+    // the previous number (if it is the same month) stays visible; the stop is computed from it as before, the error goes next to it
     const keep = prev && prev.month === monthKey(now) ? prev : null;
     next = {
       usd: keep?.usd ?? null,

@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
 import { announceFeed } from "../lib/announce";
 
-/** /posts.json — тот же фид готовых постов, что /admin/posts.json (docs/ANNOUNCE.md), открыто, без пароля: его читает юзербот
- *  на NAS (minion2, движок grid) и дописывает в пост сети, вышедшие после публикации. В нём только то, что и так в канале:
- *  название, обложка YouTube, короткие ссылки. Ключ юзерботу не нужен — как и для /tgedit.json. Сайт статический, поэтому
- *  noindex — строкой в public/_headers, а не заголовком ответа (его сборка теряет). */
+/** /posts.json — the same feed of ready posts as /admin/posts.json (docs/ANNOUNCE.md), open, no password: the userbot on the
+ *  NAS (minion2, the grid engine) reads it and appends networks that came out after publishing to the post. It holds only what
+ *  is in the channel anyway: title, YouTube cover, short links. The userbot needs no key — as for /tgedit.json. The site is
+ *  static, so noindex is a line in public/_headers, not a response header (the build loses it). */
 export const GET: APIRoute = async () =>
   new Response(JSON.stringify(await announceFeed(), null, 1), {
     headers: { "Content-Type": "application/json; charset=utf-8" },

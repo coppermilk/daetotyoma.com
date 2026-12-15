@@ -1,22 +1,22 @@
-// Последние запуски роли для её карточки в «Штате» (№151, дополнение Тёмы #663: «сделай так, чтобы это можно было посмотреть в
-// карточке агента на сайте»). Только чтение журнала будильника (board_wakes) и доски: запуск — удачный сигнал будильника (state = 'sent',
-// то же, что считает табель team_time), по какому сигналу — события из detail строки журнала, действия запуска — заметки и голоса
-// роли от этого запуска до следующего. Двойной запуск — второй удачный сигнал той же роли раньше, чем через doubleMs() после
-// предыдущего (№148). Найм агентом (№150) — обоснование и день проверки МЕТРИКИ. Новых данных о людях нет: только роли и их записи на доске. API — workers/go/README.md.
+// A role's latest runs for its card on the staff page (so they can be seen on the agent card on the site).
+// Only reads of the wake log (board_wakes) and the board: a run is a successful wake signal (state = 'sent',
+// the same the team_time timesheet counts), which signal — the events from the detail of the log row, the run's actions — the role's notes and votes
+// from this run to the next. A double run is a second successful signal for the same role sooner than doubleMs() after
+// the previous one. A hire by an agent — the justification and the day of the МЕТРИКА check. No new data about people: only roles and their board records. API — workers/go/README.md.
 import { POLICY } from "./wake.mjs";
 import { HIRE_RULES } from "./hiring.mjs";
 import { fromText } from "../../../shared/refusal.mjs";
 
 export const RUNS_DAYS = 7;
 export const RUNS_MAX = 10;
-/** Два удачных запуска одной роли ближе этого — двойной запуск: сессия прошлого, по признаку будильника, ещё шла (POLICY.runningMs).
- *  Функция, а не константа: wake.mjs и этот файл импортируют друг друга. */
+/** Two successful runs of one role closer than this are a double run: by the wake's measure, the previous session was still going (POLICY.runningMs).
+ *  A function, not a constant: wake.mjs and this file import each other. */
 export const doubleMs = () => POLICY.runningMs;
 const DAY = 86_400_000;
 const ROLE_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 const iso = (ms) => new Date(ms).toISOString();
 
-/** События запуска из detail строки журнала («разбужена: task_assigned #905, reply #1002»); пусто — главное событие строки. */
+/** Run events from the detail of a log row («разбужена: task_assigned #905, reply #1002»); empty — the row's main event. */
 export function runEvents(row) {
   // a row written since the codes holds the reason coded, the events in its parameter summary; an older row — the line
   const said = fromText(row?.detail);
@@ -33,7 +33,7 @@ export function runEvents(row) {
   return out.length ? out : [{ event: row?.event, ...(row?.note_id ? { id: row.note_id } : {}) }];
 }
 
-/** Запуски роли за days дней: последние RUNS_MAX (новые сверху) и итоги недели — запусков, действий, на запуск, двойных. */
+/** A role's runs for days days: the latest RUNS_MAX (newest first) and weekly totals — runs, actions, per run, double ones. */
 export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS } = {}) {
   if (!ROLE_RE.test(String(roleId || ""))) return null;
   const sinceMs = now - days * DAY,
@@ -57,7 +57,7 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
     roleId,
     sinceMs,
   );
-  // действия — как в табеле (timesheet.mjs): заметки роли на доске и её голоса
+  // actions — as in the timesheet (timesheet.mjs): the role's board notes and its votes
   const acts = [
     ...(await all(
       "SELECT created_at FROM board_notes WHERE board = 'admin' AND role = ? AND hidden = 0 AND created_at >= ?",
@@ -95,7 +95,7 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
     for (const r of recent) for (const e of r.events) if (nos.get(e.id)) e.no = nos.get(e.id);
   }
   const actions = acts.length;
-  // найм агентом (№150): обоснование и день, когда нанявшему проверять МЕТРИКУ (HIRE_RULES.checkAfterMs — единственное место числа)
+  // hire by an agent: the justification and the day the hirer checks the МЕТРИКА (HIRE_RULES.checkAfterMs is the only place for the number)
   const me =
     (
       await all(

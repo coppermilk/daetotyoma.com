@@ -1,14 +1,15 @@
 /**
- * Субтитры роликов (текст ролика с таймкодами) — слой данных над `data/subtitles/` (docs/SUBTITLES.md).
+ * Video subtitles (a video's text with timecodes) — a data layer over `data/subtitles/` (docs/SUBTITLES.md).
  *
- * Индекс `data/subtitles/index.json` и файлы `<id>.ru.vtt` / `<id>.ru.srt` пишет `scripts/subtitles.mjs` из папок FilmCraft на
- * компьютере Тёмы; сборка их только читает. `id` записи — id ролика TikTok, а без него `yt-<id YouTube>`; к скетчу сборки запись
- * привязывается по id ролика в сети (TikTok или YouTube), поэтому склейка копий (src/lib/shorts.ts) остаётся единственным правилом
- * «что считать одним скетчем», а субтитры лишь подшиваются к ней. Цифр аудитории здесь нет и быть не должно (правило truth).
+ * The index `data/subtitles/index.json` and the `<id>.ru.vtt` / `<id>.ru.srt` files are written by `scripts/subtitles.mjs` from
+ * FilmCraft folders on Tyoma's computer; the build only reads them. An entry's `id` is the TikTok video id, or `yt-<YouTube id>`
+ * without one; an entry is tied to a build sketch by the video's network id (TikTok or YouTube), so the merge of copies
+ * (src/lib/shorts.ts) stays the only rule of "what counts as one sketch" and subtitles are merely attached to it. There are no
+ * audience numbers here and there must not be (the truth rule).
  *
- * Второй источник — субтитры YouTube: воркер social скачивает субтитры канала, шаг сборки scripts/fetch-feeds.mjs режет их на реплики
- * в src/data/youtube-captions.json, а src/lib/subtitles-merge.ts подмешивает их сюда. Отдаются оба (список tracks у записи); основной
- * текст — с NAS, а если его нет — YouTube.
+ * The second source is YouTube subtitles: the social worker downloads the channel's subtitles, the scripts/fetch-feeds.mjs build
+ * step cuts them into cues in src/data/youtube-captions.json, and src/lib/subtitles-merge.ts mixes them in here. Both are served
+ * (an entry's tracks list); the main text is from the NAS, or YouTube if there is none.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -36,16 +37,16 @@ export interface SubtitleEntry {
   subtitles: { ru: { vtt: string; srt: string } } | null;
   cues: number;
   words: number;
-  source: "whisper" | "editor-srt" | "youtube" | "youtube-asr" | null; // youtube* — субтитры YouTube, когда текста с NAS нет
+  source: "whisper" | "editor-srt" | "youtube" | "youtube-asr" | null; // youtube* — YouTube subtitles when there is no NAS text
   source_sha1: string | null;
   model: string | null;
   quality: "ok" | "review" | "empty" | "none";
   flags: string[];
   manual: boolean;
-  tracks: Track[]; // все дорожки текста (основная первой): NAS и YouTube, если есть оба
+  tracks: Track[]; // all text tracks (main first): NAS and YouTube if both exist
 }
 
-/** Краткая карточка субтитров у строки скетча в /admin/videos.json и у команды videos: без текста, только что есть и где лежит. */
+/** A short subtitle card for a sketch row in /admin/videos.json and the `videos` command: no text, only what exists and where. */
 export interface SubtitleSummary {
   id: string;
   source: SubtitleEntry["source"];
@@ -54,7 +55,7 @@ export interface SubtitleSummary {
   cues: number;
   words: number;
   manual: boolean;
-  vtt: string | null; // адрес файла основной дорожки под паролем админки
+  vtt: string | null; // address of the main track file behind the admin password
   srt: string | null;
   tracks: {
     source: string | null;
@@ -64,11 +65,11 @@ export interface SubtitleSummary {
     primary: boolean;
     vtt: string;
     srt: string;
-  }[]; // все дорожки с адресами
+  }[]; // all tracks with addresses
 }
 
 export const SUBTITLES_DIR = path.resolve("data/subtitles");
-/** Адреса файлов в сборке (под паролем админки, как и остальные выгрузки). */
+/** File addresses in the build (behind the admin password, like the other exports). */
 export const SUBTITLES_URL = "/admin/subtitles";
 
 function readJson<T>(file: string, fallback: T): T {
@@ -92,11 +93,11 @@ if (merged.filled || merged.added || merged.alongside)
   console.log(
     `[subtitles] текст YouTube: основной у ${merged.filled + merged.added} (новых роликов ${merged.added}), рядом с текстом NAS у ${merged.alongside}`,
   );
-/** Файлы дорожек YouTube (в data/subtitles/ их нет): имя файла → текст. */
+/** YouTube track files (not in data/subtitles/): file name → text. */
 const inlineFiles = merged.inline;
 
 export const subtitleEntries: SubtitleEntry[] = merged.entries;
-/** Когда воркер последний раз собирал субтитры YouTube и что сказал (для /admin/subtitles.json). */
+/** When the worker last collected YouTube subtitles and what it said (for /admin/subtitles.json). */
 export const youtubeCaptionsStatus = { fetched_at: captionsFeed.fetched_at, status: captionsFeed.status };
 
 const byTiktok = new Map<string, SubtitleEntry>();
@@ -106,7 +107,7 @@ for (const e of subtitleEntries) {
   if (e.youtube_id) byYoutube.set(e.youtube_id, e);
 }
 
-/** Запись по ролику сети: TikTok и YouTube — по id, у Instagram своих id в индексе нет (копия подшивается через скетч). */
+/** The entry for a network video: TikTok and YouTube by id; Instagram has no ids in the index (its copy is attached via the sketch). */
 export function subtitleFor(platform: string, id: string): SubtitleEntry | null {
   if (platform === "tiktok") return byTiktok.get(String(id)) ?? null;
   if (platform === "youtube") return byYoutube.get(String(id)) ?? null;
@@ -114,8 +115,8 @@ export function subtitleFor(platform: string, id: string): SubtitleEntry | null 
 }
 
 /**
- * Запись для скетча по его копиям в сетях: TikTok (главный id), потом YouTube; из нескольких — та, у которой есть текст
- * (у ролика может быть папка-заглушка «нет файла» с одной ссылкой и настоящая папка с другой).
+ * The entry for a sketch by its network copies: TikTok (the main id), then YouTube; of several, the one that has text
+ * (a video may have a "no file" stub folder with one link and a real folder with another).
  */
 export function subtitleForSketch(by: Partial<Record<string, { id: string } | undefined>>): SubtitleEntry | null {
   const found = [
@@ -131,7 +132,7 @@ export function subtitleUrls(e: SubtitleEntry): { vtt: string | null; srt: strin
     : { vtt: null, srt: null };
 }
 
-/** Дорожки записи с адресами файлов (основная первой). */
+/** The entry's tracks with file addresses (main first). */
 export const tracksOf = (e: SubtitleEntry) =>
   (e.tracks ?? []).map((t) => ({
     source: t.source,
@@ -169,7 +170,7 @@ export function summaryOf(e: SubtitleEntry): SubtitleSummary {
 
 const cueMemo = new Map<string, Cue[]>();
 
-/** Реплики файла дорожки по имени (читается один раз за сборку). Нет файла — пустой список. */
+/** Cues of a track file by name (read once per build). No file — an empty list. */
 export function cuesOfFile(name: string): Cue[] {
   const hit = cueMemo.get(name);
   if (hit) return hit;
@@ -183,10 +184,10 @@ export function cuesOfFile(name: string): Cue[] {
   return cues;
 }
 
-/** Реплики основной дорожки записи. */
+/** Cues of the entry's main track. */
 export const cuesOf = (e: SubtitleEntry): Cue[] => (e.subtitles ? cuesOfFile(e.subtitles.ru.vtt) : []);
 
-/** Содержимое файла субтитров записи по имени (<id>.ru.vtt или .srt): текст YouTube из памяти сборки, остальное — из data/subtitles/. */
+/** Content of an entry's subtitle file by name (<id>.ru.vtt or .srt): YouTube text from build memory, the rest from data/subtitles/. */
 export function subtitleFile(name: string): string {
   return inlineFiles.get(path.basename(name)) ?? fs.readFileSync(path.join(SUBTITLES_DIR, path.basename(name)), "utf8");
 }

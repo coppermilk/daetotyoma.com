@@ -1,6 +1,6 @@
 ---
 import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
-import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // the shared admin header, bottom bar and styles
 import { adminIntl, htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import announceJson from '../../../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../../../lib/announce';
@@ -10,10 +10,10 @@ import PostRows from '../../../../components/admin/PostRows.astro';
 import { fmtNumber } from '../../../../../shared/i18n.mjs';
 
 /**
- * «Контент» → «Видео» → «Посты канала» (/admin/content/video/posts/, бывш. «Telegram»): фид готовых постов о роликах для Telegram глазами — бекфил по всем роликам из фидов,
- * чтобы видеть, как выглядят имена ссылок и что в какой сети вышло. Сам фид для постера — /admin/posts.json (docs/ANNOUNCE.md).
- * Страница статическая, данные на момент сборки; отдаётся через функцию админки (пароль). Таблица — порциями по 50
- * (part/[part].astro, public/admin/more.js).
+ * «Content» → «Videos» → «Channel posts» (/admin/content/video/posts/): the feed of ready Telegram posts about videos, for the eye —
+ * a backfill over all videos in the feeds, to see what link names look like and what came out on which network. The feed itself
+ * for the poster is /admin/posts.json (docs/ANNOUNCE.md). The page is static, data as of the build; served through the admin
+ * function (password). The table comes in portions of 50 (part/[part].astro, public/admin/more.js).
  */
 // titles of the posts and the report's notes are content: marked in the pseudo build
 const posts = fromData(await announcePosts());
@@ -85,7 +85,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
 </html>
 
 <style is:global>
-  /* is:global: строки таблицы страница догружает частями, метки компонента у них нет */
+  /* is:global: the page loads table rows in parts, and they have no component mark */
   .when { white-space: nowrap; }
   .post { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: auto auto; gap: 2px 10px; min-width: 280px; align-items: start; }
   .post img, .post .nocover { grid-row: 1 / 3; width: 64px; height: 36px; object-fit: cover; background: var(--slot); display: block; }
@@ -93,7 +93,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
   .post span { font-size: 12px; }
   td.link { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; font-size: 13px; line-height: 1.6; }
   td.link > span, td.link > span.muted { display: block; }
-  /* цель нажатия не меньше 24 px (WCAG 2.2, 2.5.8): строка ссылки — флекс, стрелка «перейти» — квадрат 24 px */
+  /* a click target of at least 24 px (WCAG 2.2, 2.5.8): the link row is a flex, the "go" arrow a 24 px square */
   td.link > span.one { display: flex; align-items: center; gap: 4px; min-height: 26px; }
   td.link .one a { display: inline-flex; align-items: center; min-height: 24px; }
   td.link .one a.go { justify-content: center; min-width: 24px; color: var(--muted); text-decoration: none; }
@@ -102,7 +102,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
   td.link a:hover { color: var(--red); }
   tr.wait td { opacity: 0.65; }
 
-  /* Телефон: строка таблицы — карточка поста (дата, пост, ссылки, чего ждём), без горизонтальной прокрутки */
+  /* Phone: a table row is a post card (date, post, links, what we wait for), no horizontal scrolling */
   @media (max-width: 600px) {
     .scroll { overflow: visible; }
     thead { display: none; }

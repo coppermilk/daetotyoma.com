@@ -39,6 +39,10 @@ export default {
   kindController: "независимая проверка",
   kindService: "служебные учётки",
   actionTgeditEdit: "Править посты канала (движок tgedit)",
+  actionTgPin: "Закреплять и откреплять посты канала (движок tgedit)",
+  actionTgAbout: "Менять описание канала (движок tgedit)",
   actionPostText: "Править строку-анонс ждущего поста",
+  actionPostOwn: "Класть личный текстовый пост канала (согласует другая роль)",
   actionPostApprove: "Согласовать пост канала",
+  actionGrantGive: "Передавать выданные права подчинённым (grant_give)",
 };

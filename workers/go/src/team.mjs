@@ -1,14 +1,14 @@
-// Команда (решение Тёмы 23.11.2026): доска — не базар, а система управления. Здесь роли и цепочка: кто кому ставит задачи, кто
-// принимает работу, кого можно поставить на паузу. Роль = запись в D1 (team_roles) со своим токеном: найм — одно действие в
-// админке (создаётся роль, выдаётся токен один раз), увольнение гасит токен сразу; секреты Cloudflare для этого не трогаются
-// (запасного входа по MCP_TOKENS больше нет, решение Тёмы 23.11.2026). Люди и агенты изолированы: подпись на доске ставит сервер по роли, человек
-// (Тёма под паролем; старые письма роли «почта») помечен human=1, агент не может писать от имени человека или другой роли.
-// Регламент словами — docs/TEAM.md (ресурс MCP team://rules).
+// The team: the board is a management system, not a bazaar. Here are the roles and the chain: who assigns tasks to whom, who
+// accepts work, who can be paused. A role = a row in D1 (team_roles) with its own token: hiring is one action in the
+// admin (the role is created, the token is issued once), firing kills the token at once; Cloudflare secrets are not touched for this
+// (there is no fallback sign-in through MCP_TOKENS any more). People and agents are isolated: the server signs board records by role, a person
+// (Tyoma under the password; old letters of the "mail" role) is marked human=1, an agent cannot write as a person or another role.
+// The team rules in words — docs/TEAM.md (MCP resource team://rules).
 
 import { fill } from "../../../shared/i18n.mjs";
 import NOTES from "../../../shared/phrases/ru/notes/team.mjs";
 import { estimateParts, cleanText, createNote } from "./board.mjs";
-// Правила графа штата (начальник живой, не человек, без круга) — те же, что у страницы «Штат»: shared/org.mjs
+// Staff graph rules (the boss is alive, not a person, no cycle) — the same as on the staff page: shared/org.mjs
 import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage, mentionsOf } from "../../../shared/wake.mjs";
 import {
   isFull,
@@ -25,10 +25,10 @@ import {
   isService,
 } from "../../../shared/org.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
-// The task for Тёма about the model of a role is written here for a person: its words come from the catalog (say).
+// The task for Tyoma about the model of a role is written here for a person: its words come from the catalog (say).
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { teamTime } from "./timesheet.mjs";
-import { grantsForRole } from "./grants.mjs";
+import { grantsForRole, grantsWeek } from "./grants.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
@@ -37,18 +37,18 @@ export const TEAM_SCHEMA = [
     state TEXT NOT NULL DEFAULT 'active', paused_at TEXT, paused_by TEXT, pause_note TEXT,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS team_roles_token ON team_roles (token_hash)",
-  // Отделы — только данные (решения Тёмы 24.11.2026: «выноси отделы в базу», «департаменты полностью настраиваемые и конструируемые
-  // с админки»): заводятся, правятся и убираются в «Штате»; списка отделов в коде нет, новая база начинается без отделов
+  // Departments are data only: created, edited and removed on the staff page; there is no
+  // department list in the code, a new database starts without departments
   "CREATE TABLE IF NOT EXISTS team_depts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
-  // Прежние версии брифа роли (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они специализируются по роли»):
-  // каждая правка кладёт сюда то, что было до неё; на роль хранится BRIEF_HISTORY последних
+  // Previous versions of a role brief (the routine instruction is the same for all roles, they specialise through the brief):
+  // every edit puts here what was there before it; BRIEF_HISTORY latest are kept per role
   "CREATE TABLE IF NOT EXISTS team_briefs (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, by TEXT, at TEXT NOT NULL)",
   "CREATE INDEX IF NOT EXISTS team_briefs_role ON team_briefs (role, id)",
 ];
-/** Колонки, добавленные позже первой версии (ALTER в ensureSchema, повтор молча падает). last_seen_at — последний вход по токену;
- *  dept, phase, mode — схема команды по отделам (24.11.2026): отдел, фаза Ф1–Ф3, кто делает (agent | human | mixed); колонка mentor
- *  осталась в базе пустой — «чей метод» на сайте убран (24.11.2026: это дело промптов); routine — адрес запланированной задачи роли
- *  (trig_…), вписанный в карточке: важнее стартового из shared/wake.mjs, пусто — берётся стартовый. */
+/** Columns added after the first version (ALTER in ensureSchema, a repeat fails silently). last_seen_at — last sign-in by token;
+ *  dept, phase, mode — the team layout by department: department, phase F1–F3, who does the work (agent | human | mixed); the mentor
+ *  column stays empty in the database (it is a matter for prompts); routine — the address of the role's scheduled task
+ *  (trig_…) entered on the card: it beats the starting one from shared/wake.mjs, empty — the starting one is used. */
 export const TEAM_EXTRA = [
   "last_seen_at TEXT",
   "dept TEXT",
@@ -56,28 +56,28 @@ export const TEAM_EXTRA = [
   "mode TEXT",
   "mentor TEXT",
   "routine TEXT",
-  // найм из плана (26.11.2026, #661): кто нанял (id роли), когда и по какой заметке-обоснованию — по ним считаются агентские наймы
-  // за 7 дней и будится нанявший через 14 дней (hiring.mjs)
+  // hire from the plan: who hired (role id), when and by which justification note — agent hires
+  // in 7 days are counted by them and the hirer is woken after 14 days (hiring.mjs)
   "hired_by TEXT",
   "hired_at TEXT",
   "hire_note INTEGER",
-  // catchup (№151, catchup.mjs): когда роль последний раз спросила «что изменилось» и до какого времени она это прочитала
-  // (сдвигается её первым действием на доске после catchup)
+  // catchup (catchup.mjs): when the role last asked "what changed" and up to when it read that
+  // (moved by its first action on the board after catchup)
   "catchup_at TEXT",
   "read_until TEXT",
-  // скиллы роли (решение Тёмы 28.11.2026 «точно не в коде», «руководить скиллами — команда админа и CEO»): JSON-массив имён скиллов
-  // из skills/ репозитория, которые видит эта роль; кто и когда назначил последним. NULL — не назначали, [] — сняли все
+  // role skills (not in the code; skills are managed by the admin and CEO): a JSON array of skill names
+  // from the repository's skills/ that this role sees; who assigned last and when. NULL — never assigned, [] — all removed
   "skills TEXT",
   "skills_by TEXT",
   "skills_at TEXT",
-  // бриф роли (решение Тёмы 28.11.2026): зона, метрика, расписание и особые правила роли — текстом; инструкция рутины у всех ролей одна
-  // (tokenPrompt v2), своё роль получает в catchup (поле brief). Правит только Тёма; кто и когда — brief_by, brief_at
+  // role brief: the role's zone, metric, schedule and special rules as text; the routine instruction is the same for all roles
+  // (tokenPrompt v2), a role gets its own in catchup (the brief field). Edited only by Tyoma; who and when — brief_by, brief_at
   "brief TEXT",
   "brief_by TEXT",
   "brief_at TEXT",
-  // расписание и модель роли (просьба Тёмы №271, задача №339; правят по дереву — mayTuneWake): wake_cron — cron по Вене, по нему обход
-  // воркера будит роль (wake.mjs → scheduleEvents); model — модель, которую выбрали в карточке, model_ok — модель, которую Тёма
-  // подтвердил выставленной в рутине (API рутин модель не меняет); не совпадают — у карточки «ждёт Тёму»
+  // role schedule and model (edited along the tree — mayTuneWake): wake_cron — a cron in Vienna time, by which the worker's sweep
+  // wakes the role (wake.mjs → scheduleEvents); model — the model chosen on the card, model_ok — the model Tyoma
+  // confirmed as set in the routine (the routines API does not change the model); if they differ the card shows "waiting for Tyoma"
   "wake_cron TEXT",
   "wake_by TEXT",
   "wake_at TEXT",
@@ -85,14 +85,14 @@ export const TEAM_EXTRA = [
   "model_ok TEXT",
   "model_by TEXT",
   "model_at TEXT",
-  // почему модель сменили (model_reason): руководитель без причины модель не меняет, причина уходит заметкой на доску (modelNote)
+  // why the model was changed (model_reason): a manager does not change the model without a reason, the reason goes to the board as a note (modelNote)
   "model_reason TEXT",
 ];
-/** Правки данных при смене схемы (migrate, schema.mjs): повторяемые, каждая — только там, где ещё нечего портить.
- *  Испытательного срока нет (решение Тёмы 24.11.2026: «удали вообще систему испытательного срока»): роли, нанятые «на испытание», —
- *  просто работают; в старых базах колонка trial_until осталась, но не читается.
- *  Скиллы ролей переехали из реестра (поле for в SKILLS, functions/_lib/commands.mjs) в карточку роли 28.11.2026: те же назначения,
- *  что были в коде, — только ролям, которым скиллы ещё не назначали (skills IS NULL); снятые («[]») не возвращаются. */
+/** Data fixes on schema change (migrate, schema.mjs): repeatable, each only where there is nothing left to spoil.
+ *  There is no trial period: roles hired "on trial" simply work; in old databases the trial_until column
+ *  stays but is not read.
+ *  Role skills moved from the registry (the for field in SKILLS, functions/_lib/commands.mjs) to the role card: the same assignments
+ *  that were in the code — only to roles that never had skills assigned (skills IS NULL); removed ones ("[]") do not come back. */
 export const TEAM_FIXUPS = [
   "UPDATE team_roles SET state = 'active' WHERE state = 'trial'",
   ...[
@@ -108,18 +108,18 @@ export const TEAM_FIXUPS = [
   ),
 ];
 
-/** Виды ролей: owner — Тёма (пароль админки); human — люди без токена (почта); ceo; lead — тимлид («директор»);
- *  worker — работник; controller — контролёр (безопасник): ceo ему не начальник; service — служебная учётка без ИИ (бот, скрипт):
- *  токен есть, но задач, очереди, будильника, памятки и брифа нет (shared/org.mjs, SERVICE_NOTE_KINDS). */
+/** Role kinds: owner — Tyoma (admin password); human — people without a token (mail); ceo; lead — a team lead ("director");
+ *  worker; controller — the security reviewer: ceo is not its boss; service — a service account without AI (bot, script):
+ *  it has a token, but no tasks, queue, wake, memo or brief (shared/org.mjs, SERVICE_NOTE_KINDS). */
 export const ROLE_KINDS = ["owner", "human", "ceo", "lead", "worker", "controller", "service"];
-// planned — роль есть в схеме, но не нанята: без токена, задач ей не ставят, начальником не бывает; нанимается действием activate.
+// planned — the role is in the layout but not hired: no token, no tasks, never a boss; hired by the activate action.
 // The names of kinds, states and levels are the site's words (functions/_lib/team.mjs): the worker keeps the keys only.
-/** Уровни задач для Тёмы: срочно — без этого стоит работа или теряются деньги; на неделе; когда-нибудь. */
-// Приоритет задачи (решение Тёмы 23.11.2026, канбан: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь); у любой задачи, не только Тёме
+/** Task levels for Tyoma: urgent — work is blocked or money is lost without it; this week; someday. */
+// Task priority (kanban: P1 urgent · P2 this week · P3 normal · P4 someday); for any task, not only Tyoma's
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 
-/** Системные роли пустой базы: Тёма (владелец) и почта (автор писем, пришедших до 26.11.2026: приём выключен, заметки остаются). Это не структура команды: отделы и роли
- *  заводятся в «Штате», в коде их нет (решение 24.11.2026). */
+/** System roles of an empty database: Tyoma (owner) and mail (author of letters received earlier: intake is off, the notes stay). This is not the team
+ *  structure: departments and roles are created on the staff page, the code has none. */
 export const DEFAULT_ROLES = [
   {
     id: "admin",
@@ -144,7 +144,7 @@ export const DEFAULT_ROLES = [
 ];
 
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
-/** Адреса /api/team/<…>, которые не роли: роль с таким id перекрыла бы их (handleTeam). */
+/** /api/team/<…> addresses that are not roles: a role with such an id would shadow them (handleTeam). */
 const RESERVED_IDS = ["depts", "whois", "time"];
 const chars = (s) => [...String(s ?? "")].length;
 const line = (s, n) => {
@@ -173,7 +173,7 @@ const passOn = (problem, status = 400) => ({
   body: { error: problem.error, ...(problem.params && { params: problem.params }) },
 });
 
-/** Токен роли: 32 случайных байта в base64url с префиксом dt_ — видно, что это токен команды; хранится только SHA-256. */
+/** Role token: 32 random bytes in base64url with the dt_ prefix — visibly a team token; only SHA-256 is stored. */
 export function newToken() {
   const b = crypto.getRandomValues(new Uint8Array(32));
   return `dt_${btoa(String.fromCharCode(...b))
@@ -225,18 +225,18 @@ const shape = (r) =>
     model_waits: !!r.model && r.model !== (r.model_ok ?? null),
   };
 
-// ---------- бриф роли ----------
+// ---------- role brief ----------
 
-/** Предел брифа: самый длинный перенесённый из инструкции рутины — около 4 300 знаков; бриф читается в начале каждого запуска. */
+/** Brief limit: the longest one moved from the routine instruction is about 4,300 characters; the brief is read at the start of every run. */
 export const BRIEF_MAX = 12000;
-/** Сколько прежних версий брифа хранится на роль. */
+/** How many previous brief versions are kept per role. */
 export const BRIEF_HISTORY = 20;
-/** Бриф роли: { text, by, at } или null (не задан). */
+/** Role brief: { text, by, at } or null (not set). */
 export async function getBrief(env, id) {
   const r = await env.DB.prepare("SELECT brief, brief_by, brief_at FROM team_roles WHERE id = ?").bind(id).first();
   return r?.brief ? { text: r.brief, by: r.brief_by ?? null, at: r.brief_at ?? null } : null;
 }
-/** Прежние версии брифа, новые сверху: { id, text, by, at, chars }. */
+/** Previous brief versions, newest first: { id, text, by, at, chars }. */
 export async function briefHistory(env, id, limit = 10) {
   const rows = (
     await env.DB.prepare("SELECT id, text, by, at FROM team_briefs WHERE role = ? ORDER BY id DESC LIMIT ?")
@@ -245,22 +245,22 @@ export async function briefHistory(env, id, limit = 10) {
   ).results;
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
-/** Кто правит бриф: Тёма и ceo (решение Тёмы 06.12.2026 — права ceo как у Тёмы; свой бриф ceo не правит); не владельцу и не людям. */
+/** Who edits a brief: Tyoma and ceo — of any role, ceo its own too; an active role — its own and a direct report's; not of the owner or people. */
 export const mayEditBrief = (actor, target) =>
-  isFull(actor) &&
-  (actor.kind === "owner" || actor.id !== target?.id) &&
   !!target &&
   target.state !== "fired" &&
   target.kind !== "owner" &&
   target.kind !== "human" &&
-  !isService(target);
-/** Записать бриф роли целиком; прежний — в историю (последние BRIEF_HISTORY). Пустой текст снимает бриф. Права — mayEditBrief у вызывающего. */
+  !isService(target) &&
+  (isFull(actor) ||
+    (actor?.state === "active" && !!actor.id && (actor.id === target.id || target.reports_to === actor.id)));
+/** Write a role brief whole; the previous one goes to history (the latest BRIEF_HISTORY). Empty text removes the brief. Rights — mayEditBrief of the caller. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
   if (chars(text) > BRIEF_MAX) return bad("team.brief_too_long", { max: BRIEF_MAX, got: chars(text) });
   const cur = await getBrief(env, id);
   const raw = (await env.DB.prepare("SELECT brief FROM team_roles WHERE id = ?").bind(id).first())?.brief ?? null;
-  // тот же текст — без новой версии; снять ещё не заданный бриф — записать пустую строку (NULL — «не задавали»)
+  // the same text — no new version; removing a brief that was never set — write an empty string (NULL means "never set")
   if (raw === text) return { status: 200, body: { role: await getRole(env, id), brief: cur, unchanged: true } };
   const at = iso();
   if (cur) {
@@ -275,17 +275,17 @@ export async function setBrief(env, id, input, actor) {
   }
   await env.DB.prepare("UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ? WHERE id = ?")
     .bind(text, actor?.name || null, at, at, id)
-    .run(); // снятый бриф — пустая строка, не NULL: «сняли» отличается от «не задавали»
+    .run(); // a removed brief is an empty string, not NULL: "removed" differs from "never set"
   return { status: 200, body: { role: await getRole(env, id), brief: await getBrief(env, id) } };
 }
 
-// ---------- скиллы роли ----------
+// ---------- role skills ----------
 
-/** Имя скилла по Agent Skills: строчная латиница, цифры, дефис (как папка в skills/). Какие имена существуют, знает реестр Pages. */
+/** A skill name per Agent Skills: lowercase Latin, digits, hyphen (like the folder in skills/). Which names exist is known to the Pages registry. */
 export const SKILL_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
-/** Больше доктрин одной роли не нужно: каждая — тысячи слов в начале запуска. */
+/** One role needs no more doctrines than this: each is thousands of words at the start of a run. */
 export const SKILLS_MAX = 8;
-/** Колонка skills → массив имён; битое значение — как «не назначали». */
+/** skills column → array of names; a broken value counts as "never assigned". */
 export function skillsOf(raw) {
   if (raw == null || raw === "") return [];
   try {
@@ -295,8 +295,8 @@ export function skillsOf(raw) {
     return [];
   }
 }
-/** Кто назначает скиллы: Тёма — любой роли; ceo — руководителям и работникам. Себе ceo не назначает (его доктрину выбирает Тёма),
- *  независимой проверке тоже (её не направляют ни ceo, ни руководители); людям и владельцу скиллы не нужны. */
+/** Who assigns skills: Tyoma — to any role; ceo — to leads and workers. ceo does not assign to itself (Tyoma chooses its doctrine),
+ *  nor to the independent reviewer (neither ceo nor leads direct it); people and the owner need no skills. */
 export function mayAssignSkills(actor, target) {
   if (
     !actor ||
@@ -310,7 +310,7 @@ export function mayAssignSkills(actor, target) {
   if (actor.kind === "owner") return true;
   return isFull(actor) && actor.id !== target.id;
 }
-/** Назначить роли её скиллы целиком (что не названо — снимается). Права проверяет вызывающий (mayAssignSkills). */
+/** Assign a role its skills whole (what is not named is removed). Rights are checked by the caller (mayAssignSkills). */
 export async function setSkills(env, id, input, actor) {
   const list = Array.isArray(input) ? input : String(input ?? "").split(",");
   const names = [...new Set(list.map((s) => String(s).trim().toLowerCase()).filter(Boolean))];
@@ -324,9 +324,9 @@ export async function setSkills(env, id, input, actor) {
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-// ---------- расписание и модель роли ----------
+// ---------- role schedule and model ----------
 
-/** Задача Тёме на смену модели в рутине: одна на роль и модель (ref), ставит её тот, кто сменил. */
+/** A task for Tyoma to change the model in the routine: one per role and model (ref), assigned by whoever changed it. */
 export const modelRef = (id, model) => `model:${id}:${model}`;
 function ownerModelTask(env, actor, role, model) {
   const trig = routineFor(role).trig;
@@ -350,10 +350,10 @@ function ownerModelTask(env, actor, role, model) {
   );
 }
 
-/** Причина смены модели: ceo и руководитель обязаны её назвать (от MODEL_REASON_MIN знаков), Тёма — по желанию. */
+/** The reason for a model change: ceo and a department head must give it (at least MODEL_REASON_MIN characters), Tyoma may. */
 export const MODEL_REASON_MIN = 10,
   MODEL_REASON_MAX = 500;
-/** Смена модели — заметкой на доску команды от того, кто менял: «было → стало, причина». */
+/** A model change goes to the team board as a note from whoever changed it: "was -> now, reason". */
 function modelNote(env, actor, role, was, now, reason) {
   return createNote(
     env,
@@ -373,8 +373,9 @@ function modelNote(env, actor, role, was, now, reason) {
   );
 }
 
-/** Расписание и модель роли: { cron, model, model_ok, reason }. cron и model — по дереву (mayTuneWake); model_ok — отметка Тёмы «выставил
- *  в рутине» (снимает «ждёт Тёму»). Не переданное поле не трогается, пустая строка — снять. */
+/** Role schedule and model: { cron, model, model_ok, reason }. cron and model — along the tree (mayTuneWake); model_ok — Tyoma's mark "set
+ *  in the routine" (clears "waiting for Tyoma"); reason — why the model changes (required from a manager). A field not passed is not touched,
+ *  an empty string removes it. */
 export async function setWake(env, id, input, actor, roles) {
   const target = (roles || []).find((r) => r.id === id) || (await getRole(env, id));
   if (!target) return bad("team.role_not_found", {}, 404);
@@ -406,8 +407,8 @@ export async function setWake(env, id, input, actor, roles) {
       changed = { was: model, now: m.model, reason };
     }
     model = m.model;
-    // applied — роль-агент Actions (признак ставит Pages по .github/agents.json): раннер читает модель из карточки сам, щелчка в рутине
-    // нет, поэтому модель сразу считается выставленной и задача Тёме не нужна
+    // applied — an Actions agent role (Pages sets the flag from .github/agents.json): the runner reads the model from the card itself, there is
+    // no click in a routine, so the model counts as set at once and no task for Tyoma is needed
     if (input.applied === true && (m.model ?? null) !== (target.model_ok ?? null)) {
       sets.push("model_ok = ?");
       args.push(m.model);
@@ -418,7 +419,7 @@ export async function setWake(env, id, input, actor, roles) {
     sets.push("model_ok = ?");
     args.push(model);
   }
-  if (!sets.length) return { status: 200, body: { role: await getRole(env, id) } }; // то же значение второй раз — не ошибка
+  if (!sets.length) return { status: 200, body: { role: await getRole(env, id) } }; // the same value a second time is not an error
   sets.push("updated_at = ?");
   args.push(at);
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`)
@@ -433,7 +434,7 @@ export async function setWake(env, id, input, actor, roles) {
         ? refuse(n.body.error, n.body.params)
         : refuse("team.model_note_failed", { status: n.status });
   }
-  // Тёме — задача на щелчок, если модель сменил не он сам и она ещё не выставлена; повтор той же модели — тот же ref, без дубля
+  // a task for Tyoma to click, if he did not change the model himself and it is not set yet; the same model again — the same ref, no duplicate
   if (changed?.now && input?.applied !== true && !isFull(actor) && changed.now !== (target.model_ok ?? null)) {
     const t = await ownerModelTask(env, actor, target, changed.now);
     if (t.status >= 200 && t.status < 300)
@@ -447,7 +448,7 @@ export async function setWake(env, id, input, actor, roles) {
   return { status: 200, body: out };
 }
 
-// ---------- отделы ----------
+// ---------- departments ----------
 
 const deptShape = (d) => d && { id: d.id, name: d.name, note: d.note || "", sort: d.sort || 0 };
 export async function listDepts(env) {
@@ -455,14 +456,14 @@ export async function listDepts(env) {
 }
 export const getDept = async (env, id) =>
   id ? deptShape(await env.DB.prepare("SELECT * FROM team_depts WHERE id = ?").bind(String(id)).first()) : null;
-/** Отдел: завести (id латиницей, название), поправить (название, пояснение, порядок), убрать (только пустой: без живых ролей). */
+/** Department: create (Latin id, name), edit (name, note, order), remove (only an empty one: without active roles). */
 export async function saveDept(env, input, { existing = null } = {}) {
   const id = existing ? existing.id : line(input?.id, 32).toLowerCase();
   if (!existing && !ID_RE.test(id)) return bad("team.dept_id_invalid");
   if (!existing && (await getDept(env, id))) return bad("team.dept_exists", { id }, 409);
   const name = input?.name != null ? line(input.name, 40) : undefined;
   if (name !== undefined && chars(name) < 2) return bad("team.dept_name_too_short");
-  // сравнение названий — в JS: lower() в SQLite не знает кириллицу
+  // names are compared in JS: lower() in SQLite does not know Cyrillic
   if (name !== undefined) {
     const other = (await listDepts(env)).find((d) => d.id !== id && d.name.toLowerCase() === name.toLowerCase());
     if (other) return bad("team.dept_name_taken", { name }, 409);
@@ -518,7 +519,7 @@ export async function removeDept(env, id) {
   return { status: 200, body: { removed: id } };
 }
 
-/** Сеять начальный состав, если таблица пуста. Повтор безвреден. */
+/** Seed the initial staff if the table is empty. A repeat is harmless. */
 export async function seedTeam(env) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first();
   if ((n?.n || 0) > 0) return false;
@@ -555,20 +556,20 @@ export async function getRole(env, id) {
   if (!id) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE id = ?").bind(String(id)).first();
   const role = shape(r);
-  if (role?.dept) role.dept_name = (await getDept(env, role.dept))?.name || role.dept; // название отдела — для промпта и карточки
+  if (role?.dept) role.dept_name = (await getDept(env, role.dept))?.name || role.dept; // department name — for the prompt and the card
   return role;
 }
-/** Роль по имени-подписи (проверка, что подпись не занята). Без учёта регистра. Для входа не служит: вход только по токену. */
+/** Role by its signature name (check that the signature is free). Case-insensitive. Not for sign-in: sign-in is by token only. */
 export async function roleByName(env, name) {
   if (!name) return null;
-  const want = line(name, 60).toLowerCase(); // lower() в SQLite не знает кириллицу — сравниваем в JS
+  const want = line(name, 60).toLowerCase(); // lower() in SQLite does not know Cyrillic — compare in JS
   const r = (await env.DB.prepare("SELECT * FROM team_roles").all()).results.find(
     (x) => String(x.name).toLowerCase() === want,
   );
   return shape(r || null);
 }
-/** Кто это по токену: роль или null; уволенная роль — null (токен погашен). Удачный вход отмечается в last_seen_at (не чаще раза в
- *  минуту: Pages и так кэширует роль на минуту) — в «Штате» видно, что роль действительно ходит по своему токену. */
+/** Who this is by token: a role or null; a fired role — null (the token is killed). A successful sign-in is marked in last_seen_at (at most once a
+ *  minute: Pages caches the role for a minute anyway) — the staff page shows that the role really walks on its token. */
 export async function whois(env, token) {
   if (!token) return null;
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE token_hash = ? AND state != 'fired'")
@@ -584,9 +585,9 @@ export async function whois(env, token) {
   return shape(r);
 }
 
-/** Присутствие владельца: Тёма открыл страницу админки по паролю (Pages зовёт POST /api/team/presence). Отмечается last_seen_at
- *  только у роли kind = owner (не у переданного id: чужую роль «на связь» так не поставить), не чаще раза в минуту. Агентов отмечает
- *  whois по токену; «на связи» у владельца считает isLive (shared/org.mjs) по тем же пяти минутам. */
+/** Owner presence: Tyoma opened an admin page under the password (Pages calls POST /api/team/presence). last_seen_at is marked
+ *  only on the role with kind = owner (not on a passed id: another role cannot be made "online" this way), at most once a minute. Agents are
+ *  marked by whois by token; the owner's "online" is computed by isLive (shared/org.mjs) over the same five minutes. */
 export async function touchOwner(env) {
   const r = await env.DB.prepare("SELECT * FROM team_roles WHERE kind = 'owner' AND state != 'fired' LIMIT 1").first();
   if (!r) return { ok: false, ...refuse("team.owner_missing") };
@@ -600,24 +601,24 @@ export async function touchOwner(env) {
   return { ok: true, id: r.id, last_seen_at: r.last_seen_at };
 }
 
-// ---------- цепочка: чистые правила, их же проверяют тесты ----------
+// ---------- the chain: pure rules, the tests check the same ----------
 
-/** Подчинённые роли (без учёта пауз): кому эта роль может ставить задачи. owner — всем; ceo — тимлидам и работникам без руководителя;
- *  lead — работникам и руководителям других отделов (решение Тёмы 24.11.2026: отделы ставят задачи друг другу через руководителей);
- *  работники и контролёры — никому (только задачи Тёме). Задачу Тёме (assignee = owner) ставит любой, с уровнем, кроме работника
- *  под руководителем (ownerTaskViaBoss). Служебная учётка задач не ставит и не получает — даже от Тёмы. */
+/** A role's reports (pauses not considered): whom this role may assign tasks to. owner — everyone; ceo — leads and workers without a lead;
+ *  lead — workers and leads of other departments (departments assign tasks to each other through leads);
+ *  workers and controllers — nobody (only tasks for Tyoma). A task for Tyoma (assignee = owner) can be assigned by anyone, with a level, except a worker
+ *  under a lead (ownerTaskViaBoss). A service account neither assigns nor receives tasks — not even from Tyoma. */
 export function mayAssign(actor, target) {
   if (!actor || !target || isService(actor) || isService(target)) return false;
-  if (target.kind === "owner") return !ownerTaskViaBoss(actor, target); // задача Тёме — от любого, кроме работника под руководителем
+  if (target.kind === "owner") return !ownerTaskViaBoss(actor, target); // a task for Tyoma — from anyone except a worker under a lead
   if (actor.kind === "owner") return true;
-  if (actor.kind === "ceo") return target.kind === "lead" || target.kind === "worker"; // под ceo все отделы: руководители и роли без руководителя
-  if (actor.kind === "lead") return target.kind === "worker" || (target.kind === "lead" && target.id !== actor.id); // руководитель → руководителю другого отдела: он сам раскладывает на своих
+  if (actor.kind === "ceo") return target.kind === "lead" || target.kind === "worker"; // all departments are under ceo: leads and roles without a lead
+  if (actor.kind === "lead") return target.kind === "worker" || (target.kind === "lead" && target.id !== actor.id); // lead → lead of another department: that lead splits the work among their own
   return false;
 }
-/** Агент не зовёт роль, которой нет в работе (решение Тёмы 04.12.2026, №455: «агенты не могли тегать агентов, которые на паузе»).
- *  Проверка на сервере: @<id> в тексте, тег для-<id> и исполнитель (assignee) — роль на паузе, «в плане» или расставшаяся (fired) даёт
- *  отказ 422 с одной строкой «пиши её руководителю»; заметка целиком не записывается. Тёма и люди (почта) звать могут, как раньше.
- *  Неизвестный id игнорируется (проверку «нет в команде» делают вызывающие). Возвращает текст отказа или null. */
+/** An agent does not call a role that is not working (agents could not tag paused agents).
+ *  Checked on the server: @<id> in the text, the для-<id> tag and the assignee — a paused, "planned" or parted (fired) role gives
+ *  a 422 refusal with one line "write to its lead"; the note is not written at all. Tyoma and people (mail) may call, as before.
+ *  An unknown id is ignored (callers do the "not in the team" check). Returns the refusal text or null. */
 export async function unreachableProblem(env, actor, { text = "", tags = [], assignee = null } = {}) {
   if (!actor || actor.kind === "owner" || actor.kind === "human" || actor.mode === "human") return null;
   const ids = [
@@ -656,27 +657,27 @@ export async function unreachableProblem(env, actor, { text = "", tags = [], ass
   return null;
 }
 
-/** Работник, у которого начальник не Тёма, задачу Тёме не ставит: просит руководителя заявкой, тот решает, ставить ли (слова Тёмы
- *  01.12.2026, №382: «нижнее звено лишается права писать напрямую, только через фильтр руководства»). Работник прямо под Тёмой,
- *  независимая проверка, руководители и ceo — как раньше. Возвращает текст отказа для 403 или null. */
+/** A worker whose boss is not Tyoma does not assign tasks to Tyoma: they ask their lead with a request, the lead decides whether to assign
+ *  (the lower level writes to Tyoma only through the leadership filter). A worker directly under Tyoma,
+ *  the independent reviewer, leads and ceo — as before. Returns the refusal text for 403 or null. */
 export function ownerTaskViaBoss(actor, owner) {
   if (actor?.kind !== "worker" || !actor.reports_to || actor.reports_to === owner?.id) return null;
   return refuse("team.owner_task_via_boss", { boss: actor.reports_to });
 }
-/** Переход статуса: кто может. doing/done/open — исполнитель задачи (или владелец); approved/rejected — тимлид или владелец,
- *  а задачи самого тимлида принимает ceo, владелец или руководитель, который её поставил (note.poster — id автора задачи);
- *  задачи ceo — Тёма, а те, что поставил сам Тёма (poster = admin), ceo принимает после сверки сам.
- *  Текст отказа — для ответа 403. */
+/** Status transition: who may. doing/done/open — the task's assignee (or the owner); approved/rejected — a team lead or the owner,
+ *  and a team lead's own tasks are accepted by ceo, the owner or the lead who assigned it (note.poster — the task author's id);
+ *  ceo tasks — by Tyoma, and those assigned by Tyoma himself (poster = admin) ceo accepts on its own after checking.
+ *  The refusal text is for a 403 answer. */
 export function mayTransition(actor, note, to) {
   if (!actor) return refuse("team.role_required");
   if (isService(actor)) return refuse("org.service_denied");
   if (actor.kind === "owner") return null;
-  // Задачи Тёмы двигает и руководство — ceo и руководители отделов, в любую колонку по машине переходов (решение Тёмы 25.11.2026:
-  // «пускай руководители отделов тоже могут двигать таски Тёмы»): Тёма делает их руками, а отмечают на доске те, кто ведёт работу
+  // Tyoma's tasks are also moved by the leadership — ceo and department leads, to any column allowed by the transition machine:
+  // Tyoma does them by hand, and those who run the work mark them on the board
   if (note.assignee_kind === "owner" && (actor.kind === "ceo" || actor.kind === "lead")) return null;
   const mine = note.assignee && note.assignee === actor.id;
   if (to === "approved" || to === "rejected") {
-    // исключение (№436, слова Тёмы 01.12): ceo принимает СВОЮ задачу, если её поставил Тёма; чужую от Тёмы-не-Тёмы и любую другую свою — нет
+    // exception: ceo accepts ITS OWN task if Tyoma assigned it; someone else's, and any other own task — no
     if (
       mine &&
       to === "approved" &&
@@ -686,7 +687,7 @@ export function mayTransition(actor, note, to) {
       note.poster === "admin"
     )
       return null;
-    if (mine) return refuse("team.own_task_review"); // никто не принимает сам себя
+    if (mine) return refuse("team.own_task_review"); // nobody accepts their own work
     if (note.assignee_kind === "ceo") return refuse("team.ceo_task_review");
     if (note.assignee_kind === "lead")
       return actor.kind === "ceo" || (actor.kind === "lead" && note.poster && note.poster === actor.id)
@@ -701,16 +702,16 @@ export function mayTransition(actor, note, to) {
   if (to === "open") return mine || actor.kind === "lead" ? null : refuse("team.reopen_assignee_or_lead");
   return null;
 }
-/** Нанять из плана: Тёма — любого; ceo и роль hr — только агента и только по обоснованию (проверки — hiring.mjs, при самом найме). */
+/** Hire from the plan: Tyoma — anyone; ceo and the hr role — only an agent and only with a justification (checks — hiring.mjs, at the hire itself). */
 export const mayActivate = (actor) => isFull(actor) || (!!actor && isAgentHirer(actor));
-/** Пауза и снятие паузы: владелец и ceo — любой роли, кроме себя и владельца. */
+/** Pause and resume: the owner and ceo — any role except themselves and the owner. */
 export function mayPause(actor, target, action) {
   if (!actor || !target || target.kind === "owner" || target.kind === "human") return false;
   if (actor.kind === "owner") return true;
   return isFull(actor) && actor.id !== target.id;
 }
 
-// ---------- запись: найм, состояние, правка карточки ----------
+// ---------- writes: hire, state, card edit ----------
 
 export function validateRole(input, { existing = false } = {}) {
   const id = line(input?.id, 32).toLowerCase();
@@ -720,7 +721,7 @@ export function validateRole(input, { existing = false } = {}) {
   if (!existing && chars(name) < 2) return bad("team.name_too_short");
   const mode = input?.mode != null ? (MODES.includes(input.mode) ? input.mode : null) : undefined;
   if (mode === null) return bad("team.mode_invalid");
-  // права: явный kind (из схемы или API) либо простые ответы формы — кто делает + «ставит задачи другим» + «независимая проверка»
+  // rights: an explicit kind (from the layout or the API) or the form's simple answers — who does the work + "assigns tasks to others" + "independent review"
   const flag = (v) => v === true || v === "1" || v === "true" || v === "on";
   const hasFlags = input?.leads !== undefined || input?.controls !== undefined || input?.service !== undefined;
   let kind = ROLE_KINDS.includes(input?.kind)
@@ -737,9 +738,9 @@ export function validateRole(input, { existing = false } = {}) {
         : "worker";
   if (!existing && kind === "owner") return bad("team.owner_not_hired");
   if (kind === "human" && mode && mode !== "human") return bad("team.human_mode_only");
-  if (kind && kind !== "human" && kind !== "owner" && mode === "human") kind = "human"; // «делает человек» — значит без токена
+  if (kind && kind !== "human" && kind !== "owner" && mode === "human") kind = "human"; // "done by a person" means without a token
   const reports_to = input?.reports_to != null ? line(input.reports_to, 32).toLowerCase() || null : undefined;
-  // отдел проверяется по базе в hire/updateRole (checkDept): здесь только форма значения
+  // the department is checked against the database in hire/updateRole (checkDept): here only the shape of the value
   const dept = input?.dept != null ? (input.dept === "" ? null : line(input.dept, 32).toLowerCase()) : undefined;
   const phase =
     input?.phase != null
@@ -751,7 +752,7 @@ export function validateRole(input, { existing = false } = {}) {
       : undefined;
   if (phase === false) return bad("team.phase_invalid");
   const planned = input?.planned === true || input?.planned === "1" || input?.planned === "on";
-  // адрес рутины из карточки: trig_… или ссылка; пусто (null) — вернуть стартовый адрес из shared/wake.mjs; не передан — не трогать
+  // routine address from the card: trig_… or a link; empty (null) — return to the starting address from shared/wake.mjs; not passed — do not touch
   let routine;
   if (input?.routine !== undefined) {
     const pr = parseRoutine(input.routine);
@@ -761,7 +762,7 @@ export function validateRole(input, { existing = false } = {}) {
   return { ok: true, role: { id, name, kind, reports_to, dept, phase, mode, planned, routine } };
 }
 
-/** Нанять: новая роль с токеном — сразу «работает». Токен возвращается один раз и больше нигде не хранится. */
+/** Hire: a new role with a token — "working" at once. The token is returned once and stored nowhere else. */
 export async function hire(env, input, by) {
   const v = validateRole(input);
   if (!v.ok) return v;
@@ -773,14 +774,14 @@ export async function hire(env, input, by) {
   const all = await listRoles(env);
   const me = { id: r.id, kind: r.kind, name: r.name, dept: r.dept ?? null };
   const headBad = headProblem(all, r.id, me);
-  if (headBad) return passOn(headBad); // руководитель у отдела один
-  if (!r.reports_to) r.reports_to = defaultBoss(all, me); // без начальника в графе не повисеть: по правилу — руководитель отдела, ceo, Тёма
+  if (headBad) return passOn(headBad); // a department has one lead
+  if (!r.reports_to) r.reports_to = defaultBoss(all, me); // a role cannot hang without a boss in the graph: by the rule — the department lead, ceo, Tyoma
   const problem = bossProblem(all, r.id, r.reports_to, me);
   if (problem) return passOn(problem);
   const at = iso();
   const mode = r.mode || (r.kind === "human" ? "human" : "agent");
   if (r.planned) {
-    // в план: без токена, нанимается потом действием activate
+    // into the plan: no token, hired later by the activate action
     await insertRole(env, { ...r, mode, state: "planned" }, at).run();
     return { status: 201, body: { role: await getRole(env, r.id), token: null, by } };
   }
@@ -806,8 +807,8 @@ export async function hire(env, input, by) {
   return { status: 201, body: { role: await getRole(env, r.id), token, by } };
 }
 
-/** pause | resume | fire | rotate | activate (нанять из плана). Проверку «кто может» делает вызывающий (mayPause, mayActivate).
- *  actor — роль, которая действует: найм агентом (ceo, hr) проходит проверки hiring.mjs и идёт без токена. */
+/** pause | resume | fire | rotate | activate (hire from the plan). The "who may" check is done by the caller (mayPause, mayActivate).
+ *  actor — the role acting: a hire by an agent (ceo, hr) passes the hiring.mjs checks and goes without a token. */
 export async function setState(env, id, action, { by = "", note = "", actor = null } = {}) {
   const role = await getRole(env, id);
   if (!role) return bad("team.role_not_found", {}, 404);
@@ -831,7 +832,7 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
       .bind(at, id)
       .run();
   } else if (action === "fire") {
-    // Граф не рвём: подчинённые переходят к ближайшему живому начальнику уволенного (в крайнем случае — к Тёме)
+    // The graph is not broken: reports move to the nearest active boss of the fired role (as a last resort — to Tyoma)
     const all = await listRoles(env);
     const up = buildTree(all).parent.get(id) || null;
     const moved = up ? all.filter((x) => x.reports_to === id && x.state !== "fired").map((x) => x.id) : [];
@@ -848,14 +849,14 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
       .run();
     return { status: 200, body: { role: await getRole(env, id), moved, moved_to: moved.length ? up : null } };
   } else if (action === "activate") {
-    // нанять роль из плана: сразу «работает»; агенту и «вместе» — токен (один раз), человеку — без токена
+    // hire a role from the plan: "working" at once; an agent and "mixed" get a token (once), a person — no token
     if (role.state !== "planned") return bad("team.already_hired", {}, 409);
     const hiredBy = actor?.id || null;
     if (actor && actor.kind !== "owner") {
-      // агент нанимает только по обоснованию; токен не выдаётся — его выдаёт Тёма в «Штате», когда подключает рутину
+      // an agent hires only with a justification; no token is issued — Tyoma issues it on the staff page when connecting the routine
       const check = await agentHireProblem(env, actor, role, note);
       if (check.error) return passOn(check, check.status);
-      // проверки повторены в самом UPDATE: два одновременных найма (ceo и hr, или один activate дважды) не проходят лимит оба
+      // the checks are repeated in the UPDATE itself: two simultaneous hires (ceo and hr, or one activate twice) do not both pass the limit
       const won = await env.DB.prepare(
         `UPDATE team_roles SET state = 'active', token_hash = NULL, last_seen_at = NULL, hired_by = ?1, hired_at = ?2, hire_note = ?3, updated_at = ?2
         WHERE id = ?4 AND state = 'planned' AND NOT EXISTS (SELECT 1 FROM team_roles WHERE hire_note = ?3)
@@ -875,7 +876,7 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
           (await getRole(env, id))?.state !== "planned"
             ? { ...refuse("team.already_hired"), status: 409 }
             : await agentHireProblem(env, actor, role, note);
-        return lost.error ? passOn(lost, lost.status || 409) : bad("team.hire_race", {}, 409); // тот же ответ, что дала бы проверка после чужого найма
+        return lost.error ? passOn(lost, lost.status || 409) : bad("team.hire_race", {}, 409); // the same answer the check would give after someone else's hire
       }
       const hired = await getRole(env, id);
       const task = await ownerHireTask(env, actor, hired, check.note.id);
@@ -915,14 +916,14 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
     if (role.state === "fired") return bad("team.fired_hire_again", {}, 409);
     if (role.state === "planned") return bad("team.planned_hire_first", {}, 409);
     const token = newToken();
-    // новый токен — новая история входов: пока роль не вошла по нему, в «Штате» будет «после смены токена входа не было»
+    // a new token — a new sign-in history: until the role signs in with it, the staff page shows "no sign-in since the token change"
     await env.DB.prepare("UPDATE team_roles SET token_hash = ?, updated_at = ?, last_seen_at = NULL WHERE id = ?")
       .bind(await tokenHash(token), at, id)
       .run();
     return { status: 200, body: { role: await getRole(env, id), token } };
   } else if (action === "remove") {
-    // Удалить роль, с которой расстались (план упрощения админки 08.12.2026, шаг 7): карточка и её брифы уходят из базы; заметки
-    // и задачи остаются с её подписью. Работающую роль так не убрать — сначала «расстаться».
+    // Delete a role we parted with: the card and its briefs leave the database; notes
+    // and tasks stay with its signature. A working role cannot be removed this way — first "part" with it.
     if (role.state !== "fired") return bad("team.remove_fired_only", {}, 409);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM team_briefs WHERE role = ?").bind(id),
@@ -933,7 +934,7 @@ export async function setState(env, id, action, { by = "", note = "", actor = nu
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-/** Правка карточки: начальник, подпись (имя), права, отдел, фаза, кто делает. Зона, метрика и расписание — в брифе роли (setBrief; решение 28.11.2026). */
+/** Card edit: boss, signature (name), rights, department, phase, who does the work. Zone, metric and schedule are in the role brief (setBrief). */
 export async function updateRole(env, id, input) {
   const role = await getRole(env, id);
   if (!role) return bad("team.role_not_found", {}, 404);
@@ -948,13 +949,13 @@ export async function updateRole(env, id, input) {
   const me = { ...role, kind: r.kind || role.kind, dept: r.dept !== undefined ? r.dept : role.dept };
   if (role.kind !== "owner") {
     const headBad = headProblem(all, id, me);
-    if (headBad) return passOn(headBad); // руководитель у отдела один
-    // перетащили на руководителя другого отдела — роль переходит в его отдел (удобство графа); на ceo — отдел не меняется
+    if (headBad) return passOn(headBad); // a department has one lead
+    // dragged onto a lead of another department — the role moves to that department (a graph convenience); onto ceo — the department stays
     const boss = r.reports_to !== undefined ? all.find((x) => x.id === r.reports_to) : null;
     if (boss && boss.kind === "lead" && boss.dept && boss.dept !== me.dept && me.kind !== "lead" && me.kind !== "ceo") {
       r.dept = me.dept = boss.dept;
     }
-    // сменился отдел или права, а начальник не указан — начальник по правилу (руководитель отдела, ceo, Тёма)
+    // the department or rights changed and no boss is given — the boss by the rule (department lead, ceo, Tyoma)
     if (
       r.reports_to === undefined &&
       (me.dept !== role.dept || me.kind !== role.kind) &&
@@ -966,7 +967,7 @@ export async function updateRole(env, id, input) {
     if (role.kind === "owner") {
       if (r.reports_to) return bad("team.owner_has_no_boss");
     } else if (r.reports_to !== role.reports_to) {
-      const problem = bossProblem(all, id, r.reports_to, me); // начальник живой, не человек, круга нет; Тёме — только ceo; отделу — его руководитель
+      const problem = bossProblem(all, id, r.reports_to, me); // the boss is alive, not a person, no cycle; under Tyoma — only ceo; under a department — its lead
       if (problem) return passOn(problem);
       sets.push("reports_to = ?");
       args.push(r.reports_to);
@@ -995,7 +996,7 @@ export async function updateRole(env, id, input) {
     sets.push("kind = ?");
     args.push(r.kind);
   }
-  if (!sets.length) return r.routine !== undefined ? { status: 200, body: { role } } : bad("team.nothing_to_change"); // тот же адрес рутины второй раз — не ошибка
+  if (!sets.length) return r.routine !== undefined ? { status: 200, body: { role } } : bad("team.nothing_to_change"); // the same routine address a second time is not an error
   sets.push("updated_at = ?");
   args.push(iso());
   await env.DB.prepare(`UPDATE team_roles SET ${sets.join(", ")} WHERE id = ?`)
@@ -1004,9 +1005,9 @@ export async function updateRole(env, id, input) {
   return { status: 200, body: { role: await getRole(env, id) } };
 }
 
-// ---------- числа штата за окно (по доске): сдано, принято (с первого раза), возвращено, повторно, просрочено, сдвиг метрики, очередь, последний отчёт, задач Тёме; рейтинг ----------
+// ---------- staff numbers for a window (from the board): handed in, accepted (first time), returned, repeated, overdue, metric shift, queue, last report, tasks for Tyoma; rating ----------
 
-/** Отдел роли должен быть в базе (или пусто). */
+/** A role's department must be in the database (or empty). */
 async function checkDept(env, dept) {
   if (dept === undefined || dept === null) return null;
   if (await getDept(env, dept)) return null;
@@ -1047,7 +1048,7 @@ export async function teamStats(env, days = 30) {
       since,
     ),
   );
-  // рейтинг (№346): принято с первого раза, просрочки сейчас, сдвиг метрики — принятая задача с отчётом исполнителя «число → число» в треде
+  // rating: accepted the first time, overdue now, metric shift — an accepted task with the assignee's "number → number" report in the thread
   const firstTime = by(
     await q(
       "SELECT assignee AS k, COUNT(*) AS n FROM board_notes WHERE board = 'admin' AND kind = 'task' AND assignee IS NOT NULL AND status = 'approved' AND returns = 0 AND updated_at >= ? GROUP BY assignee",
@@ -1115,24 +1116,30 @@ export async function teamStats(env, days = 30) {
         tasks_for_owner: forOwner[r.id] || 0,
       },
     }));
-  const rank = rankRoles(withStats); // нанятые агенты: балл и место (shared/org.mjs, формула — docs/BOARD.md)
-  return { days, departments, roles: withStats.map((r) => (rank.has(r.id) ? { ...r, rating: rank.get(r.id) } : r)) };
+  const rank = rankRoles(withStats); // hired agents: score and place (shared/org.mjs, formula — docs/BOARD.md)
+  return {
+    days,
+    departments,
+    roles: withStats.map((r) => (rank.has(r.id) ? { ...r, rating: rank.get(r.id) } : r)),
+  };
 }
 
-// ---------- HTTP: /api/team, /api/team/depts, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|rotate|activate> (под паролем) ----------
+// ---------- HTTP: /api/team, /api/team/depts, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|rotate|activate> (under the password) ----------
 
 export async function handleTeam(request, env, url, parts) {
   const sub = parts[2] || null,
     action = parts[3] || null;
   const body = request.method === "GET" ? {} : (await request.json().catch(() => null)) || {};
   if (!sub) {
-    if (request.method === "GET")
-      return json(await teamStats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365)));
+    if (request.method === "GET") {
+      const stats = await teamStats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365));
+      return json({ ...stats, grants_week: await grantsWeek(env) }); // rights granted in 7 days: by the ladder and by Tyoma's hand
+    }
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const r = await hire(env, body, body.by);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  // Отделы: GET /api/team/depts, POST /api/team/depts { id, name, note }, PATCH /api/team/depts/<id> { name, note, sort }, DELETE /api/team/depts/<id>
+  // Departments: GET /api/team/depts, POST /api/team/depts { id, name, note }, PATCH /api/team/depts/<id> { name, note, sort }, DELETE /api/team/depts/<id>
   if (sub === "depts") {
     if (request.method === "GET" && !action) return json({ departments: await listDepts(env) });
     if (request.method === "POST" && !action) {
@@ -1151,12 +1158,12 @@ export async function handleTeam(request, env, url, parts) {
     }
     return json({ error: "method" }, 405);
   }
-  // Табель: GET /api/team/time?days=1|7|30 — когда роли работали, по часам суток (Вена); src/timesheet.mjs
+  // Timesheet: GET /api/team/time?days=1|7|30 — when roles worked, by hour of day (Vienna); src/timesheet.mjs
   if (sub === "time") {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     return json(await teamTime(env, Number(url.searchParams.get("days")) || 7));
   }
-  // Присутствие владельца: POST /api/team/presence без тела — отметка «Тёма в админке» (точка «на связи» у роли admin)
+  // Owner presence: POST /api/team/presence without a body — marks "Tyoma is in the admin" (the "online" dot of the admin role)
   if (sub === "presence") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const r = await touchOwner(env);
@@ -1179,7 +1186,7 @@ export async function handleTeam(request, env, url, parts) {
     const r = await updateRole(env, id, body);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  // Бриф роли: GET /api/team/<id>/brief — текущий и прежние версии (?history=N, до BRIEF_HISTORY); читать может любая роль (Pages)
+  // Role brief: GET /api/team/<id>/brief — the current one and previous versions (?history=N, up to BRIEF_HISTORY); any role may read (Pages)
   if (action === "brief" && request.method === "GET") {
     const role = await getRole(env, id);
     if (!role) return json(refuse("team.role_not_found"), 404);
@@ -1190,11 +1197,11 @@ export async function handleTeam(request, env, url, parts) {
     });
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  // кто может: вызывающий (Pages) передаёт actor — роль, от имени которой действует; владелец — всё
+  // who may: the caller (Pages) passes actor — the role it acts for; the owner may do everything
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json(refuse("team.role_not_found"), 404);
-  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правят Тёма и ceo, не себе (mayEditBrief)
+  // Role brief: POST /api/team/<id>/brief { text, actor_id } — the whole text, empty removes; edited by Tyoma and ceo, a role — its own and a report's (mayEditBrief)
   if (action === "brief") {
     if (!mayEditBrief(actor, target))
       return json(
@@ -1210,7 +1217,7 @@ export async function handleTeam(request, env, url, parts) {
     const r = await setBrief(env, id, body.text, actor);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  // Скиллы роли: POST /api/team/<id>/skills { skills: [имя, …], actor_id } — полный новый список; назначают Тёма и ceo (mayAssignSkills)
+  // Role skills: POST /api/team/<id>/skills { skills: [name, …], actor_id } — the full new list; assigned by Tyoma and ceo (mayAssignSkills)
   if (action === "skills") {
     if (!mayAssignSkills(actor, target))
       return json(
@@ -1226,7 +1233,7 @@ export async function handleTeam(request, env, url, parts) {
     const r = await setSkills(env, id, body.skills, actor);
     return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
-  // Расписание и модель: POST /api/team/<id>/wake { cron?, model?, model_ok?, actor_id } — права по дереву (mayTuneWake), отметка — Тёма
+  // Schedule and model: POST /api/team/<id>/wake { cron?, model?, model_ok?, actor_id } — rights along the tree (mayTuneWake), the mark — Tyoma
   if (action === "wake") {
     const r = await setWake(env, id, body, actor, await listRoles(env));
     return json(r.body ?? { error: r.error }, r.status ?? 400);

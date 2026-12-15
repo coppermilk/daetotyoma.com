@@ -1,10 +1,10 @@
-// Поведение на сайте (решение Тёмы «сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени был на страницах»):
-// маячок сайта public/t.js шлёт сюда события — просмотр страницы (view), нажатие на ссылку или кнопку (click), уход со
-// страницы (leave: активное время в миллисекундах и глубина прокрутки в процентах) и досмотр ролика в плеере (play: рубеж
-// 0/25/50/75/100 %). Без куки и без отпечатка устройства: человек — тот же код на сутки, что и у переходов по коротким ссылкам
-// (хеш соли, дня, IP и User-Agent), IP и User-Agent целиком не хранятся. Записи, как и переходы, хранятся 48 месяцев, затем
-// сворачиваются в суммы по дням (retention.mjs): итоги, «по дням» и страницы долгих периодов складывают сырые строки и суммы.
-// Раздел «Поведение» админки читает GET /api/behavior (через реестр команд сайта).
+// Behavior on the site (how many times each person pressed each button, how long they stayed on pages):
+// the site beacon public/t.js sends events here — a page view (view), a press on a link or button (click), leaving
+// a page (leave: active time in milliseconds and scroll depth in percent) and watching a video in the player (play: milestone
+// 0/25/50/75/100 %). No cookies and no device fingerprint: a person is the same day code as for short-link clicks
+// (hash of salt, day, IP and User-Agent), the full IP and User-Agent are not stored. Records, like clicks, are kept 48 months, then
+// folded into daily sums (retention.mjs): totals, "by day" and pages of long periods add up raw rows and sums.
+// The admin's behavior section reads GET /api/behavior (through the site's command registry).
 import { SITE_URL, LINK_DOMAIN } from "../../../shared/site.mjs";
 import { overRate } from "./rate.mjs";
 import { eventDaysSince } from "./retention.mjs";
@@ -17,7 +17,7 @@ export const BEHAVIOR_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS events_visitor ON events (visitor)",
   "CREATE INDEX IF NOT EXISTS events_session ON events (session)",
 ];
-// База, созданная до этих колонок, дополняется ALTER (как CLICK_EXTRA у переходов)
+// A database created before these columns is extended with ALTER (like CLICK_EXTRA for clicks)
 export const BEHAVIOR_EXTRA = [
   "campaign TEXT",
   "app TEXT",
@@ -30,13 +30,13 @@ export const BEHAVIOR_EXTRA = [
   "own INTEGER",
 ];
 const TYPES = new Set(["view", "click", "leave", "play"]);
-/** Адрес события-цели «бриф отправлен»: форму на сайте шлёт маячок (public/t.js) после ответа «принято» от /api/brief. */
+/** Address of the "brief sent" goal event: the beacon (public/t.js) sends it for the site form after the "accepted" answer from /api/brief. */
 export const BRIEF_SENT = "brief:sent";
 const MAX_EVENTS = 20,
   MAX_BODY = 8192,
-  MAX_MS = 6 * 3_600_000; // больше шести часов на странице не верим
-const VISIT_GAP = 30 * 60_000; // пауза, после которой начинается новый визит
-const MAX_ROWS = 60_000; // предел строк просмотров для расчёта визитов за окно
+  MAX_MS = 6 * 3_600_000; // more than six hours on a page is not believed
+const VISIT_GAP = 30 * 60_000; // the pause after which a new visit begins
+const MAX_ROWS = 60_000; // the row limit of views for computing visits over a window
 
 const clean = (v, n) => (v == null ? null : String(v).replace(/\s+/g, " ").trim().slice(0, n) || null);
 const refHostOf = (r) => {
@@ -47,7 +47,7 @@ const refHostOf = (r) => {
   }
 };
 
-/** Хосты, события с которых принимаем: сайт, www и link на домене ссылок; адреса разработки — только при DEV=1 (.dev.vars). */
+/** Hosts whose events are accepted: the site, www and link on the links domain; development addresses only with DEV=1 (.dev.vars). */
 export function hostAllowed(env, host) {
   const domain = LINK_DOMAIN;
   const site = SITE_URL.replace(/^https?:\/\//, "")
@@ -63,7 +63,7 @@ export const originAllowed = (env, request) => {
     return false;
   }
 };
-/** Тело не больше max байт: по Content-Length до чтения, а поток — по счётчику, чтобы не буферизовать мегабайты. */
+/** A body of at most max bytes: by Content-Length before reading, and the stream by a counter, so megabytes are not buffered. */
 export async function readLimited(request, max) {
   if (Number(request.headers.get("content-length") || 0) > max) return null;
   const reader = request.body?.getReader();
@@ -107,13 +107,13 @@ export function corsHeaders(env, request) {
 }
 
 /**
- * POST /api/events от маячка, без пароля. Тело — JSON (sendBeacon шлёт его как text/plain, без preflight):
- * { h: хост, p: путь, r: referrer, s: код загрузки страницы, q: хвост адреса (?s=…, utm_…), sc: экран «390x844@3»,
- *   e: [{ t: "view"|"click"|"leave"|"play", g: подпись, u: адрес, v: число }] }.
- * Ответ 204 сразу, запись — после ответа (ctx.waitUntil). Роботы, чужие хосты и мусор — молча мимо.
- * Защита без пароля: Origin — только страницы сайта (sendBeacon и fetch его шлют всегда), тело не больше 8 КБ ещё до чтения,
- * не больше 60 запросов в минуту с адреса (иначе скрипт за минуты выжег бы суточную квоту записей D1, и переходы по ссылкам
- * перестали бы писаться). Отказ всегда выглядит как 204: подбирать нечего.
+ * POST /api/events from the beacon, no password. The body is JSON (sendBeacon sends it as text/plain, without preflight):
+ * { h: host, p: path, r: referrer, s: page load code, q: address tail (?s=…, utm_…), sc: screen "390x844@3",
+ *   e: [{ t: "view"|"click"|"leave"|"play", g: label, u: address, v: number }] }.
+ * The 204 answer goes at once, the write after it (ctx.waitUntil). Robots, foreign hosts and junk pass silently.
+ * Protection without a password: Origin only from site pages (sendBeacon and fetch always send it), a body of at most 8 KB before reading,
+ * at most 60 requests a minute from an address (otherwise a script would burn the daily D1 write quota in minutes, and short-link clicks
+ * would stop being written). A refusal always looks like 204: there is nothing to probe.
  */
 export async function handleEvents(request, env, ctx, helpers) {
   const headers = corsHeaders(env, request);
@@ -123,7 +123,7 @@ export async function handleEvents(request, env, ctx, helpers) {
   if (!ua || helpers.isBot(ua, request.headers.get("accept-language")) || !originAllowed(env, request))
     return new Response(null, { status: 204, headers });
   if (await overRate(request, "events")) return new Response(null, { status: 204, headers });
-  // тело читаем до ответа (после ответа поток запроса закрывается), запись в базу — уже после ответа
+  // the body is read before the answer (after it the request stream closes), the database write goes after the answer
   const txt = await readLimited(request, MAX_BODY).catch(() => null);
   if (txt)
     ctx.waitUntil(
@@ -168,7 +168,7 @@ async function recordEvents(txt, request, env, helpers, ua) {
   const device = helpers.deviceOf(ua),
     os = helpers.osOf(ua),
     browser = helpers.browserOf(ua);
-  // метка источника визита — из хвоста адреса посадочной страницы (?s=…, utm_…), как у переходов по ссылкам
+  // the visit source tag — from the landing page address tail (?s=…, utm_…), as for short-link clicks
   let tag = null;
   try {
     tag = helpers.campaignOf(
@@ -177,13 +177,13 @@ async function recordEvents(txt, request, env, helpers, ua) {
   } catch {
     tag = null;
   }
-  // Telegram не отдаёт referrer: заход на страницу с меткой tg-… (?s=tg-post, tg-pin, tg-desc) без источника — это Telegram, как у перехода по короткой ссылке
+  // Telegram sends no referrer: a visit to a page tagged tg-… (?s=tg-post, tg-pin, tg-desc) without a source is Telegram, as for a short-link click
   const { app, campaign } = postPlacement({ app: helpers.sourceApp(ua, refHost || ""), campaign: tag }, false);
   const lang = (request.headers.get("accept-language") || "").split(",")[0]?.split(";")[0]?.trim().slice(0, 12) || null;
-  // сеть дата-центра (тот же список, что у переходов) — робот: страница открыта сканером или предпросмотром, а не человеком
+  // a data-centre network (the same list as for clicks) is a robot: the page was opened by a scanner or a preview, not a person
   const bot = hostingNet(cf.asn, cf.asOrganization) ? 1 : 0;
   const screen = /^\d{2,5}x\d{2,5}@\d+(\.\d)?$/.test(String(body.sc || "")) ? String(body.sc) : null;
-  // метка владельца: Тёма сам ставит её на свои устройства ссылкой /?own=1 (public/t.js), его заходы — отдельно, а не «посетители»
+  // the owner tag: Tyoma sets it on his own devices with the /?own=1 link (public/t.js); his visits are separate, not "visitors"
   const own = body.o === 1 ? 1 : 0;
   await env.DB.batch(
     rows.map((r) =>
@@ -218,7 +218,7 @@ async function recordEvents(txt, request, env, helpers, ua) {
   );
 }
 
-// ---------- сводка для админки ----------
+// ---------- summary for the admin ----------
 
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -232,7 +232,7 @@ const topOf = (map, limit = 15) =>
     .slice(0, limit)
     .map(([key, n]) => ({ key, n }));
 
-/** Цели — нажатия, ради которых сайт существует: написать, подписаться, перейти к роликам. */
+/** Goals — the presses the site exists for: write, follow, go to the videos. */
 function goalsOf(env) {
   const d = LINK_DOMAIN.replace(/\./g, "\\."),
     site = SITE_URL;
@@ -255,19 +255,19 @@ function goalsOf(env) {
 }
 
 /**
- * События людей за период — подзапрос вместо таблицы events в сводке. Робот — строка с bot = 1 (сеть дата-центра при записи) или
- * код человека, у которого в те же сутки есть переход-робот по короткой ссылке (clicks.bot = 1: User-Agent, сеть хостинга, частота):
- * код — хеш IP и браузера на сутки, общий у переходов и маячка, поэтому так делятся и строки, записанные до колонки bot.
- * since — ISO-время из Date, в текст запроса вставляется как есть.
+ * People's events for a period — a subquery instead of the events table in the summary. A robot is a row with bot = 1 (data-centre network at write time) or
+ * a visitor code that has a robot short-link click on the same day (clicks.bot = 1: User-Agent, hosting network, rate):
+ * the code is a day hash of IP and browser shared by clicks and the beacon, so rows written before the bot column split this way too.
+ * since — an ISO time from Date, inserted into the query text as is.
  */
 const robotVisitors = (since) =>
   `SELECT visitor FROM clicks WHERE bot = 1 AND ts >= '${since}' AND visitor IS NOT NULL`;
 const sqlList = (xs) => xs.map((x) => `'${x}'`).join(", ");
-const flag = (cond) => `COALESCE((${cond}), 0)`; // NULL в колонке не должен выкидывать строку из NOT (…)
+const flag = (cond) => `COALESCE((${cond}), 0)`; // NULL in the column must not drop the row out of NOT (…)
 /**
- * Свои и проверки читаются по уже хранящимся полям, без нового сбора (решение audience-head, заметка №1580 от 01.12.2026):
- * свой телефон — iOS + en-GB + экран 430x932@3 + Вена или Эбрайхсдорф, любой браузер; проверки из облака — Windows Edge 158 + en-US +
- * 1920x1080 + Финляндия (Myyrmäki, Soest); дата-центры — города сетей хостинга (до колонки bot, после неё работает bot = 1).
+ * Own visits and checks are recognised by fields already stored, without new collection:
+ * own phone — iOS + en-GB + screen 430x932@3 + Vienna or Ebreichsdorf, any browser; checks from the cloud — Windows Edge 158 + en-US +
+ * 1920x1080 + Finland (Myyrmäki, Soest); data centres — cities of hosting networks (before the bot column; after it bot = 1 works).
  */
 export const OWN_PHONE = { os: "iOS", lang: "en-GB", screen: "430x932@3", cities: ["Vienna", "Ebreichsdorf"] };
 export const CLOUD_CHECK = {
@@ -296,12 +296,12 @@ const checkSql = flag(
 );
 const robotSql = (since) =>
   flag(`bot = 1 OR city IN (${sqlList(DATACENTER_CITIES)}) OR visitor IN (${robotVisitors(since)})`);
-// порядок делит строки без пересечений: свои → проверки → роботы → извне
+// the order splits rows without overlap: own → checks → robots → outside
 const isHuman = (since) => `${ownSql} = 0 AND ${checkSql} = 0 AND ${robotSql(since)} = 0`;
 const humanEvents = (since) => `(SELECT * FROM events WHERE ${isHuman(since)})`;
 
 let sitemapCache = { at: 0, paths: null };
-/** Пути страниц сайта из sitemap (кэш на час): просмотр чего-то вне списка — битый адрес, по которому кто-то пришёл. */
+/** Site page paths from the sitemap (cached for an hour): a view of something outside the list is a broken address someone came by. */
 async function sitePaths(env) {
   if (sitemapCache.paths && Date.now() - sitemapCache.at < 3_600_000) return sitemapCache.paths;
   try {
@@ -312,7 +312,7 @@ async function sitePaths(env) {
       try {
         paths.add(new URL(m[1]).pathname.replace(/\/$/, "") || "/");
       } catch {
-        /* мимо */
+        /* skip */
       }
     }
     if (paths.size) sitemapCache = { at: Date.now(), paths };
@@ -323,11 +323,11 @@ async function sitePaths(env) {
 }
 
 /**
- * GET /api/behavior?days=N — итоги, визиты и пути, по дням, страницы, кнопки, цели, люди по коротким ссылкам, откуда и на чём,
- * битые адреса, ролики на сайте, люди. Время на странице — максимум из событий leave одной загрузки (session); визит — просмотры
- * одного человека с паузой не больше 30 минут.
+ * GET /api/behavior?days=N — totals, visits and paths, by day, pages, buttons, goals, people from short links, where from and on what,
+ * broken addresses, videos on the site, people. Time on a page is the maximum of the leave events of one load (session); a visit is the views
+ * of one person with pauses of at most 30 minutes.
  */
-/** Страницы периода: сырые строки плюс суммы удалённых дней (те же host и path), снова по убыванию просмотров, 60 первых. */
+/** Pages of the period: raw rows plus sums of deleted days (the same host and path), again by views descending, the first 60. */
 function mergePages(rows, old) {
   if (!old?.length) return rows;
   const by = new Map(rows.map((r) => [pageKey(r), { ...r }]));
@@ -355,10 +355,10 @@ export async function behaviorStats(env, days = 30) {
   )
     .bind(since)
     .first();
-  const old = await eventDaysSince(env.DB, since); // дни старше 48 месяцев — суммами (retention.mjs)
+  const old = await eventDaysSince(env.DB, since); // days older than 48 months — as sums (retention.mjs)
   const sum = (k) => (raw?.[k] || 0) + (old.totals?.[k] || 0);
   const totals = { views: sum("views"), visitors: sum("visitors"), clicks: sum("clicks"), loads: sum("loads") };
-  // уход со страницы: по загрузке — максимум активного времени и глубины прокрутки
+  // leaving a page: per load — the maximum active time and scroll depth
   const leaves = await all(
     `SELECT host, path, session, visitor, MAX(value) AS v, MAX(CAST(target AS INTEGER)) AS scroll FROM ${ev} WHERE type='leave' AND ts >= ? AND session IS NOT NULL GROUP BY session`,
   );
@@ -373,7 +373,7 @@ export async function behaviorStats(env, days = 30) {
     byPageTime.set(k, o);
   }
 
-  // визиты: просмотры одного человека подряд с паузой ≤ 30 минут
+  // visits: views of one person in a row with pauses ≤ 30 minutes
   const views = await all(
     `SELECT ts, visitor, host, path, session, ref, app, campaign FROM ${ev} WHERE type='view' AND ts >= ? AND visitor IS NOT NULL ORDER BY visitor, ts LIMIT ${MAX_ROWS}`,
   );
@@ -429,7 +429,7 @@ export async function behaviorStats(env, days = 30) {
     paths: topOf(paths, 20),
   };
 
-  // страницы
+  // pages
   const pagesRaw = mergePages(
     await all(
       `SELECT host, path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors FROM ${ev} WHERE type='view' AND ts >= ? GROUP BY host, path ORDER BY views DESC LIMIT 60`,
@@ -458,7 +458,7 @@ export async function behaviorStats(env, days = 30) {
   });
   const pageVisitors = new Map(pagesRaw.map((p) => [pageKey(p), p.visitors]));
 
-  // кнопки и цели
+  // buttons and goals
   const buttons = (
     await all(
       `SELECT host, path, COALESCE(target, '') AS target, url, COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS visitors FROM ${ev} WHERE type='click' AND ts >= ? GROUP BY host, path, target, url ORDER BY clicks DESC LIMIT 120`,
@@ -497,7 +497,7 @@ export async function behaviorStats(env, days = 30) {
     })
     .filter((g) => g.clicks > 0);
 
-  // люди, пришедшие на сайт по короткой ссылке (переход по ссылке на сайт в тот же день — тот же код человека)
+  // people who came to the site by a short link (a click on a link to the site on the same day — the same visitor code)
   const inbound = (
     await all(
       "SELECT c.visitor, c.slug, c.app, l.url FROM clicks c LEFT JOIN links l ON l.slug = c.slug WHERE c.ts >= ? AND c.visitor IS NOT NULL AND c.bot = 0 AND l.url IS NOT NULL",
@@ -540,7 +540,7 @@ export async function behaviorStats(env, days = 30) {
       .slice(0, 20),
   };
 
-  // битые адреса: просмотры путей, которых нет в карте сайта (маячок на странице 404 записывает запрошенный путь)
+  // broken addresses: views of paths missing from the sitemap (the beacon on the 404 page records the requested path)
   const known = await sitePaths(env);
   const site = SITE_URL.replace(/^https?:\/\//, "").toLowerCase();
   const not_found = known.size
@@ -561,7 +561,7 @@ export async function behaviorStats(env, days = 30) {
         .map((r) => ({ page: pageKey(r), n: r.n, u: r.u, ref: r.ref }))
     : [];
 
-  // ролики на сайте: рубежи досмотра по загрузке (play: подпись «сеть:id», значение 0/25/50/75/100)
+  // videos on the site: watch milestones per load (play: label "network:id", value 0/25/50/75/100)
   const plays = await all(
     `SELECT target, host, path, session, visitor, MAX(value) AS reached FROM ${ev} WHERE type='play' AND ts >= ? AND target IS NOT NULL GROUP BY target, session`,
   );
@@ -618,7 +618,7 @@ export async function behaviorStats(env, days = 30) {
       `SELECT visitor, MIN(ts) AS first, MAX(ts) AS last, SUM(type='view') AS views, SUM(type='click') AS clicks, COUNT(DISTINCT host || path) AS pages, MAX(country) AS country, MAX(city) AS city, MAX(device) AS device, MAX(browser) AS browser, MAX(ref) AS ref, MAX(app) AS app, MAX(campaign) AS campaign FROM ${ev} WHERE ts >= ? AND visitor IS NOT NULL GROUP BY visitor ORDER BY last DESC LIMIT 200`,
     )
   ).map((p) => ({ ...p, time_ms: timeByVisitor.get(p.visitor) || 0, goal: goalVisitors.has(p.visitor) }));
-  // роботы и заходы владельца периода — отдельно: сколько кодов и просмотров отсеяно из всех цифр выше
+  // robots and owner visits of the period — separately: how many codes and views were filtered out of all the numbers above
   const kind = (cond) =>
     env.DB.prepare(
       `SELECT COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors, SUM(type='view') AS views, SUM(type='click') AS clicks FROM events WHERE ts >= ? AND ${cond}`,
@@ -664,7 +664,7 @@ export async function behaviorStats(env, days = 30) {
     by_lang: await group("lang"),
     by_screen: await group("screen"),
     people,
-    // totals и всё выше — «извне»; рядом — остальное, чтобы сумма сходилась с everyone
+    // totals and everything above are "outside"; next to them the rest, so the sum matches everyone
     outside: { visitors: totals.visitors, views: totals.views, clicks: totals.clicks },
     everyone,
     own,
@@ -673,7 +673,7 @@ export async function behaviorStats(env, days = 30) {
   };
 }
 
-/** GET /api/behavior/visitor/<код> — все события человека (код живёт сутки), по порядку, с группировкой по загрузкам страниц. */
+/** GET /api/behavior/visitor/<code> — all events of a person (the code lives a day), in order, grouped by page loads. */
 export async function visitorEvents(env, code) {
   const rows = (
     await env.DB.prepare(

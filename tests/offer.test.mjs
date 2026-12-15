@@ -1,6 +1,6 @@
-// Условия сотрудничества (data/offer.json → src/lib/offer.ts): пока Тёма ничего не заполнил — нигде ничего нет; заполненное
-// выходит на трёх языках, а немецкого нет — берётся английское. Поля — по языкам ({ ru, en, de }), схема —
-// shared/localized.mjs. Запуск: npm test.
+// Collaboration terms (data/offer.json → src/lib/offer.ts): until Tyoma fills anything in, nothing shows anywhere; what is filled
+// goes out in three languages, and when German is missing the English is taken. Fields are per language ({ ru, en, de }), schema —
+// shared/localized.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,15 +9,30 @@ import { OfferData, inLocale, localized } from "../shared/localized.mjs";
 import * as z from "zod";
 
 const offerJson = JSON.parse(fs.readFileSync(new URL("../data/offer.json", import.meta.url), "utf8"));
-const FIELDS = ["price_from", "availability", "response_time", "rights", "languages", "brand_categories", "exclusions"];
+const FIELDS = [
+  "price_from",
+  "availability",
+  "turnaround",
+  "response_time",
+  "rights",
+  "languages",
+  "brand_categories",
+  "exclusions",
+];
+// Filled in by Tyoma: the time from brief to release and the reply time; he chose not to publish a price.
+const FILLED = {
+  turnaround: { ru: "от 7 дней", en: "from 7 days", de: "ab 7 Tagen" },
+  response_time: { ru: "в течение 7 дней", en: "within 7 days", de: "innerhalb von 7 Tagen" },
+};
 
-test("data/offer.json: поля на трёх языках, по умолчанию пусто — ни цен, ни сроков мы не придумываем", () => {
-  const offer = OfferData.parse(offerJson); // схема: каждое поле — { ru, en, de }, лишних ключей нет
+test("data/offer.json: поля на трёх языках; заполнены только два срока Тёмы, цены нет — её не публикуем", () => {
+  const offer = OfferData.parse(offerJson); // schema: every field is { ru, en, de }, no extra keys
   for (const field of FIELDS) {
     assert.deepEqual(Object.keys(offer[field]).sort(), [...LOCALES].sort(), `${field}: все языки сайта`);
     for (const lang of LOCALES) {
       const v = offer[field][lang];
-      assert.ok(Array.isArray(v) ? v.length === 0 : v === "", `${field}.${lang}: пока не заполнено Тёмой — пусто`);
+      if (FILLED[field]) assert.equal(v, FILLED[field][lang], `${field}.${lang}: слова Тёмы 15.12.2026`);
+      else assert.ok(Array.isArray(v) ? v.length === 0 : v === "", `${field}.${lang}: пока не заполнено Тёмой — пусто`);
     }
   }
   assert.deepEqual(offer.packages, [], "пакетов пока нет");
@@ -78,4 +93,14 @@ test("src/lib/offer.ts: пустое не выводится, заполненн
       /offer(Lines|Of)\(/,
       `${page} читает условия через offer.ts`,
     );
+});
+
+test("цену не публикуем: price_from пуст, а в видимом выводе (/media-kit.json, llms.txt, «Брендам») нет ни «€», ни пустой строки «Бюджет»", () => {
+  const offer = OfferData.parse(offerJson);
+  for (const lang of LOCALES) assert.equal(offer.price_from[lang], "", `price_from.${lang}`);
+  const collabs = fs.readFileSync(new URL("../src/pages/collabs.astro", import.meta.url), "utf8");
+  assert.match(collabs, /t\.terms\.cta/, "призыв «пришлите бриф и бюджет» — фраза каталога");
+  const ru = JSON.parse(fs.readFileSync(new URL("../src/i18n/ru/collabs.json", import.meta.url), "utf8"));
+  assert.match(ru.terms.cta, /бриф и бюджет/);
+  assert.ok(!/\d|€/.test(ru.terms.cta), "в призыве нет суммы");
 });

@@ -1,15 +1,15 @@
-// Ресурсы, промпты и скиллы MCP: что сервер отдаёт кроме команд (functions/mcp.js). Собирает реестр — ../commands.mjs.
+// MCP resources, prompts and skills: what the server returns besides commands (functions/mcp.js). The registry ../commands.mjs assembles them.
 import ROLE_SKILLS from "../../../shared/skills.gen.mjs";
 import { COMPETITORS_URI, competitorsMarkdown } from "../competitors.mjs";
 import { DEFAULT_LOCALE } from "../../../shared/i18n.mjs";
 import { inLocale, t } from "../../../shared/phrases/admin.mjs";
 
-/** Инструкция сервера MCP: её получает каждый агент при initialize (functions/mcp.js; к ней сервер дописывает роль токена). Здесь, в реестре,
- *  чтобы «Команда» → «Правила» показывала её как есть (src/pages/admin/team/docs/start.astro). */
+/** MCP server instructions: every agent gets them at initialize (functions/mcp.js; the server appends the token's role). Here, in the
+ *  registry, so the admin shows them as is (src/pages/admin/team/docs/start.astro). */
 // Words for MCP only, so it is read once, in the default language MCP speaks.
 export const MCP_INSTRUCTIONS = inLocale(DEFAULT_LOCALE, () => t("registry.mcp.instructions"));
-// ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts)
-// и в этом же порядке рендерятся на /developers/ (src/pages/developers.astro): markdown — единственный источник, страница — зеркало ----------
+// ---------- MCP resources and prompts (functions/mcp.js). Documents go into the site build as /admin/docs.json (src/pages/admin/docs.json.ts)
+// and are rendered in this order on /developers/ (src/pages/developers.astro): markdown is the only source, the page is a mirror ----------
 /**
  * What MCP gives besides the commands. title and description are phrases of the catalog registryMcp: the registry
  * (../commands.mjs) adds them to every entry as getters, so the entries below do not write them.
@@ -50,7 +50,7 @@ export const RESOURCES = /** @type {Resource[]} */ ([
     file: "docs/ANNOUNCE.md",
     mimeType: "text/markdown",
   },
-  // субтитры — внутренний: описывает NAS и задачу на компьютере Тёмы, на /developers/ не публикуется (AGENTS.md, правило 9)
+  // subtitles — internal: describes the NAS and a task on Tyoma's computer, not published on /developers/ (AGENTS.md, rule 9)
   {
     uri: "docs://subtitles",
     name: "subtitles",
@@ -59,7 +59,7 @@ export const RESOURCES = /** @type {Resource[]} */ ([
     mimeType: "text/markdown",
     internal: true,
   },
-  // справочник «где что лежит» (№629): внутренний, ссылки на NAS, Диск и черновики на /developers/ брендам не нужны; хеш отдаёт start (map_hash)
+  // the «where things are» reference: internal, links to the NAS, Drive and drafts are of no use to brands on /developers/; start returns the hash (map_hash)
   {
     uri: "docs://map",
     name: "map",
@@ -68,7 +68,7 @@ export const RESOURCES = /** @type {Resource[]} */ ([
     mimeType: "text/markdown",
     internal: true,
   },
-  // Регламент — team://rules (не по схеме docs://<ключ>): так его называют промпты ролей (functions/_lib/team.mjs), регламент и подсказки доски
+  // The team rules are team://rules (not by the docs://<key> scheme): role prompts (functions/_lib/team.mjs), the rules and board hints call it that
   {
     uri: "team://rules",
     name: "team",
@@ -91,7 +91,7 @@ export const RESOURCES = /** @type {Resource[]} */ ([
     file: "docs/MCP.md",
     mimeType: "text/markdown",
   },
-  // справочник премиум-эмодзи — для ролей канала (№174): внутренний, на /developers/ брендам не нужен
+  // premium emoji reference — for channel roles: internal, brands do not need it on /developers/
   {
     uri: "docs://tg-emoji",
     name: "tg-emoji",
@@ -100,7 +100,7 @@ export const RESOURCES = /** @type {Resource[]} */ ([
     mimeType: "text/markdown",
     internal: true,
   },
-  // живой текст — правила голоса против «нейропочерка» для ролей канала и страниц (№192): внутренний, на /developers/ брендам не нужен
+  // live text — voice rules against «нейропочерк» for channel and page roles: internal, brands do not need it on /developers/
   {
     uri: "docs://live-text",
     name: "live-text",
@@ -125,8 +125,8 @@ export const RESOURCES = /** @type {Resource[]} */ ([
   },
 ]);
 
-/** Ресурсы MCP, текст которых берётся из базы, а не из документа сборки: у них нет file и на /developers/ их нет (карточки — внутренние).
- *  read(ctx) → markdown. Регистрирует их functions/_lib/mcp-server.mjs рядом с RESOURCES. */
+/** MCP resources whose text comes from the database, not from a build document: they have no file and are not on /developers/ (the
+ *  cards are internal). read(ctx) → markdown. functions/_lib/mcp-server.mjs registers them next to RESOURCES. */
 export const LIVE_RESOURCES = /** @type {LiveResource[]} */ ([
   {
     uri: COMPETITORS_URI,
@@ -172,15 +172,15 @@ export const PROMPTS = /** @type {Prompt[]} */ ([
 ]);
 
 /**
- * Скиллы MCP (расширение io.modelcontextprotocol/skills, решение Тёмы 28.11.2026 «реализуй современный MCP»): те же тексты, что
- * промпты и ресурсы, в виде скиллов — агент видит название и описание и подгружает текст, только когда он нужен. Новых текстов здесь
- * нет: SKILL.md = фронтматтер (name — имя скилла, description — описание промпта или ресурса) + текст промпта или документа;
- * refs — справочники references/<ключ>.md из RESOURCES. Файлы собирает functions/_lib/skills.mjs, отдаёт functions/mcp.js.
- * Скиллы ролей (решение Тёмы 28.11.2026 «изоляция скиллов по роли, сразу два варианта»): file — SKILL.md из папки skills/ репозитория
- * как есть (доктрины, раньше вклеенные целиком в инструкции рутин). Их список здесь руками не ведётся: ROLE_SKILLS собирает
- * scripts/skills-gen.mjs из папки skills/ (shared/skills.gen.mjs, npm run skills; идёт и в prebuild) — новый скилл роли = новая папка. Кому какой скилл роли виден — не здесь, а в карточке роли в базе
- * (решение Тёмы 28.11.2026 «точно не в коде»; назначают Тёма и ceo командой team_skills): остальным он не виден ни в skills/list,
- * ни в skills/get, ни в resources/read. Тёма (владелец) видит все. Без file — скилл общий, его видят все.
+ * MCP skills (extension io.modelcontextprotocol/skills): the same texts as prompts and resources, as skills — the agent sees the name
+ * and description and loads the text only when needed. No new texts here: SKILL.md = frontmatter (name — the skill name, description
+ * — the description of the prompt or resource) + the text of the prompt or document; refs — references/<key>.md from RESOURCES. Files
+ * are built by functions/_lib/skills.mjs, served by functions/mcp.js.
+ * Role skills: file — SKILL.md from the repository's skills/ folder as is (doctrines). Their list is not kept by hand here: ROLE_SKILLS
+ * is built by scripts/skills-gen.mjs from the skills/ folder (shared/skills.gen.mjs, npm run skills; also in prebuild) — a new role
+ * skill = a new folder. Who sees which role skill is not here but in the role card in the database (assigned by Tyoma and ceo with
+ * the team_skills command): others do not see it in skills/list, skills/get or resources/read. Tyoma (owner) sees all. Without file —
+ * a shared skill, everyone sees it.
  */
 export const SKILLS = [
   { name: "weekly-report", prompt: "weekly_report", refs: ["analytics"] },
@@ -190,7 +190,7 @@ export const SKILLS = [
   { name: "team-rules", resource: "team" },
   ...ROLE_SKILLS,
 ];
-/** Скиллы ролей, которые можно назначить (team_skills): имена записей SKILLS с file. */
+/** Role skills that can be assigned (team_skills): names of SKILLS records with file. */
 export const roleSkillPool = () => SKILLS.filter((s) => s.file).map((s) => s.name);
-/** Скиллы, назначенные роли в её карточке (поле skills из whois воркера go). */
+/** Skills assigned to a role in its card (field skills from the go worker's whois). */
 export const roleSkillsOf = (who) => (Array.isArray(who?.skills) ? who.skills : []);

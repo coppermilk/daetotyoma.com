@@ -1,6 +1,6 @@
-// Агент о лимитах Claude не знает (№302, №402, №403): в описаниях инструментов MCP — описание команды и её параметров, их каждый агент
-// видит в tools/list — и в регламенте docs/TEAM.md (ресурс team://rules) нет слов о лимитах токенов, подписки или окна. Размеры («лимит 8 КБ», «Лимит 4000 символов») — можно.
-// Без сети и базы. Запуск: npm test.
+// An agent does not know about Claude limits: MCP tool descriptions — the command's description and its params, which every agent
+// sees in tools/list — and the team rules docs/TEAM.md (resource team://rules) have no words about token, subscription or window limits.
+// Sizes («лимит 8 КБ», «Лимит 4000 символов») are fine. No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { COMMANDS } from "../functions/_lib/commands.mjs";
 const CLAUDE_LIMIT =
   /исчерпа\S*\s+лимит|лимит\S*\s+(токен|Claude|подписк|окн)|(токен\S*|Claude)\s+лимит|лимит\S*\s+исчерпа/i;
 
-/** Все строки описаний в схеме параметров, с путём до них. */
+/** Every description string in the params schema, with its path. */
 function descriptions(node, path, out) {
   if (!node || typeof node !== "object") return out;
   if (typeof node.description === "string") out.push([path, node.description]);

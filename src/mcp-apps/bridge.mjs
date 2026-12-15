@@ -1,7 +1,7 @@
-// Мост окна MCP Apps к хосту (claude.ai, Claude Desktop и др.; расширение io.modelcontextprotocol/ui, спецификация ext-apps 2026-01-26):
-// JSON-RPC 2.0 через postMessage с родительским окном. Своя реализация в пару десятков строк вместо клиента SDK (@modelcontextprotocol/
-// ext-apps/app-with-deps — 540 КБ на каждое окно): нужны только рукопожатие ui/initialize, итог инструмента, тема хоста, высота окна,
-// вызов инструмента для «обновить» и открытие ссылки. Окно живёт в песочнице хоста без сети: данные приходят только от хоста.
+// The bridge from an MCP Apps window to the host (claude.ai, Claude Desktop etc.; extension io.modelcontextprotocol/ui, ext-apps spec 2026-01-26):
+// JSON-RPC 2.0 over postMessage with the parent window. Our own couple dozen lines instead of the SDK client (@modelcontextprotocol/
+// ext-apps/app-with-deps — 540 KB per window): only the ui/initialize handshake, the tool result, the host theme, the window height,
+// a tool call for "refresh" and opening a link are needed. The window lives in the host's sandbox without network: data comes only from the host.
 const host = window.parent;
 let seq = 0;
 const pending = new Map();
@@ -19,7 +19,7 @@ window.addEventListener("message", (e) => {
   const m = e.data;
   if (!m || m.jsonrpc !== "2.0") return;
   if (m.id != null && !m.method) {
-    // ответ на наш запрос
+    // an answer to our request
     const p = pending.get(m.id);
     if (p) {
       pending.delete(m.id);
@@ -36,12 +36,12 @@ window.addEventListener("message", (e) => {
   else if (m.id != null) send({ id: m.id, error: { code: -32601, message: "Method not found" } });
 });
 
-/** Тема и стиль хоста: светлая или тёмная, переменные цветов хоста — поверх своих. */
+/** The host's theme and style: light or dark, the host's color variables over our own. */
 function applyContext(ctx = {}) {
   if (ctx.theme === "light" || ctx.theme === "dark") document.documentElement.dataset.theme = ctx.theme;
 }
 
-/** Высота окна для хоста: по содержимому, только когда изменилась (как в SDK: max-content, измерить, вернуть). */
+/** The window height for the host: by content, only when it changed (as in the SDK: max-content, measure, restore). */
 function watchSize() {
   let w = 0,
     h = 0;
@@ -65,8 +65,8 @@ function watchSize() {
 }
 
 /**
- * Запустить окно: onResult(result) — итог инструмента (тот же CallToolResult, что видит модель), onInput(args) — аргументы вызова.
- * Обработчики ставятся до рукопожатия: итог может прийти сразу после ui/notifications/initialized.
+ * Start the window: onResult(result) — the tool result (the same CallToolResult the model sees), onInput(args) — the call arguments.
+ * Handlers are set before the handshake: the result may come right after ui/notifications/initialized.
  */
 export async function start({ name, onResult, onInput }) {
   handlers["ui/notifications/tool-result"] = onResult;
@@ -85,8 +85,8 @@ export async function start({ name, onResult, onInput }) {
   return init;
 }
 
-/** Вызвать инструмент того же сервера (кнопка «обновить»): хост пропускает только инструменты, видимые окну. */
+/** Call a tool of the same server (the "refresh" button): the host lets through only tools visible to the window. */
 export const callTool = (name, args) => request("tools/call", { name, arguments: args || {} });
 
-/** Открыть ссылку через хост (в песочнице окна свои переходы запрещены). */
+/** Open a link through the host (the window's sandbox forbids its own navigation). */
 export const openLink = (url) => request("ui/open-link", { url }).catch(() => {});

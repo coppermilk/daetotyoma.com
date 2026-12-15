@@ -1,4 +1,5 @@
 {
+ "files": ["id", "name", "mime", "size", "sha256", "r2_key", "author_role", "note_id", "prev_id", "created_at", "deleted_at"],
  "auth_fail": ["ip", "n", "until", "at"],
  "inbox": ["id", "kind", "project", "host", "body", "sent_at", "received_at", "client_ip"],
  "board_notes": ["id", "board", "parent_id", "kind", "status", "author", "text", "tags", "assignee", "done_by", "approved_by", "source", "voter", "ref", "ups", "downs", "hidden", "country", "created_at", "updated_at"],

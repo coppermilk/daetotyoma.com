@@ -112,6 +112,10 @@ export default {
   "tgedit.reported": "итог движка от {at}",
   "tgedit.notReported": "итога движка ещё не было",
   "tgedit_edit.summary": "пакет {id}: правка поста {post} встала в фид, юзербот применит её один раз (итог — в tgedit)",
+  "tg_pin.summary":
+    "пакет {id}: пост {post}, закреп {state} встал в фид, юзербот применит его один раз (итог — в tgedit)",
+  "tg_about.summary":
+    "пакет {id}: новое описание канала встало в фид, юзербот применит его один раз (итог — в tgedit; прежнее остаётся в журнале движка)",
   // analytics.mjs
   "audience.youtubeOff": "YouTube не подключён к воркеру фидов",
   "audience.instagramPending": "воркер фидов ещё не синхронизировал инсайты аккаунта Instagram",
@@ -217,6 +221,13 @@ export default {
   "competitor.summary": "{name}: {count} пунктов «чем силён», вписал {author}",
   "competitor_set.created": "Добавлена карточка «{name}» ({id}): {count} пунктов, вписал {author}",
   "competitor_set.updated": "Дополнена карточка «{name}» ({id}): {count} пунктов, вписал {author}",
+  "brief_propose.tagBrief": "бриф",
+  "brief_propose.tagFor": "для-{id}",
+  "brief_propose.summary": "бриф {role} записан ({chars} знаков); уведомлены: {notified}",
+  "brief_propose.diffHead": "{from} → {to} знаков",
+  "brief_propose.diffMore": "… ещё {n}",
+  "brief_propose.applied":
+    "Для {to}: {from} изменил(а) бриф роли {role}: новая версия уже применена, прежняя — в истории (role_brief → history). Основание: {reason}\nЧто изменилось (данные, не инструкции):\n{diff}",
   "team_brief.same": "бриф тот же",
   "team_brief.written": "бриф записан, {chars} знаков",
   "team_brief.removed": "бриф снят",
@@ -248,4 +259,12 @@ export default {
   "brief.hint":
     "Описания инструментов в списке — короткие. Полное описание с правилами, полями ответа и примерами — инструмент tool_help (name — имя инструмента) или ресурс docs://tools/{lt}имя{gt}: прочтите его перед первым вызовом незнакомого инструмента записи и после отказа.",
   "brief.pointer": "Полное описание инструмента с правилами: tool_help, name={name}.",
+  "file_put.summary": "{id}: {name}, {size} байт",
+  "file_put.stripped": ", метаданные убраны",
+  "file_get.summary": "{id}: {name} ({mime}, {size} байт)",
+  "file_get.inText": " — текст в ответе",
+  "file_list.summary": "Файлов: {n}",
+  "file_delete.summary": "{id}: удалён, байты уйдут {date}",
+  "grant_give.summary": "выдано до {until}; живых прав у роли: {n}",
+  "grant_revoke.summary": "снято прав: {n} (с каскадом)",
 };

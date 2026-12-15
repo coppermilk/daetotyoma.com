@@ -6,14 +6,14 @@ import { yearMedian } from "../../shared/metrics.mjs";
 import { fromData } from "./admin-build";
 
 /**
- * Данные страницы «Видео» админки (/admin/content/video/) — одни для самой страницы и для её частей (part/[part].astro).
- * Страница отдаёт первые STEP строк таблицы, остальное — частями по STEP: раньше она весила мегабайт HTML (188 скетчей, три
- * графика в двух версиях и таблица пинов разом), теперь ни страница, ни часть не тяжелее 200 КБ (план упрощения админки, шаг 3).
+ * Data of the admin «Видео» page (/admin/content/video/) — the same for the page itself and its parts (part/[part].astro).
+ * The page serves the first STEP rows of the table and the rest in parts of STEP: all at once it weighed a megabyte of HTML
+ * (188 sketches, three charts in two versions and the pin table); now neither the page nor a part exceeds 200 KB.
  */
 export const STEP = 50;
-/** Сколько частей у списка из total строк (первая — на самой странице). */
+/** How many parts a list of `total` rows has (the first is on the page itself). */
 export const partsOf = (total: number) => Math.max(1, Math.ceil(total / STEP));
-/** Строки части k (с единицы). */
+/** Rows of part k (1-based). */
 export const partRows = <T>(rows: T[], k: number): T[] => rows.slice((k - 1) * STEP, k * STEP);
 
 const dual = (wide: string, narrow: string) =>
@@ -22,16 +22,16 @@ const dual = (wide: string, narrow: string) =>
 async function build() {
   const builtAt = Date.now();
   const rows: SketchRow[] = (await sketchRows()).slice().sort((a, b) => b.views - a.views);
-  const truth = await computeTruth(); // итог просмотров — из единого источника истины, не своя сумма
-  // Pinterest — отдельный блок, не в общей таблице: показы (impressions), сохранения, клики и переходы пинов — другая величина,
-  // в просмотры не входят; их суммы — из истины (truth.pinterest, shared/metrics.mjs → pinterestStats). В просмотры скетча и
-  // истины входят только видео-просмотры пинов (флаг PINTEREST_VIEWS, решение Тёмы 26.11.2026).
+  const truth = await computeTruth(); // total views come from the single source of truth, not a sum of our own
+  // Pinterest is a separate block, not in the common table: pin impressions, saves, clicks and outbound clicks are a different
+  // quantity and are not views; their totals come from the truth (truth.pinterest, shared/metrics.mjs → pinterestStats). Only
+  // video views of pins count toward sketch and truth views (the PINTEREST_VIEWS flag).
   const pin = loadPinterest();
   const pins = (pin?.boards ?? [])
     .flatMap((b) => b.pins.map((x) => ({ ...x, board: b.name })))
     .filter((x) => x.stats)
     .sort((a, b) => (b.stats!.impressions ?? 0) - (a.stats!.impressions ?? 0));
-  // медиана за год — одно определение с «Сегодня» (shared/metrics.mjs): короткие ролики за 365 дней до момента сборки
+  // yearly median — the same definition as «Сегодня» (shared/metrics.mjs): short videos over the 365 days before the build
   const year = yearMedian(rows, builtAt);
   // what the feeds wrote (titles, hashtags, series, pins and boards, Pinterest's errors) is content: marked in the pseudo build
   return fromData({ builtAt, rows, truth, pin, pins, yearMedian: year.median ?? 0, yearCount: year.count });
@@ -42,10 +42,10 @@ export function videoData() {
   return memo;
 }
 
-/** Три графика страницы, каждый в двух версиях: широкая для экрана и узкая для телефона; какую показать — решает CSS (.chart-d / .chart-m). */
+/** The page's three charts, each in two versions: wide for desktop and narrow for phone; CSS decides which shows (.chart-d / .chart-m). */
 export async function videoCharts() {
   const { rows, yearMedian: med } = await videoData();
-  const ig = loadInstagram(); // для пометки на графике: с какой даты у Instagram есть просмотры
+  const ig = loadInstagram(); // for the chart marker: the date from which Instagram has views
   const shortsRows = rows.filter((r) => r.kind === "short");
   const recent = shortsRows
     .filter((r) => r.published)

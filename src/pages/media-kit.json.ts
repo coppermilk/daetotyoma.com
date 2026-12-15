@@ -3,9 +3,9 @@ import { mediaKit } from "../lib/mediakit";
 import { SITE_URL } from "../../shared/site.mjs";
 
 /**
- * /media-kit.json — медиакит для машин (ассистентов брендов, студий и кастингов): те же цифры, что на главной и в «Коллаборациях»,
- * сильные стороны, форматы, профили, демография из снимка TikTok Studio, фильм, контакты и страницы. Публично, без пароля.
- * Сборка — src/lib/mediakit.ts → mediaKit(): те же данные показывает страница /media-kit/ (по-английски, для людей).
+ * /media-kit.json — the media kit for machines (brand, studio and casting assistants): the same numbers as on the home page and
+ * «Collaborations», strengths, formats, profiles, demographics from the TikTok Studio snapshot, the film, contacts and pages.
+ * Public, no password. Built by src/lib/mediakit.ts → mediaKit(): the /media-kit/ page shows the same data (in English, for people).
  */
 export const GET: APIRoute = async ({ site }) => {
   const kit = await mediaKit((site ?? new URL(SITE_URL)).href.replace(/\/$/, ""));

@@ -1,10 +1,10 @@
 ---
 /**
- * Подпись блока в стиле magicbymikaila.com: двойная линия, заголовок, текст, двойная линия — всё по центру.
- * У Микаэлы линии набраны символами «════», здесь — двойная CSS-рамка, чтобы выглядело одинаково на любом экране.
+ * A block caption in the magicbymikaila.com style: double line, heading, text, double line — all centered.
+ * The reference types the lines as «════» characters; here it is a double CSS border, so it looks the same on any screen.
  */
 interface Props { title?: string; as?: 'h2' | 'h3'; width?: number; size?: 'md' | 'lg'; class?: string }
-// size="lg" — крупная подпись под большой галереей («За кадром»): как абзац под роликами у Микаэлы.
+// size="lg" — a large caption under a big gallery («Behind the scenes»), like the paragraph under the videos in the reference.
 const { title, as: Tag = 'h2', width = 760, size = 'md', class: className } = Astro.props;
 const hasText = Astro.slots.has('default');
 ---

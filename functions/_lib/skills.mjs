@@ -1,31 +1,31 @@
-// Скиллы MCP (расширение io.modelcontextprotocol/skills, SEP-2640; решение Тёмы 28.11.2026 «реализуй современный MCP»): список SKILLS
-// из реестра (functions/_lib/commands.mjs) → файлы скиллов из тех же текстов, что промпты и ресурсы. Новых текстов нет: SKILL.md —
-// фронтматтер (name, description из промпта или ресурса) и текст промпта или документа сборки (/admin/docs.json); справочники
-// references/<ключ>.md — документы из RESOURCES как есть. У каждого файла sha256 и размер в байтах: клиент сверяет их при чтении.
-// Адреса — skill://<имя>/SKILL.md и skill://<имя>/references/<ключ>.md; отдаёт расширение скиллов SDK со своим источником
-// (functions/_lib/mcp-server.mjs: skills/list, skills/get, resources/read). Скиллы ролей (file в SKILLS): SKILL.md из папки skills/ репозитория как есть (сборка кладёт их в
-// /admin/skills.json); кому какой виден — не в коде, а в карточке роли в базе (поле skills, назначают Тёма и ceo командой team_skills;
-// решение Тёмы 28.11.2026 «точно не в коде»). Видят скилл роли те, кому он назначен, и Тёма — остальным сервер отвечает, как будто
-// скилла нет. Подробно — docs/MCP.md
-// («Скиллы»). Запись скилла (хеши, размеры, разбор фронтматтера и проверки Agent Skills: имя как папка, описание до 1024) делает
-// skillEntry из SDK; здесь — только какие файлы у скилла и кому он виден.
+// MCP skills (extension io.modelcontextprotocol/skills, SEP-2640): the SKILLS list from the registry (functions/_lib/commands.mjs) →
+// skill files from the same texts as prompts and resources. No new texts: SKILL.md is the frontmatter (name, description from the
+// prompt or resource) and the text of the prompt or build document (/admin/docs.json); references/<key>.md are documents from
+// RESOURCES as is. Each file has sha256 and a size in bytes: the client checks them when reading.
+// Addresses are skill://<name>/SKILL.md and skill://<name>/references/<key>.md; served by the SDK skills extension with our own source
+// (functions/_lib/mcp-server.mjs: skills/list, skills/get, resources/read). Role skills (file in SKILLS): SKILL.md from the repository's
+// skills/ folder as is (the build puts them into /admin/skills.json); who sees which is not in code but in the role card in the
+// database (field skills, assigned by Tyoma and ceo with the team_skills command). A role skill is visible to those it is assigned to
+// and to Tyoma — to others the server answers as if the skill did not exist. Details — docs/MCP.md («Скиллы»). The skill record
+// (hashes, sizes, frontmatter parsing and Agent Skills checks: name as the folder, description up to 1024) is made by the SDK's
+// skillEntry; here only which files a skill has and who sees it.
 import { skillEntry } from "@modelcontextprotocol/server/ext/skills";
 import { SKILLS, RESOURCES, PROMPTS, roleSkillsOf } from "./commands.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
 const SCHEME = "skill://";
-/** Предел описания скилла по Agent Skills: описание из промпта или ресурса обрезается до него. */
+/** The Agent Skills limit of a skill description: a description from a prompt or resource is cut to it. */
 export const DESCRIPTION_MAX = 1024;
 
-/** Фронтматтер SKILL.md: name — без кавычек (он и так из [a-z0-9-]), description — строкой в двойных кавычках JSON (это и YAML). */
+/** SKILL.md frontmatter: name without quotes (it is [a-z0-9-] anyway), description as a JSON double-quoted string (that is YAML too). */
 const frontmatterText = (fm) => `---\nname: ${fm.name}\ndescription: ${JSON.stringify(fm.description)}\n---\n\n`;
 
 const resourceByKey = (key) => RESOURCES.find((r) => r.key === key) || null;
 const promptByName = (name) => PROMPTS.find((p) => p.name === name) || null;
 const docText = (docs, r) => docs?.docs?.[r.key]?.text || `${t("mcp.notInBuild", { file: r.file })}\n`;
 
-/** Текст скилла из промпта: заголовок, описание, параметры, сам промпт (обязательные параметры — заглушкой из их описания), справочники. */
+/** Skill text from a prompt: title, description, parameters, the prompt itself (required parameters — a placeholder from their description), references. */
 function promptBody(skill, p) {
   const args = p.arguments || [];
   const fill = Object.fromEntries(args.filter((a) => a.required).map((a) => [a.name, `<${a.description}>`]));
@@ -39,7 +39,7 @@ function promptBody(skill, p) {
   return `# ${p.title}\n\n${p.description}${params}\n\n${p.text(fill)}${refList}\n`;
 }
 
-/** Запись скилла по его файлам (путь в папке скилла → текст) — skillEntry SDK; файл не проходит проверки Agent Skills — скилла нет. */
+/** A skill record from its files (path in the skill folder → text) — the SDK's skillEntry; a file fails the Agent Skills checks — no skill. */
 async function entryOf(name, files) {
   try {
     return await skillEntry(name, files, { baseUri: SCHEME });
@@ -48,12 +48,13 @@ async function entryOf(name, files) {
   }
 }
 
-let memo = null; // { stamp, built } — сборка одна на изолят, пока не сменились /admin/docs.json и /admin/skills.json
+let memo = null; // { stamp, built } — built once per isolate until /admin/docs.json and /admin/skills.json change
 
 /**
- * Скиллы и их файлы по документам сборки: { entries, files } — entries для skills/list (uri, frontmatter, resources с digest и size,
- * byRole — скилл роли, виден только тем, кому назначен; наружу не уходит, см. visibleSkills), files — Map адрес → { mimeType, text } для resources/read.
- * roleSkills — /admin/skills.json: тексты скиллов ролей из skills/ (нет в сборке или фронтматтер не разобран — скилла нет).
+ * Skills and their files from the build documents: { entries, files } — entries for skills/list (uri, frontmatter, resources with
+ * digest and size, byRole — a role skill, visible only to those it is assigned to; never sent out, see visibleSkills), files — a Map
+ * address → { mimeType, text } for resources/read. roleSkills — /admin/skills.json: role skill texts from skills/ (missing from the
+ * build or frontmatter not parsed — no skill).
  */
 export async function buildSkills(docs, roleSkills = null) {
   const stamp = docs?.generated_at ? `${docs.generated_at}|${roleSkills?.generated_at ?? ""}` : null;
@@ -61,9 +62,9 @@ export async function buildSkills(docs, roleSkills = null) {
   const entries = [],
     files = new Map();
   for (const s of SKILLS) {
-    let own; // файлы скилла: путь в папке → текст
+    let own; // skill files: path in the folder → text
     if (s.file)
-      own = { "SKILL.md": roleSkills?.skills?.[s.name]?.text || "" }; // скилл роли: SKILL.md как есть
+      own = { "SKILL.md": roleSkills?.skills?.[s.name]?.text || "" }; // a role skill: SKILL.md as is
     else {
       const p = s.prompt ? promptByName(s.prompt) : null;
       const r = s.resource ? resourceByKey(s.resource) : null;
@@ -89,9 +90,9 @@ export async function buildSkills(docs, roleSkills = null) {
   return built;
 }
 
-/** Скилл роли (из skills/ репозитория): виден не всем, а тем, кому назначен в карточке. */
+/** A role skill (from the repository's skills/): visible not to everyone but to those it is assigned to in the card. */
 export const isRoleSkill = (s) => !!(s?.byRole ?? s?.file);
-/** Может ли вызывающий видеть скилл: общий — все; скилл роли — Тёма (владелец) и роль, которой он назначен. entry — запись buildSkills или строка SKILLS. */
+/** Whether the caller may see a skill: a shared one — everyone; a role skill — Tyoma (owner) and the role it is assigned to. entry — a buildSkills record or a SKILLS row. */
 export const mayUse = (entry, who) => {
   if (!isRoleSkill(entry)) return true;
   if (who?.kind === "owner") return true;
@@ -100,8 +101,8 @@ export const mayUse = (entry, who) => {
 };
 
 /**
- * То, что видит вызывающий: { entries, files } без чужих скиллов ролей. Чужой скилл — как несуществующий: его нет в skills/list,
- * skills/get и resources/read отвечают «нет такого». Поле byRole наружу не уходит.
+ * What the caller sees: { entries, files } without others' role skills. Someone else's skill is as if nonexistent: it is not in
+ * skills/list, and skills/get and resources/read answer «no such». The byRole field is never sent out.
  */
 export function visibleSkills(built, who) {
   const entries = [],
@@ -116,15 +117,15 @@ export function visibleSkills(built, who) {
 }
 
 /**
- * Строка для инструкции сервера: скиллы, которые видит вызывающий, и как их взять, даже если клиент не знает расширения
- * (resources/read). Ролям — ещё мягкое правило: скиллы аккаунта Claude (anthropic-skills:…) общие на все рутины, роль их не грузит.
+ * A line for the server instructions: the skills the caller sees and how to get them even if the client does not know the extension
+ * (resources/read). For roles also a soft rule: Claude account skills (anthropic-skills:…) are shared by all routines, a role does not load them.
  */
 export function skillsHint(who) {
   const names = SKILLS.filter((s) => mayUse(s, who)).map((s) => s.name);
   const own = SKILLS.filter((s) => isRoleSkill(s) && mayUse(s, who) && who?.kind !== "owner").map((s) => s.name);
   const base = t("skills.serverHtml", { names: names.join(", ") });
   if (who?.kind === "owner") return base;
-  // свои скиллы роли назначают Тёма и ceo в карточке (team_skills): подсказка велит прочитать их, чтобы новое назначение работало без правки промпта роли
+  // a role's own skills are assigned by Tyoma and ceo in the card (team_skills): the hint tells the role to read them, so a new assignment works without editing the role prompt
   const mine = own.join(", ");
   const yours = own.length
     ? ` ${own.length > 1 ? t("skills.ownManyHtml", { names: mine }) : t("skills.ownOneHtml", { names: mine })}`

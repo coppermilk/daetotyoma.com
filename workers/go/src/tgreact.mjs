@@ -1,25 +1,25 @@
-// Правило канала «пост оценивается по реакциям через 24 ч: 0 реакций — плохой пост» (регламент, раздел «Сайт и Telegram») — проверяет код,
-// а не память ролей. Раз в час (крон будильника воркера go, отдельного крона нет) воркер читает фид канала у воркера social
-// (/telegram/feed.json: посты с просмотрами и реакциями) и на каждый новый пост, которому в момент снимка фида не меньше 24 ч, а реакций
-// 0, кладёт на доску команды заметку kind=note с тегом «для-audience-head»: номер поста, ссылка, просмотры, реакции. Тег будит адресата
-// (wake.mjs → request). Один раз на пост: ref заметки «tg-zero-reactions:<id поста>» под уникальным индексом board_notes_ref.
-// Посты без числа просмотров (части альбома: реакции у первого сообщения) не проверяются; старше MAX_AGE_MS на момент снимка —
-// тоже (это не «новый пост»: первый запуск не засыпает доску старыми постами).
+// The channel rule "a post is judged by reactions after 24 h: 0 reactions — a bad post" (team rules, section «Сайт и Telegram») is checked by code,
+// not by the roles' memory. Once an hour (the go worker's wake cron, no separate cron) the worker reads the channel feed from the social worker
+// (/telegram/feed.json: posts with views and reactions) and for each new post that is at least 24 h old at the feed snapshot time and has 0
+// reactions puts a note kind=note with the tag «для-audience-head» on the team board: post number, link, views, reactions. The tag wakes the addressee
+// (wake.mjs → request). Once per post: the note ref "tg-zero-reactions:<post id>" under the unique index board_notes_ref.
+// Posts without a view count (album parts: reactions are on the first message) are not checked; neither are those older than MAX_AGE_MS at snapshot time
+// (that is not a "new post": the first run does not flood the board with old posts).
 import { SOCIAL_URL } from "../../../shared/site.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
 export const TG_REACT = {
-  minAgeMs: 24 * 3_600_000, // через 24 ч после поста
-  maxAgeMs: 72 * 3_600_000, // фид канала обновляется ночью: окно в трое суток ловит каждый пост хотя бы одним снимком старше суток
+  minAgeMs: 24 * 3_600_000, // 24 h after the post
+  maxAgeMs: 72 * 3_600_000, // the channel feed refreshes at night: a three-day window catches every post in at least one snapshot older than a day
   addressee: "audience-head",
   refPrefix: "tg-zero-reactions:",
   voter: "system:board",
   author: say("board.author"),
 };
 
-/** Посты фида, которым нужна заметка: в момент снимка (fetched_at) им от суток до трёх, есть просмотры, реакций 0. Чистая функция. */
+/** Feed posts that need a note: at the snapshot time (fetched_at) they are one to three days old, have views, 0 reactions. A pure function. */
 export function zeroReactionPosts(feed, o = TG_REACT) {
   const at = Date.parse(feed?.fetched_at ?? "");
   if (!Number.isFinite(at)) return [];
@@ -34,7 +34,7 @@ export function zeroReactionPosts(feed, o = TG_REACT) {
   return out;
 }
 
-/** Текст заметки: номер поста, ссылка, просмотры и реакции с моментом снимка — числа из фида, без оценок сверх правила. */
+/** Note text: post number, link, views and reactions with the snapshot time — numbers from the feed, no judgement beyond the rule. */
 export function zeroReactionText(p, fetchedAt) {
   // a note the worker posts on the board itself (the board speaks Russian): it says the phrase
   return say("tgreact.note_zero_reactions", {
@@ -46,7 +46,7 @@ export function zeroReactionText(p, fetchedAt) {
   });
 }
 
-/** Обход: фид → заметки (INSERT OR IGNORE по ref) → сигнал адресату по каждой новой. Возвращает id созданных заметок. Никогда не бросает. */
+/** Pass: feed → notes (INSERT OR IGNORE by ref) → a signal to the addressee for each new one. Returns the ids of created notes. Never throws. */
 export async function checkTelegramReactions(env, o = {}) {
   try {
     const fetchFn = o.fetchFn || fetch,

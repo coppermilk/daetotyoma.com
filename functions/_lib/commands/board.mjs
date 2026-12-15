@@ -1,4 +1,4 @@
-// Команды реестра — доска команды: заметки, задачи, вопросы на лету, голоса, статусы, архив. Реестр и правила — ../commands.mjs.
+// Registry commands — the team board: notes, tasks, asks, votes, statuses, archive. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { LEVELS as TEAM_LEVELS } from "../team.mjs";
 import { TASK_TYPES } from "../../../shared/org.mjs";
@@ -26,12 +26,12 @@ import { problem, workerError } from "./errors.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
 export const commands = [
-  // ---------- доска команды и команда (workers/go/src/board.mjs, team.mjs; регламент — docs/TEAM.md) ----------
+  // ---------- team board and team (workers/go/src/board.mjs, team.mjs; team rules — docs/TEAM.md) ----------
   {
     name: "board",
     scope: "read",
     ui: { page: "team.board" },
-    app: "board", // окно в чате (MCP Apps): src/mcp-apps/board.mjs, functions/_lib/mcp-server.mjs
+    app: "board", // MCP app window (MCP Apps): src/mcp-apps/board.mjs, functions/_lib/mcp-server.mjs
     schema: z.object({
       no: z.int().describe(t("fields.board.no")).optional(),
       id: z.int().describe(t("fields.board.id")).optional(),
@@ -78,7 +78,7 @@ export const commands = [
       return ctx.callGo(one ? `/api/board/${one.path}?board=admin` : `/api/board?${q}`).then((r) => {
         if (!(r.ok && r.data && !r.data.error))
           return r.status === 404 && id ? problem(input.no ? "task_not_found" : "note_not_found") : fromGo(r);
-        // уровень — фильтр на стороне Pages (у воркера его нет): маленькие списки
+        // level is a filter on the Pages side (the worker has none): small lists
         if (!id && TEAM_LEVELS.includes(input.level))
           return ok({ ...r.data, notes: (r.data.notes || []).filter((n) => n.level === input.level) });
         return ok(r.data);
@@ -111,6 +111,7 @@ export const commands = [
       no: z.int().describe(t("fields.board_post.no")).optional(),
       status: z.enum(BOARD_STATUSES).optional(),
       ref: z.string().describe(t("fields.board_post.ref")).optional(),
+      dup_checked: z.boolean().describe(t("fields.board_post.dup_checked")).optional(),
     }),
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
@@ -118,7 +119,7 @@ export const commands = [
       if (REVIEW.includes(input.status) && !mayReview(ctx)) return problem("review_only");
       let parent = input.parent;
       if (Number(input.no) > 0) {
-        // ответ в тред задачи по номеру: id задачи — у воркера (задача по №)
+        // a reply into a task thread by number: the task id is at the worker (task by №)
         const t = await ctx.callGo(`/api/board/task/${Number(input.no)}?board=admin`);
         if (!t.data?.note) return t.status === 404 ? problem("task_not_found") : workerError("go", t, null);
         parent = t.data.note.id;
@@ -147,6 +148,7 @@ export const commands = [
         "type",
         "parent_no",
         "related",
+        "dup_checked",
       ])
         if (input[k] !== undefined) body[k] = input[k];
       const voter = agentVoter(ctx);
@@ -164,9 +166,9 @@ export const commands = [
         : t("registry.board_post.written", { note: noteLabel(d.note) }),
   },
   {
-    // Вопрос на лету (решение Тёмы 29.11.2026: «агенты должны уметь уточнять друг у друга на лету»): правила — в воркере go
-    // (workers/go/src/ask.mjs), здесь — ожидание ответа в том же вызове. Ждёт сама команда, а не модель: ходов и токенов ожидание не
-    // тратит; клиенту с progressToken каждые ASK_WAIT.progressMs идёт прогресс — поток не обрывается, таймер клиента не истекает.
+    // Ask: agents must be able to clarify things with each other on the fly; rules are in the go worker (workers/go/src/ask.mjs), here —
+    // waiting for the answer in the same call. The command waits, not the model: waiting spends no turns or tokens; a client with a
+    // progressToken gets progress every ASK_WAIT.progressMs — the stream is not cut and the client timer does not expire.
     name: "ask",
     scope: "write",
     ui: { caller: "agent" },
@@ -233,7 +235,7 @@ export const commands = [
             ...(nudged ? { nudged: true } : {}),
           });
         if (now() >= deadline) break;
-        // идущая сессия адресата вопрос так и не увидела (видимо, уже закончилась) — будим его новой, один раз
+        // the addressee's running session never saw the question (apparently it already ended) — wake it with a new one, once
         if (a.data?.nudge_due && !nudged) {
           nudged = true;
           const n = await ctx.callGo(`/api/board/ask/${q.note.id}/nudge`, {

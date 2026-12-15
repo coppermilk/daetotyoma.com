@@ -1,6 +1,6 @@
-// Подраздел «Аналитика → Ссылки»: сократить ссылку, аналитика переходов по всем ссылкам за период, список ссылок и страница
-// одной ссылки. Данные — команды links, links_stats, link реестра (API воркера go); общие графики и таблицы — ui.mjs.
-// Что известно о каждом переходе — workers/go/README.md, «Что записывается о переходе» (то же на /developers/).
+// Analytics → Links: shorten a link, click analytics over all links for the period, the link list and a single link page.
+// Data — the registry commands links, links_stats, link (go worker API); shared charts and tables — ui.mjs.
+// What is known about each click — workers/go/README.md, «Что записывается о переходе» (the same on /developers/).
 import { esc, fmtN, when, countryName, page } from "./html.mjs";
 import { APP_NAMES, DEVICE_NAMES, PLATFORM_NAMES, pct, bare, bars, topTable, heat, periods } from "./ui.mjs";
 import { pageHead, jsonLink, blockError, tabs } from "./components.mjs";
@@ -10,7 +10,7 @@ import { navName } from "./nav.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 // The words are phrases of shared/phrases/<language>/admin/links.mjs; the page's title is its name in the menu (nav).
 
-const PAGE = 50; // ссылок на странице списка (шаг 3 плана упрощения админки: длинные списки — порциями по 50)
+const PAGE = 50; // links per list page (long lists come in portions of 50)
 
 const where = (r) => [r.country ? countryName(r.country) : null, r.region, r.city].filter(Boolean).join(" · ") || "—";
 const deviceOf = (r) => [DEVICE_NAMES[r.device] || r.device, r.os_version || r.os, r.model].filter(Boolean).join(" · ");
@@ -21,7 +21,7 @@ const visitorOf = (r) =>
     ? `<span title="${t("links.visitorCode")}">${esc(r.visitor.slice(0, 6))}</span>`
     : '<span class="muted">—</span>';
 
-/** Таблица переходов: одна строка — один переход со всем, что о нём известно. */
+/** The click table: one row — one click with everything known about it. */
 function clickTable(list) {
   if (!list?.length) return `<p class="muted">${t("links.noClicksYet")}</p>`;
   return `<div class="scroll wide" tabindex="0"><table class="clicks"><tr><th>${t("links.colWhen")}</th><th>${t("links.colFrom")}</th><th>${t("links.colWhere")}</th><th>${t("links.device")}</th><th>${t("links.browser")}</th><th>${t("links.colIsp")}</th><th>${t("links.colLang")}</th><th>${t("links.colCampaign")}</th><th>${t("links.colVisitor")}</th></tr>${list.map((r) => `<tr${r.bot ? ' class="muted"' : ""}><td class="num">${when(r.ts)}${r.bot ? ` · ${t("links.bot")}` : ""}</td><td>${fromOf(r)}</td><td>${esc(where(r))}${r.tz ? `<br><span class="muted">${esc(r.tz)}</span>` : ""}</td><td>${esc(deviceOf(r))}</td><td>${esc(r.browser || "—")}</td><td>${esc(r.isp || "—")}</td><td>${esc(r.langs || r.lang || "—")}</td><td>${esc(r.campaign || "—")}</td><td>${visitorOf(r)}</td></tr>`).join("")}</table></div>`;
@@ -43,14 +43,13 @@ const slices = (st, total) => `<div class="cols">
 
 export function linksList({ rows, stats, days = 30, q, pageNo = 1, msg, error = "", newUrl = "", all = false }) {
   const list = rows || [];
-  // по умолчанию — только ссылки, по которым переходили (шаг 7 плана упрощения: из 751 ссылки переходы были у 31); ссылки без
-  // переходов не удаляются — они открываются переключателем «все» и находятся поиском
+  // by default only links that were clicked; links without clicks are not deleted — they open with the «all» switch and are found by search
   const clicked = list.filter((r) => (r.clicks || 0) > 0);
   const scope = all || q ? list : clicked;
   const shown = q ? list.filter((r) => linkMatches(r, q)) : scope;
   const auto = list.filter((r) => r.source).length;
   const dom = LINK_DOMAIN;
-  // Постранично по PAGE: списку в полтысячи строк на телефоне не место на одной странице
+  // Pages of PAGE: a list of five hundred rows does not belong on one phone page
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(Math.max(1, Math.floor(+pageNo) || 1), pages);
   const slice = shown.slice((pg - 1) * PAGE, pg * PAGE);

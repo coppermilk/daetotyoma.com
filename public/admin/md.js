@@ -1,14 +1,14 @@
-// Разбор Markdown заметок доски — один на сервер и на окно задачи: текст → дерево блоков, без единой строки разметки.
-// Сервер (functions/_lib/md.mjs) даёт сюда уже экранированный текст и собирает HTML из дерева; окно задачи (board.js) даёт сырой текст и
-// собирает DOM-узлы через textContent. Разбор ничего не экранирует и не раскрывает: что пришло в листе, то в листе и уйдёт.
-// Понимает: заголовки «# », списки «- » и «1. » (вложенные — отступом), **жирный**, *курсив*, ~~зачёркнутый~~, `код` и блок ```,
-// цитаты «> », ссылки [текст](https://…), таблицы с разделителем |---|, черту ---. Сырой HTML, картинки и ссылки не на http(s) — текст.
+// The Markdown parser for board notes, one for the server and the task window: text → a tree of blocks, no markup strings at all.
+// The server (functions/_lib/md.mjs) passes already escaped text and builds HTML from the tree; the task window (board.js) passes raw
+// text and builds DOM nodes via textContent. The parser neither escapes nor unescapes: what comes in a leaf leaves in a leaf.
+// Supports: headings «# », lists «- » and «1. » (nested by indent), **bold**, *italic*, ~~strike~~, `code` and ``` blocks,
+// quotes «> », links [text](https://…), tables with a |---| separator, a --- rule. Raw HTML, images and non-http(s) links stay text.
 (function (root) {
   "use strict";
   const OPEN = "",
     CLOSE = "",
     HOLD = /(\d+)/;
-  // адрес ссылки: только http(s) с хостом; кавычка и угловые скобки (сырые или экранированные) в адрес не входят — такая «ссылка» остаётся текстом
+  // a link address: only http(s) with a host; quotes and angle brackets (raw or escaped) are not part of it — such a "link" stays text
   const SAFE_URL = /^https?:\/\/[^\s/?#<>"]+[^\s<>"]*$/i,
     BAD_URL = /[<>"]|&(?:lt|gt|quot);/;
   const LINK = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g;
@@ -21,7 +21,7 @@
     ["i", /(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/u],
   ];
 
-  /** Строка → узлы: text, b, i, s (с детьми c), code (v), a (href, c). link=false — внутри подписи ссылки: вложенных ссылок нет. */
+  /** Line → nodes: text, b, i, s (with children c), code (v), a (href, c). link=false — inside a link label: no nested links. */
   function inline(src, link = true) {
     const held = [];
     const hold = (node) => `${OPEN}${held.push(node) - 1}${CLOSE}`;
@@ -59,8 +59,8 @@
 
   const FENCE = /^ {0,3}(```|~~~)\s*([\w+#.-]*)\s*$/;
   const HEAD = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
-  /** Заголовок строки или null. Хвост из решёток («## Итог ##») снимается кодом, а не ленивой группой в шаблоне:
-   *  та на строке из тысяч пробелов разбиралась секундами. */
+  /** The line's heading or null. A trailing run of hashes («## Summary ##») is stripped in code, not by a lazy regex group:
+   *  that one took seconds on a line of thousands of spaces. */
   function heading(line) {
     const m = HEAD.exec(line);
     if (!m) return null;
@@ -81,8 +81,8 @@
       .map((c) => inline(c.trim()));
   const width = (ws) => ws.replace(/\t/g, "    ").length;
 
-  /** Текст → блоки: h (level, c), p (c), ul / ol (start, items: [{ c, sub }]), code (v), quote (blocks), table (head, rows), hr.
-   *  escaped=true — текст уже прошёл экранирование HTML: знак цитаты в нём — «&gt;». */
+  /** Text → blocks: h (level, c), p (c), ul / ol (start, items: [{ c, sub }]), code (v), quote (blocks), table (head, rows), hr.
+   *  escaped=true — the text is already HTML-escaped: the quote sign in it is «&gt;». */
   function parse(text, { escaped = false, depth = 0 } = {}) {
     const QUOTE = escaped ? /^ {0,3}&gt; ?/ : /^ {0,3}> ?/;
     const lines = String(text ?? "")
@@ -143,7 +143,7 @@
       }
       if (ITEM.test(line)) {
         flush();
-        // строки списка: пункт — по маркеру, продолжение пункта — строка с отступом; пустая строка список не рвёт, если дальше снова пункт
+        // list lines: an item starts with a marker, an indented line continues it; a blank line does not end the list if an item follows
         const flat = [];
         let j = i;
         for (; j < lines.length; j++) {
@@ -172,7 +172,7 @@
     return out;
   }
 
-  /** Плоские пункты с отступами → списки: пункт глубже предыдущего — вложенный список, смена вида маркера на том же уровне — новый список. */
+  /** Flat indented items → lists: an item deeper than the previous one starts a nested list, a marker change on one level a new list. */
   function nest(flat) {
     const out = [];
     let k = 0;

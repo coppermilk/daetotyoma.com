@@ -1,36 +1,36 @@
-// Найм агентами (просьба Тёмы 26.11.2026, #661, фильтр «по Тинькову»): кроме Тёмы роль из плана нанимает ceo или роль hr — только
-// агента и только по заметке-обоснованию с числами. Сервер проверяет обоснование, возражения и частоту наймов; токен новой роли
-// агенту не выдаётся (его выдаёт Тёма в «Штате» кнопкой «выдать токен», когда подключает рутину); каждый такой найм ставит Тёме
-// задачу «когда-нибудь», а через 14 дней обход будильника будит нанявшего проверить МЕТРИКУ (wake.mjs → sweep, hireChecks).
-// Правила словами — docs/TEAM.md, «Найм агентами».
+// Hiring by agents: besides Tyoma, a role from the plan can be hired by ceo or the hr role — only
+// an agent and only with a justification note with numbers. The server checks the justification, objections and the hiring rate; the new role's token
+// is not given to the agent (Tyoma issues it on the staff page with the issue-token button when connecting the routine); each such hire assigns Tyoma
+// a "someday" task, and after 14 days the wake sweep wakes the hirer to check the МЕТРИКА line (wake.mjs → sweep, hireChecks).
+// The rules in words — docs/TEAM.md, «Найм агентами».
 
 import { createNote } from "./board.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
-// The task for Тёма about a hire is written here for a person: its words come from the catalog (say).
+// The task for Tyoma about a hire is written here for a person: its words come from the catalog (say).
 import { say } from "../../../shared/phrases/refusals.mjs";
 
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
 export const HIRE_TAG = "найм";
 export const OBJECTION_TAG = "против-найма";
-/** Строки обоснования: «СТРОКА: текст» в начале строки заметки. */
+/** Justification lines: «СТРОКА: текст» at the start of a note line. */
 export const HIRE_LINES = ["НАГРУЗКА", "ПОЧЕМУ НЕ ДРУГИЕ", "МЕТРИКА", "ИЗДЕРЖКА"];
-/** Строки, где без числа нет основания: задачи, база и цель, запуски и минуты Тёмы. ПОЧЕМУ НЕ ДРУГИЕ может быть словами (нет права или доступа). */
+/** Lines that need a number to count: tasks, baseline and target, runs and Tyoma's minutes. ПОЧЕМУ НЕ ДРУГИЕ may be words (no right or access). */
 const NUMBERED_LINES = ["НАГРУЗКА", "МЕТРИКА", "ИЗДЕРЖКА"];
 export const HIRE_RULES = {
-  minAgeMs: 24 * HOUR, // обоснование висит сутки: за это время любая роль может возразить
-  windowMs: 7 * DAY, // агентских наймов за 7 дней — не больше perWindow (наймы Тёмы не считаются)
+  minAgeMs: 24 * HOUR, // a justification hangs for a day: during it any role may object
+  windowMs: 7 * DAY, // agent hires in 7 days — at most perWindow (Tyoma's hires do not count)
   perWindow: 1,
-  minLoad: 5, // НАГРУЗКА: не меньше 5 задач с номерами
-  checkAfterMs: 14 * DAY, // через 14 дней будильник зовёт нанявшего проверить МЕТРИКУ
-  checkWindowMs: 2 * DAY, // окно, в котором обход шлёт этот сигнал (один раз: дубли гасит журнал будильника)
+  minLoad: 5, // НАГРУЗКА: at least 5 tasks with numbers
+  checkAfterMs: 14 * DAY, // after 14 days the wake calls the hirer to check the МЕТРИКА
+  checkWindowMs: 2 * DAY, // the window in which the sweep sends this signal (once: the wake log suppresses duplicates)
 };
 
-/** Кто, кроме Тёмы, вправе нанимать: ceo или роль с id hr, обе — работающие агенты. */
+/** Who besides Tyoma may hire: ceo or the role with id hr, both working agents. */
 export const isAgentHirer = (actor) =>
   !!actor && actor.state === "active" && (actor.kind === "ceo" || actor.id === "hr");
 
-/** id заметки-обоснования из note: «942», «#942» или «№942»; иначе null. */
+/** The justification note id from note: "942", "#942" or "№942"; otherwise null. */
 export function justificationId(note) {
   const m = String(note ?? "")
     .trim()
@@ -38,7 +38,7 @@ export function justificationId(note) {
   return m ? Number(m[1]) : null;
 }
 
-/** Значения строк обоснования: { "НАГРУЗКА": "…", … } — по первой строке заметки, которая начинается с имени и двоеточия. */
+/** Justification line values: { "НАГРУЗКА": "…", … } — from the first note line that starts with the name and a colon. */
 export function hireLines(text) {
   const out = {};
   for (const raw of String(text ?? "").split("\n")) {
@@ -54,10 +54,10 @@ export function hireLines(text) {
   return out;
 }
 
-/** Разных номеров задач (№N или #N) в строке. */
+/** Distinct task numbers (№N or #N) in a line. */
 export const taskRefs = (s) => new Set([...String(s ?? "").matchAll(/[#№]\s?(\d+)/g)].map((m) => m[1])).size;
 
-/** Чистая проверка обоснования: null — годится, иначе текст отказа. note — строка board_notes (tags — строка через запятую). */
+/** A pure justification check: null — fine, otherwise the refusal text. note — a board_notes row (tags — a comma-separated string). */
 export function justificationProblem(note, actor, now = Date.now()) {
   if (!note || note.hidden || note.board !== "admin") return refuse("hiring.note_not_found");
   if (note.archived_at) return refuse("hiring.note_archived", { id: note.id });
@@ -83,13 +83,13 @@ export function justificationProblem(note, actor, now = Date.now()) {
   return null;
 }
 
-/** Возражение — ответ в треде обоснования с тегом «против-найма» и числом в тексте. */
+/** An objection is a reply in the justification thread with the tag «против-найма» and a number in the text. */
 export const isObjection = (reply) =>
   String(reply?.tags || "")
     .split(",")
     .includes(OBJECTION_TAG) && /\d/.test(String(reply?.text || ""));
 
-/** Все проверки найма агентом по базе. Возвращает { note } (обоснование) или { error, status }. */
+/** All database checks of a hire by an agent. Returns { note } (the justification) or { error, status }. */
 export async function agentHireProblem(env, actor, target, rawNote, now = Date.now()) {
   if (target.mode !== "agent") return { status: 403, ...refuse("hiring.agents_hire_agents_only") };
   const id = justificationId(rawNote);
@@ -125,7 +125,7 @@ export async function agentHireProblem(env, actor, target, rawNote, now = Date.n
   return { note };
 }
 
-/** Задача Тёме о найме агентом: «когда-нибудь», в треде обоснования, от имени нанявшего (подпись ставит сервер по роли). */
+/** A task for Tyoma about a hire by an agent: "someday", in the justification thread, on behalf of the hirer (the server signs by role). */
 export async function ownerHireTask(env, actor, role, noteId) {
   return createNote(
     env,
@@ -144,7 +144,7 @@ export async function ownerHireTask(env, actor, role, noteId) {
   );
 }
 
-/** Обход будильника: нанявшим агентам, у чьих ролей прошло 14 дней, — сигнал проверить МЕТРИКУ обоснования. */
+/** Wake sweep: hirers whose roles passed 14 days get a signal to check the justification's МЕТРИКА. */
 export function hireChecks(roles, byId, now = Date.now()) {
   const out = [];
   for (const r of roles) {

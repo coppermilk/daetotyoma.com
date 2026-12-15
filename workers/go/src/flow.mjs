@@ -1,6 +1,6 @@
-// Workflow задач MCP (tasks.mjs): один шаг — вызов воркера, который сделала бы команда реестра сайта, его сырой ответ — итог задачи.
-// Повторы — только у вызовов, которые можно повторить (CALLS в tasks.mjs), и только если воркер не ответил или ответил 5xx.
-// Отдельный модуль, потому что cloudflare:workers есть только в рантайме Cloudflare: тесты в Node импортируют tasks.mjs и index.mjs.
+// The MCP tasks Workflow (tasks.mjs): one step — the worker call the site registry command would make, its raw answer is the task result.
+// Retries only for calls that can be repeated (CALLS in tasks.mjs), and only if the worker did not answer or answered 5xx.
+// A separate module because cloudflare:workers exists only in the Cloudflare runtime: tests in Node import tasks.mjs and index.mjs.
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import { internalFetch } from "./index.mjs";
 import { runCall, shouldRetry } from "./tasks.mjs";

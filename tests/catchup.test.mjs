@@ -1,6 +1,6 @@
-// Старт запуска роли (№151): памятка роли и catchup — «что изменилось для меня с прошлого запуска» — на настоящем SQLite
-// (workers/go/src/catchup.mjs через handleBoard), плюс сигнал будильника с адресами (до 20 событий, время, отложенное не теряется).
-// Если в этой версии Node нет node:sqlite, тесты на базе пропускаются. Запуск: npm test.
+// The start of a role's run: the role's memo and catchup — "what changed for me since the last run" — on real SQLite
+// (workers/go/src/catchup.mjs through handleBoard), plus the wake signal with addresses (up to 20 events, time, deferred is not lost).
+// Without node:sqlite in this Node version the database tests are skipped. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard } from "../workers/go/src/board.mjs";
@@ -59,7 +59,7 @@ async function freshEnv() {
 const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const CLIENT = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
 const PLAN = { due: day(2), expect: "готово", metric: "м · 1 · 2", estimate: "1" };
-/** Вызов воркера как из Pages: путь /api/board/…, тело JSON. */
+/** Call the worker as Pages does: path /api/board/…, JSON body. */
 async function api(env, path, body = null) {
   const url = new URL(`https://go.test/api/board/${path}`);
   const req = new Request(
@@ -123,6 +123,7 @@ test(
       assignee: "astro-dev",
       ...PLAN,
     });
+    await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(t.id).run(); // as before the measurement rule: the wake is checked here
     await post(env, "strateg", { kind: "note", text: "уточнение к задаче", parent: t.id });
     await post(env, "astro-dev", { kind: "note", text: "мой собственный ответ", parent: t.id });
     let c = (await api(env, "catchup?role=astro-dev&mark=1")).body;
@@ -144,13 +145,13 @@ test(
       1,
       "запуск упал после чтения — следующий видит то же",
     );
-    // первое действие на доске — статус «в работу»
+    // the first action on the board — status doing
     assert.equal((await api(env, `${t.id}/status`, { actor_id: "astro-dev", status: "doing" })).status, 200);
     assert.equal((await roleRow(env, "astro-dev")).read_until, marked.catchup_at);
     c = (await api(env, "catchup?role=astro-dev")).body;
     assert.equal(c.since, marked.catchup_at);
     assert.equal(c.replies.items.length, 0, "прочитанное второй раз не приходит");
-    // сдал — у тимлида это «на приёмку», у меня — «сдано, ждёт»
+    // handed in — for the lead it is "to accept", for me — "handed in, waiting"
     await api(env, `${t.id}/status`, { actor_id: "astro-dev", status: "done" });
     assert.deepEqual(
       (await api(env, "catchup?role=site-lead")).body.review.items.map((x) => x.no),
@@ -201,7 +202,7 @@ const wakeRow = (env, role, event, noteId, at) =>
   env.DB.prepare("INSERT INTO board_wakes (role, event, note_id, at, state) VALUES (?, ?, ?, ?, 'sent')")
     .bind(role, event, noteId, at)
     .run();
-/** Прогон роли: catchup с отметкой → первое действие на доске (памятка) → что показали. */
+/** A role's run: catchup with a mark → the first action on the board (memo) → what was shown. */
 async function runOnce(env, role, i) {
   const c = (await api(env, `catchup?role=${role}&mark=1`)).body;
   assert.equal((await api(env, "memo", { actor_id: role, text: `прогон ${i}` })).status < 300, true);
@@ -327,8 +328,8 @@ test("сигнал: отложенное в паузе событие прихо
     t0 + 60_000,
   );
   assert.equal(r[0].state, "deferred", "пауза между запусками");
-  roles.get("astro-dev").last_seen_at = new Date(t0 + 5 * 60_000).toISOString(); // роль взяла первый сигнал
-  await go([{ role: "astro-dev", event: "deferred", note: null, from: null, urgent: false }], t0 + 11 * 60_000); // обход дожимает
+  roles.get("astro-dev").last_seen_at = new Date(t0 + 5 * 60_000).toISOString(); // the role took the first signal
+  await go([{ role: "astro-dev", event: "deferred", note: null, from: null, urgent: false }], t0 + 11 * 60_000); // the sweep pushes it through
   assert.equal(f.calls.length, 2);
   assert.match(
     f.calls[1],

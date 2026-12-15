@@ -1,7 +1,7 @@
-// «Команда» → «Команды» (/admin/team/commands/, functions/_lib/commands-page.mjs; до шага 8 плана 08.12.2026 — «Система» → «Команды») и паритет реестра с интерфейсом:
-// у каждой команды есть форма из схемы, страница админки (ui.page: пункт меню или страница внутри пункта — SUBPAGES) или пометка «зовут только агенты или машины» (ui.caller);
-// необратимое (confirm) помечено ui.danger. Новая команда без интерфейса роняет этот тест — «когда дойдут руки» не бывает.
-// Запуск: npm test.
+// Team → Commands (/admin/team/commands/, functions/_lib/commands-page.mjs) and registry parity with the interface:
+// every command has a form from its schema, an admin page (ui.page: a menu item or a page inside an item — SUBPAGES) or the mark
+// "only agents or machines call it" (ui.caller); irreversible (confirm) is marked ui.danger. A new command without an interface
+// fails this test — there is no "later". Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
@@ -9,7 +9,7 @@ import { PAGES, SUBPAGES, href } from "../functions/_lib/nav.mjs";
 import { fieldsOf, formable, parseInput, tableRows, formHtml } from "../functions/_lib/commands-page.mjs";
 import { withAdmin } from "./setup/admin.mjs";
 
-// ui.page — id пункта меню или страницы внутри пункта: годится всё, что знает href(id), и ничего сверх карты разделов
+// ui.page — the id of a menu item or a page inside an item: anything href(id) knows, nothing beyond the section map
 const ids = new Set([...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)]);
 const post = (hit, path, fields, headers = {}) =>
   hit(path, {
@@ -57,8 +57,10 @@ test("паритет: 10 команд без страницы выполняют
     "post_revoke",
     "post_text",
     "telegram",
+    "tg_about",
     "tg_comments",
     "tg_drafts",
+    "tg_pin",
     "tgedit_edit",
     "youtube_analytics",
   ]);
@@ -68,6 +70,13 @@ test("паритет: 10 команд без страницы выполняют
       .sort(),
     [
       "ask:agent",
+      "brief_propose:agent",
+      "file_delete:agent",
+      "file_get:agent",
+      "file_list:agent",
+      "file_put:agent",
+      "grant_give:agent",
+      "grant_revoke:agent",
       "inbox_report:machine",
       "memo:agent",
       "session_fail:machine",

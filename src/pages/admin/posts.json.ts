@@ -1,8 +1,8 @@
 /**
- * Фид готовых постов о новых роликах (docs/ANNOUNCE.md): один элемент — один скетч, новые сверху, только готовые
- * (все сети собраны или вышло окно ожидания). Поля: id (ключ для дедупа у постера), title, cover, links по сетям —
- * адреса daetotyoma.com/<сеть>/<хеш>, чистая функция от id ролика. Ничего про оформление поста здесь нет: как красить,
- * знает тот, кто отправляет. Здесь — через функцию админки (пароль); открытая копия того же ответа — /posts.json.
- * Пересобирается при каждой сборке сайта.
+ * The feed of ready posts about new videos (docs/ANNOUNCE.md): one item is one sketch, newest first, only ready ones
+ * (all networks merged or the waiting window passed). Fields: id (the poster's dedup key), title, cover, links per network —
+ * addresses daetotyoma.com/<network>/<hash>, a pure function of the video id. Nothing about post styling here: the sender
+ * knows how to style it. Served here through the admin function (password); the open copy of the same answer is /posts.json.
+ * Rebuilt on every site build.
  */
 export { GET } from "../posts.json";

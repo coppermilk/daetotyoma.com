@@ -1,10 +1,9 @@
-// Канбан-доска страницы «Команда» (решение Тёмы 23.11.2026: «кан бан борд с тегом, кто ответственный, задачи двигаются, драг энд дроп,
-// бэклог, в процессе, сделанные, кнопка в архив, по приоритету, короткое описание и опционально длинное»; затем: «бери всё из артефакта
-// и натяни на админку» — тёмный вид по образцу Kaban и все его приёмы). Данные — те же задачи доски (команда board, kind=task), второго
-// хранилища нет: колонка — статус задачи, исполнитель — assignee, приоритет P1–P4 — level, архив — архив доски. Чистая функция kanban()
-// раскладывает задачи по колонкам и сортирует; разметка серверная и работает без скриптов (кнопки — обычные формы). Меню приоритета и
-// исполнителя, окно правки, «Отменить», перетаскивание, клавиши, обновление без перезагрузки — внешний файл public/admin/board.js: он
-// ходит в те же адреса /admin/dashboard/<id>/status/<куда>, /plan, /archive с Accept: application/json; правила проверяет воркер go.
+// Kanban board of the «Team» page: a dark view after the Kaban sample. The data are the board's own tasks (command board,
+// kind=task), there is no second store: column = task status, assignee = assignee, priority P1–P4 = level, archive = board archive.
+// The pure function kanban() lays tasks out in columns and sorts them; the markup is server-side and works without scripts (buttons
+// are plain forms). Priority and assignee menus, the edit window, «Undo», drag and drop, keys and refresh without reload are the
+// external file public/admin/board.js: it calls the same addresses /admin/dashboard/<id>/status/<to>, /plan, /archive with
+// Accept: application/json; the go worker checks the rules.
 import { href, viewHref, roleHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
 import {
@@ -32,8 +31,8 @@ import { ceoOf } from "../../shared/org.mjs";
 import { MODE_NAMES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
-/** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
- *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку.
+/** Columns: task status → column. «Review» — done by the assignee and waiting for acceptance (done), «Done» — accepted (approved).
+ *  A rejected task goes back to the backlog marked as returned; drop is the status a drag into the column sets.
  *  name and empty are phrases of shared/phrases/<language>/admin/kanban.mjs, read in the language of the request. */
 export const COLUMNS = [
   {
@@ -81,13 +80,12 @@ export const COLUMNS = [
     },
   },
 ];
-/** «Сделано» показывает принятое за последние DONE_DAYS дней; старше — в «Архиве» (план рефакторинга, 6а: было 14 дней и 127 карточек). */
+/** «Done» shows what was accepted in the last DONE_DAYS days; older goes to «Archive». */
 export const DONE_DAYS = 7;
-/** Сколько принятых показывает колонка «Сделано», пока не нажали «Показать все». */
+/** How many accepted tasks the «Done» column shows until «Show all» is pressed. */
 /**
- * «Ждёт приёмки Тёмы» — одно определение для «Сегодня» и доски (план упрощения 08.12.2026, шаг 5: было «на приёмке 23» и «на
- * ревью 4»): сданная задача (done) не из архива, исполнитель которой подчиняется прямо владельцу и не человек, — принять или
- * вернуть её может только он.
+ * «Waits for Tyoma's acceptance» — one definition for «Today» and the board: a handed-in task (done), not archived, whose assignee
+ * reports directly to the owner and is not a human — only the owner can accept or return it.
  */
 export function awaitingOwner(tasks = [], roles = []) {
   const direct = new Set(
@@ -100,10 +98,10 @@ export function awaitingOwner(tasks = [], roles = []) {
   return (tasks || []).filter((n) => n.kind === "task" && !n.archived && n.status === "done" && direct.has(n.assignee));
 }
 export const DONE_SHOWN = 5;
-/** Сколько карточек колонки показывать сразу; остальное — по «Показать ещё» (вся доска, ?done=all). */
+/** How many cards of a column to show at once; the rest behind «Show more» (the whole board, ?done=all). */
 export const COL_SHOWN = 50;
-/** Приоритет — это level задачи: P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь. Без level — P3; задача Тёме без level — P2,
- *  как в списке «Для Тёмы» (там «на неделе» — группа по умолчанию). */
+/** Priority is the task's level: P1 urgent · P2 this week · P3 normal · P4 someday. No level — P3; a task for Tyoma without level — P2,
+ *  as in the «For Tyoma» list (where «this week» is the default group). */
 export const PRIORITY_LEVELS = { 1: "urgent", 2: "week", 3: "normal", 4: "someday" };
 export const LEVEL_PRIORITY = { urgent: 1, week: 2, normal: 3, someday: 4 };
 export const PRIORITY_NAMES = {
@@ -121,7 +119,7 @@ export const PRIORITY_NAMES = {
   },
 };
 export const priorityOf = (n, kind = "") => LEVEL_PRIORITY[n.level] || (kind === "owner" ? 2 : 3);
-/** Кнопки перехода на карточке: подмножество NEXT (машина переходов воркера), без «исключительных» (из открытой и из работы — в отклонённые). */
+/** Move buttons on a card: a subset of NEXT (the worker's transition machine) without the exceptional ones (open/doing → rejected). */
 export const MOVES = {
   open: ["doing", "done"],
   rejected: ["open"],
@@ -129,7 +127,7 @@ export const MOVES = {
   done: ["approved", "rejected", "doing"],
   approved: ["open"],
 };
-// те же слова, что в задаче и на «Сегодня»: the step of STEP_LABELS in lower case, read when asked for
+// the same words as in the task and on «Today»: the step of STEP_LABELS in lower case, read when asked for
 const MOVE_LABELS = Object.defineProperties(
   {},
   Object.fromEntries(
@@ -138,7 +136,7 @@ const MOVE_LABELS = Object.defineProperties(
 );
 const BOARD_LIMIT = 140;
 
-/** Короткое описание — первая строка текста без «ЧТО:». */
+/** Short description — the first line of the text without «ЧТО:». */
 export function titleOf(text, n = BOARD_LIMIT) {
   const s = String(text ?? "")
     .split("\n")[0]
@@ -146,7 +144,7 @@ export function titleOf(text, n = BOARD_LIMIT) {
     .trim();
   return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s;
 }
-/** Длинное описание — всё после первой строки (ЗАЧЕМ, ГОТОВО, КОГДА и так далее); если заголовок пришлось обрезать — весь текст. */
+/** Long description — everything after the first line (ЗАЧЕМ, ГОТОВО, КОГДА and so on); if the title had to be cut — the whole text. */
 export function detailsOf(text, n = BOARD_LIMIT) {
   const full = String(text ?? "").trim(),
     first = full
@@ -156,10 +154,10 @@ export function detailsOf(text, n = BOARD_LIMIT) {
   return [...first].length > n ? full : full.split("\n").slice(1).join("\n").trim();
 }
 
-/** Заголовок для показа без адресата в начале: «Тимлиду сайта · правка…» → «Правка…», «Тёма, 5 минут: токен» → «5 минут: токен».
- *  Исполнитель и так виден на карточке (тег) и в панели фильтров; текст задачи в базе не меняется, режется только показ. Режем, только
- *  если первое слово начала — имя исполнителя в дательном падеже («Тимлид» → «Тимлиду», «Руководитель» → «Руководителю») или обращение к Тёме,
- *  и после среза остаётся осмысленный остаток. */
+/** Title for display without the addressee at the start: «Тимлиду сайта · правка…» → «Правка…», «Тёма, 5 минут: токен» → «5 минут: токен».
+ *  The assignee is visible on the card (tag) and in the filter bar anyway; the task text in the database does not change, only the
+ *  display is cut. Cut only if the first word is the assignee's name in the dative («Тимлид» → «Тимлиду», «Руководитель» →
+ *  «Руководителю») or an address to Tyoma, and a meaningful rest remains. */
 export function shortTitle(title, { name = "", owner = false } = {}) {
   const t = String(title ?? "");
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -175,7 +173,7 @@ export function shortTitle(title, { name = "", owner = false } = {}) {
     role = String(name).trim().split(/\s+/)[0];
   return stem(role).length >= 4 && stem(head).startsWith(stem(role)) && ok(m[2]) ? cap(m[2]) : t;
 }
-/** Оценка в минутах («5 мин» → 5, «1,5 ч» → 90); «2 прогона» и пустое — null: так «~N мин на всё» считается, только если оценены все задачи. */
+/** Estimate in minutes («5 мин» → 5, «1,5 ч» → 90); «2 прогона» and empty — null: «~N мин на всё» is counted only if every task is estimated. */
 export function estimateMinutes(est) {
   const m = String(est ?? "").match(/^\s*(\d+(?:[.,]\d+)?)\s*(мин|ч)/i);
   if (!m) return null;
@@ -183,10 +181,10 @@ export function estimateMinutes(est) {
   return Math.round(/^ч/i.test(m[2]) ? n * 60 : n);
 }
 
-// ---------- исполнители: имя, цвет, «человек/агент» ----------
-// цвет, буквы и «на связи» роли — в tchip.mjs (одни на доску, тред, штат и время); здесь они кладутся в roleInfo для скрипта доски
+// ---------- assignees: name, colour, human/agent ----------
+// a role's colour, initials and «online» live in tchip.mjs (one set for board, thread, staff and time); here they go into roleInfo for the board script
 const isHuman = (r) => r.kind === "owner" || r.kind === "human";
-/** Кто делает — по mode роли (агент · человек · вместе); role — отдел, а не ярлык вида (спорные слова убраны, решение Тёмы 24.11.2026). */
+/** Who does the work — by the role's mode (agent · human · together); role is the department, not a kind label. */
 export const roleInfo = (r) => ({
   id: r.id,
   name: r.name,
@@ -197,19 +195,19 @@ export const roleInfo = (r) => ({
   dept: r.dept || null,
 });
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
-/** Исполнители, которым можно назначить задачу: живые роли, кроме людей-почты; текущий остаётся в списке, даже если уволен. */
+/** Assignees a task can be given to: live roles except mail-only humans; the current one stays in the list even if fired. */
 const assignable = (roles, current) =>
   (roles || []).filter((r) => (r.state !== "fired" && r.state !== "planned" && r.kind !== "human") || r.id === current);
-/** Исполнитель новой задачи по умолчанию — ceo (решение Тёмы 26.11.2026: «при создании задания дефолт будет сео»): он раскладывает
- *  задачу дальше. Нет ceo, которому можно поставить (расстались, «в плане»), — выбор пустой, как раньше. Выбор можно сменить. */
+/** Default assignee of a new task is ceo: it routes the task further. No ceo that can take it (fired, «planned») — empty choice.
+ *  The choice can be changed. */
 export const defaultAssignee = (roles) => {
   const c = ceoOf(roles);
   return c && assignable(roles, null).some((r) => r.id === c.id) ? c.id : "";
 };
 
-/** Исполнитель задачи как роль. У старых задач (до правила «исполнитель — id роли») он записан словом: «админ», «Admin» — такое
- *  узнаём по id или имени роли без учёта регистра; что не узнали — считается «без исполнителя» (legacy хранит слово, чтобы
- *  показать его на карточке). Пока список ролей не получен (воркер не ответил), значение берём как есть. */
+/** A task's assignee as a role. Old tasks (before «assignee is a role id») store a word: «админ», «Admin» — such values are matched
+ *  by role id or name case-insensitively; what is not matched counts as no assignee (legacy keeps the word to show it on the card).
+ *  Until the role list arrives (the worker did not answer), the value is taken as is. */
 export function resolveAssignee(value, roles = []) {
   const a = String(value ?? "").trim();
   if (!a) return { id: null, legacy: "" };
@@ -221,8 +219,8 @@ export function resolveAssignee(value, roles = []) {
   return hit ? { id: hit.id, legacy: "" } : { id: null, legacy: a };
 }
 
-/** Срок словами: просрочено на N дн. · сегодня · завтра · до ДД.ММ; late — просрочен, soon — в ближайшие три дня. */
-/** Следующий день после «сегодня» (YYYY-MM-DD): срок новой задачи по умолчанию. Считаем от даты, а не от +24 часов: в день перевода часов сутки длятся 23 или 25 часов. */
+/** Due in words: overdue by N days · today · tomorrow · by DD.MM; late — overdue, soon — within three days. */
+/** The day after «today» (YYYY-MM-DD): the default due of a new task. Counted from the date, not +24 hours: on a clock change day a day lasts 23 or 25 hours. */
 export const tomorrowOf = (day) => new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 export function dueInfo(due, today, status = "open") {
   if (!due) return null;
@@ -244,10 +242,10 @@ export function dueInfo(due, today, status = "open") {
 }
 
 /**
- * Задачи доски → колонки канбана. Только задачи (kind=task) вне архива. «Сделано» — принятые за последние DONE_DAYS дней (остальные
- * остаются на доске, но не показываются; массовый архив заберёт и их). who — фильтр по исполнителю ('none' — без исполнителя).
- * Внутри колонки: приоритет, срок (без срока — в конец), номер; в «Сделано» — свежие сверху. Счётчики состояния — по всем задачам
- * без фильтра (как в артефакте), счётчики колонок — по показанным. archived — число задач в архиве (если известно).
+ * Board tasks → kanban columns. Only tasks (kind=task) outside the archive. «Done» — accepted in the last DONE_DAYS days (the rest
+ * stay on the board but are hidden; bulk archive takes them too). who — filter by assignee ('none' — no assignee).
+ * Inside a column: priority, due (no due — last), number; in «Done» — newest first. State counters are over all tasks without
+ * filters, column counters over the shown ones. archived — number of archived tasks (if known).
  */
 export function kanban(
   tasks,
@@ -285,8 +283,8 @@ export function kanban(
     urgent = 0;
   const typeOn = Object.hasOwn(TYPE_NAMES, type) ? type : "",
     typeCounts = Object.fromEntries(Object.keys(TYPE_NAMES).map((t) => [t, 0]));
-  // Режим доски: «Мне» (задачи людей-владельцев), «Агентам» (всё остальное с исполнителем), «Все». Конкретный исполнитель или отдел
-  // (who, dept) главнее режима: это уже «Все» с фильтром. Без списка ролей «Мне» не определить — тогда всё.
+  // Board mode: «Me» (tasks of human owners), «Agents» (everything else with an assignee), «All». A specific assignee or department
+  // (who, dept) wins over the mode: that is «All» with a filter. Without the role list «Me» cannot be told — then everything.
   const mode = who || dept || !roles.length ? "all" : scope === "me" || scope === "agents" ? scope : "all";
   const owners = new Set(roles.filter((r) => r.kind === "owner").map((r) => r.id));
   const scopes = { me: 0, agents: 0, all: 0 },
@@ -299,7 +297,7 @@ export function kanban(
       review: 0,
       accept: awaitingOwner(tasks, roles).length,
     };
-  // эпик → подзадачи (иерархия задач parent_no; это не тред, в котором задачу поставили): считаются по всей доске, не по фильтру
+  // epic → subtasks (task hierarchy parent_no; not the thread the task was posted in): counted over the whole board, not the filter
   const children = new Map();
   for (const n of tasks || [])
     if (n.kind === "task" && !n.archived && Number(n.parent_no) > 0) {
@@ -334,7 +332,7 @@ export function kanban(
       scopes.all++;
       if (who1.id && owners.has(who1.id)) {
         scopes.me++;
-        // «что ждёт меня» — только то, что ещё надо сделать самому (не сданное на проверку)
+        // «what waits for me» — only what is still to be done by oneself (not handed in for review)
         if (status === "open" || status === "doing" || status === "rejected") {
           mine.count++;
           if (priority === 1) mine.urgent++;
@@ -353,9 +351,9 @@ export function kanban(
       hiddenDone++;
       continue;
     }
-    // фильтр по типу (№425): счётчики чипов — по задачам, прошедшим остальные фильтры; задача без типа — «задача»
+    // filter by type: chip counters are over tasks that passed the other filters; a task without type is «task»
     const tkey = Object.hasOwn(TYPE_NAMES, n.type) ? n.type : "task";
-    // счётчик типа — те же открытые задачи, что считает вкладка режима (без принятых): раньше типы считали и принятые — 161 против 71
+    // the type counter counts the same open tasks as the mode tab (without accepted ones)
     if (status !== "approved") typeCounts[tkey]++;
     if (typeOn && tkey !== typeOn) continue;
     const age = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000)),
@@ -376,7 +374,7 @@ export function kanban(
       due_text: due?.txt || "",
       due_cls: due?.cls || "",
       overdue: !!due?.late,
-      // начало работы: до этого дня задача не будит исполнителя (решение Тёмы 26.11.2026); на карточке — «с ДД.ММ», пока день не настал
+      // work start: before this day the task does not wake the assignee; the card shows «from DD.MM» until the day comes
       start: n.start || null,
       waits: !!(n.start && n.start > today && status === "open"),
       expect: n.expect || null,
@@ -385,7 +383,7 @@ export function kanban(
       returns: n.returns || 0,
       replies: n.replies || 0,
       type: n.type || null,
-      parent_no: n.parent_no || null, // тип и родитель (№338): эпик и дефект — чипом, «часть №N» — ссылкой
+      parent_no: n.parent_no || null, // type and parent: epic and defect as a chip, «part of №N» as a link
       related: Array.isArray(n.related)
         ? n.related
             .map(Number)
@@ -402,7 +400,7 @@ export function kanban(
       human: !!n.human,
       author: n.author || "",
       age_days: age,
-      // от кого: подпись, которую поставил сервер по роли (чужим именем не написать); поставлена ответом в треде — номер треда
+      // from whom: the signature the server set by role (no writing under another name); posted as a reply in a thread — the thread number
       from: n.author || (n.role ? roleName(roles, n.role) : ""),
       from_role: n.role || null,
       parent: Number(n.parent_id) > 0 ? Number(n.parent_id) : null,
@@ -410,8 +408,7 @@ export function kanban(
       updated_at: n.updated_at || n.created_at,
     });
   }
-  // запланированные (начало работы позже сегодня; решение Тёмы 27.11.2026: «чтобы запланированные задачи отличались от обычных») —
-  // после готовых к работе, по дню начала; остальные — приоритет, срок, номер
+  // scheduled tasks (start later than today) — after the ready ones, by start day; the rest by priority, due, number
   const byPlan = (a, b) =>
     Number(a.waits) - Number(b.waits) ||
     (a.waits ? String(a.start).localeCompare(String(b.start)) : 0) ||
@@ -420,7 +417,7 @@ export function kanban(
     a.id - b.id;
   for (const c of cols)
     c.cards.sort(c.id === "done" ? (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) : byPlan);
-  // «Сделано» — длинный хвост принятого: показываем последние doneLimit, остальное — по ссылке «показать все» (счётчик колонки — полный)
+  // «Done» is a long tail of accepted tasks: show the last doneLimit, the rest behind «show all» (the column counter is full)
   for (const c of cols) {
     c.total = c.cards.length;
     c.more = 0;
@@ -430,7 +427,7 @@ export function kanban(
     doneCol.more = doneCol.cards.length - doneLimit;
     doneCol.cards = doneCol.cards.slice(0, doneLimit);
   }
-  // остальные колонки — порцией по COL_SHOWN (шаг 3 плана упрощения: доска «Все» весила 468 КБ); счётчик колонки — полный
+  // the other columns in portions of COL_SHOWN (the full board was too heavy); the column counter is full
   const cut = (c) => {
     if (c.id !== "done" && Number.isFinite(doneLimit) && c.cards.length > COL_SHOWN) {
       c.more = c.cards.length - COL_SHOWN;
@@ -451,8 +448,8 @@ export function kanban(
       dept: roles.find((r) => r.id === id)?.dept || null,
     }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
-  // Загрузка агентов — для строки над доской: сколько задач на ком (бэклог + в процессе; «ревью» ждёт приёмки, это не работа агента).
-  // Считается по всей доске, режим и фильтры не влияют; показываем живых агентов (не людей) и выбранную роль.
+  // Agent load for the line above the board: how many tasks each one has (backlog + in progress; «Review» waits for acceptance, it is
+  // not the agent's work). Counted over the whole board, mode and filters do not apply; shows live agents (not humans) and the selected role.
   const isAgent = (r) => !isHuman(r) && r.state !== "fired" && r.state !== "planned";
   const loadIds = new Set([
     ...roles.filter(isAgent).map((r) => r.id),
@@ -475,7 +472,7 @@ export function kanban(
       count: list.filter((p) => p.dept === d.id).reduce((s, p) => s + p.count, 0),
     }))
     .filter((d) => d.count);
-  // поиск (?q=): задачи уже отобраны воркером; also — что ещё нашлось вне доски: ответы, заметки, отчёты и задачи в архиве
+  // search (?q=): the worker already picked the tasks; also — what else was found off the board: replies, notes, reports, archived tasks
   return {
     today,
     who,
@@ -500,18 +497,18 @@ export function kanban(
     hidden_done: hiddenDone,
     q: String(q || "").slice(0, 200),
     also: Array.isArray(also) ? also.slice(0, 50) : [],
-    // номера для ссылок в текстах (#384): задачи доски и refs воркера — «#<id>» задачи показывается «№N», ответа — «ответ»
+    // numbers for links in texts: board tasks and the worker's refs — «#<id>» of a task shows as «№N», of a reply as «reply»
     known: knownOf(refs, [...(tasks || []), ...(Array.isArray(also) ? also : [])]),
   };
 }
 
-// ---------- разметка ----------
+// ---------- markup ----------
 
-/** «Правила» (бывш. «Регламент») — статическая страница сборки: зеркало внутренних документов для ролей (docs/TEAM.md, ресурс MCP
- *  team://rules), чтобы Тёма видел то же, что читают агенты (решение 24.11.2026). */
+/** «Rules» (formerly «Team rules») is a static build page: a mirror of the internal documents for roles (docs/TEAM.md, MCP resource
+ *  team://rules), so Tyoma sees what the agents read. */
 export const RULES_PATH = href("team.docs.start");
-/** Заголовки страниц, которые рисует доска команды: «Доска», «Штат» и «Матрица прав» — страницы раздела в шапке админки
- *  (functions/_lib/nav.mjs); архив и заявки — виды доски. */
+/** Titles of the pages the team board draws: «Board», «Staff» and «Rights matrix» are section pages in the admin header
+ *  (functions/_lib/nav.mjs); archive and requests are views of the board. */
 export const VIEW_TITLES = {
   get board() {
     return t("kanban.viewBoard");
@@ -530,9 +527,9 @@ export const VIEW_TITLES = {
   },
 };
 /**
- * Переключатель вида доски — один на все её виды: «Мне» (ждёт действия Тёмы), «Агентам», «Все» — режимы канбана; «Заявки» и «Архив»
- * — её же виды на том же адресе (?view=). counts — числа режимов (на «Заявках» и в «Архиве» их нет), link(id) — адрес режима с
- * текущими фильтрами доски, extra — разметка в тот же ряд (чип «проверить исполнителя»).
+ * The board view switch, one for all its views: «Me» (waits for Tyoma), «Agents», «All» are kanban modes; «Requests» and «Archive»
+ * are its views at the same address (?view=). counts — numbers of the modes (none on «Requests» and «Archive»), link(id) — address of a
+ * mode with the current board filters, extra — markup in the same row (the «check assignee» chip).
  */
 export function viewSwitch({
   active = "board",
@@ -551,8 +548,8 @@ export function viewSwitch({
     `<a class="kb-seg kb-view${active === id ? " on" : ""}" href="${viewHref(id)}"${active === id ? ' aria-current="page"' : ""}>${label}</a>`;
   return `<div class="kb-scope" role="group" aria-label="${t("kanban.scopeAria")}">${seg("me", t("kanban.segMe"), counts?.me)}${seg("agents", t("kanban.segAgents"), counts?.agents)}${seg("all", t("kanban.segAll"), counts?.all)}${tools === 0 && active !== "tools" ? "" : view("tools", `${t("kanban.tabTools")}${tools ? ` (${tools})` : ""}`)}${view("archive", `${t("kanban.tabArchive")}${archived != null ? ` (${archived})` : ""}`)}${extra}</div>`;
 }
-/** Шапка страницы: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел»
- *  (в штате). Виды доски — в переключателе viewSwitch. */
+/** Page header: the title and in one row «+ Task» (on the board; without scripts the form below replaces it) or «+ Role» and
+ *  «+ Department» (on staff). Board views are in viewSwitch. */
 export const headBar = (base, active, { archived = null } = {}) => {
   const add =
     active === "board"
@@ -567,7 +564,7 @@ const form = (action, inner, cls = "") =>
   `<form method="post" action="${action}" data-kb${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 
 function cardHtml(c, { base, roles, known = null, scope = "" }) {
-  // действия — по id (/<id>/status/…), открыть — по номеру задачи /task/<№> (#384)
+  // actions by id (/<id>/status/…), opening by task number /task/<№>
   const to = `${base}/${c.id}`,
     view = c.no ? taskHref(base, c.no) : to,
     label = c.no ? `№${c.no}` : `#${c.id}`,
@@ -580,8 +577,8 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
     c.metric ? t("board.metric", { text: esc(c.metric) }) : "",
     c.estimate ? t("board.estimate", { text: esc(c.estimate) }) : "",
   ].filter(Boolean);
-  // Воркер проверяет итоговый план после правки: у старых задач часто нет «готово, когда», срока, метрики и оценки — недостающее
-  // просим здесь же, иначе исполнителя не назначить (работнику нужны все четыре, Тёме — только «готово, когда»)
+  // The worker checks the resulting plan after an edit: old tasks often lack «done when», due, metric and estimate — ask for the
+  // missing ones right here, otherwise the assignee cannot be set (a worker needs all four, Tyoma only «done when»)
   const missing = [
     c.expect
       ? ""
@@ -601,8 +598,8 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
         attrs: ` title="${t("kanban.chipTitle", { name: esc(info.name), kind: `${info.kind}${info.role ? `, ${esc(info.role)}` : ""}` })}"`,
       })
     : `<summary class="tc bad kb-chip" title="${c.legacy ? t("kanban.unassignedLegacyTitle", { value: esc(c.legacy) }) : t("kanban.unassignedTitle")}">${t("kanban.unassigned")}</summary>`;
-  // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая.
-  // Роль есть в «Штате» — чип ссылкой на её карточку (решение Тёмы 26.11.2026: «кликаешь на чип — открывается карточка сотрудника»)
+  // from whom — the same chip, without a choice: a role from «Staff» (department colour), a human from the browser — admin, a signature
+  // without a role (mail) — grey. A role present in «Staff» — the chip links to its card
   const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
   const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
@@ -620,7 +617,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
       )}</select></label>${missing}<button type="submit">${c.assignee ? t("kanban.change") : t("kanban.assign")}</button>`,
     "kb-inline",
   )}</details>`;
-  // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
+  // arrow by column direction: forward or back from the card's column; «reject» has no column, nor does returning a rejected task
   const at = COLUMNS.findIndex((x) => x.id === c.column);
   const arrow = (s) => {
     const i = COLUMNS.findIndex((x) => x.drop === s);
@@ -687,7 +684,7 @@ ${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>${t(
 <div class="kb-act">${moves}</div></li>`;
 }
 
-/** Названия типов для чипов фильтра (множественное число). */
+/** Type names for filter chips (plural). */
 const TYPE_PLURAL = {
   get epic() {
     return t("kanban.typesEpic");
@@ -706,7 +703,7 @@ const fmtMin = (m) =>
       ? t("kanban.hoursMinutes", { h: Math.floor(m / 60), m: m % 60 })
       : t("kanban.hours", { h: Math.floor(m / 60) });
 
-/** Клавиши доски — строки окна «?» (public/admin/assets/admin.js собирает их из data-keys; обрабатывает клавиши board.js). */
+/** Board keys — rows of the «?» window (public/admin/assets/admin.js builds them from data-keys; board.js handles the keys). */
 /** A row of the window: [keys, what they do]; a word in either is a phrase, read when the row is asked for. */
 const keyRow = (keys, what) =>
   Object.defineProperties([], { 0: { get: keys, enumerable: true }, 1: { get: what, enumerable: true } });
@@ -733,14 +730,14 @@ export const BOARD_KEYS = [
   ),
 ];
 
-/** Всё, что JS обновляет без перезагрузки (#kb): режим «Мне / Агентам / Все», строка состояния, фильтры, колонки. */
+/** Everything JS refreshes without reload (#kb): the «Me / Agents / All» mode, state line, filters, columns. */
 export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const lookById = (id, name) => {
     const r = roles.find((x) => x.id === id);
     return r ? look(r) : guestLook(name);
   };
-  // Адрес доски с нужными фильтрами. Режим (scope) пишем всегда, пока не выбран конкретный исполнитель или отдел: «пустой» адрес — это
-  // «Мне» (решает страница), а «Все» должно быть явным. &amp; — потому что адрес идёт в атрибут.
+  // Board address with the given filters. The mode (scope) is always written unless a specific assignee or department is chosen: an
+  // «empty» address means «Me» (the page decides), and «All» must be explicit. &amp; because the address goes into an attribute.
   const link = ({
     who = k.who,
     dept = k.dept,
@@ -761,12 +758,12 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     return `${viewHref("board")}?${q.toString().replace(/&/g, "&amp;")}`;
   };
   const filtered = k.scope !== "all" || !!k.who || !!k.dept || !!k.q || !!k.type;
-  // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, режим, фильтры исполнителя и отдела остаются
+  // board search: words, #number, @role; without scripts — a plain GET form, mode and assignee/department filters stay
   const found = k.q ? k.columns.reduce((s, c) => s + c.total, 0) : 0;
   const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="${t("kanban.filterPlaceholder")}" aria-label="${t("kanban.filterLabel")}">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}${k.type ? `<input type="hidden" name="type" value="${esc(k.type)}">` : ""}<button type="submit" class="kb-btn">${t("kanban.apply")}</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ ${t("kanban.reset")}</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">${k.also.length ? t("kanban.foundAlsoHtml", { q: esc(k.q), n: found, also: k.also.length }) : t("kanban.found", { q: esc(k.q), n: found })}</p>` : ""}`;
-  // Полоса состояния — одна строка вместо пяти: неоновая плашка «ждут тебя» (главное), счётчики колонок — они же фильтры (нажатие
-  // оставляет одну колонку, повторное возвращает все), срочные, просроченные и запланированные; подсказки клавиш — под «?»
-  // (окно клавиш admin.js берёт строки из data-keys).
+  // State bar — one line instead of five: the neon «waiting for you» badge (the main thing), column counters that are also filters (a press
+  // leaves one column, a second press brings all back), urgent, overdue and scheduled; key hints are under «?»
+  // (the admin.js key window takes rows from data-keys).
   const mine = k.mine,
     inMe = k.scope === "me" && !k.who && !k.dept;
   const mineText = mine.count
@@ -786,8 +783,8 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     ? ""
     : `<span>${t("kanban.urgentHtml", { count: k.urgent })}</span>${k.counts.overdue ? `<span class="bad">${t("kanban.overdue", { count: k.counts.overdue })}</span>` : ""}`;
   const status = `<div class="kb-status" role="group" aria-label="${t("kanban.statusAria")}" data-keys="${esc(JSON.stringify(BOARD_KEYS))}">${plaque}${k.columns.map(colCount).join("")}${mineFacts}${boardFacts}${k.counts.scheduled ? `<span class="kb-sched-n">${t("kanban.scheduledCount", { count: k.counts.scheduled })}</span>` : ""}<button type="button" class="kb-keys" data-keys-open aria-label="${t("kanban.keys")}" title="${t("kanban.keys")}">?</button></div>`;
-  // Режим доски — главный выбор: что показать. «Мне» — то, что ждёт Тёму; «Агентам» — работа команды; «Все» — вся доска.
-  // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
+  // The board mode is the main choice of what to show. «Me» — what waits for Tyoma; «Agents» — the team's work; «All» — the whole board.
+  // pressing a role or department again removes the filter (back to «All»)
   const chip = (id, label, n, role, extra = "") => {
     const cur = k.who === id;
     return `<a class="kb-f${cur ? " cur" : ""}${extra}" href="${link({ who: cur ? "" : id, scope: "all" })}" data-who="${esc(id)}"${role ? ` style="--dc:${esc(lookById(role, label).color)}"` : ""}${cur ? ' aria-current="true"' : ""}>${role ? av(lookById(role, label), "xs") : ""}${esc(label)} <span class="n">${n}</span></a>`;
@@ -799,7 +796,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const deptRow = k.depts?.length
     ? `<div class="kb-people kb-depts" role="group" aria-label="${t("kanban.deptAria")}">${k.depts.map(deptChip).join("")}</div>`
     : "";
-  // Загрузка агентов — строка над доской: у кого сколько задач (бэклог + в процессе), полоска — доля от самого загруженного; нажатие — только его задачи
+  // Agent load — the line above the board: who has how many tasks (backlog + in progress), the bar is a share of the busiest; a press shows only theirs
   const maxLoad = Math.max(1, ...(k.load || []).map((p) => p.count));
   const loadChip = (p) => {
     const cur = k.who === p.id,
@@ -826,25 +823,25 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
             : ""
         }</div>`
       : "";
-  // роли и отделы — под раскрывашкой: когда нужен конкретный человек. Пока фильтр включён, она открыта и показывает, что выбрано
-  // (сборка раскрывашки — ниже, после строки типов: загрузка, тип и отдел живут в одной)
-  // Тип задачи — чипы на виду (№425): эпики · задачи · дефекты; повторное нажатие снимает фильтр
+  // roles and departments are under a disclosure, for when a specific person is needed. While a filter is on, it is open and shows the
+  // choice (the disclosure is assembled below, after the type row: load, type and department live in one)
+  // Task type — chips in sight: epics · tasks · defects; pressing again removes the filter
   const typeChip = (type) => {
     const cur = k.type === type;
     return `<a class="kb-f kb-type type-${type}${cur ? " cur" : ""}" href="${link({ type: cur ? "" : type })}" title="${cur ? t("kanban.allTypes") : t("kanban.onlyType", { types: esc(TYPE_PLURAL[type]) })}"${cur ? ' aria-current="true"' : ""}>${esc(TYPE_PLURAL[type])} <span class="n">${k.types?.[type] ?? 0}</span></a>`;
   };
   const typeRow = `<div class="kb-people kb-types" role="group" aria-label="${t("kanban.typeAria")}"><span class="kb-load-h">${t("board.planType")}</span>${Object.keys(TYPE_NAMES).map(typeChip).join("")}</div>`;
   const warn = k.unassigned ? chip("none", `⚠ ${t("kanban.checkAssignee")}`, k.unassigned, "", " warn") : "";
-  // один переключатель вида: Мне · Агентам · Все · Заявки · Архив (раньше — чипы, плашка и вкладка «Архив»); «Мне» считает то, что ждёт действия
-  // Шапка доски — два ряда (шаг 4 плана упрощения: было пять рядов фильтров, «Загрузка» обрезалась): переключатель вида с поиском
-  // и строка состояния; загрузка агентов, тип и отдел — под одной раскрывашкой, открытой, пока фильтр включён
+  // one view switch: Me · Agents · All · Requests · Archive; «Me» counts what waits for action
+  // The board header is two rows: the view switch with search and the state line; agent load, type and department are under one
+  // disclosure, open while a filter is on
   const anyFilter = !!(k.who || k.dept || k.type);
   const filters = `<details class="kb-filters"${anyFilter ? " open" : ""}><summary>${anyFilter ? t("kanban.filtersOn") : t("kanban.filters")}</summary>${loadRow}${typeRow}${deptRow}</details>`;
   const bar = `<div class="kb-bar">${viewSwitch({ active: "board", scope: k.who || k.dept ? "" : k.scope, counts: { me: k.scopes.me, agents: k.scopes.agents, all: k.scopes.all }, archived: k.archived, tools: k.tools, link: (id) => link({ who: "", dept: "", scope: id }), extra: warn })}${search}</div>${filters}`;
   const cols = k.columns
     .filter((col) => !k.col || col.id === k.col)
     .map((col) => {
-      // «всё в архив» забирает принятые со всей доски, поэтому показываем его только на полной доске: число в кнопке совпадает с тем, что видно
+      // «archive all» takes accepted tasks from the whole board, so it is shown only on the full board: the number in the button matches what is seen
       const bulk =
         col.id === "done" && k.approved_all && !filtered
           ? form(
@@ -872,7 +869,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
 <ul class="kb-list">${col.cards.map((x) => cardHtml(x, { base, roles, known: k.known, scope: k.scope })).join("") || `<li class="kb-empty">${empty}</li>`}${more}</ul></section>`;
     })
     .join("");
-  // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
+  // what was found outside the columns: a reply leads to its thread, right to the reply
   const also =
     k.q && k.also.length
       ? `<section class="kb-also" id="kb-also" aria-label="${t("kanban.alsoAria")}"><h2>${t("kanban.alsoTitle")}</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${noteHref(base, n, k.known)}">${esc(noteLabel(n))}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">${t("board.inArchive", { note: esc(n.archive_note || t("board.noReason")) })}</span>` : ""}${n.parent_id ? ` · ${t("kanban.inThread", { label: esc(noteLabel(k.known?.get(Number(n.parent_id)) || { id: n.parent_id })) })}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>`
@@ -880,7 +877,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   return `${status}${bar}<div class="kb-cols${k.col ? " kb-cols-one" : k.scope === "me" ? " kb-cols-me" : ""}">${cols}</div>${also}`;
 }
 
-/** Данные для скрипта: исполнители с цветом, машина переходов воркера, колонки, приоритеты, причины архива. Без людей-почты. */
+/** Data for the script: assignees with colour, the worker's transition machine, columns, priorities, archive reasons. No mail-only humans. */
 export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = "" }) {
   return {
     base,
@@ -903,16 +900,16 @@ export function boardConfig({ roles = [], base = "/admin/dashboard", tomorrow = 
     kindNames: KIND_NAMES,
     replyKinds: REPLY_KINDS,
     mentions: mentionList(roles),
-    // правила плана для проверки до отправки, типы задачи и виды записи — те же, что принимает команда board_post
+    // plan rules for checking before sending, task types and record kinds — the same the board_post command accepts
     hints: TASK_HINTS,
     types: Object.entries(TYPE_NAMES).map(([value, text]) => ({ value: value === "task" ? "" : value, text })),
     tagLimit: LIMITS.admin.tags,
   };
 }
-const PRIORITY_COLORS = { 1: "#ff4d4d", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // те же --bad, --warn, --mute и --ctl, что в admin.css
+const PRIORITY_COLORS = { 1: "#ff4d4d", 2: "#ffc933", 3: "#9096c4", 4: "#6b72b0" }; // the same --bad, --warn, --mute and --ctl as in admin.css
 
-/** Правила плана задачи для подсказок формы — те же числа, что проверяет воркер go (workers/go/src/board.mjs: MAX_DUE_DAYS, оценка,
- *  длины полей); источник правды — воркер, здесь — чтобы нарушение было видно словами у поля до отправки (тест держит их равными). */
+/** Task plan rules for form hints — the same numbers the go worker checks (workers/go/src/board.mjs: MAX_DUE_DAYS, estimate, field
+ *  lengths); the worker is the source of truth, here — so a violation shows in words at the field before sending (a test keeps them equal). */
 export const TASK_HINTS = {
   maxDueDays: 60,
   expect: 300,
@@ -930,7 +927,7 @@ const estimatePattern = () =>
     .split("|")
     .map((u) => u.replace(/[\\^$.*+?()[\]{}|\/-]/g, "\\$&"))
     .join("|")})`;
-/** Исполнители по отделам для выпадающего списка: [[отдел, [роли]]]; без отдела — первой группой. */
+/** Assignees by department for the dropdown: [[dept, [roles]]]; without a department — first group. */
 export function assigneeGroups(roles) {
   const groups = new Map();
   for (const r of assignable(roles, null)) {
@@ -942,10 +939,11 @@ export function assigneeGroups(roles) {
 }
 
 /**
- * Форма новой записи без скриптов — те же поля, что принимает команда board_post: что создаём (задача, заметка, идея, вопрос),
- * коротко и подробно, кому (по отделам), начало и срок (не раньше сегодня и не дальше 60 дней), приоритет, «готово, когда», метрика
- * и оценка работнику, блок «Структура» — тип (задача, эпик, дефект), «часть задачи №», «связана с №», теги. Со скриптом вместо неё
- * открывается окно «+ Задача» с теми же полями (public/admin/board.js); адрес ?new=1 открывает форму сразу.
+ * New record form without scripts — the same fields the board_post command accepts: what to create (task, note, idea, question),
+ * short and long text, to whom (by department), start and due (not before today and not later than 60 days), priority,
+ * «done when», metric and estimate for a worker, the «Structure» block — type (task, epic, defect), «part of task №»,
+ * «related to №», tags. With a script the «+ Task» window with the same fields opens instead (public/admin/board.js); ?new=1 opens
+ * the form at once.
  */
 export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = "", today = "", open = false }) {
   const pre = defaultAssignee(roles),
@@ -991,10 +989,10 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = 
 <div class="act"><button type="submit">${t("kanban.submit")}</button><span class="muted">${t("kanban.signature")}</span></div></form></details>`;
 }
 
-/** Страница-доска целиком (тело main). */
+/** The whole board page (body of main). */
 export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "", openNew = false, tools = null }) {
-  k = { ...k, tools }; // сколько заявок на инструменты: при нуле вкладка «Заявки» скрыта
-  // срок новой задачи по умолчанию — завтра (по Вене, как «сегодня» доски)
+  k = { ...k, tools }; // how many tool requests: at zero the «Requests» tab is hidden
+  // the default due of a new task is tomorrow (Vienna time, like the board's «today»)
   const tomorrow = k.today ? tomorrowOf(k.today) : "";
   const cfg = esc(JSON.stringify(boardConfig({ roles, base, tomorrow })));
   return `${headBar(base, "board", { archived: k.archived })}${error ? `<p class="msg">${esc(error)}</p>` : ""}${newTaskForm({ base, roles, tomorrow, today: k.today || "", open: openNew })}
@@ -1002,7 +1000,7 @@ export function kanbanBody({ k, base = "/admin/dashboard", roles = [], error = "
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
 
-/** Архив: задачи, убранные с доски, с причиной и кнопкой «вернуть». */
+/** Archive: tasks taken off the board, with the reason and a «restore» button. */
 export const ARCHIVE_STEP = 50;
 export function archiveBody({
   tasks,

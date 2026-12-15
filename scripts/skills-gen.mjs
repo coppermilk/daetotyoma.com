@@ -1,8 +1,9 @@
-// Выписывает список скиллов ролей из папки skills/ в shared/skills.gen.mjs: имя (папка) и путь к SKILL.md. Папка — единственный
-// источник: новый скилл роли — это новая папка skills/<имя>/SKILL.md, строки в реестре (functions/_lib/commands.mjs) для него нет.
-// Зачем отдельный файл: реестр работает в Pages Functions, где файловой системы нет, а обычный .mjs понимают все (так же устроены
-// shared/links.gen.mjs и shared/agents.gen.mjs). prebuild пересобирает файл при каждой сборке сайта, а тест
-// tests/mcp-skills.test.mjs не даёт закоммитить расхождение с папкой. Запуск: npm run skills.
+// Writes the list of role skills from the skills/ folder to shared/skills.gen.mjs: the name (folder) and the path to
+// SKILL.md. The folder is the one source: a new role skill is a new folder skills/<name>/SKILL.md, the registry
+// (functions/_lib/commands.mjs) has no line for it.
+// Why a separate file: the registry runs in Pages Functions, which have no file system, and a plain .mjs works everywhere
+// (shared/links.gen.mjs and shared/agents.gen.mjs work the same way). prebuild rebuilds the file on every site build, and
+// tests/mcp-skills.test.mjs does not let a mismatch with the folder be committed. Run: npm run skills.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,15 +12,15 @@ const root = new URL("../", import.meta.url);
 export const SOURCE = fileURLToPath(new URL("skills/", root));
 export const TARGET = fileURLToPath(new URL("shared/skills.gen.mjs", root));
 
-/** Имя из фронтматтера SKILL.md (строка name между первыми «---»); нет фронтматтера или строки — пусто. */
+/** The name from the SKILL.md frontmatter (the name line between the first "---"); no frontmatter or line — empty. */
 export function frontmatterName(text) {
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] || "";
   const raw = /^name:\s*(.+)$/m.exec(fm)?.[1]?.trim() || "";
   return raw.replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
 }
 
-/** Скиллы ролей из папки: каждая подпапка — скилл, по имени. Папка без SKILL.md или с другим именем во фронтматтере роняет сборку:
- *  иначе скилл молча пропал бы из карточек ролей и из MCP. */
+/** Role skills from the folder: each subfolder is a skill, by name. A folder without SKILL.md or with another name in the
+ *  frontmatter fails the build: otherwise the skill would silently vanish from role cards and from MCP. */
 export function scan(dir = SOURCE) {
   const names = fs
     .readdirSync(dir, { withFileTypes: true })

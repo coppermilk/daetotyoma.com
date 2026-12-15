@@ -1,21 +1,21 @@
-// Опрос в Telegram-канале (эпик №501, дизайн №504 · #2384, п.2): правила кодом, а не памяткой. Чистые функции без сети — их
-// используют воркер go (workers/go/src/tgposts.mjs), команда poll и тесты. По образцу shared/tgtext.mjs (строка автора поста).
-// Вопрос и варианты идут в канал простым текстом (юзербот собирает InputMediaPoll без разметки), поэтому тегов <tg-emoji> и токенов
-// {eN} здесь нет, а любой эмодзи — отказ (правило Тёмы 07.12.2026: эмодзи вне набора в канале не используем вообще).
-// Отказ правила — код и параметры (shared/refusal.mjs), а не фраза: фразы — в shared/phrases/ru/refusals/tgpoll.mjs.
+// A poll in the Telegram channel: the rules as code, not as a memo. Pure functions without network — used by the go worker
+// (workers/go/src/tgposts.mjs), the `poll` command and tests. Modeled on shared/tgtext.mjs (the post author's line).
+// The question and options go to the channel as plain text (the userbot builds InputMediaPoll without markup), so there are no
+// <tg-emoji> tags or {eN} tokens here, and any emoji is a refusal (emoji outside the set are not used in the channel at all).
+// A rule's refusal is a code and params (shared/refusal.mjs), not a phrase: phrases live in shared/phrases/ru/refusals/tgpoll.mjs.
 import { BASIS_LIMIT, BASIS_MIN, checkBasis } from "./tgtext.mjs";
 import { refuse } from "./refusal.mjs";
 
-/** Вопрос: до скольки знаков (лимит Telegram — 300, у нас строже по решению дизайна). */
+/** Question: maximum characters (Telegram's limit is 300; ours is stricter by design). */
 export const QUESTION_LIMIT = 255;
-/** Варианты: сколько и какой длины (лимиты Telegram — 2–10 по 100 знаков). */
+/** Options: how many and how long (Telegram's limits are 2–10 of 100 characters). */
 export const OPTIONS_MIN = 2,
   OPTIONS_MAX = 10,
   OPTION_LIMIT = 100;
-/** Сколько опросов можно завести: за последние сутки и за последние семь дней (отклонённые не считаются). */
+/** How many polls may be created: over the last day and the last seven days (rejected ones do not count). */
 export const POLLS_PER_DAY = 1,
   POLLS_PER_WEEK = 3;
-/** Тот же вопрос не повторяем столько дней. */
+/** The same question is not repeated for this many days. */
 export const DUPLICATE_DAYS = 30;
 export { BASIS_LIMIT, BASIS_MIN, checkBasis };
 
@@ -26,15 +26,15 @@ const clean = (s) =>
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-/** Вопрос без различий в регистре, ё/е и пробелах: так ищем повтор и повтор вариантов. */
+/** A question ignoring case, ё/е and whitespace: how repeats of questions and options are found. */
 export const foldPoll = (s) => clean(s).toLowerCase().replace(/ё/g, "е");
 
 const emojiError = (field) => refuse("tgpoll.emoji", { field });
 
 /**
- * Проверка входа команды poll → { errors, poll: { question, options } | null, basis }; errors — отказы кодами.
- * Отказы по порядку: викторина и множественный выбор, вопрос (1–255 знаков, одна строка, без эмодзи), варианты (2–10, каждый 1–100,
- * без повторов без учёта регистра, без эмодзи), основание (от 20 знаков, как у post_text).
+ * Validation of the `poll` command input → { errors, poll: { question, options } | null, basis }; errors are coded refusals.
+ * Refusals in order: quiz and multiple choice, question (1–255 characters, one line, no emoji), options (2–10, each 1–100,
+ * no case-insensitive repeats, no emoji), basis (at least 20 characters, as in post_text).
  */
 export function checkPoll(input = {}) {
   const errors = [];
@@ -73,10 +73,10 @@ export function checkPoll(input = {}) {
   return { errors, poll: errors.length ? null : { question, options }, basis: why.basis ?? null };
 }
 
-/** Канонический вид опроса: из него считается rev («да» даётся на ровно этот вопрос и эти варианты) и его же отдаёт фид. */
+/** Canonical form of a poll: rev is computed from it (a "yes" is given to exactly this question and these options) and the feed returns it. */
 export const canonicalPoll = (poll) => JSON.stringify({ question: poll.question, options: poll.options });
 
-/** Опрос из канонического текста (колонка text) — null, если строка не опрос. */
+/** A poll from the canonical text (the text column) — null if the row is not a poll. */
 export function parsePoll(text) {
   try {
     const p = JSON.parse(text);
@@ -88,8 +88,8 @@ export function parsePoll(text) {
   }
 }
 
-/** Опрос глазами согласующего: вопрос и пронумерованные варианты. */
+/** A poll as the approver sees it: the question and numbered options. */
 export const plainPoll = (poll) => `${poll.question}\n${poll.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}`;
 
-/** id опроса: poll-<8 знаков>; rand — 8 шестнадцатеричных знаков (в тестах подменяется). */
+/** Poll id: poll-<8 characters>; rand — 8 hex characters (replaced in tests). */
 export const pollId = (rand = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8)) => `poll-${rand()}`;

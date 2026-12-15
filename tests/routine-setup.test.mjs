@@ -1,6 +1,6 @@
-// Роли — родными инструментами MCP (решение Тёмы 29.11.2026): scripts/routine-setup.mjs пишет сервер сайта в настройки Claude Code
-// на уровне пользователя и разрешает его инструменты; строка окружения ROUTINE_SETUP_LINE одна на все роли; catchup называет transport.
-// Запуск: npm test.
+// Roles use native MCP tools: scripts/routine-setup.mjs writes the site's server into Claude Code settings
+// at user level and allows its tools; the environment line ROUTINE_SETUP_LINE is one for all roles; catchup names the transport.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, statSync, realpathSync } from "node:fs";
@@ -88,11 +88,11 @@ test("пустая домашняя папка: оба файла создают
 test("строка окружения работает без репозитория: сборка с сайта пишет то же, что скрипт, и кладёт хук; повтор и чужие настройки целы", () => {
   const dir = home(),
     bin = join(dir, "bin"),
-    cwd = join(dir, "cwd"); // cwd — пустая папка: клона репозитория нет, как у рутины
+    cwd = join(dir, "cwd"); // cwd is an empty folder: no repository clone, as for a routine
   mkdirSync(bin);
   mkdirSync(cwd);
   writeFileSync(join(dir, "bundle.mjs"), routineSetupBundle());
-  writeFileSync(join(bin, "curl"), `#!/bin/sh\ncat "${join(dir, "bundle.mjs")}"\n`, { mode: 0o755 }); // сайта в тесте нет: curl отдаёт сборку из файла
+  writeFileSync(join(bin, "curl"), `#!/bin/sh\ncat "${join(dir, "bundle.mjs")}"\n`, { mode: 0o755 }); // no site in the test: curl serves the build from a file
   assert.match(
     ROUTINE_SETUP_LINE,
     new RegExp(
@@ -112,8 +112,8 @@ test("строка окружения работает без репозитор
   assert.deepEqual(json(join(b, ".claude.json")), json(join(a, ".claude.json")));
   assert.deepEqual(json(join(b, ".claude", "settings.json")), json(join(a, ".claude", "settings.json")));
   assert.ok(statSync(join(b, ".claude", "usage-hook.mjs")).size > 1000, "хук токенов вшит в сборку и записан");
-  execFileSync("node", [join(b, ".claude", "usage-hook.mjs")], { input: "{}", stdio: "pipe" }); // хук самодостаточен и молча выходит без стенограммы
-  run(b); // повтор — без дублей
+  execFileSync("node", [join(b, ".claude", "usage-hook.mjs")], { input: "{}", stdio: "pipe" }); // the hook is self-contained and exits silently without a transcript
+  run(b); // a repeat — no duplicates
   const st = json(join(b, ".claude", "settings.json"));
   assert.deepEqual(st.permissions.allow, [ALLOW_RULE]);
   assert.equal(st.hooks.Stop.length, 1);
@@ -129,9 +129,9 @@ test("строка окружения работает без репозитор
   assert.deepEqual(cfg.mcpServers.daetotyoma, serverConfig());
   const broken = home();
   writeFileSync(join(broken, ".claude.json"), "{oops");
-  run(broken); // битый файл — сессия стартует (|| true), файл не тронут
+  run(broken); // a broken file — the session starts (|| true), the file is untouched
   assert.equal(readFileSync(join(broken, ".claude.json"), "utf8"), "{oops");
-  const noSite = home(); // сайт не отдал скрипт — тоже не падаем
+  const noSite = home(); // the site did not serve the script — no failure either
   writeFileSync(join(bin, "curl"), "#!/bin/sh\nexit 22\n", { mode: 0o755 });
   run(noSite);
 });
@@ -199,8 +199,9 @@ test("хук токенов в настройках пользователя: р
 });
 
 test("вшитый хук рутины доходит до сайта: читает стенограмму с диска и шлёт tokens_report (№476)", async () => {
-  // Прежняя сборка вырезала из хука и import node:fs: хук падал на readFileSync, ошибку глотал catch — отчётов от рутин не было,
-  // а проверка выше ({} без стенограммы) до чтения файла не доходила. Здесь хук запускается как у рутины, только адрес сайта — локальный.
+  // An earlier build stripped import node:fs from the hook: the hook failed on readFileSync, catch swallowed the error — routines sent
+  // no reports, and the check above ({} without a transcript) never reached the file read. Here the hook runs as in a routine, only the
+  // site address is local.
   const seen = [];
   const server = createServer((req, res) => {
     let body = "";
@@ -237,7 +238,7 @@ test("вшитый хук рутины доходит до сайта: чита�
       transcript,
       `${JSON.stringify({ sessionId: "sess-routine", timestamp: "2026-12-08T10:00:00Z", message: { id: "m1", model: "claude-sonnet-5-5", usage } })}\n`,
     );
-    const { NODE_USE_ENV_PROXY: _proxy, ...env } = process.env; // локальный адрес — мимо прокси окружения
+    const { NODE_USE_ENV_PROXY: _proxy, ...env } = process.env; // a local address — bypassing the environment's proxy
     const child = spawn("node", ["--no-warnings", hook], { env, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (c) => {

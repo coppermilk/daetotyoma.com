@@ -1,4 +1,4 @@
-// Права в карточке роли (эпик №496, часть 3; с шага 8 плана 08.12.2026 «Права» и «Отдел и права» — одна вкладка ?tab=org): рендер, запись только со страницы под паролем, подпись «admin» ставит страница.
+// Rights in the role card (one tab ?tab=org): rendering, writes only from the page behind the password, the page sets the «admin» label.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { roleBody } from "../functions/_lib/role.mjs";
@@ -44,7 +44,7 @@ test("вкладка «Права»: выданное, форма выдать, 
   assert.match(html, /action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/);
   assert.match(html, /name="reason"[^>]*required/);
   assert.ok(!html.includes("<b>для</b>"), "причина из журнала — только экранированной");
-  for (const id of ["tgedit.edit", "post_text", "post_approve"])
+  for (const id of ["tgedit.edit", "post_text", "post_own", "post_approve"])
     assert.ok(html.includes(`value="${id}"`), `${id} есть в форме`);
   assert.ok(!html.includes("team_hire") && !html.includes('value="grants"'), "запретного в форме нет");
 });
@@ -136,10 +136,13 @@ test("запись: подпись admin ставит страница, а не 
   }
 });
 
-test("запись: ошибка воркера — текстом, форма с чужого сайта — 403, команды реестра для выдачи нет", async () => {
-  assert.ok(
-    !COMMANDS.some((c) => /grant/i.test(c.name) && c.name !== "oauth_grants"),
-    "роль не выдаёт права себе: команды нет",
+test("запись: ошибка воркера — текстом, форма с чужого сайта — 403; команды лесенки идут мимо страницы и выдают только вниз", async () => {
+  assert.deepEqual(
+    COMMANDS.filter((c) => /grant/i.test(c.name) && c.name !== "oauth_grants")
+      .map((c) => c.name)
+      .sort(),
+    ["grant_give", "grant_revoke"],
+    "кроме лесенки (shared/grants.mjs, ladderCheck) команд выдачи нет",
   );
   const env = { DASHBOARD_PASSWORD: "x", GO_URL: "https://go.test" };
   const real = globalThis.fetch;

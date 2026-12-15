@@ -5,7 +5,7 @@ import Phrase from '../components/Phrase.astro';
 import { email, emailIn, links, HANDLE } from '../lib/data';
 import { linksIn } from '../lib/routes';
 import { phrases, fill, localeOf } from '../i18n';
-// Политика конфиденциальности: нужна для регистрации приложения TikTok (Display API) и просто по закону (владелец в Австрии, GDPR).
+// The privacy policy: needed to register the TikTok app (Display API) and by law anyway (the owner is in Austria, GDPR).
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('privacy', locale);
@@ -89,6 +89,6 @@ const updated = t.updated.date;
     p, li { font-size: 16px; }
   }
   @media (max-width: 460px) {
-    h1 { font-size: 22px; } /* «конфиденциальности» в Unbounded не влезает в 342px при 28px */
+    h1 { font-size: 22px; } /* «конфиденциальности» in Unbounded does not fit 342px at 28px */
   }
 </style>

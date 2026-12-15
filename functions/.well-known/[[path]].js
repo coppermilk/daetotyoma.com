@@ -1,5 +1,5 @@
-// Метаданные входа через OAuth в MCP (RFC 9728, RFC 8414): /.well-known/oauth-protected-resource[/mcp] и
-// /.well-known/oauth-authorization-server. Остальное под /.well-known/ — статика сборки как была. Код — functions/_lib/oauth.mjs.
+// OAuth sign-in metadata for MCP (RFC 9728, RFC 8414): /.well-known/oauth-protected-resource[/mcp] and
+// /.well-known/oauth-authorization-server. The rest under /.well-known/ is build static as before. Code — functions/_lib/oauth.mjs.
 import { wellKnown } from "../_lib/oauth.mjs";
 
 export async function onRequest({ request, env }) {

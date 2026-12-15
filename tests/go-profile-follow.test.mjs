@@ -1,5 +1,5 @@
-// Профильная короткая ссылка следует PROFILES (shared/site.mjs ← data/links.json), даже если в базе записан другой адрес (№248):
-// 27.11.2026 профиль pinterest сменили в links.json, а короткая pinterest осталась бы на at.pinterest.com без ручного create_link.
+// A profile short link follows PROFILES (shared/site.mjs ← data/links.json) even if the database holds another address:
+// when a profile changes in links.json, its short link must not stay on the old address without a manual create_link.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../workers/go/src/index.mjs";
@@ -47,7 +47,7 @@ test(
     assert.equal(row.note, "Профиль: свой текст");
     assert.equal(row.created_at, CREATED);
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM links").get().n, 1, "новой строки не появилось");
-    // новый переход тест не пишет (в node нет Cache API для счётчика частоты) — важно, что старые остались на том же имени
+    // the test writes no new click (node has no Cache API for the rate counter) — what matters is that old ones stayed on the same name
     assert.equal(
       env.DB.raw.prepare("SELECT COUNT(*) n FROM clicks WHERE slug = ?").get("pinterest").n,
       3,

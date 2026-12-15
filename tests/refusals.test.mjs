@@ -30,7 +30,7 @@ test("отказ — код вида «область.имя» и парамет
   });
   assert.deepEqual(refuse("board.no_role"), { error: "board.no_role", params: {} });
   for (const code of ["board.text_too_long", "tg.no_bot", "a1.b2_c3"]) assert.ok(isRefusalCode(code), code);
-  // прежние ошибки словами кодом не считаются: у них нет точки или есть пробелы и заглавные
+  // old errors in words do not count as codes: they have no dot or have spaces and capitals
   for (const text of [
     "too many attempts",
     "unauthorized",
@@ -77,7 +77,7 @@ test("край: в ответе воркера у каждого отказа с
     params: { max: 200 },
   });
   assert.deepEqual(spoken(spoken(body)), spoken(body), "второй проход ничего не меняет");
-  // отказ внутри ответа: в списке, во вложенном поле
+  // a refusal inside an answer: in a list, in a nested field
   const nested = {
     ok: true,
     items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }, body],
@@ -88,17 +88,17 @@ test("край: в ответе воркера у каждого отказа с
   assert.equal(out.items[1].code, "competitors.not_found");
   assert.equal(out.items[2].code, "competitors.cards_full", "в списке слова с кодом остаются объектом");
   assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
-  // слова с кодом под своим полем (предупреждение, причина в журнале) — строка, как до кодов, и код рядом
+  // words with a code under their own field (a warning, a reason in a log) — a string, as before codes, and the code next to it
   assert.equal(out.last.result, "Карточек уже 200: сначала дополните существующие");
   assert.equal(out.last.result_code, "competitors.cards_full");
-  // запись со своими полями и кодом среди них (статус сети) остаётся объектом
+  // a record with its own fields and a code among them (network status) stays an object
   assert.equal(out.last.status.code, "competitors.cards_full");
   assert.equal(out.last.status.at, "2026-12-14");
-  // поле <имя>_code у ответа уже есть — край его не затирает, слова остаются объектом
+  // the answer already has a <name>_code field — the edge does not overwrite it, the words stay an object
   const own = spoken({ result: body, result_code: 7 });
   assert.equal(own.result_code, 7);
   assert.equal(own.result.code, "competitors.cards_full");
-  // чего в каталоге нет, остаётся как пришло: прежняя ошибка словами, код новее сайта, не объект
+  // what the catalog lacks stays as it came: an old error in words, a code newer than the site, not an object
   for (const same of [
     { error: "too many attempts" },
     { error: "competitors.newer_than_site", params: {} },
@@ -108,9 +108,9 @@ test("край: в ответе воркера у каждого отказа с
     5,
   ])
     assert.equal(spoken(same), same);
-  // своё поле code у ответа (номер, статус) край не затирает
+  // the edge does not overwrite the answer's own code field (a number, a status)
   assert.equal(spoken({ ...body, code: 400 }).code, 400);
-  // отказ со списком причин: в его фразе — фразы причин через «; », а не их коды
+  // a refusal with a list of reasons: its phrase holds the reasons' phrases joined by "; ", not their codes
   const problems = [refuse("tgtext.arrow_down"), refuse("tgtext.too_many_emoji", { max: 12, now: 13 })];
   const listed = spoken({
     ...refuse("tgposts.text_rules", { problems: problems.map((p) => p.error).join("; ") }),
@@ -244,7 +244,7 @@ test("каталог и код: у каждого названного кода 
         problems.push(`${where}: ${code} ждёт {${needs(phrase).join(", ")}}, а получает {${keys.join(", ")}}`);
     }
   }
-  // код вне вызова refuse() (сравнение, таблица) тоже должен быть в каталоге
+  // a code outside a refuse() call (a comparison, a table) must be in the catalog too
   for (const file of SERVICES) {
     const src = read(file);
     for (const m of src.matchAll(LITERAL)) {
@@ -306,6 +306,9 @@ const WORKER_EDGES = {
     "the task for Тёма when the model of a role changes: where to switch it, expectation and estimate",
   "workers/go/src/index.mjs":
     "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
+  "workers/go/src/grants.mjs": "the note to the boss of a role about a right given or taken away, signed by the board",
+  "workers/go/src/tgedits.mjs":
+    "the line «why» of a package of a channel edit in /tgedit.json: whose edit it is and on what basis",
   "workers/go/src/tgposts.mjs":
     "the notes on the board for the one who decides on a post: built and waiting, stuck in the userbot, «yes» revoked",
   "workers/go/src/tgreact.mjs":
@@ -355,7 +358,6 @@ const RUSSIAN_LEFT = {
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
   "workers/go/src/team.mjs": 4,
-  "workers/go/src/tgedits.mjs": 1,
   "workers/go/src/tgposts.mjs": 9,
   "workers/go/src/tgreact.mjs": 3,
   "workers/go/src/wake.mjs": 2,

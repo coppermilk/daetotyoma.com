@@ -1,6 +1,6 @@
-// Документация — один источник (docs/DECISIONS.md, 20.11.2026): markdown в репозитории, /developers/ и ресурсы MCP — его зеркала.
-// Проверяет, что каждый документ из RESOURCES реестра существует, начинается с заголовка и не содержит генерируемых блоков,
-// а в developers.astro нет собственного текста о сервисах — только рендер файлов и таблица реестра. Запуск: npm test.
+// Documentation has one source: markdown in the repository; /developers/ and MCP resources mirror it.
+// Checks that every document in the registry's RESOURCES exists, starts with a heading and has no generated blocks,
+// and that developers.astro has no text of its own about services — only rendered files and the registry table. Run: npm test.
 import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ test("каждый ресурс MCP — существующий markdown с з�
     const text = read(r.file);
     assert.match(text, /^# \S/, `${r.file} должен начинаться с «# Заголовок»`);
     assert.ok(/^## /m.test(text), `${r.file}: нет ни одного раздела «## …» для оглавления`);
-    // docs://<ключ> у всех, кроме внутреннего регламента команды: его адрес team://rules знают промпты ролей
+    // docs://<key> for all but the internal team rules: role prompts know their address team://rules
     if (r.key === "team") assert.equal(r.uri, "team://rules");
     else {
       assert.match(r.uri, /^docs:\/\/[a-z]+(-[a-z]+)*$/);
@@ -28,11 +28,11 @@ test("каждый ресурс MCP — существующий markdown с з�
   assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, "ключи ресурсов уникальны");
 });
 
-// 24.11.2026: регламент лежал под адресом по схеме docs://<ключ>, а промпты ролей, подсказки и документы звали team://rules — агенты получали
-// «Нет ресурса team://rules» и работали без регламента. Каждый адрес ресурса, названный в коде и документах, должен быть в RESOURCES.
+// The team rules once lived at docs://<key> while role prompts, hints and documents called team://rules — agents got
+// «Нет ресурса team://rules» and worked without the rules. Every resource address named in code and documents must be in RESOURCES.
 test("каждый адрес ресурса MCP, который называют код, промпты и документы, есть в RESOURCES", () => {
-  const uris = new Set([...RESOURCES, ...LIVE_RESOURCES].map((r) => r.uri)); // LIVE_RESOURCES — ресурсы из базы (docs://competitors), без файла
-  uris.add(TOOL_DOC_TEMPLATE.split("/{")[0]); // docs://tools/<имя> — шаблон: полное описание каждого инструмента
+  const uris = new Set([...RESOURCES, ...LIVE_RESOURCES].map((r) => r.uri)); // LIVE_RESOURCES — resources from the database (docs://competitors), no file
+  uris.add(TOOL_DOC_TEMPLATE.split("/{")[0]); // docs://tools/<name> — a template: the full description of each tool
   const walk = (dir) =>
     fs
       .readdirSync(new URL(dir, root), { withFileTypes: true })
@@ -88,7 +88,7 @@ test("в документах нет генерируемых блоков и с
 });
 
 test("зеркала документов: /developers/, «Регламент» и «Все документы» — из файлов и кода, без собственного текста о сервисах", () => {
-  // Документы в HTML переводит один модуль (src/lib/docs.ts), разметку раздела — один компонент; страницы только выбирают, что показать
+  // One module (src/lib/docs.ts) turns documents into HTML, one component draws the section; pages only choose what to show
   const lib = read("src/lib/docs.ts");
   assert.ok(lib.includes("import.meta.glob") && lib.includes("compiledContent") && lib.includes("RESOURCES"));
   const src = read("src/pages/developers.astro");
@@ -111,7 +111,7 @@ test("зеркала документов: /developers/, «Регламент» 
     RESOURCES.filter((r) => r.internal && !r.uri.startsWith("team://")).length >= 3,
     "живой текст, эмодзи Telegram и субтитры читают в «Документации»",
   );
-  // что получает агент — из тех же функций и констант, которыми это отдаёт сервер, а не пересказом
+  // what the agent gets — from the same functions and constants the server uses to hand it out, not a retelling
   for (const name of ["tokenPrompt", "wakeText", "MCP_INSTRUCTIONS", "RIGHTS"])
     assert.ok(rules.includes(name), `«Регламент» показывает ${name} из кода`);
   assert.ok(
@@ -138,7 +138,7 @@ test("зеркала документов: /developers/, «Регламент» 
       !/<script(?![^>]*\ssrc=)/.test(all),
     "поиск — внешним скриптом (CSP)",
   );
-  // В шаблонах не должно быть глав и описаний API руками: только разметка страницы, оглавление и таблица из реестра
+  // Templates must not hold hand-written API chapters and descriptions: only page markup, the table of contents and the registry table
   const tpl = (text) =>
     text.slice(text.indexOf("---", 3) + 3, text.includes("<style") ? text.indexOf("<style") : undefined);
   const pages = [
@@ -196,14 +196,14 @@ test("«Все документы» — действительно все: ка�
             ? [`${dir}${e.name}`]
             : [],
       );
-  // CLAUDE.md — одна строка «@AGENTS.md»: указатель, сам документ — AGENTS.md
+  // CLAUDE.md is one line «@AGENTS.md»: a pointer, the document itself is AGENTS.md
   const missing = walk("").filter((f) => f !== "CLAUDE.md" && !covered(f));
   assert.deepEqual(missing, [], `markdown вне зеркала «Все документы» (src/lib/docs.ts): ${missing.join(", ")}`);
   assert.equal(read("CLAUDE.md").trim(), "@AGENTS.md", "CLAUDE.md — только указатель на AGENTS.md");
 });
 
 test("регламент не перечисляет структуру: отделы и роли — только из команды team (MCP)", async () => {
-  const { CHART, DEPARTMENTS } = await import("./fixtures/team.mjs"); // названия ролей и отделов штата — снимок для проверки
+  const { CHART, DEPARTMENTS } = await import("./fixtures/team.mjs"); // names of staff roles and departments — a snapshot for the check
   const text = read("docs/TEAM.md");
   const named = [
     ...CHART.map((r) => r.name),

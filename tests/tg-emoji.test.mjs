@@ -1,5 +1,5 @@
-// Справочник премиум-эмодзи (docs/TG-EMOJI.md, ресурс docs://tg-emoji, задача №174): данные — data/tg-emoji/core.json,
-// документ — их зеркало: карточки и указатель «намерение → номера» собирает scripts/tg-emoji.mjs (№182). Запуск: npm test.
+// The premium emoji reference (docs/TG-EMOJI.md, the docs://tg-emoji resource): data — data/tg-emoji/core.json,
+// the document is its mirror: scripts/tg-emoji.mjs builds the cards and the "intent → numbers" index. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

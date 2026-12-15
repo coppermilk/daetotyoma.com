@@ -1,10 +1,13 @@
-// Общие файлы оболочки админки (public/admin/assets/admin.css и admin.js): версия по содержимому и проверка контраста токенов.
-// 1) Пишет functions/_lib/assets.gen.mjs — короткий хеш каждого файла: страницы подключают /admin/assets/<файл>?v=<хеш>, роутер
-//    отдаёт такой адрес с долгим кэшем, а новый деплой меняет адрес сам. Сборщик Pages Functions не читает файлы из public/, поэтому
-//    хеш — отдельным модулем (тот же приём, что shared/links.gen.mjs). prebuild пересобирает его при каждой сборке сайта, а
-//    tests/admin-assets.test.mjs не даёт закоммитить расхождение (локальная админка и тесты берут закоммиченный файл).
-// 2) Проверяет контраст цветов из токенов :root (WCAG 2.2 AA): текст на каждом фоне — не ниже 4,5:1, рамки полей и кнопок — 3:1.
-//    Провал роняет сборку: менять цвет токена — значит пройти проверку. Запуск: npm run admin:assets.
+// Shared files of the admin shell (public/admin/assets/admin.css and admin.js): version by content and a contrast check
+// of the tokens.
+// 1) Writes functions/_lib/assets.gen.mjs — a short hash of each file: pages include /admin/assets/<file>?v=<hash>, the
+//    router serves that address with a long cache, and a new deploy changes the address by itself. The Pages Functions
+//    bundler does not read files from public/, so the hash is a separate module (the same trick as shared/links.gen.mjs).
+//    prebuild rebuilds it on every site build, and tests/admin-assets.test.mjs does not let a mismatch be committed (the
+//    local admin and the tests take the committed file).
+// 2) Checks the contrast of the :root token colors (WCAG 2.2 AA): text on every background at least 4.5:1, field and
+//    button borders 3:1. A failure fails the build: changing a token color means passing the check.
+//    Run: npm run admin:assets.
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,8 +25,8 @@ export const ASSETS_V = ${JSON.stringify({ css: hashOf(texts.css), js: hashOf(te
 `;
 }
 
-// ---------- контраст ----------
-/** Токены :root общего файла стилей: { имя: значение } (только цвета #rrggbb идут в проверку). */
+// ---------- contrast ----------
+/** :root tokens of the shared stylesheet: { name: value } (only #rrggbb colors go into the check). */
 export function tokens(css) {
   const body = css.match(/:root\{([^}]*)\}/)?.[1] || "";
   return Object.fromEntries(
@@ -47,11 +50,11 @@ export const contrast = (a, b) => {
     y = lum(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-/** Фоны, на которых стоит текст и элементы управления. */
+/** Backgrounds that text and controls sit on. */
 export const SURFACES = ["bg", "panel", "panel2", "col", "field"];
-/** Цвета текста и состояний: норма, приглушённый, акцент, «норма», «горит», предупреждение, справка. */
+/** Text and state colors: normal, muted, accent, "ok", "on fire", warning, info. */
 export const TEXTS = ["text", "mute", "accent", "ok", "bad", "warn", "info"];
-/** Пары [что, на чём, порог]: текст 4,5:1; рамки полей и кнопок, значки управления — 3:1; текст главной кнопки — на акценте. */
+/** Pairs [what, on what, threshold]: text 4.5:1; field and button borders, control icons 3:1; main button text on the accent. */
 export function pairs() {
   return [
     ...TEXTS.flatMap((t) => SURFACES.map((s) => [t, s, 4.5])),
@@ -60,7 +63,7 @@ export function pairs() {
     ["on-accent", "accent2", 4.5],
   ];
 }
-/** Нарушения контраста: [{ fg, bg, ratio, need }]; пустой список — всё проходит. */
+/** Contrast violations: [{ fg, bg, ratio, need }]; an empty list — everything passes. */
 export function contrastFailures(css) {
   const t = tokens(css),
     bad = [];

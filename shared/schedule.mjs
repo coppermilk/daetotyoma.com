@@ -1,19 +1,19 @@
-// Время выхода поста канала (задача №641): необязательное publish_at у post_own, post_approve и post_text. Вход — дата и время по
-// Вене («2026-12-20T18:00» или «2026-12-20 18:00», секунды можно) либо с явным поясом («…Z», «…+01:00»); хранится и отдаётся
-// в UTC (ISO). Один разбор на воркер go и тесты; Вена названа только в shared/i18n.mjs (TIME_ZONE).
+// Publish time of a channel post: the optional publish_at of post_own, post_approve and post_text. Input is a Vienna date and
+// time ("2026-12-20T18:00" or "2026-12-20 18:00", seconds allowed) or one with an explicit zone ("…Z", "…+01:00"); stored and
+// returned in UTC (ISO). One parser for the go worker and tests; Vienna is named only in shared/i18n.mjs (TIME_ZONE).
 import { TIME_ZONE, dateFormat, isoDay } from "./i18n.mjs";
 import { refuse } from "./refusal.mjs";
 
-/** На сколько дней вперёд можно назначить выход. */
+/** How many days ahead a publish time may be set. */
 export const PUBLISH_AHEAD_DAYS = 180;
 const DAY_MS = 86_400_000;
 const WALL = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
 const ZONED = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
 /**
- * Настенное время Вены → момент (мс). Часы переводят: осенью один и тот же час бывает дважды — берётся первый; весной часа
- * не бывает вовсе — null.
- * @param {number[]} p год, месяц, день, часы, минуты, секунды
+ * Vienna wall-clock time → instant (ms). Clocks change: in autumn the same hour happens twice — the first is taken; in spring
+ * the hour does not exist — null.
+ * @param {number[]} p year, month, day, hours, minutes, seconds
  * @returns {number | null}
  */
 function viennaToMs(p) {
@@ -32,7 +32,7 @@ function viennaToMs(p) {
     },
     "en",
   );
-  // Вена — UTC+2 летом и UTC+1 зимой: сначала +2 (более ранний момент), потом +1; подходит тот, что показывает те же часы
+  // Vienna is UTC+2 in summer and UTC+1 in winter: try +2 first (the earlier instant), then +1; the one showing the same clock wins
   for (const offset of [2, 1]) {
     const ms = wall - offset * 3_600_000;
     const got = Object.fromEntries(shown.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
@@ -43,11 +43,11 @@ function viennaToMs(p) {
 }
 
 /**
- * Разобрать publish_at. Пусто (нет поля, null, пустая строка) — выхода по времени нет: { at: null }. Иначе { at } — момент в UTC
- * (ISO) или отказ кодом (shared/refusal.mjs): не дата, не раньше «сейчас» (строго), не дальше PUBLISH_AHEAD_DAYS дней вперёд
- * (ровно столько — можно).
+ * Parse publish_at. Empty (no field, null, empty string) — no timed publish: { at: null }. Otherwise { at } — an instant in UTC
+ * (ISO), or a coded refusal (shared/refusal.mjs): not a date, not later than "now" (strictly), more than PUBLISH_AHEAD_DAYS days
+ * ahead (exactly that many is allowed).
  * @param {unknown} value
- * @param {number} now момент «сейчас», мс
+ * @param {number} now the "now" instant, ms
  * @returns {{ at: string | null } | { error: string, params: Record<string, string | number> }}
  */
 export function parsePublishAt(value, now) {
@@ -59,7 +59,7 @@ export function parsePublishAt(value, now) {
   if (wall) {
     const p = wall.slice(1).map((x) => Number(x || 0));
     const back = new Date(Date.UTC(p[0], p[1] - 1, p[2], p[3], p[4], p[5]));
-    // 31 ноября и 25 часов: Date.UTC их «переносит», а нам нужен отказ
+    // November 31 or hour 25: Date.UTC rolls them over, but we need a refusal
     if (
       back.getUTCMonth() !== p[1] - 1 ||
       back.getUTCDate() !== p[2] ||
@@ -82,5 +82,21 @@ export function parsePublishAt(value, now) {
   return { at: new Date(ms).toISOString() };
 }
 
-/** День выхода по Вене («2026-12-20») для строки UTC ISO. @param {string} iso */
+/** Publish day in Vienna ("2026-12-20") for a UTC ISO string. @param {string} iso */
 export const viennaDay = (iso) => isoDay(new Date(iso));
+
+/** Weekdays (1 — Mon … 7 — Sun) of video post slots: Mon and Thu; other days are for personal posts. */
+export const VIDEO_SLOT_WEEKDAYS = [1, 4];
+
+/** Weekday of an ISO day ("2026-12-17" → 4, Thu): 1 — Mon … 7 — Sun. @param {string} day */
+export function weekdayOf(day) {
+  const n = new Date(`${day}T12:00:00Z`).getUTCDay();
+  return n === 0 ? 7 : n;
+}
+
+/** Is the publish day taken by a video post slot (Mon or Thu)? @param {string} day "2026-12-17" — a Vienna day */
+export const isVideoSlotDay = (day) => VIDEO_SLOT_WEEKDAYS.includes(weekdayOf(day));
+
+/** Weekday name of an ISO day in the default language ("2026-12-17" → «четверг»). @param {string} day */
+export const weekdayName = (day) =>
+  dateFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));

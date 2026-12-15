@@ -63,6 +63,11 @@ database_id = "f1430b93-6cdc-4407-bf0f-b84dee2e5159"
 # Задачи MCP (tasks.mjs, flow.mjs; решение Тёмы 28.11.2026 «Задачи с Workflows»): долгие команды сайта (refresh, traffic_sync, sync_links)
 # у клиента MCP, объявившего задачи, выполняет Workflow — без ожидания в запросе. Одна задача — один шаг (с повторами — до трёх),
 # итог хранится 3 дня. Workflow заводится сам при деплое; откат — убрать блок и wrangler workflows delete daetotyoma-mcp-tasks.
+# Файлы переписки (№647). Бакет создаётся один раз до деплоя: npx wrangler r2 bucket create daetotyoma-files (docs/DEPLOY.md)
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "daetotyoma-files"
+
 [[workflows]]
 name = "daetotyoma-mcp-tasks"
 binding = "MCP_TASKS"

@@ -1,11 +1,11 @@
-// Карта админки: пять разделов и 15 страниц, у каждой страницы ровно один раздел и один адрес (docs/ADMIN.md, «Разделы»; план упрощения
-// админки 08.12.2026, шаг 8: было шесть разделов и 25 страниц). Три правила: одна сущность — одно место (всё про агентов — в «Команде»,
-// всё про сети — в «Подключениях»), разделы стоят в порядке, который выбрал Тёма (с 11.12.2026 «Контент» первым — до «Сегодня»), диагностика для разработчика убрана с ежедневных
-// страниц. Меню строится от задач Тёмы, а не от реестра команд: реестр остаётся агентам (functions/_lib/commands.mjs). Отсюда берут
-// адреса шапка (html.mjs), поиск (search.mjs), карта переезда со старых адресов (moved() ниже) и тест маршрутов
-// (tests/admin-routes.test.mjs). Новая страница = строка здесь + маршрут в роутере; ссылку на страницу админки в коде брать через
-// href(id), не строкой. Адреса — вида /admin/<раздел>/<страница>/; прежние адреса отвечают редиректом — moved() ниже.
-// Адреса для машин (/admin/api/…, записи POST /admin/dashboard…, PUT /admin/versions/<проект>, вход) не переезжают: «Не ломать».
+// The admin map: five sections and 15 pages, each page has exactly one section and one address (docs/ADMIN.md, «Разделы»). Three
+// rules: one entity — one place (everything about agents in Team, everything about networks in Connections), sections stand in the
+// order Tyoma chose (Content first, before Today), developer diagnostics are removed from daily pages. The menu is built from Tyoma's
+// tasks, not from the command registry: the registry stays for agents (functions/_lib/commands.mjs). Addresses are taken from here by
+// the header (html.mjs), search (search.mjs), the map of moves from old addresses (moved() below) and the route test
+// (tests/admin-routes.test.mjs). A new page = a line here + a route in the router; a link to an admin page in code goes through
+// href(id), not a string. Addresses look like /admin/<section>/<page>/; former addresses answer with a redirect — moved() below.
+// Machine addresses (/admin/api/…, POST writes /admin/dashboard…, PUT /admin/versions/<project>, sign-in) do not move: do not break them.
 // The names of sections and pages are phrases of shared/phrases/<language>/admin/nav.mjs by id: `name` reads the phrase in the
 // language of the request each time it is asked for.
 import { t } from "../../shared/phrases/admin.mjs";
@@ -27,7 +27,7 @@ function withNames(sections) {
   return sections;
 }
 
-/** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия и слитые сюда страницы: только подсказки поиска.
+/** Sections and their pages. A page id is «section.page»; was — former names and pages merged here: search hints only.
  *  @type {Array<{ id: string, name?: string, pages: Array<{ id: string, href: string, name?: string, was?: string[] }> }>} */
 export const SECTIONS = /* @__PURE__ */ withNames([
   {
@@ -37,7 +37,7 @@ export const SECTIONS = /* @__PURE__ */ withNames([
         id: "content.plan",
         href: "/admin/content/plan/",
         was: ["План", "Бумажки", "Темы роликов", "Листы"],
-      }, // первая страница первого раздела: админка открывается на ней (решение Тёмы 11.12.2026)
+      }, // the first page of the first section: the admin opens on it
       {
         id: "content.video",
         href: "/admin/content/video/",
@@ -99,13 +99,13 @@ export const SECTIONS = /* @__PURE__ */ withNames([
   },
 ]);
 
-/** Страницы внутри страниц меню — у них свой адрес, но не свой пункт: открываются кнопкой или ссылкой со страницы-хозяина. */
+/** Pages inside menu pages — they have their own address but no menu item: opened by a button or link from the host page. */
 export const SUBPAGES = {
-  "team.commands.access": "/admin/team/commands/access/", // матрица прав: «права показаны в строке команды, матрица открывается по кнопке»
-  "team.docs.start": "/admin/team/docs/start/", // что получает агент при запуске (бывш. «Правила»)
+  "team.commands.access": "/admin/team/commands/access/", // rights matrix: rights are shown in a command's row, the matrix opens by a button
+  "team.docs.start": "/admin/team/docs/start/", // what an agent gets at launch (formerly «Rules»)
   "team.docs.competitors": "/admin/team/docs/competitors/",
-  "content.video.posts": "/admin/content/video/posts/", // готовые посты канала по скетчам (бывш. «Telegram»)
-  "settings.connections.sources": "/admin/settings/connections/sources/", // цепочки «откуда берётся» (бывш. «Источники данных»)
+  "content.video.posts": "/admin/content/video/posts/", // ready channel posts by sketch (formerly «Telegram»)
+  "settings.connections.sources": "/admin/settings/connections/sources/", // «where it comes from» chains (formerly «Data sources»)
 };
 
 /** @returns {Record<string, string>} */
@@ -114,11 +114,11 @@ const subpageNames = () =>
     {},
     Object.fromEntries(Object.keys(SUBPAGES).map((id) => [id, { get: () => navName(id), enumerable: true }])),
   );
-/** Как страница внутри пункта называется в ссылках («У команды есть своя страница: …»). */
+/** How a page inside an item is named in links («У команды есть своя страница: …»). */
 export const SUBPAGE_NAMES = /* @__PURE__ */ subpageNames();
 
 export const PAGES = /* @__PURE__ */ SECTIONS.flatMap((s) => s.pages.map((p) => named({ ...p, section: s.id })));
-/** @typedef {{ id: string, href: string, name: string, section: string, was?: string[], sub?: boolean }} Page  Страница карты: sub — страница внутри пункта. */
+/** @typedef {{ id: string, href: string, name: string, section: string, was?: string[], sub?: boolean }} Page  A map page: sub — a page inside an item. */
 /** Every page of the map by id: the pages of the menu and the pages inside them. @returns {Map<string, Page>} */
 function pagesById() {
   /** @type {Map<string, Page>} */
@@ -139,14 +139,13 @@ function pagesById() {
 }
 const BY_ID = /* @__PURE__ */ pagesById();
 const firstPage = (sections) => sections[0].pages[0].href;
-/** Первый экран: логотип и /admin/ ведут сюда. */
+/** The first screen: the logo and /admin/ lead here. */
 export const HOME = /* @__PURE__ */ firstPage(SECTIONS);
-/** Нижняя панель телефона: три раздела и «Ещё», в том же порядке, что и верхнее меню — «Контент», «Сегодня», «Команда» («Контент»
- *  первым — решение Тёмы 11.12.2026; за 7 дней журнала «Команда» и «Сегодня» дали 71% открытий, аудит 08.12.2026, с телефона идёт 28%
- *  открытий). Состав пересматривается по журналу использования. */
+/** Phone bottom bar: three sections and «More», in the same order as the top menu — Content, Today, Team (Team and Today get most of
+ *  the opens). The set is revisited by the usage log. */
 export const BAR = ["content", "today", "team"];
 
-/** Адрес страницы по id; незнакомый id — ошибка сразу, а не битая ссылка на странице. */
+/** Page address by id; an unknown id is an error at once, not a broken link on the page. */
 export function href(id) {
   const p = BY_ID.get(id);
   if (!p) throw new Error(`nav: нет страницы «${id}»`);
@@ -156,15 +155,15 @@ const norm = (p) =>
   (String(p || "")
     .split(/[?#]/)[0]
     .replace(/\/+$/, "") || "/") + "/";
-/** Страница по id или адресу: адрес — самый длинный подходящий префикс (детальные страницы — /admin/video/<id>/, ссылка, роль —
- *  принадлежат своему списку); что не узнали — первый экран. /developers/ — публичная копия «Документации».
+/** A page by id or address: for an address — the longest matching prefix (detail pages — /admin/video/<id>/, a link, a role — belong
+ *  to their list); what is not recognised — the first screen. /developers/ is the public copy of the documentation.
  *  @returns {Page | null} */
 export function pageOf(current) {
   if (BY_ID.has(current)) return BY_ID.get(current);
-  if (current === "search") return null; // страница вне разделов: в меню ничего не подсвечено
+  if (current === "search") return null; // a page outside the sections: nothing is highlighted in the menu
   const cur = norm(current);
   if (cur.startsWith("/developers/")) return BY_ID.get("team.docs");
-  // тред задачи и заметки живёт под доской; записи и форматы для машин — на прежнем /admin/dashboard…
+  // task and note threads live under the board; writes and machine formats are at the former /admin/dashboard…
   if (cur.startsWith("/admin/dashboard/")) return BY_ID.get("team.board");
   return PAGES.filter((p) => cur.startsWith(p.href)).sort((a, b) => b.href.length - a.href.length)[0] || PAGES[0];
 }
@@ -174,18 +173,18 @@ export const sectionOf = (current) => {
   return { section: page ? SECTIONS.find((s) => s.id === page.section) : null, page };
 };
 
-// ---------- переезд со старых адресов ----------
+// ---------- moves from old addresses ----------
 
-/** Постоянный ли редирект со старых адресов. Пока переезд не принят — временный 302: браузеры запоминают 301 надолго, и откат стал
- *  бы невозможен. После приёмки шага 8 — true (301), меняется одной строкой. */
+/** Whether the redirect from old addresses is permanent. Until the move is accepted — a temporary 302: browsers remember 301 for long,
+ *  and a rollback would become impossible. After acceptance — true (301), a one-line change. */
 export const MOVED_PERMANENT = false;
 /**
- * Прежние адреса страниц → id страницы (хвост пути после /admin, без завершающего «/»). Два поколения адресов: до шести разделов
- * (/admin/overview, /admin/feeds…) и шесть разделов 01.12.2026 (/admin/publish/…, /admin/system/…) — оба ведут в сегодняшние 14 страниц.
- * Значение со «#» — якорь блока на объединённой странице; «?…» — её вид.
+ * Former page addresses → page id (the path tail after /admin, without a trailing «/»). Two generations of addresses: before six
+ * sections (/admin/overview, /admin/feeds…) and six sections (/admin/publish/…, /admin/system/…) — both lead to today's pages.
+ * A value with «#» is a block anchor on a combined page; «?…» is its view.
  */
 export const MOVED_PAGES = {
-  // до шести разделов
+  // before six sections
   "/overview": "today",
   "/autopost": "content.queue",
   "/feeds/posts": "content.video.posts",
@@ -199,7 +198,7 @@ export const MOVED_PAGES = {
   "/versions": "settings.status",
   "/pages": "settings.site-pages",
   "/docs": "team.docs",
-  // шесть разделов (01.12.2026) → пять (08.12.2026)
+  // six sections → five
   "/video": "content.video",
   "/publish/queue": "content.queue",
   "/publish/telegram": "content.video.posts",
@@ -220,15 +219,15 @@ export const MOVED_PAGES = {
   "/system/tokens": "team.spend#tokens",
   "/system/docs": "team.docs",
 };
-/** Прежние адреса с хвостом: [образец пути после /admin, id страницы, как собрать хвост]. Скетч, документ, команда, история проекта.
+/** Former addresses with a tail: [path pattern after /admin, page id, how to build the tail]. Sketch, document, command, project history.
  *  @type {Array<[RegExp, string, (m: RegExpMatchArray) => string]>} */
 const MOVED_TAILS = [
   [/^\/video\/([A-Za-z0-9_-]{3,40})$/, "content.video", (m) => `${m[1]}/`],
   [/^\/system\/docs\/([a-z0-9-]{1,60})$/, "team.docs", (m) => `${m[1]}/`],
   [/^\/system\/commands\/([a-z0-9_]+)$/, "team.commands", (m) => `${m[1]}/`],
-  [/^\/(?:system\/)?versions\/([a-z0-9][a-z0-9._-]{0,39})$/, "settings.status", (m) => `${m[1]}/`], // GET — история проекта; PUT и POST — отчёт (не сюда)
+  [/^\/(?:system\/)?versions\/([a-z0-9][a-z0-9._-]{0,39})$/, "settings.status", (m) => `${m[1]}/`], // GET — project history; PUT and POST — a report (not here)
 ];
-/** Виды прежней страницы «Команда» (/admin/dashboard?view=…) → страница; архив и заявки остаются видами доски. */
+/** Views of the former Team page (/admin/dashboard?view=…) → a page; archive and requests stay board views. */
 export const MOVED_VIEWS = {
   board: "team.board",
   archive: "team.board",
@@ -239,7 +238,7 @@ export const MOVED_VIEWS = {
   usage: "team.commands",
   rules: "team.docs.start",
 };
-/** Адрес вида «Команды» с параметрами: viewHref("staff", { role: "ceo" }) → /admin/team/staff/?role=ceo. Архив и заявки — ?view=. */
+/** Address of a Team view with parameters: viewHref("staff", { role: "ceo" }) → /admin/team/staff/?role=ceo. Archive and requests — ?view=. */
 export function viewHref(view, params = {}) {
   const q = new URLSearchParams();
   if (view === "archive" || view === "tools") q.set("view", view);
@@ -247,16 +246,16 @@ export function viewHref(view, params = {}) {
   const s = q.toString();
   return `${href(MOVED_VIEWS[view] || "team.board")}${s ? `?${s}` : ""}`;
 }
-/** Адрес карточки роли — своя страница: roleHref("strateg", { tab: "launch" }) → /admin/team/staff/strateg/?tab=launch. */
+/** A role card address is its own page: roleHref("strateg", { tab: "launch" }) → /admin/team/staff/strateg/?tab=launch. */
 export function roleHref(id, params = {}) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v != null && v !== "") q.set(k, String(v));
   const s = q.toString();
   return `${href("team.staff")}${encodeURIComponent(id)}/${s ? `?${s}` : ""}`;
 }
-/** Страница задачи — под доской (шаг 8: «задача переезжает с /admin/dashboard/task/ под /admin/team/board/»). */
+/** The task page is under the board. */
 export const taskPage = (no) => `${href("team.board")}task/${Number(no)}`;
-/** Адрес из карты переезда: «id», «id#якорь» или «id?запрос#якорь» → адрес с запросом rest и якорем. */
+/** Address from the move map: «id», «id#anchor» or «id?query#anchor» → an address with the query rest and the anchor. */
 function target(spec, rest, tail = "") {
   const [, id, query = "", hash = ""] = spec.match(/^([^?#]+)(?:\?([^#]*))?(#.*)?$/);
   const q = new URLSearchParams(query);
@@ -265,9 +264,9 @@ function target(spec, rest, tail = "") {
   return `${href(id)}${tail}${s ? `?${s}` : ""}${hash}`;
 }
 /**
- * Куда переехал прежний адрес страницы: sub — путь после /admin без завершающего «/», params — запрос. null — адрес не переезжал.
- * Только для GET страницы: записи (POST, PUT) и форматы для машин (.json, .txt, .md, Atom) роутер сюда не отдаёт. Запрос
- * сохраняется; у /dashboard вид (?view=, старое ?archived=1) решает страницу — это разбирает функция, а не файл редиректов.
+ * Where a former page address moved: sub — the path after /admin without a trailing «/», params — the query. null — did not move.
+ * Only for a page GET: writes (POST, PUT) and machine formats (.json, .txt, .md, Atom) are not sent here by the router. The query is
+ * kept; for /dashboard the view (?view=, the old ?archived=1) decides the page — the function parses it, not a redirects file.
  */
 export function moved(sub, params = new URLSearchParams()) {
   const rest = new URLSearchParams(params);
@@ -293,7 +292,7 @@ export function moved(sub, params = new URLSearchParams()) {
       for (const [k, v] of rest) q.append(k, v);
       return `${href("team.board")}?${q}`;
     }
-    // прежние виды, ставшие блоками: открыть блок, а не свёрнутую страницу
+    // former views that became blocks: open the block, not a collapsed page
     if (view === "usage") {
       rest.set("calls", "1");
       return `${href("team.commands")}${tail()}#calls`;
@@ -301,7 +300,7 @@ export function moved(sub, params = new URLSearchParams()) {
     if (view === "time") return `${href("team.spend")}${tail()}#activity`;
     return `${href(MOVED_VIEWS[view])}${tail()}`;
   }
-  // задача в браузере: /admin/dashboard/task/N → под доску (тред заметки без номера задачи остаётся на /admin/dashboard/N)
+  // a task in the browser: /admin/dashboard/task/N → under the board (a note thread without a task number stays at /admin/dashboard/N)
   const task = sub.match(/^\/dashboard\/task\/(\d{1,9})$/);
   if (task) {
     const s = rest.toString();

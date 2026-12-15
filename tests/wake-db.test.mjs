@@ -1,5 +1,5 @@
-// Будильник на настоящем SQLite (как board-db.test.mjs): запись на доске → событие → запуск нужной роли, журнал board_wakes, обход.
-// fetch подменён, в сеть ничего не уходит. Если в этой версии Node нет node:sqlite, тесты пропускаются. Запуск: npm test.
+// The wake on real SQLite (as board-db.test.mjs): a board record → an event → a run of the right role, the board_wakes log, the sweep.
+// fetch is replaced, nothing goes to the network. Without node:sqlite in this Node version the tests are skipped. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, createNote, setStatus, setPlan } from "../workers/go/src/board.mjs";
@@ -30,7 +30,7 @@ function d1() {
     },
   };
 }
-// Роли теста — не из схемы команды: даём им рутины в реестре (файл живёт в своём процессе) и токены запуска секретами
+// The test's roles are not from the team schema: we give them routines in the registry (the file lives in its own process) and run tokens as secrets
 Object.assign(ROUTINES, {
   ceo: "trig_ceo000",
   director: "trig_dir000",
@@ -69,7 +69,7 @@ const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 
 const CLIENT = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
 const PLAN = { due: day(5), expect: "готово", metric: "м · 1 · 2", estimate: "1" };
 
-/** Подмена fetch + ctx.waitUntil: возвращает запуски и функцию «дождаться фоновых дел». */
+/** Replacing fetch + ctx.waitUntil: returns the runs and a "wait for background work" function. */
 function rig() {
   const calls = [],
     pending = [],
@@ -96,8 +96,8 @@ test(
     const env = await freshEnv(),
       t = rig();
     try {
-      const wipe = () => env.DB.prepare("DELETE FROM board_wakes").run(); // пауза между запусками мешает в одном тесте идти подряд
-      // ceo → тимлиду
+      const wipe = () => env.DB.prepare("DELETE FROM board_wakes").run(); // the pause between runs gets in the way of running in a row in one test
+      // ceo → lead
       let body = {
         board: "admin",
         actor_id: "ceo",
@@ -120,7 +120,8 @@ test(
       );
       assert.doesNotMatch(t.calls[0].body.text, /телеграм-канал/, "текста заметки в запуске нет");
       const lead = r.body.note;
-      // тимлид → работнику
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(lead.id).run(); // as before the measurement rule: the wake is checked here
+      // lead → worker
       await wipe();
       t.calls.length = 0;
       body = {
@@ -137,7 +138,8 @@ test(
       await t.settle();
       assert.deepEqual(woken(t.calls), ["mkt000"]);
       const work = r.body.note;
-      // работник берёт в работу — тишина, сдаёт — будят тимлида (приёмщика)
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(work.id).run(); // as before the measurement rule: the wake is checked here
+      // the worker moves to doing — silence, hands in — the lead (the acceptor) is woken
       await wipe();
       t.calls.length = 0;
       let s = await setStatus(env, work.id, { status: "doing", actor_id: "marketer" }, CLIENT("marketer"));
@@ -150,7 +152,7 @@ test(
       wakeAfter(t.ctx, env, { action: "status", body: { status: "done", actor_id: "marketer" }, result: s });
       await t.settle();
       assert.deepEqual(woken(t.calls), ["dir000"]);
-      // тимлид возвращает — будят работника; сдаёт снова, тимлид принимает — будят того, кто ставил (тимлида) → он сам автор, тишина
+      // the lead returns — the worker is woken; hands in again, the lead accepts — the poster (the lead) is woken → it is the author itself, silence
       await wipe();
       t.calls.length = 0;
       s = await setStatus(env, work.id, { status: "rejected", actor_id: "director" }, CLIENT("director"));
@@ -158,7 +160,7 @@ test(
       wakeAfter(t.ctx, env, { action: "status", body: { status: "rejected", actor_id: "director" }, result: s });
       await t.settle();
       assert.deepEqual(woken(t.calls), ["mkt000"]);
-      // тимлид сдаёт своё ceo — будят ceo; ceo принимает — будят тимлида
+      // the lead hands its own to ceo — ceo is woken; ceo accepts — the lead is woken
       await wipe();
       t.calls.length = 0;
       for (const to of ["doing", "done"]) {
@@ -174,7 +176,7 @@ test(
       assert.equal(s.status, 200, s.body.error);
       wakeAfter(t.ctx, env, { action: "status", body: { status: "approved", actor_id: "ceo" }, result: s });
       await t.settle();
-      assert.deepEqual(woken(t.calls), []); // поставил ceo и принял ceo — будить некого
+      assert.deepEqual(woken(t.calls), []); // set by ceo and accepted by ceo — no one to wake
       const log = (await env.DB.prepare("SELECT role, state FROM board_wakes").all()).results;
       assert.ok(log.every((x) => x.state === "sent"));
     } finally {
@@ -200,6 +202,7 @@ test(
       };
       let r = await createNote(env, body, CLIENT("director"));
       const task = r.body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(task.id).run(); // as before the measurement rule: the wake is checked here
       await env.DB.prepare("DELETE FROM board_wakes").run();
       body = {
         board: "admin",
@@ -213,7 +216,7 @@ test(
       wakeAfter(t.ctx, env, { action: "create", body, result: r });
       await t.settle();
       assert.deepEqual(woken(t.calls), ["mkt000"]);
-      // работник зовёт чужого руководителя тегом
+      // a worker calls another department's boss with a tag
       await env.DB.prepare("DELETE FROM board_wakes").run();
       t.calls.length = 0;
       body = {
@@ -228,7 +231,7 @@ test(
       wakeAfter(t.ctx, env, { action: "create", body, result: r });
       await t.settle();
       assert.deepEqual(woken(t.calls), ["ceo000"]);
-      // та же заметка второй раз (дубль) — доска отдаёт existing, будильник молчит
+      // the same note a second time (a duplicate) — the board returns existing, the wake is silent
       await env.DB.prepare("DELETE FROM board_wakes").run();
       t.calls.length = 0;
       const again = await createNote(env, body, CLIENT("marketer"));
@@ -249,20 +252,20 @@ test("смена исполнителя через план будит ново�
     let body = { board: "admin", actor_id: "director", text: "Задача", kind: "task", assignee: "marketer", ...PLAN };
     const task = (await createNote(env, body, CLIENT("director"))).body.note;
     await env.DB.prepare("DELETE FROM board_wakes").run();
-    // работник пытается принять свою же работу — доска отказывает, будильник молчит
+    // a worker tries to accept its own work — the board refuses, the wake is silent
     const bad = await setStatus(env, task.id, { status: "approved", actor_id: "marketer" }, CLIENT("marketer"));
     assert.ok(bad.status >= 400);
     wakeAfter(t.ctx, env, { action: "status", body: { status: "approved", actor_id: "marketer" }, result: bad });
     await t.settle();
     assert.deepEqual(woken(t.calls), []);
-    // ceo передаёт задачу другому исполнителю (тимлиду): доска приняла план — будят нового исполнителя, и только его
+    // ceo hands the task to another assignee (the lead): the board accepted the plan — the new assignee is woken, and only it
     body = { actor_id: "ceo", assignee: "director" };
     const p = await setPlan(env, task.id, body);
     assert.equal(p.status, 200, p.body.error);
     wakeAfter(t.ctx, env, { action: "plan", body, result: p });
     await t.settle();
     assert.deepEqual(woken(t.calls), ["dir000"]);
-    // доска план отклонила (работник не меняет план чужой задачи) — тишина
+    // the board rejected the plan (a worker does not change the plan of another's task) — silence
     t.calls.length = 0;
     await env.DB.prepare("DELETE FROM board_wakes").run();
     body = { actor_id: "marketer", assignee: "ceo" };
@@ -391,7 +394,8 @@ test(
       await t.settle();
       assert.deepEqual(woken(t.calls), ["grw000"]);
       const task = r.body.note;
-      // сам себе и роли без права — отказ доски
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(task.id).run(); // as before the measurement rule: the wake is checked here
+      // to itself and to a role without the right — the board refuses
       assert.equal(
         (await createNote(env, { ...body, actor_id: "growth", assignee: "growth" }, CLIENT("growth"))).status,
         403,
@@ -402,7 +406,7 @@ test(
         403,
         "работник руководителю не ставит",
       );
-      // исполнитель-руководитель сдаёт — будят поставившего руководителя, а не ceo
+      // an assignee that is a boss hands in — the boss who set it is woken, not ceo
       await wipe();
       t.calls.length = 0;
       for (const to of ["doing", "done"]) {
@@ -412,7 +416,7 @@ test(
       wakeAfter(t.ctx, env, { action: "status", body: { status: "done", actor_id: "growth" }, result: s });
       await t.settle();
       assert.deepEqual(woken(t.calls), ["dir000"]);
-      // принимает поставивший руководитель; сам исполнитель — нет
+      // the boss who set it accepts; the assignee itself does not
       assert.equal(
         (await setStatus(env, task.id, { status: "approved", actor_id: "growth" }, CLIENT("growth"))).status,
         403,
@@ -450,7 +454,7 @@ test(
       assert.equal((await manual("director")).state, "sent");
       assert.deepEqual(woken(t.calls), ["dir000"], "сначала — стартовый адрес из репозитория");
       const wipe = () => env.DB.prepare("DELETE FROM board_wakes").run();
-      // ссылка из адресной строки принимается и сохраняется id
+      // a link from the address bar is accepted and the id is saved
       let u = await updateRole(env, "director", { routine: `https://claude.ai/code/routines/${NEW}` });
       assert.equal(u.status, 200, u.body?.error);
       assert.equal(u.body.role.routine, NEW);
@@ -459,15 +463,15 @@ test(
       t.calls.length = 0;
       assert.equal((await manual("director")).state, "sent");
       assert.deepEqual(woken(t.calls), [NEW.slice(5)], "будится уже новая рутина, без деплоя");
-      // тот же адрес второй раз — не ошибка
+      // the same address a second time — not an error
       u = await updateRole(env, "director", { routine: NEW });
       assert.equal(u.status, 200);
-      // кривой адрес: отказ, прежний остаётся
+      // a malformed address: a refusal, the previous one stays
       u = await updateRole(env, "director", { routine: "https://evil.example/routines/" + NEW });
       assert.equal(u.status, 400);
       assert.equal(u.body.error, "wake.routine_invalid");
       assert.equal((await getRole(env, "director")).routine, NEW);
-      // GET /api/wake: токены есть, самих адресов и токенов в ответе нет
+      // GET /api/wake: tokens exist, the answer has neither the addresses nor the tokens
       const j = await (
         await handleWake(new Request("https://go.test/api/wake"), env, new URL("https://go.test/api/wake"), [
           "api",
@@ -476,7 +480,7 @@ test(
       ).json();
       assert.equal(j.tokens.director.shape, "ok");
       assert.ok(!JSON.stringify(j).includes("sk-ant-"));
-      // пусто — стартовый адрес
+      // empty — the starting address
       u = await updateRole(env, "director", { routine: "" });
       assert.equal(u.status, 200);
       assert.equal(u.body.role.routine, null);
@@ -484,7 +488,7 @@ test(
       t.calls.length = 0;
       assert.equal((await manual("director")).state, "sent");
       assert.deepEqual(woken(t.calls), ["dir000"]);
-      // у роли нет адреса нигде — не будится, причина названа
+      // a role has no address anywhere — not woken, the reason is named
       await updateRole(env, "growth", { routine: NEW });
       const old = ROUTINES.growth;
       delete ROUTINES.growth;
@@ -509,7 +513,7 @@ test(
     const env = await freshEnv(),
       t = rig();
     try {
-      // тимлид ставит две задачи работнику подряд: два waitUntil идут одновременно, место в журнале берёт один (INSERT … WHERE NOT EXISTS)
+      // the lead sets two tasks for a worker in a row: two waitUntil run at once, one takes the place in the log (INSERT … WHERE NOT EXISTS)
       const notes = [];
       for (const text of ["Первая", "Вторая"]) {
         const body = { board: "admin", actor_id: "director", text, kind: "task", assignee: "marketer", ...PLAN };
@@ -529,7 +533,7 @@ test(
         "отложенная вторая задача — в копилке: следующий сигнал назовёт её адрес",
       );
       assert.equal(fromText(log[2].detail).error, "wake.row_parallel_signal");
-      // работник отвечает в треде вопроса ceo — ceo лишь автор: запуска нет, строка в копилке
+      // a worker replies in the thread of ceo's question — ceo is only the author: no run, a row in the backlog
       await env.DB.prepare("DELETE FROM board_wakes").run();
       t.calls.length = 0;
       const ask = (
@@ -549,7 +553,7 @@ test(
         (await env.DB.prepare("SELECT role, state, note_id FROM board_wakes").all()).results.map((x) => ({ ...x })),
         [{ role: "ceo", state: "held", note_id: ask.id }],
       );
-      // следующий настоящий повод для ceo — запуск, в тексте и копилка
+      // the next real reason for ceo — a run, with the backlog in the text
       const req = await createNote(
         env,
         { board: "admin", actor_id: "growth", text: "Заявка", kind: "question", tags: "заявка, для-ceo" },

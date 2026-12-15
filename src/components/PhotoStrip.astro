@@ -1,6 +1,6 @@
 ---
 import Button from './Button.astro';
-/** Полоса-коллаж на главной: 3–5 кадров высотой 400px без зазоров и кнопка под ней. На телефоне — 2 колонки по 220px, при нечётном числе кадров последний скрыт. */
+/** The collage strip on the home page: 3–5 shots 400px high without gaps and a button below. On a phone 2 columns of 220px; with an odd count the last shot is hidden. */
 interface Props { cols: 3 | 4 | 5; href: string; label: string }
 const { cols, href, label } = Astro.props;
 ---
@@ -42,7 +42,7 @@ const { cols, href, label } = Astro.props;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       height: auto;
     }
-    /* нечётный последний кадр (3 и 5 в полосе) на телефоне не показываем: растянутый на всю ширину он выглядел вдвое крупнее соседей */
+    /* an odd last shot (3 or 5 in the strip) is hidden on a phone: stretched to full width it looked twice as big as the others */
     .strip > :global(:last-child:nth-child(odd)) { display: none; }
   }
 </style>

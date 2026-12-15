@@ -4,11 +4,11 @@ import { linksIn, pageAt } from '../lib/routes';
 import { localeOf } from '../../shared/i18n.mjs';
 import { phrases } from '../i18n';
 /**
- * Вкладки раздела меню (аудит 09.12.2026: «Премьеры», «Ивенты», «За кадром» убраны из меню внутрь «Актёр» и «Обо мне»): ряд ссылок
- * над заголовком на страницах раздела; на остальных страницах блока нет. Адреса страниц не менялись. Скрытая в админке страница
- * (data-page) исчезает и из вкладок.
+ * Tabs of a menu section («Premieres», «Events», «Behind the scenes» live inside «Actor» and «About»): a row of links above the heading
+ * on the section's pages; other pages have no block. Page addresses did not change. A page hidden in the admin (data-page)
+ * disappears from the tabs too.
  */
-// Вкладки записаны русскими адресами: раздел страницы ищем по её адресу без языка, названия и ссылки — на языке страницы.
+// Tabs are written as Russian addresses: the page's section is found by its address without the language; names and links are in the page's language.
 const locale = localeOf(Astro.currentLocale);
 const path = pageAt(Astro.url.pathname);
 const to = linksIn(locale);

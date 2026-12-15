@@ -1,4 +1,4 @@
-// Команда autocomment реестра (#357): только чтение, зовёт /autocomment.json воркера фидов без log=1, ответ — как есть.
+// The autocomment registry command: read only, calls the social worker's /autocomment.json without log=1, the answer as is.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { command } from "../functions/_lib/commands.mjs";

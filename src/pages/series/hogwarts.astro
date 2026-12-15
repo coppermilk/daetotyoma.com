@@ -15,11 +15,11 @@ import { SITE_URL } from '../../../shared/site.mjs';
 import { linksIn } from '../../lib/routes';
 import { phrases, fill, localeOf } from '../../i18n';
 
-// Страница серии «Если бы я учился в Хогвартсе» (план «как ИИ найдёт Тёму», п. 3): название у выпусков одно, поэтому отдельная страница
-// на выпуск пустая — вместо этого одна страница серии: три самых популярных выпуска плеерами, все выпуски списком (дата и тема —
-// первый «негенеральный» хештег) и разметка VideoObject на каждый. Число выпусков — размер плейлиста (data/videos.json), цифр
-// просмотров на странице нет. Текст ролика на страницы не выводится (docs/SUBTITLES.md).
-// Язык — из адреса страницы: слова, название серии, даты выпусков и ссылки на этом языке
+// The «Если бы я учился в Хогвартсе» series page: all episodes share one title, so a separate page
+// per episode would be empty — instead one series page: the three most popular episodes as players, all episodes as a list (date and topic —
+// the first non-generic hashtag) and VideoObject markup for each. The episode count is the playlist size (data/videos.json); no view
+// numbers on the page. Video text is not shown on pages (docs/SUBTITLES.md).
+// The language comes from the page address: words, the series title, episode dates and links in that language
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('seriesHogwarts', locale);

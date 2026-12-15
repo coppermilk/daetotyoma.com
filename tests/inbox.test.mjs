@@ -1,7 +1,7 @@
-// Общий канал NAS → сайт (№170): входящие воркера go (workers/go/src/inbox.mjs), вход по ключу на Pages
-// (PUT /admin/versions/<project>/<вид>, команда inbox_report) и итог редактора канала из входящих (команда tgedit);
-// события IFTTT (№184): письмо (mail-in) и новый ролик (video-new) своим ключом.
-// Запуск: npm test.
+// The shared NAS → site channel: the go worker's inbox (workers/go/src/inbox.mjs), sign-in by key on Pages
+// (PUT /admin/versions/<project>/<kind>, the inbox_report command) and the channel editor's result from the inbox (the tgedit command);
+// IFTTT events: an email (mail-in) and a new video (video-new) with their own key.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, handleInbox, INBOX_KINDS, BODY_LIMIT } from "../workers/go/src/inbox.mjs";
@@ -20,7 +20,7 @@ const REPORT = {
   packages: [{ id: "576-viewer-pin", mode: "on", at: "2026-11-26T11:46:00Z", items: [[0, "pin_new", "applied"]] }],
 };
 
-/** Pages и воркер go в одном процессе: fetch функций уходит прямо в handleInbox / versions на тестовой базе. */
+/** Pages and the go worker in one process: functions' fetch goes straight to handleInbox / versions on the test database. */
 async function stack() {
   const env = await migratedEnv();
   const { handleVersions } = await import("../workers/go/src/versions.mjs");
@@ -101,7 +101,7 @@ test("разбор: разрешённый вид проходит, неизве
   );
   assert.equal(validateMessage({ body: REPORT }, "minion2-nas", "emoji-catalog").status, 422);
   assert.equal(validateMessage({ body: REPORT }, "minion2-nas", "Плохой вид").status, 400);
-  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   const noVersion = validateMessage({ body: { generated_at: "x" } }, "minion2-nas", REPORT_KIND);
   assert.deepEqual([noVersion.error, noVersion.params], ["inbox.version_invalid", { version: 1 }]);
   assert.equal(validateMessage({ body: [REPORT] }, "minion2-nas", REPORT_KIND).error, "inbox.body_required");
@@ -383,7 +383,7 @@ test(
     const { env } = await stack();
     const { recordMessage } = await import("../workers/go/src/inbox.mjs");
     const { perDay } = INBOX_KINDS["video-new"].refresh;
-    const old = new Date(Date.now() - 20 * 60_000).toISOString(); // старше 10 минут: замок сети уже не держит
+    const old = new Date(Date.now() - 20 * 60_000).toISOString(); // older than 10 minutes: the network lock no longer holds
     for (let n = 0; n < perDay; n++)
       await env.DB.prepare("INSERT INTO inbox (kind, project, body, received_at) VALUES ('video-new', 'ifttt', ?1, ?2)")
         .bind(JSON.stringify({ v: 1, network: "tiktok", refresh: true }), old)

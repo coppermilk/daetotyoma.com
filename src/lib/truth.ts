@@ -1,12 +1,13 @@
 /**
- * Единый источник истины для цифр сайта (решение Тёмы 20.11.2026): один расчёт за сборку по формулам shared/metrics.mjs над
- * фидами src/data/*.json. Всё, что показывает цифры — главная, «Брендам», «Контент», llms.txt, медиакит, JSON-LD, /truth.json,
- * /admin/data.json и через него админка, — читает только отсюда. Правило: новая цифра на странице = новое поле Truth + строка в
- * scripts/truth-check.mjs. Ручной снимок TikTok Studio (data/audience.json) даёт только то, чего нет в API: демографию с датой.
+ * The single source of truth for the site's numbers: one computation per build by the shared/metrics.mjs formulas over the
+ * src/data/*.json feeds. Everything that shows numbers — home, «Брендам», «Контент», llms.txt, the media kit, JSON-LD,
+ * /truth.json, /admin/data.json and through it the admin — reads only from here. Rule: a new number on a page = a new Truth
+ * field + a line in scripts/truth-check.mjs. The manual TikTok Studio snapshot (data/audience.json) gives only what the API
+ * lacks: demographics with a date.
  *
- * Без фидов или без части сетей из снимка (воркер не ответил при сборке) берётся снимок последней истины data/truth.json целиком,
- * с пометкой stale и громким логом — сайт не подменяет цифры ручными, не выдумывает и не «проседает» до оставшихся сетей;
- * без снимка цифр не будет вовсе (страницы это переживают).
+ * Without feeds, or without some networks present in the snapshot (the worker did not answer during the build), the whole
+ * last-truth snapshot data/truth.json is used, marked stale with a loud log — the site does not substitute manual numbers,
+ * invent anything or "sag" to the remaining networks; without a snapshot there are no numbers at all (pages survive that).
  */
 import { SNAPSHOT_WRITE } from "./snapshot.ts";
 import fs from "node:fs";
@@ -28,7 +29,7 @@ export interface TruthSource {
   fetched_at: string | null;
   items: number;
 }
-/** Форма сводки summarize() из shared/metrics.mjs (модуль без типов — описываем здесь). */
+/** Shape of the summarize() summary from shared/metrics.mjs (the module is untyped — described here). */
 interface Summary {
   as_of: string | null;
   sources: TruthSource[];
@@ -39,8 +40,8 @@ interface Summary {
   videos: { total: number; by: Record<string, number> };
   pinterest: PinterestTruth | null;
 }
-/** Охват Pinterest (shared/metrics.mjs → pinterestStats): не просмотры, в суммы просмотров не входит. d90 — окно 90 дней до замера
- *  у каждого пина (from/to — даты замеров), lifetime — за всё время; pins — у скольких пинов есть цифры. */
+/** Pinterest reach (shared/metrics.mjs → pinterestStats): not views, not part of view sums. d90 — a 90-day window before each
+ *  pin's measurement (from/to — measurement dates), lifetime — all time; pins — how many pins have numbers. */
 type Num = number | null;
 export interface PinterestTruth {
   total_pins: number;
@@ -67,7 +68,7 @@ export interface PinterestTruth {
     comments: Num;
   } | null;
 }
-/** Сильные цифры из сумм (shared/metrics.mjs → deriveOf): просмотры на ролик и вовлечённость (%) за 365 дней. */
+/** Strong numbers from the sums (shared/metrics.mjs → deriveOf): views per video and engagement (%) over the last 365 days. */
 export interface Derived {
   views_per_video: number | null;
   engagement_rate: number | null;
@@ -78,8 +79,9 @@ export interface Featured {
   url: string | null;
   views: number | null;
 }
-/** Ролик-пример «Коллабораций» (ключ — data/videos.json → collabs.sketch): просмотры суммарно по сетям (shared/metrics.mjs →
- *  sketchViews), by — по каждой сети; net, id, url, embed — копия, которую показывает плеер (src/lib/best.ts → bestCopy, как «Контент»). */
+/** An example video of «Коллаборации» (key — data/videos.json → collabs.sketch): views summed across networks
+ *  (shared/metrics.mjs → sketchViews), by — per network; net, id, url, embed — the copy the player shows (src/lib/best.ts →
+ *  bestCopy, as on «Контент»). */
 export interface CollabTruth {
   title: string;
   views: number | null;
@@ -91,19 +93,19 @@ export interface CollabTruth {
 }
 export interface Truth {
   generated_at: string;
-  as_of: string | null; // самый старый из фидов, попавших в сборку
-  stale: boolean; // true — цифры из снимка data/truth.json, фидов при сборке не было
+  as_of: string | null; // the oldest of the feeds that made it into the build
+  stale: boolean; // true — numbers from the data/truth.json snapshot, there were no feeds during the build
   followers: { total: number; by: Record<string, number> };
   views: { all_time: number; by: Record<string, number>; year: number; year_by: Record<string, number> };
   engagement_year: { likes: number; shares: number; comments: number; videos: number };
-  derived: Derived; // просмотры на ролик и вовлечённость за 365 дней — из тех же сумм
+  derived: Derived; // views per video and engagement over 365 days — from the same sums
   videos: {
     total: number;
     by: Record<string, number>;
     featured: Record<string, Featured>;
     collabs?: Record<string, CollabTruth>;
   };
-  pinterest?: PinterestTruth | null; // показы, сохранения, клики пинов — отдельно от просмотров
+  pinterest?: PinterestTruth | null; // pin impressions, saves, clicks — separate from views
   demographics: {
     source: string;
     as_of: string | null;
@@ -112,7 +114,7 @@ export interface Truth {
     traffic: typeof audience.traffic;
     posting: string;
   };
-  profiles: Record<string, string>; // адреса профилей по сетям (Instagram — из фида, остальные — data/links.json)
+  profiles: Record<string, string>; // profile addresses per network (Instagram from the feed, the rest from data/links.json)
   sources: TruthSource[];
   definitions: typeof DEFINITIONS;
 }
@@ -141,14 +143,14 @@ const demographics = (): Truth["demographics"] => ({
 });
 
 let memo: Promise<Truth> | null = null;
-/** Считается один раз за сборку: все страницы и выгрузки получают один и тот же объект. */
+/** Computed once per build: all pages and exports get the same object. */
 export function computeTruth(): Promise<Truth> {
   memo ??= compute();
   return memo;
 }
 
-/** Имена сетей для подписей: 'views' — где считаются просмотры («TikTok, YouTube и Instagram»), 'all' — все сети сборки.
- *  Союз — на языке страницы (src/lib/format.ts, formatList). */
+/** Network names for captions: 'views' — where views are counted ("TikTok, YouTube и Instagram"), 'all' — all networks of the
+ *  build. The conjunction is in the page's language (src/lib/format.ts, formatList). */
 export const listNetworks = (t: Truth, kind: "views" | "all" = "views", locale: Locale = DEFAULT_LOCALE): string =>
   formatList(
     t.sources.filter((s) => kind === "all" || t.views.by[s.net] != null).map((s) => s.name),
@@ -160,7 +162,7 @@ async function compute(): Promise<Truth> {
     ig = loadInstagram(),
     pin = loadPinterest(),
     tg = loadTelegram();
-  // YouTube: фид воркера; без него — запасные пути youtube.ts (ключ API, RSS, кэш) в той же форме фида
+  // YouTube: the worker feed; without it — the youtube.ts fallbacks (API key, RSS, cache) in the same feed shape
   let yt: WorkerYouTube | Record<string, unknown> | null = workerFeed();
   const [long, shorts] = await Promise.all([fetchLongAll(), fetchShorts()]);
   if (!yt) {
@@ -183,10 +185,10 @@ async function compute(): Promise<Truth> {
       : null;
   }
   const s = summarize({ tiktok: tt, youtube: yt, instagram: ig, pinterest: pin, telegram: tg }) as Summary;
-  // Истина либо полная, либо прошлая: если какой-то сети из снимка в этой сборке нет (воркер не ответил, фид пустой) или она
-  // пришла без просмотров (Instagram без insights, 23.11.2026), цифры не «проседают» молча до оставшихся сетей — берётся снимок
-  // целиком с пометкой stale. Отключённая навсегда сеть уйдёт из снимка только после удаления data/truth.json (тогда следующая
-  // сборка запишет новый).
+  // The truth is either complete or past: if a network from the snapshot is missing in this build (the worker did not answer,
+  // the feed is empty) or came without views (Instagram without insights), numbers do not silently "sag" to the remaining
+  // networks — the whole snapshot is used, marked stale. A permanently disconnected network leaves the snapshot only after
+  // data/truth.json is deleted (then the next build writes a new one).
   const snap = readSnapshot();
   const { missing, degraded } = incomplete(s, snap);
   if (!s.sources.some((x: TruthSource) => x.kind === "video") || missing.length || degraded.length) {
@@ -228,7 +230,7 @@ async function compute(): Promise<Truth> {
       definitions: DEFINITIONS,
     };
   }
-  // Ролики-кейсы со страниц (data/videos.json: только id, название, адрес) — их просмотры из фида по id
+  // Case videos of the pages (data/videos.json: only id, title, address) — their views come from the feed by id
   const featured: Record<string, Featured> = {};
   const ttItems = itemsOf("tiktok", tt) as Array<{ id: string; views: number | null }>;
   for (const v of featuredList)
@@ -238,8 +240,8 @@ async function compute(): Promise<Truth> {
       url: v.url,
       views: ttItems.find((i) => i.id === v.tiktok_id)?.views ?? snap?.videos.featured?.[v.tiktok_id]?.views ?? null,
     };
-  // Ролики-примеры «Коллабораций» (data/videos.json → collabs): скетч по ключу из общей склейки; показывается копия, которую
-  // выбрала bestCopy (та же, что на «Контенте»), просмотры — суммарно по сетям; скетча нет в фидах — из снимка
+  // Example videos of «Коллаборации» (data/videos.json → collabs): the sketch by key from the common merge; the copy shown is
+  // the one bestCopy picked (the same as on «Контент»), views are summed across networks; sketch not in feeds — from the snapshot
   const collabs: Record<string, CollabTruth> = {};
   const { sketches } = await allSketches();
   for (const v of collabVideos) {
@@ -253,7 +255,7 @@ async function compute(): Promise<Truth> {
       continue;
     }
     const ids: Record<string, string> = {};
-    for (const c of [sk, ...sk.copies]) ids[c.platform] ??= c.id; // по одной копии на сеть: повторы (перезаливы) идут в copies последними
+    for (const c of [sk, ...sk.copies]) ids[c.platform] ??= c.id; // one copy per network: repeats (re-uploads) come last in copies
     const sv = sketchViews(ids, { tiktok: tt, youtube: yt, instagram: ig }) as {
       total: number | null;
       by: Record<string, number>;
@@ -297,7 +299,7 @@ function readSnapshot(): Truth | null {
     return null;
   }
 }
-/** Снимок без generated_at: при тех же цифрах файл не меняется (в git — последняя известная истина). */
+/** The snapshot without generated_at: with the same numbers the file does not change (git holds the last known truth). */
 function writeSnapshot(truth: Truth) {
   if (!SNAPSHOT_WRITE) return;
   const { generated_at: _g, ...rest } = truth;
@@ -310,3 +312,10 @@ function writeSnapshot(truth: Truth) {
   }
 }
 export { NETWORKS };
+
+/** The truth for the public /truth.json: without viewer countries (audience geography is hidden on the site). The admin takes
+ *  the full `computeTruth()` (`/admin/data.json`, the «Аудитория» page). */
+export function publicTruth(t: Truth) {
+  const { countries: _hiddenCountries, ...viewers } = t.demographics.viewers_7_days;
+  return { ...t, demographics: { ...t.demographics, viewers_7_days: viewers } };
+}

@@ -1,5 +1,5 @@
-// Последние известные просмотры рилсов Instagram для топа «Контента» (src/lib/igviews.ts): когда insights не ответили,
-// ролики ранжируются по снимку data/instagram-views.json, а не выпадают. Запуск: npm test.
+// Last known Instagram reel views for the Content top (src/lib/igviews.ts): when insights do not answer,
+// the videos are ranked by the snapshot data/instagram-views.json instead of dropping out. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

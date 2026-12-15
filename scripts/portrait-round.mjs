@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Круглый аватар: настоящий круг с прозрачностью вокруг, а не квадрат под маской (задача №335, слова Тёмы №269 п.3).
+ * Round avatar: a real circle with transparency around it, not a square under a mask.
  *
  *   npm run portrait:round  — assets/photos/portrait.jpg → assets/photos/portrait-round.webp
  *
- * В portrait.jpg круг уже нарисован на кремовом фоне. Скрипт находит его края по средней строке и столбцу
- * (где кончается фон), отступает внутрь на EDGE пикселей, чтобы не осталось кремовой каймы, обрезает квадрат
- * по кругу и делает всё вне круга прозрачным. Метаданные sharp не переносит (GPS и камеры в файле нет).
+ * In portrait.jpg the circle is already drawn on a cream background. The script finds its edges along the middle row and
+ * column (where the background ends), steps EDGE pixels inward so that no cream rim is left, crops the square to the
+ * circle and makes everything outside it transparent. sharp does not carry metadata over (the file has no GPS or camera).
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,10 @@ import sharp from "sharp";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(root, "assets/photos/portrait.jpg");
 const OUT = path.join(root, "assets/photos/portrait-round.webp");
-const EDGE = 8; // px внутрь от края нарисованного круга
-const TOLERANCE = 25; // сумма разниц RGB, после которой пиксель — уже не фон
+const EDGE = 8; // px inward from the edge of the drawn circle
+const TOLERANCE = 25; // sum of RGB differences past which a pixel is no longer background
 
-/** Края круга: первая и последняя «не фоновая» точка средней строки и среднего столбца. */
+/** Circle edges: the first and last "non-background" point of the middle row and the middle column. */
 export function findCircle(data, width, height, channels) {
   const px = (x, y) => {
     const i = (y * width + x) * channels;

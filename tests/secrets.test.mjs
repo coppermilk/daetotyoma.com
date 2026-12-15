@@ -1,6 +1,6 @@
-// Секреты и настройки — один список (docs/SECRETS.md). Запуск: npm test.
-// Код не может читать из окружения то, чего нет в списке; в списке не может остаться то, чего код не читает; убранные имена не возвращаются;
-// адреса, домен ссылок, профили и канал Telegram живут только в data/links.json и выводятся в shared/site.mjs.
+// Secrets and settings are one list (docs/SECRETS.md). Run: npm test.
+// Code cannot read from the environment what is not in the list; the list cannot keep what code does not read; removed names
+// do not come back; addresses, the link domain, profiles and the Telegram channel live only in data/links.json and are derived in shared/site.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,7 +32,7 @@ function walk(p, out = []) {
 const CODE = /\.(mjs|js|ts|astro)$/;
 const sources = (...paths) => paths.flatMap((p) => walk(p)).filter((f) => CODE.test(f));
 
-// Имена окружения, которые читает код: env.NAME, ctx.env.NAME, process.env.NAME, import.meta.env.NAME, env["NAME"]
+// Environment names the code reads: env.NAME, ctx.env.NAME, process.env.NAME, import.meta.env.NAME, env["NAME"]
 function envNames(files) {
   const found = new Map();
   const add = (name, file) => found.set(name, [...(found.get(name) || []), file]);
@@ -51,7 +51,7 @@ const COMPONENTS = {
   build: { title: "Сборка", files: () => sources("src", "scripts", "astro.config.mjs") },
 };
 
-// Что записано в SECRETS.md по разделам: имена из первого столбца таблиц
+// What SECRETS.md lists by section: names from the first column of the tables
 function registry() {
   const text = read("docs/SECRETS.md");
   const sections = {};
@@ -76,7 +76,7 @@ const SECTION = {
   build: "Сборка и скрипты (`src/`, `scripts/`, `astro.config.mjs`)",
 };
 
-// Динамических имён нет: все токены запуска ролей — один JSON-файл в секрете WAKE_TOKENS (shared/wake.mjs → parseTokens)
+// No dynamic names: all role run tokens are one JSON file in the WAKE_TOKENS secret (shared/wake.mjs → parseTokens)
 
 test("SECRETS.md: все четыре раздела на месте и документ не публикуется на /developers/", () => {
   const reg = registry();

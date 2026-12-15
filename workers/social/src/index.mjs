@@ -1,6 +1,6 @@
-// Воркер social.daetotyoma.com: вход через TikTok, Instagram, Pinterest и YouTube, хранение токенов в KV, ежедневное
-// продление и свежие фиды для сборки сайта: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
-// Секреты — только в секретах воркера (wrangler secret), см. README.md рядом.
+// The social.daetotyoma.com worker: sign-in with TikTok, Instagram, Pinterest and YouTube, token storage in KV, daily
+// renewal and fresh feeds for the site build: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
+// Secrets live only in the worker's secrets (wrangler secret), see README.md next to it.
 
 import {
   normalizeInstagram,
@@ -27,7 +27,7 @@ import {
   tokenDates,
   ytIsShort,
 } from "./lib.mjs";
-// Единый источник истины для цифр (shared/metrics.mjs в корне репозитория): те же формулы подписчиков и просмотров, что у сайта
+// The one source of truth for numbers (shared/metrics.mjs at the repository root): the same follower and view formulas as the site
 import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
 import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
@@ -51,7 +51,7 @@ import {
 } from "./threads.mjs";
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
-// Банк автокомментария — данные, не код (#110/#111): правит и включает Тёма через PR в data/comment-bank.json
+// The autocomment bank is data, not code: Tyoma edits and enables it through a PR to data/comment-bank.json
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import {
@@ -77,21 +77,25 @@ const TT_SCOPES = ["user.info.basic", "user.info.stats", "video.list"];
 const TT_VIDEO_FIELDS =
   "id,title,video_description,create_time,cover_image_url,share_url,embed_link,duration,width,height,view_count,like_count,comment_count,share_count";
 const TT_USER_FIELDS = "open_id,display_name,avatar_url,follower_count,likes_count,video_count";
-const TT_MAX_PAGES = 50; // по 20 роликов, до 1000
+const TT_MAX_PAGES = 50; // 20 videos per page, up to 1000
 const IG_GRAPH = "https://graph.facebook.com";
 const IG_VERSION = "v27.0";
-const IG_SCOPES = ["instagram_basic", "instagram_manage_insights", "instagram_manage_comments"]; // права в конфигурации Unified login (нужен и business_management); manage_comments — автокомментарий
+const IG_SCOPES = ["instagram_basic", "instagram_manage_insights", "instagram_manage_comments"]; // rights in the Unified login configuration (business_management is needed too); manage_comments — autocomment
 const IG_MEDIA_FIELDS =
   "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count";
-const IG_MAX_MEDIA = 200; // сколько постов забирать
-const IG_MAX_INSIGHTS = 100; // у скольких свежих роликов спрашивать просмотры (пакетами по 50, один запрос на пакет)
+const IG_MAX_MEDIA = 200; // how many posts to fetch
+const IG_MAX_INSIGHTS = 100; // how many fresh videos to ask views for (in batches of 50, one request per batch)
 const PIN_API = "https://api.pinterest.com/v5";
 const PIN_SCOPES = ["user_accounts:read", "boards:read", "pins:read"];
-// /login/pinterest?publish=1 — тот же вход плюс право создавать пины (автопостинг, publish.mjs); обычный вход прав на запись не просит.
-const PIN_ANALYTICS_PINS = 80; // у стольких пинов за прогон спрашивается аналитика (по запросу на пин: показы, сохранения, клики, видео-просмотры за 90 дней). Потолок — лимит API приложения Pinterest в trial access: ночь 29.11.2026 упёрлась в «exceeded your rate limit» примерно на 85-м запросе подряд (из 182 пинов обновились 84). При 182 пинах каждый пин обновляется раз в 2–3 ночи; очередь — pinAnalyticsQueue (сначала без цифр, потом самые старые), цифры копятся в KV pinterest:analytics
+// /login/pinterest?publish=1 — the same sign-in plus the right to create pins (autoposting, publish.mjs); the normal
+// sign-in does not ask for write rights.
+const PIN_ANALYTICS_PINS = 80; // how many pins get analytics per pass (one request per pin: impressions, saves, clicks, video views for 90 days). The
+// ceiling is the Pinterest app API limit in trial access: a night once hit "exceeded your rate limit" at about the 85th
+// request in a row. With 182 pins each pin is refreshed every 2–3 nights; the queue is pinAnalyticsQueue (first those
+// without numbers, then the oldest), numbers accumulate in KV pinterest:analytics
 const DAY = 86_400_000;
 
-const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // адреса обратного вызова записаны в приложениях сетей — всегда адрес воркера
+const redirectUri = (platform) => `${SOCIAL_URL}/callback/${platform}`; // callback addresses are registered in the networks' apps — always the worker's address
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -127,8 +131,8 @@ const page = (status, title, text, env) =>
 
 const kvGet = (env, key) => env.SOCIAL.get(key, "json");
 const kvPut = (env, key, value) => env.SOCIAL.put(key, JSON.stringify(value));
-// Статус сети и запись в журнал синхронизаций (кольцо на LOG_MAX событий в KV sync:log): ни один сбой не теряется, даже если
-// следующая синхронизация прошла — журнал отдаёт /log.json, читают команда feeds_log и «Фиды → Журнал» админки сайта
+// Network status and a sync journal entry (a ring of LOG_MAX events in KV sync:log): no failure is lost even if the next
+// sync succeeded — the journal is served at /log.json, read by the feeds_log command and the site admin's «Фиды → Журнал»
 async function setStatus(env, platform, status) {
   const at = new Date().toISOString();
   await kvPut(env, `${platform}:status`, { at, ...status });
@@ -198,7 +202,8 @@ async function ttToken(env, params) {
 const ttExchange = (env, request, code) =>
   ttToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("tiktok") });
 
-// Access-токен живёт сутки; refresh-токен (год) TikTok меняет при каждом продлении и старый сразу отзывает — сохраняем сразу.
+// The access token lives a day; TikTok replaces the refresh token (a year) on every renewal and revokes the old one at
+// once — save it at once.
 async function ttRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (tokens.expires_at - now > 3_600_000) return tokens;
@@ -223,7 +228,7 @@ async function ttApi(url, token, body) {
   return data.data || {};
 }
 
-// Фид в «сыром» виде Display API — в этом формате его ждёт сборка сайта (scripts/fetch-feeds.mjs)
+// The feed in the "raw" Display API shape — the site build expects it in this format (scripts/fetch-feeds.mjs)
 async function ttFeed(token) {
   const videos = [];
   let cursor;
@@ -241,16 +246,16 @@ async function ttFeed(token) {
 }
 
 // ---------- Instagram (Instagram API with Unified login) ----------
-// С конца октября 2026 новые приложения Meta получают только Unified login: вход через диалог Facebook Login for
-// Business с конфигурацией (config_id), можно войти и логином Instagram. Конфигурация выдаёт системный токен
-// (business integration system user) без срока действия; запросы идут на graph.facebook.com с явным id аккаунта.
+// New Meta apps get only Unified login: sign-in through the Facebook Login for Business dialog with a configuration
+// (config_id); the Instagram login works too. The configuration issues a system token (business integration system
+// user) without expiry; requests go to graph.facebook.com with an explicit account id.
 
 const IG_METRICS = "views,likes,comments,shares,saved";
 
 const igUrl = (path, params) => `${IG_GRAPH}/${IG_VERSION}/${path}?${new URLSearchParams(params)}`;
 
-// appsecret_proof: HMAC-SHA256 токена ключом App secret — Meta принимает его всегда и требует, если в приложении
-// включено «Require app secret».
+// appsecret_proof: HMAC-SHA256 of the token keyed with the App secret — Meta always accepts it and requires it if the app
+// has «Require app secret» on.
 async function igProof(env, token) {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -274,7 +279,7 @@ function igAuthorizeUrl(env, request, state) {
     state,
     prompt: "login",
   };
-  // config_id задаёт права и активы (аккаунт Instagram); без него — обычный вход Facebook со списком прав
+  // config_id sets the rights and assets (the Instagram account); without it — the normal Facebook sign-in with a rights list
   if (env.INSTAGRAM_CONFIG_ID)
     Object.assign(params, { config_id: env.INSTAGRAM_CONFIG_ID, override_default_response_type: "true" });
   else params.scope = IG_SCOPES.join(",");
@@ -282,7 +287,7 @@ function igAuthorizeUrl(env, request, state) {
   return url.toString();
 }
 
-// Токен пользователя (если конфигурация выдаёт его вместо системного) меняем на длинный, 60 дней
+// A user token (if the configuration issues one instead of a system token) is exchanged for a long one, 60 days
 async function igLongLived(env, token) {
   const r = await fetchJson(
     igUrl("oauth/access_token", {
@@ -295,8 +300,9 @@ async function igLongLived(env, token) {
   return { access_token: r.access_token, expires_at: r.expires_in ? Date.now() + r.expires_in * 1000 : null };
 }
 
-// Права, выданные токену (debug_token → scopes): показываются в статусе сети, чтобы пропажу instagram_manage_insights было
-// видно сразу (23.11.2026 Meta начала отвечать «(#10) Application does not have permission» на все insights). Ошибка — null.
+// Rights granted to the token (debug_token → scopes): shown in the network status so that a missing
+// instagram_manage_insights is visible at once (Meta once started answering «(#10) Application does not have permission»
+// to all insights). Error — null.
 async function igScopes(env, token) {
   try {
     const d =
@@ -313,8 +319,8 @@ async function igScopes(env, token) {
     return null;
   }
 }
-// Какой аккаунт Instagram выдан токену: сначала права с привязкой к активам (debug_token → granular_scopes),
-// потом связанные с бизнес-портфолио и со страницами аккаунты. Первый, что отвечает на запрос профиля, — наш.
+// Which Instagram account the token was granted: first the rights bound to assets (debug_token → granular_scopes), then
+// the accounts linked to the business portfolio and to pages. The first that answers the profile request is ours.
 async function igDiscoverAccount(env, token) {
   const auth = await igAuth(env, token);
   const ids = [];
@@ -413,14 +419,15 @@ async function igExchange(env, request, code) {
     try {
       token = await igLongLived(env, token.access_token);
     } catch (err) {
-      // остаётся короткий токен: ночная синхронизация попросит войти снова, когда он истечёт
+      // the short token stays: the nightly sync will ask to sign in again when it expires
     }
   }
   const user_id = await igDiscoverAccount(env, token.access_token);
   return { ...token, obtained_at: now, user_id, login: "unified", updated_at: new Date(now).toISOString() };
 }
 
-// Системный токен Unified login не истекает (expires_at: null). Токен пользователя продлеваем, когда до конца меньше 30 дней.
+// The Unified login system token does not expire (expires_at: null). A user token is extended when less than 30 days are
+// left.
 async function igRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (!tokens.expires_at || tokens.expires_at - now > 30 * DAY) return tokens;
@@ -439,9 +446,10 @@ async function igRefreshIfNeeded(env, tokens) {
   }
 }
 
-// Просмотры есть только в insights: пакетный запрос Graph API по IG_BATCH роликов, один повтор при сбое пакета. Ошибки не
-// глотаются (23.11.2026 просмотры молча пропали у всех рилсов): возвращаются рядом с результатом → feed.insights, статус сети,
-// журнал, а фид без единого просмотра при живых прошлых просмотрах не перезаписывает прошлый (insightsVerdict в syncPlatform)
+// Views exist only in insights: a Graph API batch request per IG_BATCH videos, one retry on a batch failure. Errors are not
+// swallowed (views once silently vanished on all reels): they are returned next to the result → feed.insights, the
+// network status, the journal, and a feed without a single view while the previous views were alive does not overwrite
+// the previous one (insightsVerdict in syncPlatform)
 const IG_BATCH = 25;
 async function igInsights(auth, videos) {
   const out = {},
@@ -483,7 +491,7 @@ async function igFeed(env, tokens) {
     next = pageData.paging?.next || null;
     if (next) {
       const u = new URL(next);
-      if (u.origin !== new URL(IG_GRAPH).origin) break; // токен и appsecret_proof дописываем только к адресам Graph API
+      if (u.origin !== new URL(IG_GRAPH).origin) break; // the token and appsecret_proof are appended only to Graph API addresses
       for (const [k, v] of Object.entries(auth)) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
       next = u.toString();
     }
@@ -491,15 +499,16 @@ async function igFeed(env, tokens) {
   const asked = media.filter((m) => m.media_type === "VIDEO").slice(0, IG_MAX_INSIGHTS);
   const { out: insights, errors } = await igInsights(auth, asked);
   const feed = normalizeInstagram(user, media, insights);
-  // Итог insights — в фиде: у скольких роликов спросили просмотры, у скольких получили, что ответил Graph API (без токенов)
+  // The insights result is in the feed: how many videos were asked for views, how many answered, what Graph API said
+  // (without tokens)
   feed.insights = { asked: asked.length, got: asked.filter((m) => insights[m.id]?.views != null).length, errors };
-  feed.account = await igAccount(auth, id); // инсайты аккаунта — для «Обзора» и воронки в «Поведении» админки сайта
+  feed.account = await igAccount(auth, id); // account insights — for the site admin's «Обзор» and the funnel in «Поведение»
   return feed;
 }
 
-// Инсайты аккаунта: охват, просмотры профиля, клики по ссылке в био и подписчики по дням за 30 дней, демография подписчиков.
-// Каждая метрика — отдельным запросом: Meta снимает метрики без предупреждения, сбой одной не должен ронять остальные
-// (ошибки — в errors, как у аналитики YouTube). Право instagram_manage_insights уже в IG_SCOPES.
+// Account insights: reach, profile views, bio link clicks and followers by day for 30 days, follower demographics.
+// Each metric is a separate request: Meta removes metrics without warning, a failure of one must not bring down the rest
+// (errors go to errors, as in the YouTube analytics). The instagram_manage_insights right is already in IG_SCOPES.
 async function igAccount(auth, id) {
   const until = Math.floor(Date.now() / 1000),
     since = until - 30 * 86400;
@@ -511,7 +520,8 @@ async function igAccount(auth, id) {
     demographics: {},
     errors: {},
   };
-  // reach и follower_count Meta отдаёт по дням (values); profile_views и website_clicks — только итогом за период (metric_type=total_value)
+  // Meta gives reach and follower_count by day (values); profile_views and website_clicks only as a period total
+  // (metric_type=total_value)
   for (const metric of ["reach", "follower_count"]) {
     try {
       const d = await fetchJson(
@@ -522,7 +532,7 @@ async function igAccount(auth, id) {
         n: v.value ?? null,
       }));
       out.daily[metric] = values;
-      out.totals[metric] = values.reduce((s, v) => s + (v.n || 0), 0); // follower_count по дням — прирост за день, итог — прирост за период
+      out.totals[metric] = values.reduce((s, v) => s + (v.n || 0), 0); // follower_count by day is the day's gain, the total is the period's gain
     } catch (err) {
       out.errors[metric] = err.message;
     }
@@ -605,7 +615,8 @@ async function pinToken(env, params) {
 const pinExchange = (env, request, code) =>
   pinToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("pinterest") });
 
-// Access-токен живёт 30 дней: продлеваем, когда осталось меньше 7; refresh-токен живёт год — потом снова /login/pinterest.
+// The access token lives 30 days: extend when less than 7 are left; the refresh token lives a year — then /login/pinterest
+// again.
 async function pinRefreshIfNeeded(env, tokens) {
   const now = Date.now();
   if (tokens.expires_at - now > 7 * DAY) return tokens;
@@ -621,9 +632,10 @@ async function pinRefreshIfNeeded(env, tokens) {
   return fresh;
 }
 
-// Все доски и все пины каждой доски — по страницам (bookmark, по PIN_PAGE_SIZE), с pin_metrics: 90 дней и lifetime прямо в
-// списке. Видео-просмотры есть только в pins/{id}/analytics (окно до 90 дней): за прогон — PIN_ANALYTICS_PINS пинов по очереди
-// pinAnalyticsQueue (потолок — лимит API trial access Pinterest), цифры копятся в KV pinterest:analytics (as_of — день замера).
+// All boards and all pins of each board — page by page (bookmark, PIN_PAGE_SIZE each), with pin_metrics: 90 days and
+// lifetime right in the list. Video views exist only in pins/{id}/analytics (a window of up to 90 days): per pass
+// PIN_ANALYTICS_PINS pins by the pinAnalyticsQueue (the ceiling is the Pinterest trial access API limit), numbers
+// accumulate in KV pinterest:analytics (as_of — the day of measurement).
 async function pinFeed(token, env = null) {
   const get = (path, params = {}) =>
     fetchJson(`${PIN_API}/${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -636,8 +648,9 @@ async function pinFeed(token, env = null) {
   let pages = boardList.pages,
     more = boardList.more;
   for (const b of boards) {
-    // pin_metrics=true: цифры за 90 дней и за всё время у каждого пина прямо в списке — без отдельного запроса.
-    // Откажет Pinterest в этом параметре — ошибка в errors, список берётся как раньше, без цифр: фид из-за неё не падает
+    // pin_metrics=true: numbers for 90 days and all time for each pin right in the list — without a separate request.
+    // If Pinterest refuses this parameter — an error in errors, the list is taken as before, without numbers: the feed does
+    // not fail because of it
     let list;
     try {
       list = await pinPages(get, `boards/${b.id}/pins`, { ...page, pin_metrics: "true" });
@@ -675,14 +688,15 @@ async function pinFeed(token, env = null) {
       if (s) {
         cache[String(p.id)] = { ...s, as_of: day(end) };
         got++;
-      } else errors.push({ empty: r }); // 200 без цифр — тоже в errors, с формой ответа (pinEmptyReason)
+      } else errors.push({ empty: r }); // a 200 without numbers goes to errors too, with the answer's shape (pinEmptyReason)
     } catch (err) {
       errors.push(err.message);
-      // Упёрлись в лимит (API Pinterest или подзапросов воркера): дальше спрашивать бесполезно — остальные пины придут следующей ночью
+      // Hit the limit (Pinterest API or the worker's subrequests): asking further is useless — the remaining pins come next
+      // night
       if (pinAnalyticsStop(err.message)) break;
     }
   }
-  // В кэше — только пины, что есть в фиде (удалённый пин уходит из кэша; список неполный — ничего не чистим)
+  // The cache keeps only pins that are in the feed (a deleted pin leaves the cache; an incomplete list — nothing is cleaned)
   const ids = new Set(all.map((p) => String(p.id)));
   const kept = more ? cache : Object.fromEntries(Object.entries(cache).filter(([id]) => ids.has(id)));
   if (env) await kvPut(env, "pinterest:analytics", { updated_at: new Date(end).toISOString(), items: kept });
@@ -700,11 +714,11 @@ async function pinFeed(token, env = null) {
     days: PIN_STATS_DAYS,
     pins: pins.length,
     pages,
-    more, // пинов в фиде, страниц списков за прогон; more — упёрлись в предел страниц
-    with_stats: pins.filter((p) => p.stats).length, // с цифрами за 90 дней из любого источника (analytics сейчас или раньше, pin_metrics списка)
-    from_analytics: pins.filter((p) => kept[p.id]).length, // из них — из pins/{id}/analytics (в том числе прошлых ночей, as_of у пина)
-    from_list: pins.filter((p) => p.stats && !kept[p.id]).length, // только из pin_metrics списка (без видео-просмотров)
-    with_lifetime: pins.filter((p) => p.lifetime).length, // с цифрами за всё время (lifetime_metrics списка)
+    more, // pins in the feed, list pages per pass; more — hit the page limit
+    with_stats: pins.filter((p) => p.stats).length, // with 90-day numbers from any source (analytics now or earlier, the list's pin_metrics)
+    from_analytics: pins.filter((p) => kept[p.id]).length, // of them — from pins/{id}/analytics (including past nights, the pin's as_of)
+    from_list: pins.filter((p) => p.stats && !kept[p.id]).length, // only from the list's pin_metrics (without video views)
+    with_lifetime: pins.filter((p) => p.lifetime).length, // with all-time numbers (the list's lifetime_metrics)
     errors: [...counts.values()].map(({ e, n }) =>
       typeof e === "string" ? (n > 1 ? `${e} ×${n}` : e) : pinEmptyReason(e.empty, n),
     ),
@@ -712,10 +726,10 @@ async function pinFeed(token, env = null) {
   return feed;
 }
 
-// ---------- YouTube (Data API v3 + Analytics API, вход через Google) ----------
-// Публичное (видео и Shorts со счётчиками) — в /youtube/feed.json для сайта, только публичные видео.
-// Закрытая аналитика (время просмотра, удержание, источники, аудитория) — в KV youtube:analytics,
-// наружу только через /youtube/analytics.json под паролем DASHBOARD_PASSWORD (раздел «YouTube» админки сайта).
+// ---------- YouTube (Data API v3 + Analytics API, sign-in through Google) ----------
+// Public data (videos and Shorts with counters) goes to /youtube/feed.json for the site, only public videos.
+// Closed analytics (watch time, retention, sources, audience) goes to KV youtube:analytics,
+// out only through /youtube/analytics.json behind the DASHBOARD_PASSWORD (the site admin's «YouTube» section).
 
 const YT_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const YT_TOKEN = "https://oauth2.googleapis.com/token";
@@ -725,21 +739,21 @@ const YT_SCOPES = [
   "https://www.googleapis.com/auth/youtube.readonly",
   "https://www.googleapis.com/auth/yt-analytics.readonly",
 ];
-// Субтитры (captions.list и captions.download) Google отдаёт только с правом youtube.force-ssl — тем же, что нужно автокомментарию:
-// его даёт вход /login/youtube?comments=1. Оно необязательное: фид его не требует (scopeOk — только YT_SCOPES); без него
-// ytCaptionsSync пишет в статус «нет права» и ничего не тратит.
+// Google gives subtitles (captions.list and captions.download) only with the youtube.force-ssl right — the same one the
+// autocomment needs: the /login/youtube?comments=1 sign-in grants it. It is optional: the feed does not require it
+// (scopeOk checks only YT_SCOPES); without it ytCaptionsSync writes "no right" to the status and spends nothing.
 const YT_CAPTIONS_SCOPE = COMMENT_SCOPES.youtube;
-const YT_MAX_VIDEOS = 500; // сколько загрузок разбирать (по 50 за запрос)
-const YT_RETENTION_VIDEOS = 6; // кривые удержания у стольких свежих публикаций
-const YT_DAYS = 90; // дневной график
+const YT_MAX_VIDEOS = 500; // how many uploads to parse (50 per request)
+const YT_RETENTION_VIDEOS = 6; // retention curves for this many fresh publications
+const YT_DAYS = 90; // daily chart
 
-// /login/youtube?comments=1 — тот же вход плюс право на комментарий от канала (youtube.force-ssl, автокомментарий #111).
-// Фид его не требует: scopeOk проверяет только YT_SCOPES, а право на комментарий автокомментарий проверяет сам.
-// /login/youtube?drive=1 — тот же вход плюс чтение Google Диска (DRIVE_SCOPE): по нему автопостинг сам забирает новые ролики из
-// папки видеобиблиотеки (autopost.mjs, checkDrive). Тоже необязательное; выданные раньше права Google сохраняет сам
-// (include_granted_scopes).
-// /login/youtube?upload=1 — тот же вход плюс право загружать видео (YT_UPLOAD_SCOPE): по нему автопостинг публикует Shorts
-// (publish.mjs). Необязательное, как и два других.
+// /login/youtube?comments=1 — the same sign-in plus the right to comment as the channel (youtube.force-ssl, autocomment).
+// The feed does not require it: scopeOk checks only YT_SCOPES, and the autocomment checks the comment right itself.
+// /login/youtube?drive=1 — the same sign-in plus reading Google Drive (DRIVE_SCOPE): with it autoposting picks up new
+// videos from the video library folder itself (autopost.mjs, checkDrive). Also optional; Google keeps the rights granted
+// earlier itself (include_granted_scopes).
+// /login/youtube?upload=1 — the same sign-in plus the right to upload videos (YT_UPLOAD_SCOPE): with it autoposting
+// publishes Shorts (publish.mjs). Optional, like the other two.
 function ytAuthorizeUrl(env, request, state) {
   const url = new URL(YT_AUTH);
   const asked = new URL(request.url).searchParams;
@@ -795,7 +809,7 @@ async function ytExchange(env, request, code) {
   return { ...t, channel_id: ch.id };
 }
 
-// Access-токен Google живёт час, refresh-токен — пока его не отзовут (приложение в режиме In production).
+// A Google access token lives an hour, the refresh token until it is revoked (the app is in In production mode).
 async function ytRefreshIfNeeded(env, tokens) {
   if (tokens.expires_at - Date.now() > 5 * 60_000) return tokens;
   let fresh;
@@ -883,17 +897,18 @@ async function ytFeed(env, tokens) {
     created_at: sn.publishedAt || null,
   };
   await kvPut(env, "youtube:analytics", await ytAnalytics(token, channel, items));
-  // На сайт — только публичные видео и без служебных полей
+  // Only public videos go to the site, and without service fields
   const publicItems = items.filter((i) => i.privacy === "public").map(({ privacy, ...rest }) => rest);
   return { fetched_at: new Date().toISOString(), channel, items: publicItems };
 }
 
-// ---------- субтитры YouTube: текст роликов для сайта, когда его нет с NAS (docs/SUBTITLES.md) ----------
-// Ключ KV youtube:captions — { fetched_at, status, items: { <id ролика>: { status, checked_at, track_id, kind, language, updated, vtt } } };
-// наружу — /youtube/captions.json (как фиды — открыто), только публичные ролики из youtube:feed. За запуск —
-// CAPTIONS_PER_RUN роликов (по умолчанию 30, не больше 36). Потолок держит квота YouTube Data API, а не Cloudflare (на платном плане
-// Workers 10 000 подзапросов на запуск): 250 единиц на ролик (captions.list 50 + download 200), 36 роликов — 9 000 из дневных 10 000,
-// остальное — фид и дневные проверки свежих роликов. Бекфил всего канала идёт сам за неделю, дальше — только новые и свежие.
+// ---------- YouTube subtitles: video text for the site when the NAS has none (docs/SUBTITLES.md) ----------
+// KV key youtube:captions — { fetched_at, status, items: { <video id>: { status, checked_at, track_id, kind, language, updated, vtt } } };
+// out — /youtube/captions.json (open, like the feeds), only public videos from youtube:feed. Per run —
+// CAPTIONS_PER_RUN videos (default 30, at most 36). The ceiling is held by the YouTube Data API quota, not Cloudflare
+// (10,000 subrequests per run on the paid Workers plan): 250 units per video (captions.list 50 + download 200), 36 videos
+// — 9,000 of the daily 10,000, the rest is the feed and the daily fresh-video checks. The backfill of the whole channel
+// runs by itself within a week, after that only new and fresh ones.
 async function ytCaptionsSync(env) {
   const at = new Date().toISOString();
   const prev = (await kvGet(env, "youtube:captions")) || { items: {} };
@@ -927,7 +942,7 @@ async function ytCaptionsSync(env) {
         continue;
       }
       const sn = track.snippet;
-      // та же дорожка без изменений — не скачиваем заново
+      // the same track unchanged — do not download again
       if (was.status === "ok" && was.track_id === track.id && was.updated === sn.lastUpdated) {
         items[v.id] = { ...was, checked_at: at };
         counts.ok++;
@@ -953,7 +968,7 @@ async function ytCaptionsSync(env) {
       };
       counts.ok++;
     } catch (err) {
-      // квота кончилась — дальше в этом запуске смысла нет
+      // the quota ran out — no point going further in this run
       const failure = refusalOf(err);
       items[v.id] = {
         ...was,
@@ -966,7 +981,7 @@ async function ytCaptionsSync(env) {
       if (/quota/i.test(err.message)) break;
     }
   }
-  // ролики, которых больше нет в публичном фиде (удалены, закрыты), не отдаём и не храним
+  // videos no longer in the public feed (deleted, made private) are neither served nor stored
   const live = new Set(videos.map((v) => v.id));
   for (const id of Object.keys(items)) if (!live.has(id)) delete items[id];
   const ready = Object.values(items).filter((x) => x.status === "ok").length;
@@ -984,7 +999,7 @@ async function ytCaptionsSync(env) {
 }
 
 async function ytAnalytics(token, channel, items) {
-  const end = Date.now() - DAY; // за сегодня данных ещё нет
+  const end = Date.now() - DAY; // no data for today yet
   const endDate = ymd(end);
   const start28 = ymd(end - 27 * DAY);
   const startDays = ymd(end - (YT_DAYS - 1) * DAY);
@@ -1094,14 +1109,15 @@ async function ytAnalytics(token, channel, items) {
   return out;
 }
 
-// ---------- закрытый дашборд ----------
+// ---------- closed dashboard ----------
 
 const dashAuthorized = (env, request) => passwordMatches(request, env.DASHBOARD_PASSWORD);
 
-// Перебор пароля: после FAIL_LIMIT неверных попыток с одного IP — отказ 429 на LOCK_SECONDS (числа и шаг счётчика — shared/auth.mjs,
-// одни на сайт и оба воркера). Счётчик — в кэше Cloudflare этого дата-центра: он не тратит суточную квоту записей KV, которую
-// иначе выжигал бы любой перебор с пула адресов и ронял бы ночную запись лент и токенов. Считаются только запросы с заголовком
-// Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является. Сетевой лимит на 401 — правило WAF Rate limiting
+// Password brute force: after FAIL_LIMIT wrong attempts from one IP — a 429 refusal for LOCK_SECONDS (the numbers and the
+// counter step are in shared/auth.mjs, the same for the site and both workers). The counter is in the Cloudflare cache of
+// this data center: it does not spend the daily KV write quota, which any brute force from an address pool would
+// otherwise burn, breaking the nightly write of feeds and tokens. Only requests with an Authorization header count: the
+// first 401 to a browser (without the header) is not an attempt. The network limit on 401 is a WAF Rate limiting rule
 // (docs/SECURITY.md).
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
 const FAILS = cacheFailStore("social-throttle");
@@ -1129,19 +1145,20 @@ const dashDenied = (env) =>
         headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
       });
 
-// ---------- расписание ----------
-// Ночь — один запуск в 03:00 UTC (решение Тёмы 28.11.2026: аккаунт на платном плане Workers, 10 000 подзапросов на запуск вместо 50,
-// 15 минут на ночной крон): все сети по очереди, затем субтитры YouTube (по свежему фиду), затем пересборка сайта, если хоть одна сеть
-// обновилась за сутки. До этого сети были разнесены по трём запускам (03:00, 03:10, 03:20) — из-за 50 подзапросов бесплатного плана.
+// ---------- schedule ----------
+// The night is one run at 03:00 UTC (the account is on the paid Workers plan: 10,000 subrequests per run instead of 50,
+// 15 minutes for a nightly cron): all networks in turn, then YouTube subtitles (from the fresh feed), then a site rebuild
+// if at least one network updated within a day.
 const NIGHTLY_CRON = "0 3 * * *";
 const NIGHTLY = ["tiktok", "instagram", "telegram", "pinterest", "youtube"];
-// Свежие ролики по расписанию публикаций (docs/ANNOUNCE.md): в окне (FRESH_SLOTS по FRESH_TZ, плюс FRESH_WATCH_HOURS после него)
-// каждые пять минут, в остальное время раз в час воркер смотрит первую страницу каждой сети; новый id → полная синхронизация
-// сети и пересборка сайта, чтобы фид постов и «Контент» обновились через несколько минут после выхода ролика.
-const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC с запасом на зимнее и летнее время; точное окно по Вене проверяет inSlot
+// Fresh videos by the publishing schedule (docs/ANNOUNCE.md): in the window (FRESH_SLOTS in FRESH_TZ, plus
+// FRESH_WATCH_HOURS after it) every five minutes, the rest of the time once an hour the worker looks at the first page of
+// each network; a new id → a full sync of the network and a site rebuild, so that the posts feed and «Контент» update a
+// few minutes after the video comes out.
+const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC with margin for winter and summer time; inSlot checks the exact window in Vienna time
 const HOURLY_CRON = "0 * * * *";
 
-// ---------- общее ----------
+// ---------- shared ----------
 
 const adapters = {
   tiktok: {
@@ -1179,12 +1196,13 @@ const adapters = {
 };
 const feedCount = (feed) =>
   feed.items?.length ?? feed.videos?.length ?? (feed.boards || []).reduce((s, b) => s + b.pins.length, 0);
-const PLATFORM_NAME = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // справочник сетей — shared/networks.mjs
-const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — без входа: публичная веб-версия канала
+const PLATFORM_NAME = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // network reference — shared/networks.mjs
+const ALL_FEEDS = [...PLATFORMS, "telegram"]; // Telegram — without sign-in: the channel's public web version
 
-// ---------- Telegram: публичный канал, без ключей и входа (t.me/s/<канал>; канал — из data/links.json через shared/site.mjs) ----------
-// Страниц по ~20 постов назад — TELEGRAM_PAGES (по умолчанию 10 ≈ 200 постов: маркетологу нужны все живые ссылки канала, не только
-// свежие); LINK_DOMAIN (shared/site.mjs) — домен коротких ссылок, по нему у ссылок постов ставится флаг short (трекабельная)
+// ---------- Telegram: public channel, no keys or sign-in (t.me/s/<channel>; the channel from data/links.json via shared/site.mjs) ----------
+// Pages of ~20 posts back — TELEGRAM_PAGES (default 10 ≈ 200 posts: a marketer needs all the channel's live links, not
+// only fresh ones); LINK_DOMAIN (shared/site.mjs) — the short link domain, by which post links get the short (trackable)
+// flag
 async function tgFeed(env) {
   const channel = TELEGRAM_CHANNEL;
   if (!channel) throw new Refused("social.telegram_channel_missing");
@@ -1230,11 +1248,12 @@ async function tgFeed(env) {
   return { fetched_at: new Date().toISOString(), channel, url: `https://t.me/${channel}`, subscribers, posts };
 }
 
-// Подписчики по дням: после каждой удачной синхронизации — точка на сегодня (до двух лет), чтобы видеть рост в админке сайта.
-// Оба числа точки — по формулам единого источника истины (shared/metrics.mjs → historyPoint): подписчики из фида (у TikTok
-// фид сырой, follower_count) и сумма просмотров роликов фида; у Pinterest и Telegram просмотров нет. Так приросты в «Росте»
-// считаются от тех же величин, что показывает сайт (channel.views YouTube больше не используется — это другая величина).
-/** Точка истории на сегодня: n — подписчики, v — суммарные просмотры (если есть); до 730 точек, в фиде — поле history. */
+// Followers by day: after each successful sync — a point for today (up to two years), to see growth in the site admin.
+// Both numbers of a point follow the formulas of the one source of truth (shared/metrics.mjs → historyPoint): followers
+// from the feed (TikTok's feed is raw, follower_count) and the sum of the feed's video views; Pinterest and Telegram have
+// no views. So the gains in «Рост» are computed from the same values the site shows (YouTube channel.views is no longer
+// used — it is a different value).
+/** History point for today: n — followers, v — total views (if any); up to 730 points, in the feed — the history field. */
 async function appendHistory(env, platform, n, v = null) {
   const hist = (await kvGet(env, `${platform}:history`)) || [];
   if (n == null) return hist;
@@ -1292,8 +1311,9 @@ async function syncPlatform(env, platform, source) {
       );
     }
     if (platform === "instagram") {
-      // Просмотры рилсов — отдельный запрос insights: без них фид «живой», но сайт теряет Instagram в топе и в цифрах. Нет просмотров
-      // ни у одного ролика, а в прошлом фиде были — это сбой, а не жизнь: прошлый фид и история остаются, статус — ошибка
+      // Reel views are a separate insights request: without them the feed is "alive", but the site loses Instagram in the top and
+      // the numbers. No views on a single video while the previous feed had them — that is a failure, not life: the previous
+      // feed and history stay, the status is an error
       const verdict = insightsVerdict(feed, await kvGet(env, "instagram:feed"));
       if (verdict.fatal)
         throw typeof verdict.error === "string"
@@ -1305,7 +1325,7 @@ async function syncPlatform(env, platform, source) {
         warnings.push(
           refuse("social.account_insights_failed", { errors: accErrors.map(([k, v]) => `${k} — ${v}`).join("; ") }),
         );
-      // права токена — в статус; при «(#10)» сразу видно, какого права не хватает
+      // the token's rights go to the status; with «(#10)» it is visible at once which right is missing
       // («(#10)» is Meta's words inside a warning: looked for in its line, coded or not)
       scopes = await igScopes(env, tokens.access_token);
       if (scopes && warnings.some((w) => String(said(w)).includes("(#10)"))) {
@@ -1322,8 +1342,8 @@ async function syncPlatform(env, platform, source) {
     const point = historyPoint(platform, feed);
     feed.history = await appendHistory(env, platform, point.n, point.v);
     if (feed.account) {
-      // инсайты аккаунта (демография подписчиков, охват, клики по ссылке в био) — закрытые данные: отдельный ключ, отдаётся
-      // только /instagram/account.json под паролем; в открытой ленте их нет
+      // account insights (follower demographics, reach, bio link clicks) are closed data: a separate key, served only by
+      // /instagram/account.json behind the password; the open feed does not have them
       await kvPut(env, `${platform}:account`, {
         fetched_at: feed.fetched_at,
         user: feed.user,
@@ -1357,7 +1377,7 @@ const feedIds = (platform, feed) =>
       ? (feed?.boards || []).flatMap((b) => (b.pins || []).map((x) => String(x.id)))
       : (feed?.items || []).map((i) => String(i.id));
 
-/** Первая страница фида сети — только id: дёшево, чтобы спрашивать часто. */
+/** The first page of a network's feed — only ids: cheap, so it can be asked often. */
 async function firstPageIds(env, platform, tokens) {
   if (platform === "tiktok") {
     const d = await ttApi(`${TT_API}/video/list/?fields=id`, tokens.access_token, { max_count: 20 });
@@ -1389,9 +1409,9 @@ async function firstPageIds(env, platform, tokens) {
   return [];
 }
 
-// ---------- Автокомментарий канала под новым роликом (#111; решения — autocomment.mjs) ----------
+// ---------- The channel's autocomment under a new video (decisions — autocomment.mjs) ----------
 
-/** Ролики сети из фида в одном виде для решения: id, время публикации, адрес. У Instagram — только рилсы. */
+/** A network's feed videos in one shape for the decision: id, publication time, address. For Instagram only reels. */
 function commentVideos(platform, feed) {
   if (platform === "youtube")
     return (feed?.items || []).map((i) => ({ id: String(i.id), published_at: i.published_at, url: i.url }));
@@ -1402,7 +1422,7 @@ function commentVideos(platform, feed) {
   return [];
 }
 
-/** Есть ли у токена право на комментарий от владельца (без права — только пробный режим). */
+/** Whether the token has the right to comment as the owner (without it — dry-run only). */
 async function canComment(env, platform, tokens) {
   if (platform === "youtube")
     return String(tokens.scope || "")
@@ -1413,7 +1433,7 @@ async function canComment(env, platform, tokens) {
   return false;
 }
 
-/** Опубликовать комментарий от аккаунта канала; вернуть id комментария. Закрепить через API нельзя ни в одной из сетей. */
+/** Publish a comment from the channel's account; return the comment id. None of the networks allows pinning through the API. */
 async function postComment(env, platform, tokens, videoId, text) {
   if (platform === "youtube") {
     const r = await fetchJson(`${YT_API}/commentThreads?part=snippet`, {
@@ -1436,8 +1456,8 @@ async function postComment(env, platform, tokens, videoId, text) {
 }
 
 /**
- * Пройти по роликам сети и решить по каждому: опубликовать, пробный режим или пропуск — каждое решение в журнал
- * (platform autocomment). dry = true — только пробный режим, даже если всё включено (просмотр в /autocomment.json).
+ * Walk a network's videos and decide on each: publish, dry-run or skip — each decision goes to the journal (platform
+ * autocomment). dry = true — dry-run only, even if everything is on (the preview in /autocomment.json).
  */
 async function autoComment(env, platform, tokens, ids, { source = "fresh", dry = false, log = true } = {}) {
   if (!AUTOCOMMENT_NETWORKS.includes(platform)) return [];
@@ -1449,9 +1469,9 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   const out = [];
   for (const id of ids) {
     const video = byId.get(String(id));
-    if (!video) continue; // не ролик (фото, приватное видео) — молча мимо
+    if (!video) continue; // not a video (photo, private video) — skip silently
     const at = new Date().toISOString();
-    // просмотр решает и по старому ролику (возраст не важен: всё равно не публикует)
+    // the preview decides on an old video too (age does not matter: it does not publish anyway)
     let decision = decide({
       network: platform,
       bank: COMMENT_BANK,
@@ -1486,9 +1506,9 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   return out;
 }
 
-// ---------- события «ролик вышел» для go (events.mjs, №595/№598): будильник audience-head сразу, а не часовым циклом ----------
+// ---------- "video came out" events for go (events.mjs): wake audience-head at once, not on the hourly cycle ----------
 const eventsKv = (env) => ({ get: (k) => kvGet(env, k), put: (k, v) => kvPut(env, k, v) });
-/** Отправить очередь fresh:pending в go; ошибка не бросается — один раз (пока текст не изменился) попадает в журнал, ролик остаётся в очереди. */
+/** Send the fresh:pending queue to go; an error is not thrown — it goes to the journal once (until its text changes), the video stays in the queue. */
 async function sendFreshEvents(env, skip) {
   try {
     const kv = eventsKv(env),
@@ -1504,7 +1524,7 @@ async function sendFreshEvents(env, skip) {
     return new Set();
   }
 }
-/** Контроль go («через 10 минут поста в TG нет»): после freshCheck в окне публикаций и раз в час. Сбой go работу воркера не трогает. */
+/** go's check ("no TG post 10 minutes later"): after freshCheck in the publishing window and once an hour. A go failure does not affect the worker. */
 async function eventsTick(env) {
   try {
     const r = await tickEvents(env),
@@ -1517,11 +1537,11 @@ async function eventsTick(env) {
   }
 }
 
-/** Есть ли новые ролики: сравнить первую страницу каждой сети с фидом в KV; новые → синхронизация сети и пересборка сайта. */
+/** Whether there are new videos: compare the first page of each network with the feed in KV; new → sync of the network and a site rebuild. */
 async function freshCheck(env, reason) {
   const found = [],
     errors = [];
-  let tried = new Set(); // события, которые этот запуск уже отправлял: повторять их в тот же запуск нечего
+  let tried = new Set(); // events this run has already sent: nothing to repeat in the same run
   for (const p of PLATFORMS) {
     let tokens = await kvGet(env, `${p}:tokens`);
     if (!tokens) continue;
@@ -1533,7 +1553,8 @@ async function freshCheck(env, reason) {
       const st = await syncPlatform(env, p, reason);
       if (st.ok) found.push(`${PLATFORM_NAME[p]} +${fresh.length}`);
       else errors.push(`${PLATFORM_NAME[p]}: ${said(st)}`);
-      // сначала сообщить go (до автокомментария: он ходит в сеть и может занять время), название и время — из только что синхронизированного фида
+      // tell go first (before the autocomment: it goes to the network and may take time); title and time from the just synced
+      // feed
       if (st.ok) {
         const queued = await queueFresh(eventsKv(env), videoEvents(p, await kvGet(env, `${p}:feed`), fresh)).then(
           () => true,
@@ -1552,11 +1573,11 @@ async function freshCheck(env, reason) {
       errors.push(`${PLATFORM_NAME[p]}: ${said(refusalOf(err))}`);
     }
   }
-  await sendFreshEvents(env, tried); // хвост очереди: что не ушло в прошлый запуск (go не отвечал)
+  await sendFreshEvents(env, tried); // the queue's tail: what did not go out in the previous run (go did not answer)
   const deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
   const record = { at: new Date().toISOString(), reason, found, errors, deployed };
   await kvPut(env, "fresh:last", record);
-  // в журнал — только когда что-то нашлось или сломалось (пустые ежечасные проверки журнал не засоряют)
+  // to the journal only when something was found or broke (empty hourly checks do not clutter the journal)
   if (found.length || errors.length)
     await logEvent(env, {
       at: record.at,
@@ -1570,15 +1591,15 @@ async function freshCheck(env, reason) {
   return record;
 }
 
-// ---------- автопостинг: подхват новых роликов с Google Диска (autopost.mjs) ----------
-/** Вход Google воркера для Диска: свежий токен и его права; Google не подключён — null. */
+// ---------- autoposting: picking up new videos from Google Drive (autopost.mjs) ----------
+/** The worker's Google sign-in for Drive: a fresh token and its rights; Google not connected — null. */
 async function googleAccess(env) {
   const tokens = await kvGet(env, "youtube:tokens");
   if (!tokens) return null;
   const fresh = await ytRefreshIfNeeded(env, tokens);
   return { token: fresh.access_token, scope: fresh.scope || "" };
 }
-/** Проверка Диска — в журнал (platform autopost), когда что-то пришло или сломалось по-новому: одна и та же ошибка каждый час журнал не засоряет. */
+/** The Drive check goes to the journal (platform autopost) when something came or broke in a new way: the same error every hour does not clutter the journal. */
 async function logDriveCheck(env, last, prev = null) {
   // the same refusal is the same code with the same parameters
   const same =
@@ -1606,10 +1627,10 @@ async function driveCheck(env, reason) {
   if (!last.idle) await logDriveCheck(env, last, prev);
 }
 
-// ---------- автопостинг: публикация в сети (publish.mjs) ----------
+// ---------- autoposting: publishing to the networks (publish.mjs) ----------
 const FB_PAGE_SCOPE = "pages_manage_posts";
-/** Есть ли у входов сетей право публикации — для страницы очереди, без запросов в сети: права Google лежат в токене, права Meta
- *  записывает в статус Instagram каждая синхронизация (igScopes). null — ещё неизвестно. */
+/** Whether the network sign-ins have the publish right — for the queue page, without requests to the networks: Google's
+ *  rights are in the token, Meta's are written to the Instagram status by every sync (igScopes). null — not known yet. */
 async function publishAccess(env) {
   const google = (await kvGet(env, "youtube:tokens"))?.scope ?? null;
   const meta = (await kvGet(env, "instagram:status"))?.scopes ?? null;
@@ -1623,21 +1644,21 @@ async function publishAccess(env) {
     pinterest: pin ? String(pin.scope || "").includes(PIN_WRITE_SCOPE) : null,
   };
 }
-/** Вход Pinterest для публикации: токен (продлённый, если пора) и его права; не подключён — null. */
+/** Pinterest sign-in for publishing: the token (extended if it is time) and its rights; not connected — null. */
 async function pinterestAccess(env) {
   const tokens = await kvGet(env, "pinterest:tokens");
   if (!tokens) return null;
   const fresh = await pinRefreshIfNeeded(env, tokens);
   return { token: fresh.access_token, scope: fresh.scope || "" };
 }
-/** Вход Threads для публикации: аккаунт и токен, продлённый, если пора; не подключён — null, истёк — ошибка словами. */
+/** Threads sign-in for publishing: the account and a token extended if it is time; not connected — null, expired — an error in words. */
 async function threadsAccess(env) {
   const tokens = await kvGet(env, THREADS_KEY);
   if (!tokens) return null;
   const fresh = await threadsRefreshIfNeeded(tokens, { save: (t) => kvPut(env, THREADS_KEY, t) });
   return { user_id: fresh.user_id, token: fresh.access_token };
 }
-/** Вход Instagram для публикации: аккаунт, подпись запросов и права токена; не подключён — null. */
+/** Instagram sign-in for publishing: the account, the request signature and the token's rights; not connected — null. */
 async function instagramAccess(env) {
   const tokens = await kvGet(env, "instagram:tokens");
   if (!tokens) return null;
@@ -1649,8 +1670,9 @@ async function instagramAccess(env) {
   };
 }
 /**
- * Страница Facebook для Reels: её id — из прав входа Meta (к каким страницам выдано pages_manage_posts), токен страницы — у
- * самой страницы. Вход тот же, что у Instagram: отдельного входа Facebook нет. Нет входа — null, нет права — отказ кодом { error, params }.
+ * The Facebook page for Reels: its id comes from the Meta sign-in rights (which pages got pages_manage_posts), the page
+ * token from the page itself. The sign-in is the same as Instagram's: there is no separate Facebook sign-in. No sign-in —
+ * null, no right — a coded refusal { error, params }.
  */
 async function facebookAccess(env) {
   const tokens = await kvGet(env, "instagram:tokens");
@@ -1671,7 +1693,7 @@ async function facebookAccess(env) {
   if (!page.access_token) return refuse("social.facebook_page_token_missing");
   return { id: String(pageId), token: page.access_token, auth: await igAuth(env, page.access_token) };
 }
-/** Публикация того, чьё время пришло; итог — в журнал (platform autopost): что вышло со ссылками и что не вышло. */
+/** Publishing of whatever's time has come; the result goes to the journal (platform autopost): what came out, with links, and what did not. */
 async function publishCheck(env) {
   return publishDue(env, {
     read: () => readQueue(env),
@@ -1730,7 +1752,7 @@ async function triggerDeploy(env, title) {
 const STATE_SECONDS = 600; // how long the state cookie of a login lives
 /** The start of a login: where to send the browser and the one-time state the callback will look for in the cookie. */
 function loginStart(env, request, platform, authorizeUrl = adapters[platform].authorizeUrl) {
-  // вход Google с ?drive=1 помечен в состоянии: итог входа скажет, выдано ли право Диска
+  // a Google sign-in with ?drive=1 is marked in the state: the sign-in result will say whether the Drive right was granted
   const state = `${platform}.${platform === "youtube" && new URL(request.url).searchParams.get("drive") === "1" ? "drive." : ""}${crypto.randomUUID().replace(/-/g, "")}`;
   return { location: authorizeUrl(env, request, state), state, max_age: STATE_SECONDS };
 }
@@ -1747,7 +1769,7 @@ async function handleLogin(env, request, platform, authorizeUrl = adapters[platf
   });
 }
 
-/** Код из адреса обратного вызова — { code }; сеть отказала или состояние не совпало с кукой этого входа — { refused: страница }. */
+/** The code from the callback address — { code }; the network refused or the state did not match this sign-in's cookie — { refused: page }. */
 function callbackCode(env, request, platform) {
   const params = new URL(request.url).searchParams;
   if (params.get("error")) {
@@ -1778,8 +1800,9 @@ function callbackCode(env, request, platform) {
 }
 
 /**
- * Вход Threads: сети без ленты общий handleCallback не подходит (он синхронизирует фид). Токен — в KV, аккаунт привязан к первому
- * вошедшему, как у остальных сетей; итог — в журнал (platform threads).
+ * Threads sign-in: the shared handleCallback does not fit a network without a feed (it syncs the feed). The token goes to
+ * KV, the account is bound to the first one who signed in, as with the other networks; the result goes to the journal
+ * (platform threads).
  */
 async function handleThreadsCallback(env, request) {
   const { code, refused } = callbackCode(env, request, "threads");
@@ -1816,7 +1839,7 @@ async function handleCallback(env, request, platform, ctx) {
   } catch (err) {
     return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
   }
-  // Привязка к первому аккаунту: чужой вход ничего не перезапишет
+  // Bound to the first account: someone else's sign-in overwrites nothing
   let ownerId;
   try {
     ownerId = await adapter.owner(tokens);
@@ -1881,9 +1904,9 @@ async function serve(request, env, ctx, internal = false) {
       headers: { Location: `${loginUrl(network)}${loginQuery(url.searchParams)}`, "Cache-Control": "no-store" },
     });
   };
-  // Кнопка «Обновить» в админке сайта (daetotyoma.com/admin): синхронизировать сеть (или все) и пересобрать сайт
+  // The «Обновить» button in the site admin (daetotyoma.com/admin): sync a network (or all) and rebuild the site
   if (head === "refresh") {
-    // Отказы тоже в журнал (platform refresh): нажатая в админке кнопка не должна пропадать бесследно
+    // Refusals go to the journal too (platform refresh): a button pressed in the admin must not vanish without a trace
     // why: an English error word ("method") or a refusal with a code ({ error, params })
     const refused = async (why, status, extra = {}) => {
       const body = typeof why === "string" ? { error: why } : why;
@@ -1898,8 +1921,9 @@ async function serve(request, env, ctx, internal = false) {
         gate.status,
         Object.fromEntries(gate.headers),
       );
-    // Формы только same-origin; функция сайта ходит сервер-сервер (без Sec-Fetch-Site). same-site не пускаем: это любой поддомен
-    // зоны, в том числе wildcard-маршрут сокращателя, а браузер подставляет сохранённый пароль сам
+    // Forms only same-origin; the site function calls server-to-server (without Sec-Fetch-Site). same-site is not let in: it
+    // is any subdomain of the zone, including the shortener's wildcard route, and the browser fills in the saved password
+    // itself
     const site = request.headers.get("sec-fetch-site");
     if (site && !["same-origin", "none"].includes(site)) return refused("cross-site", 403);
     const origin = request.headers.get("origin");
@@ -1912,8 +1936,9 @@ async function serve(request, env, ctx, internal = false) {
     if (refreshBusy(last, targets)) return json({ ok: true, message: refuse("social.refresh_busy", { at: last.at }) });
     const at = new Date().toISOString();
     await kvPut(env, "refresh:last", { at, targets, results: null, deployed: null });
-    // Синхронизация идёт под ctx.waitUntil: если сайт перестал ждать ответа (у его функции таймаут), работа всё равно
-    // доходит до конца, статус и журнал записываются, итог — в refresh:last и в /status (поле refresh)
+    // The sync runs under ctx.waitUntil: if the site stopped waiting for the answer (its function has a timeout), the work
+    // still runs to the end, the status and journal are written, the result goes to refresh:last and /status (the refresh
+    // field)
     // the message is a line put together here: a part per network (its warning or its refusal said), then the rebuild
     const work = (async () => {
       const results = [];
@@ -1950,9 +1975,11 @@ async function serve(request, env, ctx, internal = false) {
     ctx.waitUntil(work);
     return json({ ok: true, message: await work });
   }
-  // Автопостинг, этап 1 (№374): очередь и копия ролика с Google Диска в R2 — только с паролем админки (autopost.mjs)
+  // Autoposting, stage 1: the queue and a copy of the video from Google Drive in R2 — only with the admin password
+  // (autopost.mjs)
   if (head === "autopost") {
-    // файл ролика для сети, которая забирает его сама (Meta): без пароля, по одноразовому ключу записи (publish.mjs)
+    // the video file for a network that fetches it itself (Meta): without a password, by the entry's one-time key
+    // (publish.mjs)
     const file = url.pathname.match(/^\/autopost\/file\/([a-z0-9-]{1,40})\/([a-f0-9]{32})$/);
     if (file && ["GET", "HEAD"].includes(request.method))
       return fileResponse(env, await readQueue(env), file[1], file[2], request);
@@ -1981,7 +2008,8 @@ async function serve(request, env, ctx, internal = false) {
   }
   if (request.method !== "GET") return json({ error: "method" }, 405);
   if (!head) return Response.redirect(`${SITE_URL}/`, 302);
-  // Какая версия стоит: коммит и время сборки (scripts/build-info.mjs), id версии Cloudflare — для «Версий» в админке сайта
+  // Which version is deployed: commit and build time (scripts/build-info.mjs), the Cloudflare version id — for the site
+  // admin's «Версии»
   if (head === "version.json")
     return json(
       {
@@ -1999,16 +2027,17 @@ async function serve(request, env, ctx, internal = false) {
     const out = {};
     for (const p of PLATFORMS) {
       const st = await kvGet(env, `${p}:status`);
-      // token — только даты (когда войти заново) для «Подключений» в админке сайта; сам токен наружу не идёт
+      // token — only dates (when to sign in again) for the site admin's «Подключения»; the token itself does not go out
       out[p] = st
         ? { ...st, token: tokenDates(p, await kvGet(env, `${p}:tokens`)) }
         : { ok: false, ...refuse("social.not_connected", { platform: p }) };
     }
     out.telegram = (await kvGet(env, "telegram:status")) || { ok: false, ...refuse("social.telegram_not_synced") };
-    out.fresh = (await kvGet(env, "fresh:last")) || null; // последняя проверка свежих роликов (freshCheck)
-    out.refresh = (await kvGet(env, "refresh:last")) || null; // последнее ручное обновление кнопкой: когда, что вышло, пересобран ли сайт
-    out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // последний сбор субтитров YouTube (ytCaptionsSync)
-    // Цифры по тем же формулам, что на сайте (shared/metrics.mjs): подписчики и просмотры каждого фида на момент его синхронизации
+    out.fresh = (await kvGet(env, "fresh:last")) || null; // the last fresh-video check (freshCheck)
+    out.refresh = (await kvGet(env, "refresh:last")) || null; // the last manual refresh by the button: when, what came out, whether the site was rebuilt
+    out.captions = (await kvGet(env, "youtube:captions"))?.status || null; // the last YouTube subtitles pass (ytCaptionsSync)
+    // Numbers by the same formulas as on the site (shared/metrics.mjs): followers and views of each feed at the moment of its
+    // sync
     out.metrics = {};
     for (const p of NETWORK_IDS) {
       const feed = await kvGet(env, `${p}:feed`);
@@ -2016,7 +2045,8 @@ async function serve(request, env, ctx, internal = false) {
     }
     return json(out);
   }
-  // Журнал синхронизаций: ?days= (до 90), ?platform= (сеть, fresh, deploy), ?limit= (до LOG_MAX); новые сверху, открыт, как и /status
+  // Sync journal: ?days= (up to 90), ?platform= (network, fresh, deploy), ?limit= (up to LOG_MAX); newest on top, open,
+  // like /status
   if (head === "log.json") {
     const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
     const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 100, 1), LOG_MAX);
@@ -2032,8 +2062,9 @@ async function serve(request, env, ctx, internal = false) {
       events,
     });
   }
-  // Автокомментарий (#111), только с паролем: банк, флаги, право токена, память сети и пробное решение по последнему ролику.
-  // ?log=1 — записать пробные решения в журнал (feeds_log, platform autocomment). Здесь никогда не публикуется.
+  // Autocomment, only with the password: the bank, flags, the token's right, the network's memory and a dry-run decision
+  // on the latest video. ?log=1 — write the dry-run decisions to the journal (feeds_log, platform autocomment). Nothing is
+  // ever published here.
   if (head === "autocomment.json") {
     const gate = await closed({ machine: true });
     if (gate) return gate;
@@ -2076,14 +2107,14 @@ async function serve(request, env, ctx, internal = false) {
     }
     return json(out);
   }
-  // Закрытая аналитика YouTube: только с паролем DASHBOARD_PASSWORD (имя пользователя любое)
+  // Closed YouTube analytics: only with the DASHBOARD_PASSWORD (any user name)
   if (head === "youtube" && tail === "analytics.json") {
     const gate = await closed({ machine: true });
     if (gate) return gate;
     const analytics = await kvGet(env, "youtube:analytics");
     return analytics ? json(analytics) : json({ error: "not connected" }, 404);
   }
-  // Субтитры публичных роликов YouTube (ytCaptionsSync): как фиды — открыто (FEED_TOKEN убран 24.11.2026)
+  // Subtitles of public YouTube videos (ytCaptionsSync): open, like the feeds
   if (head === "youtube" && tail === "captions.json") {
     const caps = await kvGet(env, "youtube:captions");
     if (!caps) return json({ error: "not synced" }, 404);
@@ -2096,22 +2127,23 @@ async function serve(request, env, ctx, internal = false) {
       "Cache-Control": "public, max-age=300",
     });
   }
-  // Закрытые инсайты аккаунта Instagram (демография подписчиков, охват, клики по ссылке в био): только с паролем, как у YouTube
+  // Closed Instagram account insights (follower demographics, reach, bio link clicks): only with the password, as for YouTube
   if (head === "instagram" && tail === "account.json") {
     const gate = await closed({ machine: true, buildRead: true });
     if (gate) return gate;
     const account = await kvGet(env, "instagram:account");
     return account ? json(account) : json({ error: "not connected" }, 404);
   }
-  // Вход в сеть — только с паролем админки: иначе первый пришедший подключил бы свой аккаунт и сайт собрался бы с чужой лентой.
-  // Callback без пароля: его доказательство — одноразовая кука состояния, которую выдаёт только этот вход.
+  // Signing in to a network only with the admin password: otherwise the first comer would connect their own account and
+  // the site would build with someone else's feed.
+  // The callback has no password: its proof is the one-time state cookie that only this sign-in issues.
   if (head === "login" && PLATFORMS.includes(tail)) {
     const gate = await humanLogin(tail);
     if (gate) return gate;
     return handleLogin(env, request, tail);
   }
   if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
-  // Threads — вход только для публикации (threads.mjs): ленты нет, поэтому не в PLATFORMS
+  // Threads — sign-in only for publishing (threads.mjs): no feed, so not in PLATFORMS
   if (head === "login" && tail === "threads") {
     const gate = await humanLogin("threads");
     if (gate) return gate;
@@ -2121,7 +2153,7 @@ async function serve(request, env, ctx, internal = false) {
   if (head === "callback" && tail === "threads") return handleThreadsCallback(env, request);
   if (ALL_FEEDS.includes(head) && tail === "feed.json") {
     const feed = await kvGet(env, `${head}:feed`);
-    if (feed?.account) delete feed.account; // инсайты аккаунта — только в /instagram/account.json под паролем (лента до пересинхронизации)
+    if (feed?.account) delete feed.account; // account insights — only in /instagram/account.json behind the password (the feed until the next sync)
     return feed ? json(feed, 200, { "Cache-Control": "public, max-age=300" }) : json({ error: "not connected" }, 404);
   }
   return json({ error: "not found" }, 404);
@@ -2133,7 +2165,7 @@ export const internalFetch = (request, env, ctx) => serve(request, env, ctx, tru
 export default {
   fetch: (request, env, ctx) => serve(request, env, ctx),
 
-  // Каждое утро: продлить токены, забрать свежие фиды, попросить сайт пересобраться
+  // Every morning: renew tokens, fetch fresh feeds, ask the site to rebuild
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
@@ -2147,17 +2179,18 @@ export default {
         }
         if (event.cron === HOURLY_CRON) {
           await freshCheck(env, "hourly");
-          await eventsTick(env); // и раз в час вне окна: ролик мог выйти не по расписанию
-          // раз в час — новые файлы папки Диска в очередь автопостинга; свой catch: сбой Диска не трогает проверку свежих роликов
+          await eventsTick(env); // and once an hour outside the window: a video may come out off schedule
+          // once an hour — new Drive folder files into the autopost queue; its own catch: a Drive failure does not affect the
+          // fresh-video check
           await driveCheck(env, "hourly").catch((err) => console.log(`autopost drive: ${err.message}`));
-          // и там же — публикация роликов, чьё время пришло; повтор после ошибки — через час, следующим запуском
+          // and there too — publishing videos whose time has come; a retry after an error — in an hour, on the next run
           await publishCheck(env).catch((err) => console.log(`autopost publish: ${err.message}`));
           return;
         }
-        // ночной запуск — все сети, субтитры, пересборка; любой другой cron (например, ручной тест) — то же без Telegram
+        // the nightly run — all networks, subtitles, rebuild; any other cron (e.g. a manual test) — the same without Telegram
         for (const p of event.cron === NIGHTLY_CRON ? NIGHTLY : PLATFORMS) await syncPlatform(env, p, "daily");
         await ytCaptionsSync(env).catch((err) => console.log(`captions: ${err.message}`));
-        // вход Threads живёт 60 дней и продлевается только запросом: продлеваем и в недели без публикаций
+        // the Threads sign-in lives 60 days and is extended only by a request: extend it in weeks without publications too
         await threadsAccess(env).catch((err) => console.log(`threads: ${err.message}`));
         const statuses = await Promise.all(PLATFORMS.map((p) => kvGet(env, `${p}:status`)));
         if (statuses.some((s) => s?.ok && Date.now() - Date.parse(s.at) < DAY))

@@ -4,10 +4,10 @@ import { OfferData, inLocale } from "../../shared/localized.mjs";
 import { phrases } from "../i18n";
 
 /**
- * Условия сотрудничества (data/offer.json): порог бюджета, пакеты, доступность, срок ответа, права на ролик, языки, категории
- * брендов, исключения. Пока Тёма поле не заполнил, оно не выводится нигде — ни цифр, ни «по договорённости» мы не придумываем.
- * Каждое поле — на трёх языках ({ ru, en, de }, схема — shared/localized.mjs); offerOf(язык) → объект только с заполненными
- * полями или null, если не заполнено ничего.
+ * Collaboration terms (data/offer.json): budget threshold, packages, availability, response time, video rights, languages,
+ * brand categories, exclusions. Until Tyoma fills a field it is shown nowhere — we invent neither numbers nor "negotiable".
+ * Every field is in three languages ({ ru, en, de }, schema in shared/localized.mjs); offerOf(locale) → an object with only
+ * the filled fields, or null if nothing is filled.
  */
 export type OfferLang = Locale;
 export interface OfferPackage {
@@ -19,6 +19,7 @@ export interface Offer {
   price_from?: string;
   packages?: OfferPackage[];
   availability?: string;
+  turnaround?: string;
   response_time?: string;
   rights?: string;
   languages?: string[];
@@ -27,7 +28,7 @@ export interface Offer {
 }
 const raw = OfferData.parse(offerJson);
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-/** Немецкого поля нет — берём английское: условия на английском лучше, чем никаких. */
+/** No German field — take the English one: terms in English are better than none. */
 const FALLBACK: Record<OfferLang, OfferLang[]> = { ru: [], en: [], de: ["en"] };
 
 export function offerOf(lang: OfferLang): Offer | null {
@@ -40,6 +41,7 @@ export function offerOf(lang: OfferLang): Offer | null {
     ...(pick(raw.price_from) ? { price_from: pick(raw.price_from) } : {}),
     ...(packages.length ? { packages } : {}),
     ...(pick(raw.availability) ? { availability: pick(raw.availability) } : {}),
+    ...(pick(raw.turnaround) ? { turnaround: pick(raw.turnaround) } : {}),
     ...(pick(raw.response_time) ? { response_time: pick(raw.response_time) } : {}),
     ...(pick(raw.rights) ? { rights: pick(raw.rights) } : {}),
     ...(list(raw.languages).length ? { languages: list(raw.languages) } : {}),
@@ -49,13 +51,13 @@ export function offerOf(lang: OfferLang): Offer | null {
   return Object.keys(out).length ? out : null;
 }
 
-/** Подписи условий для текстов (llms.txt, страницы) на каждом языке сайта — из каталога src/i18n/<язык>/offer.json. */
+/** Labels of the terms for texts (llms.txt, pages) in each site language — from the src/i18n/<locale>/offer.json catalog. */
 export const OFFER_LABELS = Object.fromEntries(LOCALES.map((l) => [l, phrases("offer", l).labels])) as Record<
   OfferLang,
   Record<keyof Offer, string>
 >;
 
-/** Условия одной строкой на поле: «Бюджет: от … €» — для llms.txt. */
+/** Terms as one line per field: «Бюджет: от … €» — for llms.txt. */
 export function offerLines(lang: OfferLang): string[] {
   const o = offerOf(lang);
   if (!o) return [];

@@ -1,4 +1,4 @@
-// Бриф с сайта (workers/go/src/brief.mjs): POST /api/brief → задача Тёме на доске. На настоящем SQLite (node:sqlite; нет — пропуск).
+// The brief from the site (workers/go/src/brief.mjs): POST /api/brief → a task for Tyoma on the board. On real SQLite (node:sqlite; without it — skipped).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES } from "../workers/go/src/board.mjs";

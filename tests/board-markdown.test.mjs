@@ -1,6 +1,6 @@
-// Markdown на доске команды (№424, просьба Тёмы №410): текст заметок на страницах админки — отрисованной разметкой. Заметки — чужой
-// текст: сначала экранирование, потом разметка; сырой HTML и ссылки не на http(s) остаются текстом. Разбор один на сервер и на окно задачи
-// (public/admin/md.js); JSON, txt, md и atom доски текст не трогают.
+// Markdown on the team board: note text on admin pages is rendered markup. Notes are someone else's text: escape
+// first, then markup; raw HTML and links not to http(s) stay text. One parser for the server and the task window
+// (public/admin/md.js); the board's JSON, txt, md and atom leave the text alone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ const { parse } = globalThis.tyomaMd;
 const BASE = "/admin/dashboard";
 const ext = ' target="_blank" rel="noopener noreferrer"';
 const N = (text) => noteHtml(text, BASE);
-// страница задачи — под доской (nav.mjs taskPage); «#N» — тред заметки — и записи остаются на /admin/dashboard
+// the task page is under the board (nav.mjs taskPage); "#N" — a note's thread — and writes stay at /admin/dashboard
 const TASK = "/admin/team/board/task";
 
 test("markdown → HTML: заголовки, списки, жирный и курсив, код, цитаты, ссылки, таблицы, черта", () => {
@@ -244,7 +244,7 @@ test("страницы: тред и доска отдают разметку, md
 });
 
 test("заголовок разбирается за линейное время: строка на лимит заметки (4000 знаков) из пробелов — быстрее 200 мс", () => {
-  // Находка site-security (#1958): ленивая группа и два «[ \t]*» вокруг «#*» перебирали пробелы кубически — 10 с на одну заметку.
+  // A lazy group and two "[ \t]*" around "#*" backtracked over spaces cubically — 10 s for one note.
   for (const line of [
     "# a" + " ".repeat(3996) + "x",
     "# a" + " ".repeat(3997),

@@ -1,5 +1,5 @@
-// Контент-план Тёмы (/admin/content/plan/): правила листа (shared/plan.mjs), хранилище и команды реестра content_plan (читают все
-// роли) и content_plan_set (правит только Тёма), страница на роутере админки и разбор её формы. Запуск: npm test.
+// Tyoma's content plan (/admin/content/plan/): sheet rules (shared/plan.mjs), storage and the registry commands content_plan (all
+// roles read) and content_plan_set (only Tyoma edits), the page on the admin router and parsing its form. Run: npm test.
 import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -37,11 +37,11 @@ import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 const said = (e) => refusalPhrase(e.refusal.error, e.refusal.params);
 
 const NOW = "2026-12-11T10:00:00.000Z",
-  TODAY = "2026-12-11"; // пятница
+  TODAY = "2026-12-11"; // Friday
 const at = (current, input, opts = {}) => applyEdit(current, input, { now: NOW, today: TODAY, ...opts });
 const fresh = (input = {}, opts) => at(emptyPlan(), { sheet: "new", ...input }, opts);
 
-// ---------- дни ----------
+// ---------- days ----------
 
 test("дни: addDays идёт по календарю, nextMonday — понедельник на этот день или после него", () => {
   assert.equal(addDays("2026-12-28", 7), "2027-01-04");
@@ -54,7 +54,7 @@ test("дни: addDays идёт по календарю, nextMonday — поне�
   assert.equal(dayOf("31.12.2026"), null);
 });
 
-// ---------- нормализация ----------
+// ---------- normalization ----------
 
 test("cleanPlan: мусор из хранилища превращается в пустой план, битое отбрасывается, seq не отстаёт от id", () => {
   assert.deepEqual(cleanPlan(null), { rev: 0, seq: 0, updated_at: null, sheets: [], pile: [] });
@@ -118,7 +118,7 @@ test("cleanPlan: пределы длины и количества", () => {
   assert.equal([...p.pile[0].text].length, LIMITS.note);
 });
 
-// ---------- новый лист ----------
+// ---------- a new sheet ----------
 
 test("новый лист: четыре недели с датами от ближайшего понедельника, надпись по умолчанию, ничего не выдумано", () => {
   const { plan, sheet, made, changed } = fresh();
@@ -165,7 +165,7 @@ test("новых листов не больше предела", () => {
   );
 });
 
-// ---------- правка листа ----------
+// ---------- editing a sheet ----------
 
 test("правка недель: патч — названное меняется, остальное остаётся; энергия 0–2, неделя выше 3 считается «выше запаса»", () => {
   const base = fresh().plan;
@@ -246,7 +246,7 @@ test("лист не найден — код none; правка без листо
   );
 });
 
-// ---------- куча бумажек ----------
+// ---------- the card pile ----------
 
 test("куча: pile_add добавляет с новыми id, pile целиком сохраняет id, пустой текст убирает, без id — новая", () => {
   const a = at(emptyPlan(), { pile_add: ["  тема раз ", "", "тема два"] });
@@ -284,7 +284,7 @@ test("куча: пределы — бумажек не больше LIMITS.pile"
 test("приклеить: бумажка из кучи уходит в ячейку, прежний текст ячейки возвращается в кучу — тема не пропадает", () => {
   let p = fresh().plan;
   p = at(p, { pile_add: ["тема А", "тема Б"] }).plan;
-  const [idA, idB] = p.pile.map((n) => n.id); // id бумажек и листов — из одного счётчика: s1, n2, n3
+  const [idA, idB] = p.pile.map((n) => n.id); // card and sheet ids come from one counter: s1, n2, n3
   assert.deepEqual([idA, idB], ["n2", "n3"]);
   const a = at(p, { stick: [{ note: idA, week: 2, slot: 1 }] });
   assert.equal(a.sheet.weeks[1].slots[0].text, "тема А");
@@ -318,7 +318,7 @@ test("приклеить: бумажка из кучи уходит в ячей�
   );
 });
 
-// ---------- версия ----------
+// ---------- version ----------
 
 test("rev: чужая устаревшая правка отклоняется, верная проходит; правка «как есть» версию не поднимает", () => {
   const a = fresh().plan; // rev 1
@@ -335,7 +335,7 @@ test("rev: чужая устаревшая правка отклоняется, 
   assert.equal(at(b.plan, { title: "Без rev" }).changed, true, "rev не обязателен (агенты могут не передавать)");
 });
 
-// ---------- вид для агентов ----------
+// ---------- the view for agents ----------
 
 test("sheetView: названия видео и римские номера недель, итоги совпадают со sheetStats", () => {
   const { sheet } = at(fresh().plan, {
@@ -371,7 +371,7 @@ test("сумма-«чип» недели: 0 — тихо, до 3 — норма,
   assert.match(sumChip(4), /warn/);
 });
 
-// ---------- команды реестра ----------
+// ---------- registry commands ----------
 
 const memKv = (init = {}) => {
   const store = new Map(Object.entries(init));
@@ -524,7 +524,7 @@ test("хранилище: нет привязки ADMIN_KV — понятный 
   assert.equal((await run("content_plan_set", ctxOf(owner, null), { sheet: "new" })).ok, false);
 });
 
-// ---------- форма страницы → команда ----------
+// ---------- page form → command ----------
 
 test("planInput: форма листа превращается во вход content_plan_set — недели, куча, «приклеить в…», новая бумажка", () => {
   const f = new URLSearchParams([
@@ -564,7 +564,7 @@ test("planInput: форма листа превращается во вход co
   ]);
   assert.deepEqual(i.stick, [{ note: "n2", week: 2, slot: 1 }]);
   assert.deepEqual(i.pile_add, ["новая тема"]);
-  // и целиком, одной правкой: приклеенное из кучи встаёт в ячейку, остальное остаётся в куче, новая бумажка — в конце
+  // and whole, in one edit: what is attached from the pile goes into the slot, the rest stays in the pile, a new card goes last
   const plan = at(fresh().plan, { pile_add: ["идея А", "идея Б"] }).plan;
   assert.deepEqual(
     plan.pile.map((n) => n.id),
@@ -593,7 +593,7 @@ test("planInput: форма без листа — только куча; без 
   assert.equal(noSheet.stick, undefined, "клеить некуда — приклейка не передаётся");
 });
 
-// ---------- роутер админки ----------
+// ---------- the admin router ----------
 
 test("страница: пустая папка зовёт завести первый лист; после этого — лист с четырьмя неделями и восемью ячейками", async () => {
   await withAdmin(async ({ hit, kv }) => {
@@ -685,12 +685,12 @@ test("страница: сохранить — правка попадает в 
       saved.pile.map((n) => n.text),
       ["идея про такси"],
     );
-    // та же форма со старой версией — отказ, и хранилище не тронуто
+    // the same form with an old version — a refusal, and storage is untouched
     r = await post(body);
     assert.equal(r.status, 303);
     assert.match(decodeURIComponent(r.headers.get("location")), /План изменился/);
     assert.equal(JSON.parse(kv.get(PLAN_KEY)).rev, 2);
-    // страница показывает сохранённое и энергию недели
+    // the page shows what was saved and the week's energy
     const page = await (await hit("/admin/content/plan/?sheet=s1")).text();
     assert.ok(page.includes("скетч про лифт") && page.includes("идея про такси"));
     assert.match(page, /value="5000"/);
@@ -1023,13 +1023,13 @@ test("менять темы местами и откладывать можно 
       },
     ],
   }).plan;
-  // поменять А и Б: энергия остаётся в ячейке, едет только тема
+  // swapping A and B: energy stays in the slot, only the topic moves
   const swapped = at(p0, { weeks: [{ slots: [{ text: "Б" }, { text: "А" }] }] });
   assert.deepEqual(swapped.sheet.weeks[0].slots, [
     { text: "Б", energy: 1 },
     { text: "А", energy: 2 },
   ]);
-  // отложить Б в кучу: ячейка пустеет, тема встаёт в кучу
+  // putting B into the pile: the slot empties, the topic goes to the pile
   const aside = at(swapped.plan, { weeks: [{ slots: [{ text: "" }] }], pile_add: ["Б"] });
   assert.equal(aside.sheet.weeks[0].slots[0].text, "");
   assert.deepEqual(

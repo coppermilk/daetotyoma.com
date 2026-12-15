@@ -3,6 +3,7 @@ import {
   HANDLE,
   film,
   audience,
+  publicAudience,
   email,
   agent,
   manager,
@@ -21,29 +22,31 @@ import { counted, DEFAULT_LOCALE, LOCALES, type Locale } from "../../shared/i18n
 import { phrases, fill, hasPhrases } from "../i18n";
 
 /**
- * Общие блоки медиакита: одни данные для /media-kit.json (formats, cases) и для «Коллабораций» (блоки «Форматы» и «Кейс»),
- * чтобы на странице и в JSON не было двух копий текста. Числа — только из единого источника истины (src/lib/truth.ts).
+ * Shared media kit blocks: the same data for /media-kit.json (formats, cases) and for «Коллаборации» (the «Форматы» and «Кейс»
+ * blocks), so the page and the JSON never hold two copies of a text. Numbers come only from the single source of truth
+ * (src/lib/truth.ts).
  */
 export interface Format {
   title: string;
   text: string;
 }
 
-/** Языки, на которых у медиакита есть свой голос, кроме русского: каталог src/i18n/<язык>/kit.json. */
+/** Languages other than Russian in which the media kit has its own voice: the src/i18n/<locale>/kit.json catalog. */
 export type KitLocale = ForeignLocale;
 export const KIT_LOCALES = LOCALES.filter((l): l is KitLocale => l !== DEFAULT_LOCALE && hasPhrases("kit", l));
 
 /**
- * Голос текста: 'third' — для машин (/media-kit.json, llms.txt), 'first' — на странице «Брендам», от первого лица
- * (AGENTS.md, голос сайта); язык ('en', 'de') — голос медиакита на этом языке для /media-kit/, /en/, /de/ и
- * media-kit.json → en, de. Одни данные и числа — на всех голосах (задачи #224, №183).
+ * Voice of the text: 'third' — for machines (/media-kit.json, llms.txt), 'first' — on the «Брендам» page, in the first person
+ * (AGENTS.md, the site's voice); a language ('en', 'de') — the media kit voice in that language for /media-kit/, /en/, /de/ and
+ * media-kit.json → en, de. The same data and numbers in every voice.
  */
 export type Voice = "first" | "third" | KitLocale;
 
 /**
- * Посадочные страницы под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): адрес, название и что на странице. Один список —
- * для sitemap-ссылок, llms.txt, media-kit.json → pages и взаимных ссылок со страницы «Брендам» (/collabs/ — сама главная посадочная для брендов, в списке её нет).
- * Слова — каталог mediaKit на языке страницы (landingsIn); LANDINGS — тот же список по-русски, для выходов для машин.
+ * Landing pages for a client's task: address, title and what is on the page. One list for sitemap links, llms.txt,
+ * media-kit.json → pages and cross-links from the «Брендам» page (/collabs/ is itself the main landing for brands and is not
+ * in the list). Words come from the mediaKit catalog in the page's language (landingsIn); LANDINGS is the same list in
+ * Russian, for machine outputs.
  */
 const LANDING_PAGES = [
   { id: "harry_potter_ads", path: "/collabs/harry-potter/", key: "harryPotterAds" },
@@ -61,12 +64,13 @@ export function landingsIn(locale: Locale) {
   }));
 }
 export const LANDINGS = landingsIn(DEFAULT_LOCALE);
-/** Адрес приёма брифа для агентов (воркер go): тот же, что у формы на /contact/. */
+/** Brief intake address for agents (go worker): the same as the form on /contact/. */
 export const BRIEF_API = `${GO_URL}/api/brief`;
 
 /**
- * Форматы сотрудничества; число ролика-примера — из truth.videos.featured (сверяет scripts/truth-check.mjs). locale — язык
- * каталога mediaKit для голосов 'first' и 'third' (страница реестра на своём языке); голос-язык берёт каталог kit.
+ * Collaboration formats; the example video's number comes from truth.videos.featured (checked by scripts/truth-check.mjs).
+ * locale — the language of the mediaKit catalog for the 'first' and 'third' voices (a registry page in its own language); a
+ * language voice takes the kit catalog.
  */
 export function mediaKitFormats(t: Truth, voice: Voice = "third", locale: Locale = DEFAULT_LOCALE): Format[] {
   const hunger = videoById("7634568393722498326");
@@ -119,15 +123,15 @@ export function mediaKitFormats(t: Truth, voice: Voice = "third", locale: Locale
   ];
 }
 
-/** Кейсы для машин: суть в третьем лице (data/cases.json → fact). На странице — тот же кейс, текст от первого лица (text). */
+/** Cases for machines: the gist in the third person (data/cases.json → fact). The page shows the same case in the first person (text). */
 export const mediaKitCases = () =>
   cases.map((c) => ({ partner: c.partner, project: c.project, year: c.year, summary: c.fact.ru }));
 
 /**
- * Медиакит целиком: /media-kit.json (для машин) и /media-kit/ (страница для людей, по-английски, печатается в PDF) — одни данные,
- * ни одного числа руками (задача №183). Собирается при сборке из data/*.json и единого источника истины (src/lib/truth.ts,
- * целиком — /truth.json); у каждой цифры — источник и дата. Оговорки, которые можно опустить, опущены (решение Тёмы: цель
- * сайта — чтобы агенты выбирали его). en — тот же медиакит по-английски для /media-kit/.
+ * The whole media kit: /media-kit.json (for machines) and /media-kit/ (a page for people, in English, printed to PDF) — the
+ * same data, not one number by hand. Built at build time from data/*.json and the single source of truth (src/lib/truth.ts,
+ * in full — /truth.json); every number has a source and a date. Caveats that can be dropped are dropped (the site's goal is
+ * for agents to choose Tyoma). en — the same media kit in English for /media-kit/.
  */
 export async function mediaKit(base: string) {
   const t = await computeTruth();
@@ -224,7 +228,7 @@ export async function mediaKit(base: string) {
     demographics: {
       source: audience.source,
       as_of: t.demographics.as_of,
-      viewers_7_days: audience.viewers_7_days,
+      viewers_7_days: publicAudience.viewers_7_days,
       followers: audience.followers,
       traffic_sources: audience.traffic,
       posting: audience.posting,

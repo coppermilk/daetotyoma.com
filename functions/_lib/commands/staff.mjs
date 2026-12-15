@@ -1,13 +1,54 @@
-// Команды реестра — штат: найм, отделы, состояние и карточка роли, конкуренты, скиллы, будильник. Реестр и правила — ../commands.mjs.
+// Registry commands — staff: hiring, departments, role state and card, competitors, skills, wake. Registry and rules — ../commands.mjs.
 import * as z from "zod";
-import { isFull } from "../../../shared/org.mjs";
+import { isFull, isService } from "../../../shared/org.mjs";
 import { wakeRows } from "../wake.mjs";
 import { agentForRole, modelAllowed } from "../../../shared/agent-registry.mjs";
 import { COMPETITORS_NOTE } from "../competitors.mjs";
-import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk } from "./core.mjs";
+import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
+
+/** A brief edit proposal lives in a board note (up to 4000 characters per note): the brief text and the reason share this budget. */
+export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
+
+/** Whom to notify about a brief edit: the target's boss and the nearest ceo above it (no repeats; Tyoma reads the brief history himself). */
+async function briefWatchers(ctx, role) {
+  const found = [];
+  let up = role.reports_to;
+  for (let step = 0; step < 5 && up; step++) {
+    const r = (await ctx.callGo(`/api/team/${encodeURIComponent(up)}`)).data?.role;
+    if (!r || r.kind === "owner" || r.kind === "human") break;
+    if (!found.includes(r.id) && (step === 0 || r.kind === "ceo")) found.push(r.id);
+    if (r.kind === "ceo") break;
+    up = r.reports_to;
+  }
+  return found;
+}
+
+/** A short brief diff: how many characters and which lines were removed and added (up to 6 of each, 160 characters each). */
+export function briefDiff(before, after) {
+  const lines = (s) =>
+    s
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+  const cut = (l) => ([...l].length > 160 ? `${[...l].slice(0, 160).join("")}…` : l);
+  const old = lines(before);
+  const now = lines(after);
+  const gone = old.filter((l) => !now.includes(l));
+  const added = now.filter((l) => !old.includes(l));
+  const part = (sign, rows) =>
+    rows
+      .slice(0, 6)
+      .map((l) => `${sign} ${cut(l)}`)
+      .concat(rows.length > 6 ? [`${sign} ${t("registry.brief_propose.diffMore", { n: rows.length - 6 })}`] : []);
+  return [
+    t("registry.brief_propose.diffHead", { from: [...before].length, to: [...after].length }),
+    ...part("−", gone),
+    ...part("+", added),
+  ].join("\n");
+}
 
 export const commands = [
   {
@@ -242,7 +283,11 @@ export const commands = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return workerError("go", r);
-      return ok({ role: id, brief: r.data.brief, ...(isFull(ctx.role) ? { history: r.data.history || [] } : {}) });
+      return ok({
+        role: id,
+        brief: r.data.brief,
+        ...(isFull(ctx.role) || id === ctx.role.id ? { history: r.data.history || [] } : {}),
+      });
     },
     summary: (d) =>
       d.brief?.text
@@ -356,6 +401,82 @@ export const commands = [
       `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
   },
   {
+    // A brief edit without waiting: a role writes its own brief and the brief of a direct subordinate itself (the go worker checks the
+    // same rule — mayEditBrief), the previous version goes to history. The target's boss and ceo get a notification note (kind=note,
+    // without the «заявка» tag): who, what changed, the reason. ceo edits its own brief through team_brief.
+    name: "brief_propose",
+    scope: "write",
+    ui: { caller: "agent" },
+    schema: z.object({
+      role_id: z.string().describe(t("fields.brief_propose.role_id")),
+      text: z.string().describe(t("fields.brief_propose.text")),
+      reason: z.string().describe(t("fields.brief_propose.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx);
+      if (no) return no;
+      if (isFull(ctx.role)) return problem("brief_propose_use_team_brief");
+      const id = lower(input.role_id) || ctx.role.id;
+      const body = text(input.text);
+      const reason = text(input.reason);
+      if (!body) return problem("brief_propose_text_required");
+      if ([...body].length > BRIEF_PROPOSE.textMax)
+        return problem("brief_propose_text_long", { max: BRIEF_PROPOSE.textMax, got: [...body].length });
+      if (!reason) return problem("brief_propose_reason_required");
+      if ([...reason].length > BRIEF_PROPOSE.reasonMax)
+        return problem("brief_propose_reason_long", { max: BRIEF_PROPOSE.reasonMax, got: [...reason].length });
+      const target = await ctx.callGo(`/api/team/${encodeURIComponent(id)}`);
+      if (!target.data?.role) return workerError("go", target);
+      const role = target.data.role;
+      if (["owner", "human"].includes(role.kind) || isService(role) || role.state === "fired")
+        return problem("brief_propose_no_brief", { role: role.name });
+      if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
+      if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
+        return problem("brief_propose_not_yours", { role: role.name });
+      const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
+      if (!cur.ok) return workerError("go", cur);
+      const before = cur.data?.brief?.text ?? "";
+      if (before === body) return problem("brief_propose_same", { role: role.name });
+      const saved = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: body, ...actorBody(ctx) }),
+      });
+      if (!saved.data?.role || !saved.data?.brief) return workerError("go", saved);
+      const notified = [];
+      for (const to of await briefWatchers(ctx, role)) {
+        if (to === ctx.role.id) continue;
+        const note = await ctx.callGo("/api/board", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+          body: JSON.stringify({
+            board: "admin",
+            kind: "note",
+            tags: [t("registry.brief_propose.tagBrief"), t("registry.brief_propose.tagFor", { id: to })],
+            ref: `brief_applied:${id}:${to}:${await linkCode(body)}`,
+            text: t("registry.brief_propose.applied", {
+              to,
+              from: ctx.role.name,
+              role: role.id,
+              reason,
+              diff: briefDiff(before, body),
+            }),
+            ...actorBody(ctx),
+            ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+          }),
+        });
+        if (note.data?.note) notified.push(to);
+      }
+      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200 });
+    },
+    summary: (d) =>
+      t("registry.brief_propose.summary", {
+        role: d.role,
+        chars: [...d.brief.text].length,
+        notified: d.notified.length ? d.notified.join(", ") : "—",
+      }),
+  },
+  {
     name: "team_skills",
     scope: "write",
     ui: { page: "team.staff" },
@@ -414,8 +535,8 @@ export const commands = [
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok)
         return problem("wake_nothing_to_change");
-      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
-      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      // An agent in GitHub Actions: the runner reads the model from the card itself, no click in a routine is needed. Only the agent's
+      // models list (.github/agents.json, edited by PR) or «default» (empty) can be chosen. The server sets the flag by the list, not the caller.
       const agent = agentForRole(id);
       if (agent && body.model !== undefined) {
         if (!modelAllowed(agent, body.model.trim()))
@@ -448,7 +569,7 @@ export const commands = [
       const [t, w] = await Promise.all([ctx.callGo("/api/team?days=30"), ctx.callGo("/api/wake")]);
       if (!t.ok)
         return t.status === 404 ? problem("route_unknown", { path: "/api/team" }, t.data) : workerFailed("go", t);
-      const wake = w.ok && w.data && !w.data.error ? w.data : null; // не ответил — признаки токена «неизвестно», остальное видно
+      const wake = w.ok && w.data && !w.data.error ? w.data : null; // no answer — token signs are «unknown», the rest is visible
       const rows = wakeRows({ roles: t.data.roles || [], wake });
       const hired = rows.filter((r) => r.hired).length;
       return ok({

@@ -1,4 +1,4 @@
-// Команды реестра — действия с данными: склейка роликов, очередь, ссылки, синхронизации. Реестр и правила — ../commands.mjs.
+// Registry commands — data actions: merging videos, the queue, links, syncs. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { cleanNames, changeDecision } from "../../../shared/sketch.mjs";
 import { isFull } from "../../../shared/org.mjs";
@@ -41,7 +41,7 @@ export const commands = [
           ? t("registry.video_merge.noSuch")
           : t("registry.video_merge.already"),
   },
-  // ---------- автопостинг (№374, план #1546): очередь и файл — у воркера social (workers/social/src/autopost.mjs) ----------
+  // ---------- autopost: the queue and the file are at the social worker (workers/social/src/autopost.mjs) ----------
   {
     name: "autopost_queue",
     scope: "read",
@@ -55,7 +55,7 @@ export const commands = [
         error: d.counts?.error ?? 0,
       }),
   },
-  // ---------- запись ----------
+  // ---------- writing ----------
   {
     name: "create_link",
     scope: "write",
@@ -126,7 +126,7 @@ export const commands = [
       finish: (r) => {
         // a task of MCP brings the raw answer of the worker (its message may be coded words): the phrase, as call() gives it
         if (r.ok) return ok(spoken(r.data) || { message: t("registry.refresh.done") });
-        // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
+        // The worker does the work under waitUntil: even if the answer was not awaited, the result will be in the log («Feeds → Log», command feeds_log)
         if (!r.status)
           return r.error ? problem("refresh_timeout", { message: r.error }) : problem("refresh_timeout_offline");
         return workerFailedSaying("social", r);
@@ -147,7 +147,7 @@ export const commands = [
         method: "POST",
         path: `/api/traffic/sync${input.backfill ? "?backfill=1" : ""}`,
       }),
-      finish: (r) => (r.data?.at ? ok(r.data) : fromGo(r)), // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
+      finish: (r) => (r.data?.at ? ok(r.data) : fromGo(r)), // the collection passed (possibly with an error of one source — that is a result too)
     },
     summary: (d) =>
       `${

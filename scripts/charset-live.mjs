@@ -1,7 +1,9 @@
-// Проверка кодировки живого сайта после деплоя: npm run charset:live [-- https://адрес]. Адреса — не список руками, а то, что
-// сайт отдаёт: карта сайта (sitemap.xml и все страницы из неё), текстовые файлы public/ и эндпоинты src/pages/*.<ext>.ts
-// (без /admin/ — там пароль, тип ставит функция админки). У каждого — тип из scripts/lib/charset.mjs и тело в UTF-8 без кракозябр.
-// Сбой — выход 1 и список; кто запускал, пишет version_report (project сайта, event=error, message — первая строка списка).
+// Charset check of the live site after deploy: npm run charset:live [-- https://address]. The addresses are not a hand
+// list but what the site serves: the sitemap (sitemap.xml and every page in it), text files of public/ and the endpoints
+// src/pages/*.<ext>.ts (without /admin/ — it is behind the password, the admin function sets the type). Each gets the
+// type from scripts/lib/charset.mjs and a UTF-8 body without mojibake.
+// Failure — exit 1 and the list; whoever ran it writes version_report (the site project, event=error, message — the
+// first line of the list).
 import fs from "node:fs";
 import path from "node:path";
 import { SITE_URL } from "../shared/site.mjs";

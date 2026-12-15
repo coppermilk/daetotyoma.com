@@ -1,27 +1,29 @@
-// Вход через OAuth в MCP сайта (решение Тёмы 28.11.2026): общие правила для сайта (functions/oauth/, functions/.well-known/,
-// functions/mcp.js) и воркера go (workers/go/src/oauth.mjs, там данные). Здесь только то, что от хранилища не зависит: адреса
-// сервера по origin запроса, список разрешённых адресов возврата, канонический resource (RFC 8707), PKCE S256 и метаданные
-// RFC 9728 / RFC 8414. Подробно — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
+// OAuth sign-in to the site's MCP: shared rules for the site (functions/oauth/, functions/.well-known/, functions/mcp.js) and
+// the go worker (workers/go/src/oauth.mjs, which holds the data). Only what does not depend on storage lives here: server
+// addresses by the request origin, the list of allowed redirect addresses, the canonical resource (RFC 8707), PKCE S256 and
+// RFC 9728 / RFC 8414 metadata. Details — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
 //
-// Адреса строятся от origin запроса, а не записываются руками: на боевом сайте это SITE_URL (shared/site.mjs), локально — адрес
-// wrangler pages dev. Токен привязан к resource, на котором его выдали: токен превью-сборки боевой /mcp не примет.
+// Addresses are built from the request origin, not written by hand: on the live site it is SITE_URL (shared/site.mjs), locally
+// the wrangler pages dev address. A token is bound to the resource it was issued for: the live /mcp rejects a preview build's
+// token.
 
 export const SCOPE = "mcp";
-/** Виды ролей, от имени которых можно войти через OAuth: агенты команды. Владелец входит отдельно (principal admin); human и
- *  owner-по-роли — отказ и на экране входа (functions/_lib/oauth.mjs), и в воркере go при выдаче кода и на каждом whois. */
+/** Role kinds that may sign in through OAuth: the team's agents. The owner signs in separately (principal admin); human and
+ *  owner-by-role are refused both on the sign-in screen (functions/_lib/oauth.mjs) and in the go worker when issuing a code
+ *  and on every whois. */
 export const AGENT_KINDS = ["ceo", "lead", "worker", "controller"];
 export const MCP_PATH = "/mcp";
-/** Сроки: код — 5 минут, access-токен — час, refresh-токен — 90 дней от последнего обновления. */
+/** Lifetimes: code — 5 minutes, access token — an hour, refresh token — 90 days from the last refresh. */
 export const CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 90 * 86_400_000;
 
 /**
- * Куда клиент может вернуть код (redirect_uri). Список закрытый: фишинговая ссылка на вход с возвратом на чужой сайт не пройдёт,
- * даже если Тёма введёт пароль. Добавить клиента — PR сюда и строка в docs/MCP.md.
- * https — только точные адреса колбэков (строка целиком, RFC 9700 4.1.3): любой другой путь на тех же хостах — отказ, так у
- * фишинга согласия меньше поверхности; http — только loopback на любом порту (Claude Code, Inspector, Cursor на компьютере: код
- * остаётся на машине того, кто входит); свои схемы приложений — только перечисленные.
+ * Where a client may return the code (redirect_uri). The list is closed: a phishing sign-in link that redirects to a foreign
+ * site fails even if Tyoma enters the password. Adding a client — a PR here and a line in docs/MCP.md.
+ * https — only exact callback addresses (the whole string, RFC 9700 4.1.3): any other path on the same hosts is refused, which
+ * shrinks the surface for consent phishing; http — only loopback on any port (Claude Code, Inspector, Cursor on a computer: the
+ * code stays on the machine of whoever signs in); custom app schemes — only those listed.
  */
 export const REDIRECT_URIS = [
   "https://claude.ai/api/mcp/auth_callback",
@@ -32,7 +34,7 @@ export const REDIRECT_URIS = [
 export const REDIRECT_SCHEMES = ["cursor:"];
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Адрес возврата разрешён? Строка без фрагмента: один из точных адресов https, loopback по http или разрешённая схема. */
+/** Is the redirect address allowed? A string without a fragment: one of the exact https addresses, http loopback or an allowed scheme. */
 export function redirectAllowed(uri) {
   const s = String(uri || "");
   if (!s || s.length > 512 || s.includes("#")) return false;
@@ -47,7 +49,7 @@ export function redirectAllowed(uri) {
   if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
   return REDIRECT_SCHEMES.includes(u.protocol);
 }
-/** Хост адреса возврата для экрана входа и списка подключений: claude.ai, localhost, cursor://… */
+/** Host of the redirect address for the sign-in screen and the connection list: claude.ai, localhost, cursor://… */
 export function redirectHost(uri) {
   try {
     const u = new URL(String(uri));
@@ -57,7 +59,7 @@ export function redirectHost(uri) {
   }
 }
 
-/** Адреса сервера по origin запроса: issuer, MCP (resource), метаданные. */
+/** Server addresses by the request origin: issuer, MCP (resource), metadata. */
 export function endpoints(origin) {
   const o = String(origin).replace(/\/+$/, "");
   return {
@@ -72,8 +74,9 @@ export function endpoints(origin) {
 }
 
 /**
- * resource из запроса клиента → канонический адрес MCP этого сайта или null (чужой ресурс). Терпимо к регистру схемы и хоста,
- * слешу на конце и адресу сайта без /mcp (клиенты шлют то, что ввёл человек). Нет resource — адрес MCP (старые клиенты его не шлют).
+ * resource from the client's request → the canonical MCP address of this site, or null (a foreign resource). Tolerant of scheme
+ * and host case, a trailing slash and the site address without /mcp (clients send what a person typed). No resource — the MCP
+ * address (old clients do not send it).
  */
 export function canonicalResource(given, origin) {
   const mine = endpoints(origin).resource;
@@ -91,7 +94,7 @@ export function canonicalResource(given, origin) {
   return path === "" || path === MCP_PATH ? mine : null;
 }
 
-/** Метаданные защищённого ресурса (RFC 9728): где сервер авторизации и какие права. */
+/** Protected resource metadata (RFC 9728): where the authorization server is and which scopes. */
 export function resourceMetadata(origin) {
   const e = endpoints(origin);
   return {
@@ -104,7 +107,7 @@ export function resourceMetadata(origin) {
   };
 }
 
-/** Метаданные сервера авторизации (RFC 8414). issuer — тот же origin: клиент сверяет его с адресом, откуда взял документ. */
+/** Authorization server metadata (RFC 8414). issuer — the same origin: the client checks it against the address it fetched the document from. */
 export function authServerMetadata(origin) {
   const e = endpoints(origin);
   return {
@@ -126,16 +129,16 @@ export function authServerMetadata(origin) {
   };
 }
 
-// ---------- PKCE и случайные значения ----------
+// ---------- PKCE and random values ----------
 
 export const b64url = (bytes) =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
-/** Случайное значение с префиксом: dto_ — access, dtr_ — refresh, dtc_ — код, dtcl_ — клиент, dts_ — секрет клиента. */
+/** A random value with a prefix: dto_ — access, dtr_ — refresh, dtc_ — code, dtcl_ — client, dts_ — client secret. */
 export const randomToken = (prefix, bytes = 32) => `${prefix}${b64url(crypto.getRandomValues(new Uint8Array(bytes)))}`;
-/** PKCE (RFC 7636): verifier — 43–128 знаков [A-Za-z0-9-._~]; challenge — base64url от SHA-256. */
+/** PKCE (RFC 7636): verifier — 43–128 characters [A-Za-z0-9-._~]; challenge — base64url of SHA-256. */
 export const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
 export const CHALLENGE_RE = /^[A-Za-z0-9\-_]{43}$/;
 export async function s256(verifier) {

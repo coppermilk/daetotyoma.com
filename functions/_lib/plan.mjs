@@ -1,32 +1,32 @@
-// Контент-план: чтение и запись плана в KV сайта (ADMIN_KV, ключ PLAN_KEY) и сводка для команд content_plan и content_plan_set
-// (commands.mjs). Правила плана — shared/plan.mjs; здесь только хранилище. Модуль не знает реестра команд (иначе круг импортов):
-// его берут и реестр, и страница (plan-page.mjs).
+// Content plan: reading and writing the plan in the site KV (ADMIN_KV, key PLAN_KEY) and the summary for the commands content_plan and
+// content_plan_set (commands.mjs). Plan rules — shared/plan.mjs; here only the store. The module does not know the command registry
+// (otherwise an import cycle): both the registry and the page (plan-page.mjs) use it.
 import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, planNote, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
 import { TZ } from "./html.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const NO_STORAGE = "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)";
 
-/** План из хранилища. Нет записи — пустой план; сбой чтения — исключение: пустой план вместо настоящего вышел бы поверх него при следующей записи. */
+/** The plan from the store. No record — an empty plan; a read failure — an exception: an empty plan instead of the real one would be saved over it at the next write. */
 export async function loadPlan(env) {
   return cleanPlan(await env.ADMIN_KV.get(PLAN_KEY, "json"));
 }
-/** Записать план целиком (правка уже проверена applyEdit: версия поднята). */
+/** Write the whole plan (the edit is already checked by applyEdit: version raised). */
 export async function savePlan(env, plan) {
   await env.ADMIN_KV.put(PLAN_KEY, JSON.stringify(plan));
 }
-/** Сегодня по Вене, «ГГГГ-ММ-ДД». */
+/** Today in Vienna, «YYYY-MM-DD». */
 export const viennaToday = (now = Date.now()) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** Подписчики сейчас — из единого источника истины сборки (truth в /admin/data.json, правило 2 репозитория); нет данных — null. */
+/** Followers now — from the build's single source of truth (truth in /admin/data.json, repository rule 2); no data — null. */
 export async function followersNow(ctx) {
   const truth = (await ctx.assets("/admin/data.json").catch(() => null))?.truth;
   const total = truth?.followers?.total;
   return Number.isFinite(total) ? { value: total, as_of: truth.as_of ?? null, stale: truth.stale === true } : null;
 }
 
-/** Ответ команды content_plan: весь план для агента (листы не в архиве, при archived — и архив; при sheet — один лист). */
+/** The content_plan answer: the whole plan for an agent (sheets not archived, with archived — the archive too; with sheet — one sheet). */
 export function planView(plan, { sheet = "", archived = false, followers = null } = {}) {
   const pick = sheet ? plan.sheets.filter((s) => s.id === sheet) : plan.sheets.filter((s) => archived || !s.archived);
   return {
@@ -49,7 +49,7 @@ export function planView(plan, { sheet = "", archived = false, followers = null 
   };
 }
 
-/** Фраза-итог для MCP и сообщений админки. */
+/** A summary phrase for MCP and admin messages. */
 export function planSummary(d) {
   const first = d.sheets[0],
     extra = d.archived_sheets ? ` ${t("plan.archivedMore", { count: d.archived_sheets })}` : "";

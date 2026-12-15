@@ -1,5 +1,5 @@
-// Время выхода постов канала (задача №641): publish_at у post_own, post_approve и post_text, фид юзерботу, дневной лимит по Вене,
-// post_drafts со статусом scheduled, post_revoke запланированного. Основной набор постов канала — tg-posts.test.mjs. Запуск: npm test.
+// Channel post publish time: publish_at in post_own, post_approve and post_text, the userbot feed, the daily limit by Vienna,
+// post_drafts with status scheduled, post_revoke of a scheduled one. The main set of channel posts — tg-posts.test.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PUBLISH_AHEAD_DAYS, parsePublishAt, viennaDay } from "../shared/schedule.mjs";
@@ -12,7 +12,7 @@ const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
   DAY = 24 * H,
-  T0 = Date.parse("2026-12-03T16:30:00Z"); // 17:30 в Вене, зима (UTC+1)
+  T0 = Date.parse("2026-12-02T16:30:00Z"); // 17:30 in Vienna, winter (UTC+1)
 const BASIS = "образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет";
 const OWN = "тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге";
 const NEW = {
@@ -75,7 +75,7 @@ const feed = async (pages) => {
 const drafts = async (pages) => (await run("post_drafts", await as(pages, "admin"))).data;
 const own = async (pages, publish_at) =>
   run("post_own", await as(pages, "audience-head"), { text: OWN, basis: BASIS, ...(publish_at ? { publish_at } : {}) });
-/** Личный пост: положить и согласовать (с publish_at у post_approve, если он дан там). */
+/** A personal post: put it and approve it (with publish_at in post_approve if given there). */
 async function approvedOwn(pages, at) {
   const made = await own(pages, at);
   assert.equal(made.ok, true, made.error);
@@ -85,7 +85,7 @@ async function approvedOwn(pages, at) {
   return id;
 }
 
-// ---------- разбор publish_at ----------
+// ---------- parsing publish_at ----------
 
 test("publish_at: пусто — выхода по времени нет; время по Вене зимой (UTC+1) и летом (UTC+2) → UTC; с поясом — как есть", () => {
   for (const empty of [undefined, null, ""]) assert.deepEqual(parsePublishAt(empty, T0), { at: null });
@@ -118,7 +118,7 @@ test("publish_at: границы — «сейчас» можно, на милл�
   const now = Date.parse("2026-12-20T17:00:00.000Z");
   assert.equal(parsePublishAt("2026-12-20T17:00:00Z", now).at, "2026-12-20T17:00:00.000Z");
   assert.equal(parsePublishAt("2026-12-20T16:59:59.999Z", now).error, "posts.publish_at_past");
-  // настенное время Вены на той же границе: 18:00 в Вене — это 17:00Z
+  // Vienna wall time at the same boundary: 18:00 in Vienna is 17:00Z
   assert.equal(parsePublishAt("2026-12-20T18:00", now).at, "2026-12-20T17:00:00.000Z");
   assert.equal(parsePublishAt("2026-12-20T17:59", now).error, "posts.publish_at_past", "17:59 в Вене — это 16:59Z");
   assert.equal(parsePublishAt("2026-12-20T18:00", now + 1).error, "posts.publish_at_past");
@@ -128,7 +128,7 @@ test("publish_at: границы — «сейчас» можно, на милл�
   const far = parsePublishAt(new Date(last + 1).toISOString(), now);
   assert.equal(far.error, "posts.publish_at_far");
   assert.deepEqual(far.params, { days: 180, until: "2027-06-18" });
-  // настенное время Вены на той же границе: 180 дней от 17:00Z 20.12.2026 — 18.06.2027 17:00Z, это 19:00 в Вене (лето)
+  // Vienna wall time at the same boundary: 180 days from 17:00Z 20.12.2026 is 18.06.2027 17:00Z, which is 19:00 in Vienna (summer)
   assert.equal(parsePublishAt("2027-06-18T19:00", now).at, "2027-06-18T17:00:00.000Z");
   assert.equal(parsePublishAt("2027-06-18T19:01", now).error, "posts.publish_at_far");
 });
@@ -167,7 +167,7 @@ test("фразы отказов publish_at: у каждого кода есть 
   );
 });
 
-// ---------- post_own и лимит по дню ----------
+// ---------- post_own and the daily limit ----------
 
 test(
   "post_own с publish_at: в базе UTC, в post_drafts publish_at; битое, прошедшее и дальше 180 дней — отказ словами; без поля — как раньше",
@@ -185,10 +185,10 @@ test(
       assert.match(made.summary, /не раньше 2026-12-20T17:00:00.000Z/);
       assert.equal((await drafts(pages)).drafts[0].publish_at, "2026-12-20T17:00:00.000Z");
       assert.match((await own(pages, "послезавтра")).error, /publish_at: дата и время выхода по Вене/);
-      assert.match((await own(pages, "2026-12-03T10:00")).error, /уже прошло/);
+      assert.match((await own(pages, "2026-12-02T10:00")).error, /уже прошло/);
       assert.match(
         (await own(pages, "2027-12-20T18:00")).error,
-        /не дальше 180 дней вперёд \(до 2027-06-0\d по Вене\)/,
+        /не дальше 180 дней вперёд \(до 2027-0[56]-\d\d по Вене\)/,
       );
       assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 1, "отказы ничего не кладут");
     });
@@ -210,13 +210,13 @@ test(
     await withGo(go, async () => {
       const a = await own(pages, "2026-12-20T18:00");
       assert.equal(a.ok, true, a.error);
-      const b = await own(pages, "2026-12-21T18:00");
+      const b = await own(pages, "2026-12-23T18:00");
       assert.equal(b.ok, true, "второй — на другой день, при лежащем первом");
       const c = await own(pages, "2026-12-20T09:00");
       assert.equal(c.ok, false);
       assert.match(c.error, /не больше 1 текстового поста в сутки: на 2026-12-20 \(по Вене\) уже стоит own-/);
       assert.equal((await drafts(pages)).counts.pending, 2);
-      // отклонённый пост день освобождает
+      // a rejected post frees the day
       const rev = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).rev;
       const id = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).id;
       await run("post_approve", await as(pages, "admin"), { id, verdict: "no", reason: "передумали", rev });
@@ -231,14 +231,14 @@ test(
   async () => {
     const { go, pages } = await stack();
     await withGo(go, async () => {
-      // 10.12 00:30 Вены = 09.12 23:30Z; 10.12 23:30 Вены = 10.12 22:30Z — разные дни по UTC, один по Вене
-      assert.equal((await own(pages, "2026-12-10T00:30")).ok, true);
-      assert.equal((await own(pages, "2026-12-10T23:30")).status ?? (await own(pages, "2026-12-10T23:30")).ok, false);
-      // 10.12 23:30 Вены = 22:30Z и 11.12 00:30 Вены = 23:30Z — один день по UTC, два по Вене
+      // 11.12 00:30 Vienna = 10.12 23:30Z; 11.12 23:30 Vienna = 11.12 22:30Z — different UTC days, one Vienna day
       assert.equal((await own(pages, "2026-12-11T00:30")).ok, true);
-      assert.equal((await own(pages, "2026-12-10T23:30")).ok, false, "10.12 занято первым постом");
-      assert.equal((await own(pages, "2026-12-11T23:30")).ok, false, "11.12 занято");
-      assert.equal((await own(pages, "2026-12-12T00:00")).ok, true);
+      assert.equal((await own(pages, "2026-12-11T23:30")).status ?? (await own(pages, "2026-12-11T23:30")).ok, false);
+      // 11.12 23:30 Vienna = 22:30Z and 12.12 00:30 Vienna = 23:30Z — one UTC day, two Vienna days
+      assert.equal((await own(pages, "2026-12-12T00:30")).ok, true);
+      assert.equal((await own(pages, "2026-12-11T23:30")).ok, false, "11.12 занято первым постом");
+      assert.equal((await own(pages, "2026-12-12T23:30")).ok, false, "12.12 занято");
+      assert.equal((await own(pages, "2026-12-13T00:00")).ok, true);
     });
   },
 );
@@ -255,13 +255,13 @@ test(
       const again = await own(pages);
       assert.equal(again.ok, false);
       assert.match(again.error, /не больше 1 текстового поста в сутки: сегодня уже own-/);
-      // сутки спустя «сразу» снова можно
-      state.now += DAY + H;
+      // a day later "now" is allowed again (two days later: "now" is not allowed on a Vienna Thursday)
+      state.now += 2 * DAY + H;
       assert.equal((await own(pages)).ok, true);
     });
     const today = await stack();
     await withGo(today.go, async () => {
-      assert.equal((await own(today.pages, "2026-12-03T21:00")).ok, true, "сегодня вечером по Вене");
+      assert.equal((await own(today.pages, "2026-12-02T21:00")).ok, true, "сегодня вечером по Вене");
       const r = await own(today.pages);
       assert.equal(r.ok, false, "стоящий на сегодня пост занимает и «сразу»");
       assert.match(r.error, /сегодня уже own-/);
@@ -269,7 +269,7 @@ test(
   },
 );
 
-// ---------- фид, статус scheduled, фид не ломается ----------
+// ---------- the feed, status scheduled, the feed does not break ----------
 
 test(
   "«да» с publish_at: пока время не пришло — статус scheduled, в фид не идёт; пришло — идёт с publish_at, версия фида та же",
@@ -340,7 +340,7 @@ test(
   },
 );
 
-// ---------- post_approve и post_text ----------
+// ---------- post_approve and post_text ----------
 
 test(
   "post_approve: publish_at только с yes; перекрывает заданное при post_own; битое — 400 и пост остаётся ждать",
@@ -351,14 +351,14 @@ test(
       const made = await own(pages, "2026-12-20T18:00");
       const { id, rev } = made.data.draft;
       const ah = await as(pages, "audience-head");
-      const no = await run("post_approve", ah, { id, verdict: "no", reason: "нет", publish_at: "2026-12-21T18:00" });
+      const no = await run("post_approve", ah, { id, verdict: "no", reason: "нет", publish_at: "2026-12-23T18:00" });
       assert.match(no.error, /назначается только вместе с verdict yes/);
       assert.match(
         (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "вчера" })).error,
         /publish_at: дата и время/,
       );
       assert.match(
-        (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "2026-12-03T10:00" })).error,
+        (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "2026-12-02T10:00" })).error,
         /уже прошло/,
       );
       assert.equal(env.DB.raw.prepare("SELECT status FROM tg_posts WHERE id = ?").get(id).status, "pending");
@@ -367,7 +367,7 @@ test(
       assert.equal(ok.data.review.publish_at, "2026-12-22T08:30:00.000Z", "перекрыло 20.12");
       assert.equal(ok.data.review.status, "scheduled");
       assert.match(ok.summary, /не раньше 2026-12-22T08:30:00.000Z/);
-      // «да» без поля берёт то, что задано при post_own
+      // "yes" without the field takes what was set at post_own
       const second = await approvedOwn(pages, "2026-12-30T10:00");
       assert.equal(
         env.DB.raw.prepare("SELECT publish_at FROM tg_posts WHERE id = ?").get(second).publish_at,
@@ -450,17 +450,17 @@ test(
     const { go, pages, state } = await stack();
     await withGo(go, async () => {
       const id = await approvedOwn(pages, "2026-12-20T18:00");
-      state.channelStatus = 500; // снимок канала недоступен — раньше это 502
+      state.channelStatus = 500; // the channel snapshot is unavailable — this used to be 502
       const r = await run("post_revoke", await as(pages, "audience-head"), { id, reason: "план сменился" });
       assert.equal(r.ok, true, r.error);
       assert.deepEqual([r.data.review.status, r.data.review.verdict], ["no", "revoked"]);
       assert.deepEqual((await feed(pages)).posts, []);
       state.now = Date.parse("2026-12-20T17:00:00Z");
       assert.deepEqual((await feed(pages)).posts, [], "время пришло, но «да» снято");
-      // у поста, чьё время пришло, снимок нужен как раньше
+      // a post whose time has come needs the snapshot as before
       state.now = T0 + H;
-      const id2 = await approvedOwn(pages, "2026-12-21T18:00");
-      state.now = Date.parse("2026-12-21T17:30:00Z");
+      const id2 = await approvedOwn(pages, "2026-12-23T18:00");
+      state.now = Date.parse("2026-12-23T17:30:00Z");
       assert.match(
         (await run("post_revoke", await as(pages, "audience-head"), { id: id2, reason: "поздно" })).error,
         /снимок канала недоступен/,
@@ -469,7 +469,7 @@ test(
   },
 );
 
-// ---------- сверка с каналом ----------
+// ---------- checking against the channel ----------
 
 test(
   "«не вышел» считается от времени выхода, а не от «да»: запланированный пост за недели вперёд не числится сбоем",
@@ -478,14 +478,14 @@ test(
     const { env, go, pages, tick } = await stack();
     await tick(T0);
     await withGo(go, async () => {
-      const id = await approvedOwn(pages, "2026-12-10T18:00"); // 17:00Z, «да» 03.12
-      const at = Date.parse("2026-12-10T17:00:00Z");
-      // снимок канала снят через неделю после «да», но до времени выхода — пост ждёт даты, а не «не вышел»
+      const id = await approvedOwn(pages, "2026-12-11T18:00"); // 17:00Z, "yes" on 02.12
+      const at = Date.parse("2026-12-11T17:00:00Z");
+      // the channel snapshot was taken a week after "yes" but before the publish time — the post waits for its date, it is not "not published"
       const early = { fetched_at: new Date(at - H).toISOString(), posts: [] };
       const fetchFn = async () => new Response(JSON.stringify(early));
       await tgPostsTick(env, { fetchFn, now: at - H, rng: first });
       assert.equal(env.DB.raw.prepare("SELECT stuck_at FROM tg_posts WHERE id = ?").get(id).stuck_at, null);
-      // после времени выхода юзербот молчит дольше STUCK_MS — теперь это «не вышел»
+      // after the publish time the userbot is silent longer than STUCK_MS — now it is "not published"
       const late = { fetched_at: new Date(at + STUCK_MS + 60_000).toISOString(), posts: [] };
       await tgPostsTick(env, {
         fetchFn: async () => new Response(JSON.stringify(late)),

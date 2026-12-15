@@ -1,6 +1,6 @@
-// Маршруты админки, которые нельзя сломать (docs/ADMIN.md, «Не ломать»; этап 0 плана рефакторинга, решение 01.12.2026): на них
-// опираются агенты (/admin/api/…), сигнал будильника (/admin/dashboard/N, /admin/dashboard/task/N), отчёты NAS и Windows
-// (PUT /admin/versions/<проект>), вход (пароль и Google) и скрипты страниц. Тест идёт с npm test при каждой сборке. Запуск: npm test.
+// Admin routes that must not break (docs/ADMIN.md, «Не ломать»): agents rely on them (/admin/api/…), so do the wake signal
+// (/admin/dashboard/N, /admin/dashboard/task/N), NAS and Windows reports (PUT /admin/versions/<project>), sign-in
+// (password and Google) and page scripts. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
@@ -165,7 +165,7 @@ test("не ломать: вход — пароль и адреса Google до �
   });
 });
 
-// ---------- этап 2: переезд страниц на /admin/<раздел>/… ----------
+// ---------- pages moved to /admin/<section>/… ----------
 import {
   SECTIONS,
   PAGES,
@@ -178,7 +178,7 @@ import {
   viewHref,
 } from "../functions/_lib/nav.mjs";
 
-/** Прежние адреса страниц для людей (два поколения: до шести разделов и шесть разделов 01.12.2026) → сегодняшние 14 страниц. */
+/** Old page addresses for people (two generations of the section map) → today's pages. */
 const OLD = [
   ["/admin/overview/", "/admin/today/"],
   ["/admin/autopost/", "/admin/content/queue/"],
@@ -204,7 +204,7 @@ const OLD = [
   ["/admin/versions/minion2-nas/", "/admin/settings/status/minion2-nas/"],
   ["/admin/pages/", "/admin/settings/site-pages/"],
   ["/admin/docs/", "/admin/team/docs/"],
-  // шесть разделов (01.12.2026) → пять (08.12.2026)
+  // six sections → five
   ["/admin/video/", "/admin/content/video/"],
   ["/admin/video/abc123/", "/admin/content/video/abc123/"],
   ["/admin/publish/queue/", "/admin/content/queue/"],

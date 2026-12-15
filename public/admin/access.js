@@ -1,7 +1,8 @@
-// «Команда» → «Команды» → «Матрица прав» (бывш. «Доступы»): удобства поверх формы матрицы (functions/_lib/access.mjs). Без скрипта страница работает: флажки
-// отправляются формой, сервер меняет только то, что отличается от показанного. Скрипт добавляет: стрелки между клетками, общий
-// переключатель вида (сразу для всех его ролей без исключений), отметку изменённых клеток, пересчёт «может, из N», поиск команды,
-// вопрос «Дать роли X право на Y?» с обязательной причиной при включении записи и переход по выбору колонки.
+// «Team» → «Commands» → «Rights matrix» (the rights matrix): conveniences over the matrix form (functions/_lib/access.mjs).
+// Without the script the page works: checkboxes are sent by the form, the server changes only what differs from what was shown.
+// The script adds: arrow keys between cells, a role-kind switch (for all its roles without exceptions at once), marks on changed
+// cells, a live «can, of N» count, command search, a «Give role X the right to Y?» question with a required reason when a write
+// right is enabled, and navigation on column choice.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
@@ -12,7 +13,7 @@
   const cellOf = (el) => el.closest("td");
   const colOf = (el) => cellOf(el).cellIndex;
 
-  // ---------- стрелки: вверх, вниз, влево, вправо по клеткам с флажками; Home и End — по строке ----------
+  // ---------- arrows: up, down, left, right over checkbox cells; Home and End along the row ----------
   grid.addEventListener("keydown", (e) => {
     const el = e.target;
     if (!(el instanceof HTMLInputElement) || el.name !== "c") return;
@@ -63,7 +64,7 @@
     }
   });
 
-  // ---------- подсказка клетки: «роль · команда · разрешено» ----------
+  // ---------- cell tooltip: «role · command · allowed» ----------
   const say = (el) => {
     el.title = `${el.getAttribute("aria-label")} · ${phrase(el.checked ? "clientAccess.allowed" : "clientAccess.denied")}`;
   };
@@ -74,14 +75,14 @@
     if (e.target.name === "c") say(e.target);
   });
 
-  // ---------- поиск команды: строки, где нет совпадения, прячутся ----------
+  // ---------- command search: rows without a match are hidden ----------
   const find = document.querySelector("[data-ac-find]");
   if (find)
     find.addEventListener("input", () => {
       const q = find.value.trim().toLowerCase();
       for (const tr of grid.querySelectorAll("tr[data-ac-row]")) tr.hidden = !!q && !tr.dataset.acRow.includes(q);
     });
-  // ---------- выбор колонки: переход сразу, без кнопки ----------
+  // ---------- column choice: navigate at once, no button ----------
   const pick = document.querySelector("[data-ac-pick]");
   if (pick) {
     pick.form.querySelector("button")?.setAttribute("hidden", "");
@@ -99,12 +100,12 @@
   function refresh() {
     const list = changed();
     for (const el of boxes()) cellOf(el).classList.toggle("ac-ch", el.checked !== el.defaultChecked);
-    // «может, из N»: «да» вне флажков страницы (data-rest) плюс отмеченные в колонке
+    // «can, of N»: the "yes" outside the page's checkboxes (data-rest) plus the checked ones in the column
     for (const td of grid.querySelectorAll(".ac-count td[data-rest]")) {
       const col = td.cellIndex;
       td.textContent = String(Number(td.dataset.rest) + boxes().filter((el) => colOf(el) === col && el.checked).length);
     }
-    // включение записи спрашивает и требует причину
+    // enabling a write right asks and requires a reason
     const grants = list.filter((el) => el.checked && el.dataset.scope === "write");
     if (reason) reason.required = grants.length > 0;
     if (ask) {
@@ -118,7 +119,7 @@
             )}${grants.length > 3 ? ` ${phrase("clientAccess.grantMore", { more: grants.length - 3 })}` : ""} ${phrase("clientAccess.reasonNeeded")}`
         : "";
     }
-    // подпись панели — после общей (admin.js называет поля): здесь счёт прав
+    // the panel caption comes after the shared one (admin.js names the fields): here the rights count
     const n = list.length;
     if (what && n)
       setTimeout(() => {
@@ -128,7 +129,7 @@
 
   form.addEventListener("change", (e) => {
     const el = e.target;
-    // переключатель вида ведёт за собой роли этого вида в той же строке, кроме исключений
+    // the role-kind switch carries the roles of that kind in the same row along, except the exceptions
     if (el.name === "c" && el.dataset.kind)
       for (const x of el.closest("tr").querySelectorAll(`input[data-of="${el.dataset.kind}"]`))
         if (!("exc" in x.dataset)) x.checked = el.checked;

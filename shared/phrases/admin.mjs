@@ -21,6 +21,7 @@ import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
 import clientBoard from "./ru/admin/clientBoard.mjs";
 import clientDocs from "./ru/admin/clientDocs.mjs";
+import clientFiles from "./ru/admin/clientFiles.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
@@ -34,6 +35,7 @@ import docs from "./ru/admin/docs.mjs";
 import connections from "./ru/admin/connections.mjs";
 import errors from "./ru/admin/errors.mjs";
 import feeds from "./ru/admin/feeds.mjs";
+import files from "./ru/admin/files.mjs";
 import fields from "./ru/admin/fields.mjs";
 import grants from "./ru/admin/grants.mjs";
 import growth from "./ru/admin/growth.mjs";
@@ -89,6 +91,7 @@ export const ADMIN = {
     clientAutopost,
     clientBoard,
     clientDocs,
+    clientFiles,
     clientLimit,
     clientMore,
     clientPlan,
@@ -103,6 +106,7 @@ export const ADMIN = {
     errors,
     feeds,
     fields,
+    files,
     grants,
     growth,
     kanban,

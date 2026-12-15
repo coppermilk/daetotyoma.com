@@ -1,4 +1,4 @@
-// Аудит №580 (задачи №602–№604): кнопка «Написать мне» везде к форме брифа, письмо — второй ссылкой; адреса почты не меньше 40px в высоту.
+// Audit: the «Написать мне» button everywhere leads to the brief form, email is the second link; email addresses at least 40px high.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

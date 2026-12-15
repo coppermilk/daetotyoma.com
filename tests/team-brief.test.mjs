@@ -1,7 +1,7 @@
-// Бриф роли вместо своего текста в каждой рутине (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они
-// специализируются по роли»; бриф — в базе, правит только Тёма, Стратег предлагает): колонка brief и история team_briefs воркера go,
-// GET/POST /api/team/<id>/brief, бриф в catchup, команды
-// role_brief и team_brief, блок «Бриф роли» в «Штате». Запуск: npm test.
+// A role brief instead of each routine's own text (one instruction for all roles, then they specialise by role; the brief is in
+// the database, only Tyoma edits, the Strategist proposes): the brief column and the team_briefs history of the go worker,
+// GET/POST /api/team/<id>/brief, the brief in catchup, the commands
+// role_brief and team_brief, the role brief block in Staff. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -10,7 +10,7 @@ import { catchup } from "../workers/go/src/catchup.mjs";
 import { run, COMMANDS } from "../functions/_lib/commands.mjs";
 import { tokenPrompt } from "../functions/_lib/team.mjs";
 import { roleBody } from "../functions/_lib/role.mjs";
-/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+/** The role card is a page (role.mjs); in tests — all tabs in a row. */
 const rolePanel = (o) => roleBody({ tab: "all", tasks: [], ...o });
 
 const GO = "https://go.test";
@@ -45,7 +45,7 @@ const callGo = async (path, init = {}) => {
   return { ok: r.status < 400, status: r.status, data: r.body };
 };
 
-test("права: бриф правят Тёма и ceo (не себе); остальные — 403; владельцу, людям и уволенным брифа нет", async () => {
+test("права: бриф правят Тёма и ceo (ceo и себе); роль — себе и прямому подчинённому; остальные — 403; владельцу, людям и уволенным брифа нет", async () => {
   const owner = { kind: "owner" };
   assert.ok(
     mayEditBrief(owner, { kind: "worker", state: "active" }) && mayEditBrief(owner, { kind: "ceo", state: "planned" }),
@@ -58,20 +58,20 @@ test("права: бриф правят Тёма и ceo (не себе); ост�
     assert.ok(!mayEditBrief(owner, target));
   assert.ok(
     mayEditBrief({ kind: "ceo", state: "active", id: "strateg" }, { id: "analyst", kind: "worker", state: "active" }) &&
-      !mayEditBrief({ kind: "ceo", state: "active", id: "strateg" }, { id: "strateg", kind: "ceo", state: "active" }) &&
+      mayEditBrief({ kind: "ceo", state: "active", id: "strateg" }, { id: "strateg", kind: "ceo", state: "active" }) &&
       !mayEditBrief(
         { kind: "ceo", state: "paused", id: "strateg" },
         { id: "analyst", kind: "worker", state: "active" },
       ),
   );
-  for (const actor of ["analyst", "architect", ""])
+  for (const actor of ["architect", ""])
     assert.equal(
       (await api("POST", "/api/team/analyst/brief", { text: "ЗОНА: x", actor_id: actor })).status,
       403,
       actor || "без роли",
     );
   assert.equal(
-    (await api("POST", "/api/team/analyst/brief", { text: "x", actor_id: "analyst" })).body.error,
+    (await api("POST", "/api/team/analyst/brief", { text: "x", actor_id: "architect" })).body.error,
     "team.brief_denied",
   );
 });
@@ -119,7 +119,7 @@ test("команды: role_brief — свой или любой роли, ист
   await api("POST", "/api/team/analyst/brief", { text: "v2", actor_id: "admin" });
   const own = await run("role_brief", { role: { id: "analyst", kind: "worker" }, callGo }, {});
   assert.equal(own.data.brief.text, "v2");
-  assert.equal(own.data.history, undefined, "роли — без истории");
+  assert.equal(own.data.history.length, 1, "роль видит историю своего брифа");
   const ceo = await run("role_brief", { role: { id: "strateg", kind: "ceo" }, callGo }, { id: "analyst" });
   assert.equal(ceo.data.brief.text, "v2", "ceo читает чужой бриф, чтобы предложить правку");
   const owner = await run("role_brief", { role: { id: "admin", kind: "owner" }, callGo }, { id: "analyst" });

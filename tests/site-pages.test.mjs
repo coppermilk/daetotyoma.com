@@ -1,5 +1,5 @@
-// Страница донатов и переключатель «показывать страницу» (задача №323): список страниц (shared/pages.mjs), команды site_pages и
-// site_page реестра, middleware Pages (functions/_middleware.js): 404 скрытой страницы, sitemap без неё, пункт меню вырезается. Запуск: npm test.
+// The donations page and the "show page" switch: the page list (shared/pages.mjs), the registry commands site_pages and
+// site_page, the Pages middleware (functions/_middleware.js): 404 for a hidden page, the sitemap without it, the menu item cut out. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -54,7 +54,7 @@ test("меню — пять пунктов, страницы раздела — 
     assert.ok(known.has(m.href), `${m.href} есть в списке страниц`);
     assert.ok(m.section.includes(m.href));
   }
-  // каждая страница, убранная из меню, достижима: вкладкой раздела или из подвала
+  // every page removed from the menu is reachable: as a section tab or from the footer
   for (const [section, tabs] of Object.entries(TABS)) {
     assert.ok(
       MENU.some((m) => m.href === section),

@@ -74,6 +74,9 @@
   включить Google Picker API и Google Drive API → «Credentials» → «Create credentials» → «API key», ограничения — HTTP referrer
   `https://daetotyoma.com/*` и API Google Picker; в том же клиенте OAuth — источник JavaScript `https://daetotyoma.com`; ключ —
   `npx wrangler secret put GOOGLE_PICKER_KEY` в `workers/social`. Откат: убрать блок `[[r2_buckets]]` и передеплоить; очередь в KV не мешает.
+- **Файлы переписки** (№647): binding R2 `FILES` в `workers/go` → бакет `daetotyoma-files` — вложения к заметкам, срок хранения 90 дней после удаления.
+  Бакет создаётся один раз до деплоя воркера go: `npx wrangler r2 bucket create daetotyoma-files` (иначе деплой go упадёт). Без привязки команды
+  файлов отвечают `files.storage_missing`. Откат: убрать блок `[[r2_buckets]]` и передеплоить; таблица `files` в D1 безвредна.
 
 ## Границы доверия: привязки, ключ сборки, переключатели
 
@@ -83,7 +86,7 @@
 1. **Точки входа** `Internal` у обоих воркеров — в коде (`workers/go/src/internal.mjs`, `workers/social/src/main.mjs`), выезжают
    обычным деплоем. Без них привязку объявить нельзя: Cloudflare не свяжет сервис с точкой входа, которой у него ещё нет.
 2. **Привязки воркеров друг к другу** — блоки `[[services]]` в их `wrangler.toml` (`GO_API` у social, `SOCIAL_API` у go, `entrypoint =
-   "Internal"`); деплой — слиянием в `main`.
+"Internal"`); деплой — слиянием в `main`.
 3. **Привязки сайта** `GO_API` и `SOCIAL_API` — в настройках проекта Pages (Settings → Bindings → Service binding) или файлом настроек
    Pages, скачанным командой `wrangler pages download config`: написанный руками файл стёр бы переменные, которых в нём нет.
    Привязка действует с новой выкладки, не сразу. Каким путём сайт ходит сейчас, показывает поле `transport` команды `versions`
@@ -133,12 +136,12 @@
 `.github/workflows/ci.yml` идёт на каждом PR и на `main`. Четыре задания и итоговое `ci` — его требует защита ветки `main`
 (Settings → Branches → `main` → Require status checks → `ci`); без зелёного `ci` PR не сливается. Секретов заданиям не нужно.
 
-| Задание | Что проверяет |
-| --- | --- |
-| `test` | `npm test` |
-| `types` | `npm run check` (`astro check`), `npm run typecheck` (`tsc` с `checkJs` по `shared/`, реестру команд и всему, что они импортируют; `tsconfig.check.json`) и `npm run format:check` (код отформатирован Prettier) |
-| `build` | `npm run build` с `BUILD_OFFLINE=1`: сборка без сети на снимке `data/truth.json`, затем `truth-check` и `charset-check`; после сборки `git diff --exit-code` — сборка не меняет отслеживаемые файлы |
-| `bundle` | оба воркера (`wrangler deploy --dry-run`) и функции Pages (`wrangler pages functions build`) собираются; версия wrangler закреплена в workflow, ничего не деплоится |
+| Задание  | Что проверяет                                                                                                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test`   | `npm test`                                                                                                                                                                                                       |
+| `types`  | `npm run check` (`astro check`), `npm run typecheck` (`tsc` с `checkJs` по `shared/`, реестру команд и всему, что они импортируют; `tsconfig.check.json`) и `npm run format:check` (код отформатирован Prettier) |
+| `build`  | `npm run build` с `BUILD_OFFLINE=1`: сборка без сети на снимке `data/truth.json`, затем `truth-check` и `charset-check`; после сборки `git diff --exit-code` — сборка не меняет отслеживаемые файлы              |
+| `bundle` | оба воркера (`wrangler deploy --dry-run`) и функции Pages (`wrangler pages functions build`) собираются; версия wrangler закреплена в workflow, ничего не деплоится                                              |
 
 Зелёные галочки сборок Cloudflare у PR — это не тесты: они говорят только, что предпросмотр собрался. Локально то же самое:
 `npm test && npm run check && npm run typecheck && npm run format:check && BUILD_OFFLINE=1 npm run build`.
@@ -164,24 +167,24 @@ MCP SDK (`@modelcontextprotocol/*`) идёт отдельным PR и прове
 
 ## Проверка после деплоя
 
-| Адрес | Что должно быть |
-| --- | --- |
-| `https://daetotyoma.com/content/` | короткие видео из TikTok, Instagram и YouTube |
-| `https://link.daetotyoma.com/` | страница «Ссылки» без редиректа |
-| `https://social.daetotyoma.com/status` | JSON со статусами сетей (не страница 404 сокращателя) |
-| `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/` | редирект на сайт и в канал |
-| `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>` | один и тот же ролик (второе — wildcard) |
-| `https://go.daetotyoma.com/net-takoy` | обычная 404 сайта |
-| `https://daetotyoma.com/admin/` | без пароля 401; с паролем — переход на первый экран, «Контент-план» (`/admin/content/plan/`) |
-| `https://daetotyoma.com/admin/analytics/growth/` | подписчики и приросты по сетям |
-| `https://daetotyoma.com/dashboard` | 404: публичной доски нет |
-| `https://daetotyoma.com/admin/team/board/` | «Команда» → «Доска»: без пароля 401, с паролем — доска-канбан; «Штат» (граф ролей) — `/admin/team/staff/` |
-| `https://daetotyoma.com/admin/settings/connections/` | «Подключения»: у TikTok, YouTube, Instagram «ок»; цепочки «откуда берётся» — `/admin/settings/connections/sources/`: у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля) |
-| `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)» | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот |
-| `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Состояние» в админке сверяет их с отчётами NAS и Windows |
-| `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json` | текст и JSON с теми же цифрами, что на главной |
-| `npm run charset:live` (из корня репозитория) | «ок»: карта сайта, все её страницы, текстовые файлы `public/` и эндпоинты `src/pages/*.<ext>.ts` — тип с `charset=utf-8`, тело в UTF-8. Выход 1 — список адресов; запускавший пишет `version_report` (сайт, `event=error`, первая строка списка) |
-| `https://daetotyoma.com/media-kit/` | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
+| Адрес                                                                               | Что должно быть                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `https://daetotyoma.com/content/`                                                   | короткие видео из TikTok, Instagram и YouTube                                                                                                                                                                                                                          |
+| `https://link.daetotyoma.com/`                                                      | страница «Ссылки» без редиректа                                                                                                                                                                                                                                        |
+| `https://social.daetotyoma.com/status`                                              | JSON со статусами сетей (не страница 404 сокращателя)                                                                                                                                                                                                                  |
+| `https://go.daetotyoma.com/` и `https://telegram.daetotyoma.com/`                   | редирект на сайт и в канал                                                                                                                                                                                                                                             |
+| `https://tiktok.daetotyoma.com/<код>` и `https://podcast.daetotyoma.com/<код>`      | один и тот же ролик (второе — wildcard)                                                                                                                                                                                                                                |
+| `https://go.daetotyoma.com/net-takoy`                                               | обычная 404 сайта                                                                                                                                                                                                                                                      |
+| `https://daetotyoma.com/admin/`                                                     | без пароля 401; с паролем — переход на первый экран, «Контент-план» (`/admin/content/plan/`)                                                                                                                                                                           |
+| `https://daetotyoma.com/admin/analytics/growth/`                                    | подписчики и приросты по сетям                                                                                                                                                                                                                                         |
+| `https://daetotyoma.com/dashboard`                                                  | 404: публичной доски нет                                                                                                                                                                                                                                               |
+| `https://daetotyoma.com/admin/team/board/`                                          | «Команда» → «Доска»: без пароля 401, с паролем — доска-канбан; «Штат» (граф ролей) — `/admin/team/staff/`                                                                                                                                                              |
+| `https://daetotyoma.com/admin/settings/connections/`                                | «Подключения»: у TikTok, YouTube, Instagram «ок»; цепочки «откуда берётся» — `/admin/settings/connections/sources/`: у постов и роликов ненулевые числа, у бэкапа ссылок — число ссылок (0 значит, сборка шла без пароля)                                              |
+| `https://daetotyoma.com/admin/analytics/site/` → «Сеть (Cloudflare)»                | визитов по Web Analytics больше нуля; если 0 и есть предупреждение про `CF_SITE_TAG` — тег воркера go не тот                                                                                                                                                           |
+| `https://daetotyoma.com/version.json`, `social.…/version.json`, `go.…/version.json` | коммит и время сборки каждой части; «Состояние» в админке сверяет их с отчётами NAS и Windows                                                                                                                                                                          |
+| `https://daetotyoma.com/llms.txt`, `/media-kit.json`, `/truth.json`                 | текст и JSON с теми же цифрами, что на главной                                                                                                                                                                                                                         |
+| `npm run charset:live` (из корня репозитория)                                       | «ок»: карта сайта, все её страницы, текстовые файлы `public/` и эндпоинты `src/pages/*.<ext>.ts` — тип с `charset=utf-8`, тело в UTF-8. Выход 1 — список адресов; запускавший пишет `version_report` (сайт, `event=error`, первая строка списка)                       |
+| `https://daetotyoma.com/media-kit/`                                                 | медиакит по-английски на один экран: те же числа, что в `/media-kit.json` (`src/lib/mediakit.ts` → `mediaKit()`), без русского меню и подвала сайта (сверху «← daetotyoma.com», подвал по-английски), под числами — сети со ссылками на профили; Ctrl+P — один лист A4 |
 
 ## Поиск: Search Console и Вебмастер
 

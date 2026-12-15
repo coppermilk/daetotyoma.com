@@ -1,5 +1,5 @@
-// Единый источник истины (shared/metrics.mjs): одни формулы для воркера фидов (сырой TikTok), сборки сайта и админки.
-// Фикстура tests/fixtures/feeds.json — по три ролика на сеть из фидов 20.11.2026. Запуск: npm test.
+// The single source of truth (shared/metrics.mjs): the same formulas for the feeds worker (raw TikTok), the site build and the admin.
+// The fixture tests/fixtures/feeds.json — three videos per network from the feeds. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -201,7 +201,7 @@ test("форматирование: честное округление, одн�
   assert.equal(fmtStat(11292635), "11,3 млн");
   assert.equal(fmtStat(394400), "394 тыс.");
   assert.equal(fmtStat(null), "—");
-  // английский вариант для «In English» на «Коллаборациях»: те же правила округления
+  // the English variant for In English on Collaborations: the same rounding rules
   assert.equal(fmtStatEn(6580465), "6.6M");
   assert.equal(fmtStatEn(11292635), "11.3M");
   assert.equal(fmtStatEn(2000000), "2M");
@@ -226,7 +226,7 @@ test("истина либо полная, либо прошлая: сеть бе
   assert.deepEqual(incomplete(degraded, null), { missing: [], degraded: [] }, "без снимка сравнивать не с чем");
 });
 
-// ---------- структура: цифры читаются только из truth, формулы живут только в shared/metrics.mjs ----------
+// ---------- structure: numbers are read only from truth, formulas live only in shared/metrics.mjs ----------
 import path from "node:path";
 const ROOT = path.resolve(new URL("..", import.meta.url).pathname);
 const walk = (dir, re, out = []) => {
@@ -252,9 +252,9 @@ test("структура: охваты и старые форматеры (reach
 });
 
 test("структура: поля подписчиков фидов читает только shared/metrics.mjs", () => {
-  // channel.subscribers, user.followers, follower_count сырого TikTok — показ или сумма подписчиков мимо truth запрещены
-  // (truth.ts лишь собирает запасной фид YouTube в форме фида; youtube.ts и feeds.ts — загрузчики и типы;
-  // follower_count в growth.mjs — метрика инсайтов Instagram «новые подписчики по дням», не подписчики сети)
+  // channel.subscribers, user.followers, raw TikTok follower_count — showing or summing followers bypassing truth is forbidden
+  // (truth.ts only assembles the fallback YouTube feed in feed form; youtube.ts and feeds.ts are loaders and types;
+  // follower_count in growth.mjs is the Instagram insights metric "new followers by day", not the network's followers)
   assert.deepEqual(
     offenders(/\.subscribers\b|user\??\.followers\b/, [
       "src/lib/youtube.ts",
@@ -268,9 +268,9 @@ test("структура: поля подписчиков фидов читае�
     offenders(/follower_count/, ["src/lib/feeds.ts", "functions/_lib/growth.mjs", "scripts/fetch-feeds.mjs"]),
     [],
   );
-  // channel.views YouTube — другая величина (просмотры канала), на сайте и в админке не используется
+  // YouTube channel.views is a different quantity (channel views), not used on the site or in the admin
   assert.deepEqual(offenders(/channel\??\.views\b/, ["src/lib/youtube.ts"]), []);
-  // вторая реализация форматера — тоже вторая истина
+  // a second formatter implementation is a second truth too
   assert.deepEqual(offenders(/function (fmtStat|fmtStatEn|fmtViews|formatViews)\b/), []);
 });
 
@@ -285,7 +285,7 @@ test("структура: ручные данные без чисел аудит
     videos.videos.every((v) => !("views" in v)),
     "data/videos.json без просмотров — их даёт фид (truth.videos.featured)",
   );
-  // data/audience.json импортируют только фабрика фактов и JSON админки (упоминания в комментариях и подсказках не в счёт)
+  // data/audience.json is imported only by the facts factory and the admin JSON (mentions in comments and hints do not count)
   assert.deepEqual(
     offenders(/import [^;]*data\/audience\.json/, ["src/lib/data.ts", "src/pages/admin/audience.json.ts"]),
     [],

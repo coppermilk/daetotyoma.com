@@ -4,9 +4,9 @@ import Player from './Player.astro';
 import PhotoSlot from './PhotoSlot.astro';
 import type { Video } from '../lib/data';
 /**
- * Кейс коллаборации как у magicbymikaila.com/collaborations: слева подпись между двойными линиями
- * («Партнёр — проект» и пара предложений), справа вертикальный ролик (плеер TikTok) или фото. Без ролика и фото
- * кейс идёт одной подписью по центру — пустых слотов на «Коллаборациях» нет (решение Тёмы 23.11.2026).
+ * A collaboration case as on magicbymikaila.com/collaborations: on the left a caption between double lines
+ * («Partner — project» and a couple of sentences), on the right a vertical video (TikTok player) or a photo. Without a video
+ * or photo the case is a single centered caption — no empty slots on «Collaborations».
  */
 interface Props { title: string; video?: Video | null; src?: string | null; alt?: string; position?: string }
 const { title, video = null, src = null, alt, position } = Astro.props;
