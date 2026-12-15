@@ -1,39 +1,41 @@
-// Единый источник истины для цифр (решение Тёмы 20.11.2026): ОДНА формула каждой метрики — здесь, и только здесь. Этот модуль без
-// зависимостей импортируют воркер фидов (точки истории и /status), сборка сайта (src/lib/truth.ts → страницы, llms.txt, медиакит,
-// JSON-LD, /truth.json, /admin/data.json), функции админки и тесты. Формулы работают и над сырым фидом воркера (TikTok Display API:
-// follower_count, view_count, create_time), и над нормализованным src/data/<сеть>.json (followers, views, created_at).
+// The single source of truth for numbers: ONE formula per metric — here and only here. This dependency-free module is imported
+// by the feed worker (history points and /status), the site build (src/lib/truth.ts → pages, llms.txt, the media kit, JSON-LD,
+// /truth.json, /admin/data.json), the admin functions and tests. The formulas work both on the worker's raw feed (TikTok
+// Display API: follower_count, view_count, create_time) and on the normalized src/data/<network>.json (followers, views,
+// created_at).
 //
-// Определения:
-//  - подписчики сети — поле подписчиков её фида; «всего» — сумма по всем сетям, где они есть (TikTok, YouTube, Instagram,
-//    Telegram, Pinterest — решение Тёмы «телеграм учитывай»);
-//  - просмотры «за всё время» — сумма просмотров всех роликов фида (channel.views YouTube не используется: это другая величина);
-//    у Telegram просмотры постов в сумму не идут (это не ролики);
-//  - «за 365 дней» — ролики, вышедшие за последние 365 дней от момента расчёта: их просмотры, лайки, репосты, комментарии и число;
-//  - форматирование для людей — fmtStat: 6 580 465 → «6,6 млн», 30 750 → «31 тыс.» (округление, а не отбрасывание дроби).
+// Definitions:
+//  - a network's followers — the followers field of its feed; "total" — the sum over all networks that have it (TikTok,
+//    YouTube, Instagram, Telegram, Pinterest — Telegram counts);
+//  - "all time" views — the sum of views of all videos in the feed (YouTube channel.views is not used: it is a different
+//    quantity); Telegram post views are not added (they are not videos);
+//  - "last 365 days" — videos released in the last 365 days from the moment of computation: their views, likes, shares,
+//    comments and count;
+//  - formatting for people — fmtStat: 6 580 465 → «6,6 млн», 30 750 → «31 тыс.» (rounding, not truncating the fraction).
 import { FEED_NETWORKS } from "./networks.mjs";
 import * as i18n from "./i18n.mjs";
 
-/** Сети с лентой — из справочника сетей (shared/networks.mjs): по ним считаются подписчики и просмотры. */
+/** Networks with a feed — from the network directory (shared/networks.mjs): followers and views are counted over them. */
 export const NETWORKS = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, { name: n.name, kind: n.kind }]));
 export const NETWORK_IDS = Object.keys(NETWORKS);
 
 /**
- * Флаг (одно место): входят ли видео-просмотры пинов Pinterest (stats.video_views, окно 90 дней до stats.as_of) в просмотры —
- * скетча (/admin/videos.json → by.pinterest.views), сети и всей истины. Включён: решение Тёмы 26.11.2026 (docs/DECISIONS.md) —
- * аналитика Pinterest входит в общую аналитику сайта. Показы (impressions), сохранения и клики в просмотры не идут никогда —
- * они отдельным полем истины (pinterestStats → truth.pinterest).
+ * The flag (one place): whether Pinterest pin video views (stats.video_views, a 90-day window before stats.as_of) count as
+ * views — of the sketch (/admin/videos.json → by.pinterest.views), the network and the whole truth. On (docs/DECISIONS.md):
+ * Pinterest analytics are part of the site's overall analytics. Impressions, saves and clicks never count as views — they are
+ * a separate truth field (pinterestStats → truth.pinterest).
  */
 export const PINTEREST_VIEWS = true;
 
-/** Видео-просмотры пина для сумм просмотров: при выключенном флаге — null (в суммы не идут). */
+/** A pin's video views for view sums: with the flag off — null (not added to sums). */
 export const pinViews = (pin, on = PINTEREST_VIEWS) => (on ? num(pin?.stats?.video_views) : null);
 
 const PIN_D90 = ["impressions", "saves", "clicks", "outbound_clicks", "video_views"];
 const PIN_LIFE = ["impressions", "saves", "clicks", "outbound_clicks", "reactions", "comments"];
 /**
- * Охват Pinterest отдельно от просмотров: суммы по всем пинам всех досок — d90 (stats: окно 90 дней до as_of, у каждого пина своя
- * дата замера; from/to — самая ранняя и поздняя) и lifetime (за всё время, без видео-просмотров). pins — у скольких пинов цифры
- * есть; null — фида нет или ни у одного пина цифр нет.
+ * Pinterest reach separately from views: sums over all pins of all boards — d90 (stats: a 90-day window before as_of, each pin
+ * with its own measurement date; from/to — the earliest and latest) and lifetime (all time, without video views). pins — how
+ * many pins have numbers; null — no feed or no pin has numbers.
  */
 export function pinterestStats(feed) {
   const pins = (feed?.boards || []).flatMap((b) => b.pins || []);
@@ -54,17 +56,18 @@ export function pinterestStats(feed) {
   const to = dates[dates.length - 1] ?? null;
   return {
     total_pins: pins.length,
-    // окно — 90 дней до самого свежего замера: from = to − 90 дней (раньше from был самым ранним замером пина, и окно выглядело как «день—день»)
+    // the window is 90 days before the latest measurement: from = to − 90 days (not the earliest pin measurement, which made the
+    // window look like "day—day")
     d90: d90 ? { period: "90d", days: 90, from: to ? shiftDay(to, -90) : null, to, ...d90 } : null,
     lifetime: lifetime ? { period: "lifetime", ...lifetime } : null,
   };
 }
 export const YEAR_MS = 365 * 86_400_000;
 /**
- * Медиана просмотров скетча за год — одно определение для «Сегодня» и «Видео» админки (план упрощения 08.12.2026, шаг 5: было
- * 24,3 тыс. у 82 скетчей на одной странице и 24,8 тыс. у 80 на другой). Считаются короткие ролики (kind "short") с датой выхода за
- * 365 дней до asOf; asOf — момент сборки данных (generated_at выгрузки), а не «сейчас»: иначе число зависит от часа открытия.
- * rows — строки скетчей { kind, published, views }. Возвращает { median, count }; скетчей нет — median null.
+ * Yearly median of sketch views — one definition for the admin «Сегодня» and «Видео» (otherwise two pages showed different
+ * medians over different sketch counts). Counted over short videos (kind "short") released within 365 days before asOf; asOf
+ * is the moment the data was built (the export's generated_at), not "now": otherwise the number depends on the hour of
+ * opening. rows — sketch rows { kind, published, views }. Returns { median, count }; no sketches — median null.
  */
 export function yearMedian(rows, asOf = Date.now()) {
   const since = asOf - YEAR_MS;
@@ -81,7 +84,7 @@ export function yearMedian(rows, asOf = Date.now()) {
   return { median, count: list.length };
 }
 
-/** Дата «ГГГГ-ММ-ДД» (или ISO-время) со сдвигом на days дней — «ГГГГ-ММ-ДД». */
+/** A "YYYY-MM-DD" date (or an ISO time) shifted by `days` days — "YYYY-MM-DD". */
 function shiftDay(iso, days) {
   const t = Date.parse(String(iso).slice(0, 10));
   return Number.isNaN(t) ? null : new Date(t + days * 86_400_000).toISOString().slice(0, 10);
@@ -91,12 +94,12 @@ const num = (v) => (v == null || v === "" || Number.isNaN(+v) ? null : +v);
 const sum = (list, f) => list.reduce((s, x) => s + (num(f(x)) ?? 0), 0);
 const isoOf = (v) => {
   if (v == null || v === "") return null;
-  if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v).toISOString(); // TikTok create_time — секунды
+  if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v).toISOString(); // TikTok create_time is in seconds
   const t = Date.parse(v);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 };
 
-/** Ролики (у Telegram — посты) фида в единой форме: { id, views, likes, comments, shares, at }. */
+/** A feed's videos (posts for Telegram) in one shape: { id, views, likes, comments, shares, at }. */
 export function itemsOf(net, feed) {
   if (!feed) return [];
   if (net === "tiktok")
@@ -160,9 +163,9 @@ export function itemsOf(net, feed) {
 }
 
 /**
- * Просмотры одного скетча суммарно по сетям (ролики-примеры «Коллабораций», data/videos.json → collabs): ids — { tiktok, youtube,
- * instagram }, у Instagram — шорткод из адреса рилса или id. by — только сети, где ролик нашёлся с просмотрами; total — их сумма,
- * null — ни в одной сети не нашёлся.
+ * Views of one sketch summed across networks (the «Коллаборации» example videos, data/videos.json → collabs): ids — { tiktok,
+ * youtube, instagram }, for Instagram the shortcode from the reel address or the id. by — only networks where the video was
+ * found with views; total — their sum, null — found on no network.
  */
 export function sketchViews(ids, feeds) {
   const by = {};
@@ -177,7 +180,7 @@ export function sketchViews(ids, feeds) {
   return { total: nets.length ? nets.reduce((s, n) => s + by[n], 0) : null, by };
 }
 
-/** Подписчики сети из её фида (null — в фиде нет). */
+/** A network's followers from its feed (null — not in the feed). */
 export function followersOf(net, feed) {
   if (!feed) return null;
   if (net === "youtube") return num(feed.channel?.subscribers);
@@ -185,14 +188,14 @@ export function followersOf(net, feed) {
   return num(feed.user?.followers ?? feed.user?.follower_count);
 }
 
-/** Просмотры за всё время — сумма просмотров роликов фида; у сети без роликов или без просмотров — null. */
+/** All-time views — the sum of the feed's video views; a network without videos or views — null. */
 export function viewsAllTime(net, feed) {
   if (!feed || NETWORKS[net]?.kind !== "video") return null;
   const items = itemsOf(net, feed);
   return items.some((i) => i.views != null) ? sum(items, (i) => i.views) : null;
 }
 
-/** За 365 дней: ролики, вышедшие не раньше now − 365 дней — число, просмотры, лайки, репосты, комментарии. */
+/** Last 365 days: videos released no earlier than now − 365 days — count, views, likes, shares, comments. */
 export function yearOf(net, feed, now = Date.now()) {
   if (!feed || NETWORKS[net]?.kind !== "video") return null;
   const since = now - YEAR_MS;
@@ -206,14 +209,14 @@ export function yearOf(net, feed, now = Date.now()) {
   };
 }
 
-/** Точка истории воркера на день: n — подписчики, v — просмотры за всё время (те же формулы, что на сайте). */
+/** The worker's history point for a day: n — followers, v — all-time views (the same formulas as on the site). */
 export const historyPoint = (net, feed) => ({ n: followersOf(net, feed), v: viewsAllTime(net, feed) });
 
 /**
- * Сильные цифры, спрятанные в суммах (план «как ИИ найдёт Тёму», п. 4): просмотры на один ролик и вовлечённость за 365 дней.
- * views_per_video — просмотры роликов, вышедших за 365 дней, на число этих роликов (целое); engagement_rate — (лайки + репосты +
- * комментарии) этих же роликов к их просмотрам, в процентах с одним знаком; сеть, не отдающая метрику, даёт ноль, так что число
- * не завышено. Нет роликов или просмотров — null.
+ * Strong numbers hidden in the sums: views per video and engagement over the last 365 days.
+ * views_per_video — views of videos released in the last 365 days divided by their count (an integer); engagement_rate —
+ * (likes + shares + comments) of the same videos over their views, as a percentage with one decimal; a network that does not
+ * return a metric contributes zero, so the number is not inflated. No videos or views — null.
  */
 export function deriveOf(views, engagement) {
   const videos = num(engagement?.videos),
@@ -227,8 +230,8 @@ export function deriveOf(views, engagement) {
 }
 
 /**
- * Сводка по всем фидам: feeds — { tiktok, youtube, instagram, pinterest, telegram } (null, если фида нет).
- * followers.by и views.by — только сети с данными; as_of — самый старый fetched_at среди учтённых фидов.
+ * Summary over all feeds: feeds — { tiktok, youtube, instagram, pinterest, telegram } (null if a feed is missing).
+ * followers.by and views.by — only networks with data; as_of — the oldest fetched_at among the counted feeds.
  */
 export function summarize(feeds, now = Date.now()) {
   const followersBy = {},
@@ -244,7 +247,7 @@ export function summarize(feeds, now = Date.now()) {
       v = viewsAllTime(net, feed),
       y = yearOf(net, feed, now);
     const items = itemsOf(net, feed);
-    if (f == null && v == null && !items.length) continue; // пустой фид (сеть не подключена)
+    if (f == null && v == null && !items.length) continue; // an empty feed (the network is not connected)
     sources.push({
       net,
       name: NETWORKS[net].name,
@@ -282,9 +285,10 @@ export function summarize(feeds, now = Date.now()) {
 }
 
 /**
- * Чего не хватает сборке против снимка прошлой истины (решение «истина либо полная, либо прошлая»): missing — сети снимка, которых
- * в фидах нет; degraded — сети есть, но без просмотров, хотя в снимке просмотры были (Instagram без insights). В обоих случаях
- * истина берётся из снимка целиком с пометкой stale, а не проседает до оставшихся сетей.
+ * What the build lacks compared with the last truth snapshot (the truth is either complete or past): missing — snapshot
+ * networks absent from the feeds; degraded — networks present but without views, although the snapshot had views (Instagram
+ * without insights). In both cases the whole truth is taken from the snapshot, marked stale, rather than sagging to the
+ * remaining networks.
  */
 export function incomplete(summary, snapshot) {
   if (!snapshot) return { missing: [], degraded: [] };
@@ -296,7 +300,7 @@ export function incomplete(summary, snapshot) {
   return { missing, degraded };
 }
 
-/** Словами — как считается каждая цифра (для truth.json, llms.txt и медиакита). */
+/** In words — how each number is computed (for truth.json, llms.txt and the media kit). */
 export const DEFINITIONS = {
   followers:
     "сумма подписчиков по сетям из их фидов: TikTok, YouTube, Instagram, Telegram (и Pinterest, когда подключён)",
@@ -312,32 +316,32 @@ export const DEFINITIONS = {
   demographics: "ручной снимок TikTok Studio с датой: возраст, пол, источники просмотров",
 };
 
-// ---------- форматирование для людей (одно на сайт, документы и проверку) ----------
+// ---------- formatting for people (one for the site, documents and the check) ----------
 // The formatting itself lives in shared/i18n.mjs and takes a locale; these names stay as thin wrappers so that every number
 // still enters the pages through this module (rule 2 of AGENTS.md: one source for the figures and their formatting).
 
 /**
- * 6 580 465 → «6,6 млн», 30 750 → «31 тыс.», 940 → «940»: честное округление (не отбрасывание дроби); locale — язык страницы.
+ * 6 580 465 → «6,6 млн», 30 750 → «31 тыс.», 940 → «940»: honest rounding (not truncating the fraction); locale — the page's language.
  * @param {unknown} n
  * @param {unknown} [locale]
  */
 export const fmtStat = (n, locale) => i18n.fmtStat(n, locale);
-/** То же для блока «In English»: 6 580 465 → «6.6M», 30 750 → «31K». @param {unknown} n */
+/** The same for the "In English" block: 6 580 465 → "6.6M", 30 750 → "31K". @param {unknown} n */
 export const fmtStatEn = (n) => i18n.fmtStat(n, "en");
-/** То же для /de/: 6 580 465 → «6,6 Mio.», 30 750 → «31 Tsd.». @param {unknown} n */
+/** The same for /de/: 6 580 465 → "6,6 Mio.", 30 750 → "31 Tsd.". @param {unknown} n */
 export const fmtStatDe = (n) => i18n.fmtStat(n, "de");
 /**
- * Русское число с существительным: 1 ролик, 2 ролика, 5 роликов, 21 ролик, 322 ролика (forms — [один, два, пять]).
+ * A Russian number with its noun: 1 ролик, 2 ролика, 5 роликов, 21 ролик, 322 ролика (forms — [one, two, five]).
  * @param {unknown} n
  * @param {readonly string[]} forms
  */
 export const pluralRu = (n, forms) => i18n.plural(n, forms, "ru");
-/** 12,6 → «12,6%» (процент уже в процентах, одна десятая). @param {unknown} p @param {unknown} [locale] */
+/** 12,6 → "12,6%" (the value is already a percentage, one decimal). @param {unknown} p @param {unknown} [locale] */
 export const fmtPercent = (p, locale) => i18n.fmtPercent(p, locale);
-/** То же с точкой: 12.6 → «12.6%». @param {unknown} p */
+/** The same with a dot: 12.6 → "12.6%". @param {unknown} p */
 export const fmtPercentEn = (p) => i18n.fmtPercent(p, "en");
 /**
- * 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — подписи просмотров у роликов (одна десятая).
+ * 537 600 → «537,6 тыс.», 66 000 → «66 тыс.», 1 200 000 → «1,2 млн» — view captions of videos (one decimal).
  * @param {unknown} n
  * @param {unknown} [locale]
  */

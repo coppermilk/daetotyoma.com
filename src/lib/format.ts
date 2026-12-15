@@ -1,5 +1,5 @@
-/** Форматы чисел — из единого источника истины (shared/metrics.mjs): fmtStat — «6,6 млн», «31 тыс.» (честное округление) для цифр
- *  аудитории; formatViews — «537,6 тыс.» с одной десятой для подписей просмотров у роликов. */
+/** Number formats come from the single source of truth (shared/metrics.mjs): fmtStat — «6,6 млн», «31 тыс.» (honest rounding)
+ *  for audience numbers; formatViews — «537,6 тыс.» with one decimal for view captions of videos. */
 export { fmtStat, fmtPercent, fmtViews as formatViews } from "../../shared/metrics.mjs";
 import { DEFAULT_LOCALE, dayParts, fmtDay, fmtList, fmtMonthYear, type Locale } from "../../shared/i18n.mjs";
 import { phrases, fill } from "../i18n";
@@ -17,7 +17,7 @@ export function kitDay(year: number | string, month: number, day: number, locale
   return fill(words.date, { day, month: words.months[month - 1], year });
 }
 
-/** Из строки источника «… снято 17.11.2026» → «ноябрь 2026» для кикера «Кто смотрит» — на языке страницы. */
+/** From the source line «… снято 17.11.2026» → «ноябрь 2026» for the «Кто смотрит» kicker — in the page's language. */
 export function statsMonth(source: string, locale: Locale = DEFAULT_LOCALE): string {
   const m = source.match(/(\d{2})\.(\d{2})\.(\d{4})/);
   if (!m) return "";
@@ -26,8 +26,8 @@ export function statsMonth(source: string, locale: Locale = DEFAULT_LOCALE): str
 }
 
 /**
- * ISO-дата → «5 ноября 2026» · "5 Nov 2026" — день на языке страницы. Чей это день — решает часовой пояс сайта (TIME_ZONE в
- * shared/i18n.mjs, Вена): тот же, по которому считает админка; своего пояса у страниц нет.
+ * ISO date → «5 ноября 2026» · "5 Nov 2026" — the day in the page's language. Which day it is is decided by the site's time
+ * zone (TIME_ZONE in shared/i18n.mjs, Vienna), the same one the admin counts in; pages have no zone of their own.
  */
 export function formatDate(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   const d = new Date(iso);
@@ -38,7 +38,7 @@ export function formatDate(iso: string, locale: Locale = DEFAULT_LOCALE): string
 }
 
 /**
- * Names in a row with the "and" of the page's language: «TikTok, YouTube и Instagram» · "TikTok, YouTube and Instagram".
+ * Names in a row with the "and" of the page's language: "TikTok, YouTube и Instagram" · "TikTok, YouTube and Instagram".
  * Russian asks Intl; another language keeps its "and" in the `kit` catalog, the way its approved pages write a list.
  */
 export function formatList(names: readonly string[], locale: Locale = DEFAULT_LOCALE): string {

@@ -5,13 +5,14 @@ import path from "node:path";
 import { links } from "./data";
 
 /**
- * Видео с канала YouTube для «Контента» (/content/): длинные — три самых популярных, Shorts — в общий топ коротких видео
- * (src/lib/shorts.ts); подписчики и просмотры — в единый источник истины (src/lib/truth.ts). Источники, при сборке, по порядку:
- *  - фид воркера social.daetotyoma.com (`src/data/youtube.json`, пишет scripts/fetch-feeds.mjs в prebuild): все видео
- *    канала с просмотрами и длительностью, подписчики канала — ключ API не нужен;
- *  - иначе RSS плейлиста (15 последних видео с просмотрами), запасной вариант — фид всех загрузок.
- * Id канала — из data/links.json, из кэша или со страницы канала по хендлу. Удачный ответ кэшируется в data/youtube.json;
- * без сети берётся кэш; без канала и кэша блок на странице не показывается.
+ * YouTube channel videos for «Контент» (/content/): long ones — the three most popular, Shorts — into the common top of short
+ * videos (src/lib/shorts.ts); followers and views — into the single source of truth (src/lib/truth.ts). Sources, at build
+ * time, in order:
+ *  - the social.daetotyoma.com worker feed (`src/data/youtube.json`, written by scripts/fetch-feeds.mjs in prebuild): all
+ *    channel videos with views and duration, channel followers — no API key needed;
+ *  - otherwise the playlist RSS (the last 15 videos with views), falling back to the all-uploads feed.
+ * The channel id comes from data/links.json, the cache or the channel page by handle. A successful answer is cached in
+ * data/youtube.json; without network the cache is used; without a channel and a cache the block is not shown.
  */
 export interface YtVideo {
   id: string;
@@ -20,8 +21,8 @@ export interface YtVideo {
   views: number | null;
   url: string;
   thumbnail: string;
-  seconds?: number | null; // длительность, когда источник её отдаёт (воркер, API) — нужна для склейки копий в src/lib/shorts.ts
-  likes?: number | null; // лайки и комментарии — только от воркера и API (для админки)
+  seconds?: number | null; // duration, when the source returns it (worker, API) — needed to merge copies in src/lib/shorts.ts
+  likes?: number | null; // likes and comments — only from the worker and the API (for the admin)
   comments?: number | null;
 }
 
@@ -39,9 +40,9 @@ interface Cache {
   shorts?: YtVideo[];
 }
 
-/** Фид YouTube от воркера social.daetotyoma.com: src/data/youtube.json (в .gitignore), пишет scripts/fetch-feeds.mjs. */
+/** The YouTube feed from the social.daetotyoma.com worker: src/data/youtube.json (in .gitignore), written by scripts/fetch-feeds.mjs. */
 export interface WorkerYouTube {
-  history?: HistoryPoint[]; // подписчики по дням (пишет воркер social)
+  history?: HistoryPoint[]; // followers by day (written by the social worker)
   fetched_at: string | null;
   channel: {
     id?: string;
@@ -64,9 +65,9 @@ export interface WorkerYouTube {
     comments?: number | null;
   }[];
 }
-type Kind = "long" | "shorts"; // длинные видео (плейлист UULF…) или Shorts (UUSH…)
+type Kind = "long" | "shorts"; // long videos (playlist UULF…) or Shorts (UUSH…)
 
-// Сборка запускается из корня проекта, поэтому кэш ищем от process.cwd(): import.meta.url у собранного файла указывает в dist/
+// The build runs from the project root, so the cache is looked up from process.cwd(): a built file's import.meta.url points into dist/
 const CACHE = path.join(process.cwd(), "data", "youtube.json");
 const WORKER_FEED = path.join(process.cwd(), "src", "data", "youtube.json");
 const TIMEOUT = 10_000;
@@ -80,13 +81,13 @@ const decode = (s: string) =>
     .replace(/&amp;/g, "&")
     .trim();
 
-/** Разбор Atom-фида YouTube без зависимостей. */
+/** Dependency-free YouTube Atom feed parsing. */
 function parseFeed(xml: string): YtVideo[] {
   const out: YtVideo[] = [];
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
     const e = m[1];
     const id = e.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1];
-    if (!id || !/^[\w-]{11}$/.test(id)) continue; // id YouTube — ровно 11 символов [A-Za-z0-9_-]
+    if (!id || !/^[\w-]{11}$/.test(id)) continue; // a YouTube id is exactly 11 characters [A-Za-z0-9_-]
     out.push({
       id,
       title: decode(e.match(/<title>([^<]*)<\/title>/)?.[1] ?? ""),
@@ -101,7 +102,7 @@ function parseFeed(xml: string): YtVideo[] {
 
 const num = (v: unknown): number | null => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
-/** Фид воркера, если шаг сборки его положил и он не пустой (для /admin/ и loadKind). */
+/** The worker feed, if the build step put it there and it is not empty (for /admin/ and loadKind). */
 export function workerFeed(): WorkerYouTube | null {
   try {
     const feed = JSON.parse(fs.readFileSync(WORKER_FEED, "utf8")) as WorkerYouTube;
@@ -111,9 +112,9 @@ export function workerFeed(): WorkerYouTube | null {
   }
 }
 
-/** Статистика канала из кэша (пишется, когда сборка шла через воркер или API). */
+/** Channel statistics from the cache (written when the build went through the worker or the API). */
 
-/** Всё, что известно о канале из кэша data/youtube.json (запасной фид для src/lib/truth.ts, когда воркер не ответил). */
+/** Everything known about the channel from the data/youtube.json cache (the fallback feed for src/lib/truth.ts when the worker did not answer). */
 export function cachedYouTube(): {
   channel: YtChannel | null;
   videos: YtVideo[];
@@ -124,7 +125,7 @@ export function cachedYouTube(): {
   return { channel: c.channel ?? null, videos: c.videos ?? [], shorts: c.shorts ?? [], fetched: c.fetched ?? null };
 }
 
-/** Id канала из HTML его страницы (youtube.com/@хендл). */
+/** Channel id from its page HTML (youtube.com/@handle). */
 function parseChannelId(html: string): string {
   return (
     html.match(/"channelId":"(UC[\w-]{22})"/)?.[1] ??
@@ -157,7 +158,7 @@ function writeCache(data: Cache) {
 const configuredUrl = (links.youtube?.url || "").trim();
 const configuredId = (links.youtube?.channel_id || "").trim();
 
-/** Адрес канала для кнопки «Канал на YouTube». */
+/** Channel address for the «Канал на YouTube» button. */
 export const youtubeUrl = configuredUrl || (configuredId ? `https://www.youtube.com/channel/${configuredId}` : "");
 
 async function resolveChannelId(): Promise<string> {
@@ -182,16 +183,16 @@ async function resolveChannelId(): Promise<string> {
 }
 
 const memo: Partial<Record<Kind, Promise<YtVideo[]>>> = {};
-/** Какой путь дал видео в этой сборке: фид воркера, RSS или кэш data/youtube.json (раздел «Фиды» админки). */
+/** Which path gave the videos in this build: the worker feed, RSS or the data/youtube.json cache (the admin «Фиды» section). */
 export type YtSource = "worker" | "rss" | "cache";
 let usedSource: YtSource | null = null;
 export const youtubeSource = (): YtSource | null => usedSource;
 
-/** Самые просматриваемые сверху; без цифр просмотров — в конце, в порядке фида (новые первыми). */
+/** Most viewed first; without view numbers — at the end, in feed order (newest first). */
 const topByViews = (videos: YtVideo[], limit: number) =>
   [...videos].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, limit);
 
-/** Все видео одного вида: фид воркера, иначе RSS (15 последних), иначе кэш. Результат кэшируется в data/youtube.json. */
+/** All videos of one kind: the worker feed, else RSS (the last 15), else the cache. The result is cached in data/youtube.json. */
 function loadKind(kind: Kind): Promise<YtVideo[]> {
   memo[kind] ??= (async () => {
     const key = kind === "long" ? "videos" : "shorts";
@@ -258,17 +259,17 @@ function loadKind(kind: Kind): Promise<YtVideo[]> {
   return memo[kind]!;
 }
 
-/** Самые популярные длинные видео для блока «Длинные видео». */
+/** The most popular long videos for the «Длинные видео» block. */
 export async function fetchLongVideos(limit = 3): Promise<YtVideo[]> {
   return topByViews(await loadKind("long"), limit);
 }
 
-/** Все известные длинные видео (для подсчёта охватов). */
+/** All known long videos (for counting reach). */
 export function fetchLongAll(): Promise<YtVideo[]> {
   return loadKind("long");
 }
 
-/** Все известные Shorts (для общего топа коротких видео, см. src/lib/shorts.ts). Без канала — пусто. */
+/** All known Shorts (for the common top of short videos, see src/lib/shorts.ts). No channel — empty. */
 export function fetchShorts(): Promise<YtVideo[]> {
   return loadKind("shorts");
 }

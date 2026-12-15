@@ -5,14 +5,14 @@ import { loadTikTok, loadInstagram, loadPinterest } from "./feeds";
 import { workerFeed } from "./youtube";
 
 /**
- * Трекинг исходящих ссылок сайта (решение Тёмы «в самом сайте трекинг по ссылкам»): ссылка на соцсеть или на ролик ведёт
- * через сокращатель — telegram.daetotyoma.com, youtube.daetotyoma.com/jt5ukdv (одна конвенция: слово впереди говорит, куда ведёт;
- * у профиля слово и есть адрес; никаких хвостов ?s= — решение Тёмы «тут должна быть сокращённая ссылка»).
- * Переход мгновенный, а в разделе «Ссылки» админки видно, с какой страницы сайта куда уходят (срез «Метка размещения»):
- * страницу сокращатель узнаёт по referrer (link.daetotyoma.com → links, /contact/ → contact, главная → home).
- * Профили: имена из PROFILES воркера go (wrangler.toml; те же адреса, что здесь, в data/links.json) — заводятся сами при первом
- * переходе. Ролики: хешевое имя из id, если ролик есть в фидах сборки (иначе сокращатель его не узнает — тогда адрес как есть).
- * Клиентского JS для этого не нужно; почта (mailto:) не трекается.
+ * Tracking of the site's outbound links: a link to a social network or a video goes through the shortener —
+ * telegram.daetotyoma.com, youtube.daetotyoma.com/jt5ukdv (one convention: the leading word says where it leads; for a profile
+ * the word is the whole address; no ?s= tails — it must be a short link).
+ * The redirect is instant, and the admin «Ссылки» section shows which site page sends people where (the «Метка размещения»
+ * slice): the shortener learns the page from the referrer (link.daetotyoma.com → links, /contact/ → contact, home → home).
+ * Profiles: names from the go worker's PROFILES (wrangler.toml; the same addresses as here, in data/links.json) — created on the
+ * first click. Videos: a hash name from the id if the video is in the build's feeds (otherwise the shortener would not know it —
+ * then the address stays as is). No client JS is needed for this; email (mailto:) is not tracked.
  */
 const norm = (u: string) =>
   u
@@ -36,7 +36,7 @@ const profileByUrl = new Map(
 );
 
 let known: Set<string> | null = null;
-/** Ролики, которые есть в фидах сборки: только для них хешевое имя точно разрешится у сокращателя. */
+/** Videos present in the build's feeds: only for them is the hash name sure to resolve at the shortener. */
 function knownSources(): Set<string> {
   if (known) return known;
   known = new Set<string>();
@@ -47,8 +47,8 @@ function knownSources(): Set<string> {
   return known;
 }
 
-/** Адрес для href: через сокращатель, если это профиль или известный ролик; иначе как есть. Без хвоста ?s=: откуда нажали,
- *  сокращатель узнаёт по referrer, поэтому у ссылок из track() стоит referrerpolicy={REFERRER}. */
+/** Address for href: through the shortener if it is a profile or a known video; otherwise as is. No ?s= tail: the shortener
+ *  learns where the click came from by the referrer, so links from track() carry referrerpolicy={REFERRER}. */
 export function track(url: string | null | undefined): string {
   if (!url || !/^https?:\/\//i.test(url)) return url ?? "";
   const profile = profileByUrl.get(norm(url));
@@ -58,6 +58,6 @@ export function track(url: string | null | undefined): string {
   return url;
 }
 
-/** Политика referrer для ссылок через сокращатель: полный адрес страницы уходит только на наш же воркер (та же зона daetotyoma.com);
- *  общая политика сайта strict-origin-when-cross-origin оставила бы ему один домен, и метка размещения потерялась бы. */
+/** Referrer policy for links through the shortener: the full page address goes only to our own worker (the same daetotyoma.com
+ *  zone); the site-wide strict-origin-when-cross-origin would leave it only the domain, and the placement tag would be lost. */
 export const REFERRER = "no-referrer-when-downgrade" as const;

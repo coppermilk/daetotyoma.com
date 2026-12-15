@@ -1,12 +1,13 @@
 /**
- * Короткие ссылки go.daetotyoma.com для админки: воркер go заводит ссылку на каждый ролик из фидов (поле source —
- * «сеть:id»). При сборке, если задан DASHBOARD_PASSWORD (пароль админки, воркер go его принимает), берём список со статистикой и показываем у каждого видео его короткие ссылки с переходами. Иначе — ничего.
+ * go.daetotyoma.com short links for the admin: the go worker creates a link for every video from the feeds (the source field —
+ * "network:id"). At build time, if DASHBOARD_PASSWORD is set (the admin password, the go worker accepts it), we take the list
+ * with statistics and show each video's short links with clicks. Otherwise — nothing.
  */
 import { buildAuth } from "../../scripts/build-auth.mjs";
 import { createHash } from "node:crypto";
 import { SITE_URL, GO_URL, LINK_DOMAIN } from "../../shared/site.mjs";
 
-// Адреса и домен ссылок — из одного места (shared/site.mjs ← data/links.json); переменных сборки для них нет
+// Addresses and the link domain come from one place (shared/site.mjs ← data/links.json); there are no build variables for them
 export { SITE_URL, GO_URL, LINK_DOMAIN };
 
 export interface GoLink {
@@ -22,19 +23,20 @@ export interface GoLink {
   created_at: string;
 }
 
-const HASH_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // 31 знак, без 0, 1, i, l, o — тот же, что в воркере go
+const HASH_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // 31 characters, no 0, 1, i, l, o — the same as in the go worker
 
 /**
- * Имя ссылки на ролик — чистая функция от «сеть:id»: папка сети и 7 знаков SHA-256 (та же формула, что shortHash в воркере go:
- * первые len байт хеша, каждый — знак алфавита по модулю 31). tiktok:7709914477419924758 → tiktok/k7mqz4x. Не зависит ни от
- * названия, ни от даты, ни от базы: при любой пересборке и после любого переименования ролика выходит тем же (docs/ANNOUNCE.md).
+ * A video link name is a pure function of "network:id": the network folder and 7 characters of SHA-256 (the same formula as
+ * shortHash in the go worker: the first len bytes of the hash, each one an alphabet character modulo 31).
+ * tiktok:7709914477419924758 → tiktok/k7mqz4x. Depends on neither title, date nor database: it comes out the same on any
+ * rebuild and after any rename of the video (docs/ANNOUNCE.md).
  */
 export function hashName(source: string, len = 7): string {
   const bytes = createHash("sha256").update(source, "utf8").digest();
   return `${source.split(":")[0]}/${Array.from(bytes.subarray(0, len), (b) => HASH_ALPHABET[b % 31]).join("")}`;
 }
 
-/** «сеть:id» по адресу ролика (как parseTarget в воркере go); null — чужой адрес (сайт, канал, QR). */
+/** "network:id" from a video address (like parseTarget in the go worker); null — a foreign address (site, channel, QR). */
 export function sourceOfUrl(raw: string): string | null {
   try {
     const u = new URL(raw);
@@ -54,26 +56,26 @@ export function sourceOfUrl(raw: string): string | null {
       return `instagram:${m[1]}`;
     if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && (m = path.match(/^\/pin\/(\d{6,})/))) return `pinterest:${m[1]}`;
   } catch {
-    /* не адрес */
+    /* not an address */
   }
   return null;
 }
 
 const BASE = GO_URL;
 
-/** Адрес профиля по той же конвенции: слово и есть адрес — telegram.daetotyoma.com/ (корень поддомена ведёт на профиль). */
+/** A profile address by the same convention: the word is the address — telegram.daetotyoma.com/ (the subdomain root leads to the profile). */
 export const profileLink = (name: string): string => `https://${name}.${LINK_DOMAIN}/`;
 
 /**
- * Публичный адрес ссылки на ролик: tiktok.daetotyoma.com/n23x885. Важен только код: сокращатель принимает любое слово впереди
- * и любой поддомен (решение Тёмы), слово лишь говорит, куда ведёт.
+ * Public address of a video link: tiktok.daetotyoma.com/n23x885. Only the code matters: the shortener accepts any leading word
+ * and any subdomain; the word only says where it leads.
  */
 export function videoLink(source: string): string {
   const [net, code] = hashName(source).split("/");
   return `https://${net}.${LINK_DOMAIN}/${code}`;
 }
 
-/** Имя ссылки в базе сокращателя (tiktok/n23x885) по любому публичному виду адреса; null — не похоже на нашу ссылку. */
+/** The link name in the shortener's database (tiktok/n23x885) from any public form of the address; null — does not look like our link. */
 export function slugOfShort(url: string): string | null {
   try {
     const u = new URL(url);
@@ -81,13 +83,13 @@ export function slugOfShort(url: string): string | null {
     const path = u.pathname.replace(/^\/+|\/+$/g, "");
     const sub = host.endsWith(`.${LINK_DOMAIN}`) ? host.slice(0, -LINK_DOMAIN.length - 1) : "";
     if (/^[a-z]+\/[a-z0-9]{6,12}$/.test(path)) return path;
-    if (sub && sub !== "go" && path === "") return sub; // профиль: telegram.daetotyoma.com/ → имя telegram
+    if (sub && sub !== "go" && path === "") return sub; // profile: telegram.daetotyoma.com/ → name telegram
     if (sub && sub !== "go" && /^[a-z0-9]{6,12}$/.test(path)) return `${sub}/${path}`;
-    if (sub && sub !== "go" && /^[a-z0-9]{4}$/.test(path)) return `${sub}-${path}`; // чужой адрес: amazon.daetotyoma.com/e3cs → amazon-e3cs
+    if (sub && sub !== "go" && /^[a-z0-9]{4}$/.test(path)) return `${sub}-${path}`; // foreign address: amazon.daetotyoma.com/e3cs → amazon-e3cs
     if (/^[a-z]+\/[a-z0-9]{4}$/.test(path)) return path.replace("/", "-");
     if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(path)) return path;
   } catch {
-    /* не адрес */
+    /* not an address */
   }
   return null;
 }
@@ -99,7 +101,7 @@ interface GoList {
 }
 let listMemo: Promise<GoList> | null = null;
 
-/** Список ссылок воркера go (один запрос за сборку): ссылки и выданные читаемые имена роликов. Нет ответа — пусто. */
+/** The go worker's link list (one request per build): links and the readable video names issued. No answer — empty. */
 function goList(): Promise<GoList> {
   listMemo ??= (async () => {
     if (!AUTH) return { links: [], names: {} };
@@ -122,29 +124,30 @@ function goList(): Promise<GoList> {
   return listMemo;
 }
 
-/** Все короткие ссылки: для снимка /admin/links.json и для карты по источникам. */
+/** All short links: for the /admin/links.json snapshot and the map by source. */
 export const allShortLinks = (): Promise<GoLink[]> => goList().then((l) => l.links);
 
 /**
- * Читаемые имена роликов (№321): Map(source → имя). Имена выдаёт и хранит воркер go (link_names) — сборка их не считает, поэтому
- * адрес в посте не меняется от правки подписи или удаления ролика. Нет ответа воркера — пусто, ссылки остаются хешевыми.
+ * Readable video names: Map(source → name). The go worker issues and stores the names (link_names) — the build does not compute
+ * them, so the address in a post does not change when a caption is edited or a video deleted. No answer from the worker —
+ * empty, links stay hashed.
  */
 export const videoNames = async (): Promise<Map<string, string>> => new Map(Object.entries((await goList()).names));
 
-/** Адрес ролика для постов: читаемое имя от воркера go (tiktok.daetotyoma.com/chernyy-pidzhak), если оно выдано, иначе хешевый код. */
+/** A video address for posts: the readable name from the go worker (tiktok.daetotyoma.com/chernyy-pidzhak) if issued, else the hash code. */
 export async function readableVideoLink(source: string): Promise<string> {
   const name = (await videoNames()).get(source);
   return name ? `https://${source.split(":")[0]}.${LINK_DOMAIN}/${name}` : videoLink(source);
 }
 
-/** Ссылки по источнику («tiktok:7689…», «youtube:abc», «instagram:Df7f…», «pinterest:1010…»). */
+/** Links by source ("tiktok:7689…", "youtube:abc", "instagram:Df7f…", "pinterest:1010…"). */
 export async function shortLinks(): Promise<Map<string, GoLink>> {
   const map = new Map<string, GoLink>();
   for (const l of await allShortLinks()) if (l.source) map.set(l.source, l);
   return map;
 }
 
-/** Все ссылки на каждый ролик — основная хешевая и свои имена — по адресу, куда ведут; основная первой. */
+/** All links to each video — the main hashed one and custom names — by target address; the main one first. */
 export async function linksByVideo(): Promise<Map<string, GoLink[]>> {
   const map = new Map<string, GoLink[]>();
   for (const l of await allShortLinks()) {
@@ -156,7 +159,7 @@ export async function linksByVideo(): Promise<Map<string, GoLink[]>> {
   return map;
 }
 
-/** Ключ источника, как его считает воркер go: «сеть:id»; у Instagram id — код из адреса (reel/<код>/), а не числовой id медиа. */
+/** The source key as the go worker computes it: "network:id"; for Instagram the id is the code from the address (reel/<code>/), not the numeric media id. */
 export function sourceKey(platform: string, id: string, url: string): string {
   if (platform === "instagram") {
     const code = url.match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1];

@@ -1,16 +1,18 @@
-// Читаемое имя ссылки на ролик (решение Тёмы 01.12.2026, задача №321): tiktok.daetotyoma.com/chernyy-pidzhak вместо
-// tiktok.daetotyoma.com/jb4nw3g. Сеть — поддомен («куда»), имя — транслит названия скетча. Хешевый код остаётся основным
-// именем ссылки в базе: переходы по обоим адресам пишутся на него, счёт общий.
+// A readable name for a video link: tiktok.daetotyoma.com/chernyy-pidzhak instead of tiktok.daetotyoma.com/jb4nw3g. The network
+// is the subdomain ("where"), the name is the transliterated sketch title. The hash code stays the link's main name in the
+// database: clicks on both addresses are written to it, the count is shared.
 //
-// Здесь только формула: она ПРЕДЛАГАЕТ имя новому ролику. Выданное имя закрепляет воркер go в своей базе (link_names) и больше
-// не меняет: адрес из поста канала живёт годами, а подпись правят, ролики удаляют, фид бывает пустым (приёмка №321).
-// Правило: первая фраза названия без #тегов, @ников и адресов → слова без служебных из STOP → транслит → 1–3 слова,
-// до BASE_MAX знаков, через дефис. Имя занято (в базе или другим новым роликом той же сети) — добавляется следующее слово
-// названия (до 40 знаков), цифры не добавляются; слов не хватило даже со служебными — у ролика нет читаемого имени, работает хешевый код.
+// Only the formula lives here: it SUGGESTS a name for a new video. The go worker fixes a given name in its database
+// (link_names) and never changes it again: an address in a channel post lives for years, while captions get edited, videos
+// get deleted and the feed is sometimes empty.
+// Rule: the title's first sentence without #tags, @handles and addresses → words minus the stop words in STOP → transliteration
+// → 1–3 words, up to BASE_MAX characters, hyphenated. If the name is taken (in the database or by another new video of the
+// same network), the next title word is added (up to 40 characters); digits are never added; if there are not enough words
+// even with stop words, the video has no readable name and the hash code is used.
 
 const BASE_MAX = 24;
 const NAME_MAX = 40;
-/** Публичный вид имени: латиница через дефис, без цифр — так его не спутать с хешевым кодом (в коде почти всегда есть цифры). */
+/** Public form of a name: hyphenated Latin, no digits — so it cannot be confused with a hash code (codes almost always have digits). */
 export const NAME_RE = /^[a-z]+(?:-[a-z]+){0,7}$/;
 
 const TRANSLIT = {
@@ -52,7 +54,7 @@ const TRANSLIT = {
   є: "ye",
   ґ: "g",
 };
-// Служебные слова и частые глаголы-зачины («Продаю чёрный пиджак» → chernyy-pidzhak): в имени они ничего не говорят.
+// Stop words and common opening verbs («Продаю чёрный пиджак» → chernyy-pidzhak): they say nothing in a name.
 const STOP = new Set(
   `а и но да или же ли бы не ни то как так что это этот эта эти тот та те вот ну уже ещё еще всё все весь вся
 очень просто только тоже даже почти когда если пока чтобы потому где куда кто чей
@@ -62,7 +64,7 @@ const STOP = new Set(
 будет могу можно надо нужно знаешь знаю смотри давай когда-то the a an of to in on and or is are`.split(/\s+/),
 );
 
-/** Транслит одного слова (уже в нижнем регистре); null — слово не из букв кириллицы и латиницы. */
+/** Transliteration of one word (already lowercase); null — the word is not made of Cyrillic and Latin letters. */
 export function translit(word) {
   let out = "";
   for (const ch of word) {
@@ -82,7 +84,7 @@ const clean = (s) =>
     .map((l) => l.trim())
     .find(Boolean) || "";
 
-/** Слова названия по порядку в латинице: { words, base } — base — сколько слов дала первая фраза. */
+/** Title words in order, in Latin: { words, base } — base is how many words the first sentence gave. */
 function titleWords(title, keepStop = false) {
   const line = clean(title).toLowerCase();
   const words = [];
@@ -104,13 +106,13 @@ function titleWords(title, keepStop = false) {
 }
 
 /**
- * Имена-кандидаты ролика по порядку предпочтения: сначала основа (1–3 слова первой фразы, до 24 знаков), потом основа
- * плюс следующие слова названия по одному (до 40 знаков). Первое название, давшее слова, — из titles по порядку
- * (у TikTok подпись бывает из одних #тегов — тогда берётся описание). Пустой список — читаемого имени нет.
+ * Candidate names of a video in order of preference: first the base (1–3 words of the first sentence, up to 24 characters),
+ * then the base plus the next title words one by one (up to 40 characters). The first title that yields words, from `titles`
+ * in order (a TikTok caption is sometimes only #tags — then the description is used). An empty list — no readable name.
  */
 export function nameCandidates(...titles) {
-  // Название из одних служебных слов («я ещё думаю») тоже получает имя, но только если ни в одном названии нет слов получше:
-  // случайный код людям не показываем (№539), хотя имя из служебных слов говорит мало.
+  // A title made only of stop words («я ещё думаю») gets a name too, but only if no title has better words:
+  // a random code is not shown to people, even though a name of stop words says little.
   for (const keepStop of [false, true])
     for (const title of titles) {
       const { words, base } = titleWords(title, keepStop);
@@ -130,10 +132,10 @@ export function nameCandidates(...titles) {
 }
 
 /**
- * Имена роликов: Map(source → имя). items — [{ source: «сеть:id», titles: [строка…], published }]; fixed — уже выданные имена
- * (Map source → имя, из базы воркера): они не меняются и заняты навсегда, даже если ролика больше нет в фиде. Новые ролики
- * получают имена по очереди публикации (раньше вышедший выбирает первым, при равной дате — по source); имена уникальны
- * внутри сети (поддомен — часть адреса).
+ * Video names: Map(source → name). items — [{ source: "network:id", titles: [string…], published }]; fixed — names already given
+ * (Map source → name, from the worker's database): they never change and stay taken forever, even if the video is no longer in
+ * the feed. New videos get names in publishing order (the earlier one chooses first, on an equal date — by source); names are
+ * unique within a network (the subdomain is part of the address).
  */
 export function assignNames(items, fixed = new Map()) {
   const names = new Map(fixed);

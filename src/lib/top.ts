@@ -2,12 +2,12 @@ import type { Platform, Short } from "./shorts";
 import type { Pin, PinBoard } from "./feeds";
 
 /**
- * Чистая часть топа коротких видео «Контента» (без чтения фидов и JSON — её проверяет tests/shorts-top.test.mjs):
- * ключ названия, подклейка пина Pinterest к скетчу (то же правило у «Постов» — src/lib/announce.ts) и отбор топа.
- * Правила и настройки — data/platforms.json → shorts, docs/ANNOUNCE.md.
+ * The pure part of the «Контент» short video top (no reading of feeds or JSON — tests/shorts-top.test.mjs checks it):
+ * the title key, attaching a Pinterest pin to a sketch (the same rule as «Посты» — src/lib/announce.ts) and picking the top.
+ * Rules and settings — data/platforms.json → shorts, docs/ANNOUNCE.md.
  */
 
-/** Ключ названия: без тегов, упоминаний, эмодзи и знаков, в нижнем регистре, ё = е. */
+/** Title key: without tags, mentions, emoji and punctuation, lowercase, ё = е. */
 export function titleKey(title: string): string {
   return (title || "")
     .toLowerCase()
@@ -22,8 +22,8 @@ export function titleKey(title: string): string {
 const DAY = 86_400_000;
 
 /**
- * Пины по ключу названия: пин — копия скетча, если ключ названия совпадает, а дата в пределах dedupe_days от публикации
- * скетча (ближайший по дате). Ключи короче 4 знаков не клеятся.
+ * Pins by title key: a pin is a copy of a sketch if the title key matches and its date is within dedupe_days of the sketch's
+ * upload (the nearest by date). Keys shorter than 4 characters are not matched.
  */
 export function pinMatcher(
   boards: PinBoard[],
@@ -52,7 +52,7 @@ export function pinMatcher(
   };
 }
 
-/** Скетч, к которому подклеен пин, и почему (поле sketch у пина в /admin/data.json и by.pinterest.match в /admin/videos.json). */
+/** The sketch a pin is attached to, and why (the pin's sketch field in /admin/data.json and by.pinterest.match in /admin/videos.json). */
 export interface PinSketch {
   key: string;
   title: string;
@@ -62,10 +62,10 @@ export interface PinSketch {
 }
 
 /**
- * Пин → скетч по тому же правилу, что pinMatcher (название + время): для каждого скетча берётся ближайший по дате пин с тем же
- * ключом названия в пределах dedupeDays; пин, который достался двум скетчам, остаётся у ближайшего. sketch — скетч и причина
- * совпадения (ключ, разница в днях, окно); null — не подклеен, тогда reason говорит почему (короткое название, нет скетча с
- * таким названием или дата дальше окна).
+ * Pin → sketch by the same rule as pinMatcher (title + time): for each sketch, the nearest-dated pin with the same title key
+ * within dedupeDays is taken; a pin claimed by two sketches stays with the nearest. sketch — the sketch and the match reason
+ * (key, difference in days, window); null — not attached, and reason says why (short title, no sketch with that title, or a
+ * date outside the window).
  */
 export function pinSketches(
   boards: PinBoard[],
@@ -123,7 +123,7 @@ export function pinSketches(
   return out;
 }
 
-/** Самая ранняя публикация среди копий скетча — от неё подклеивается пин (как у «Постов»). */
+/** The earliest upload among a sketch's copies — the pin is attached relative to it (as in «Посты»). */
 export const firstPublished = (s: Short): string | null =>
   [s, ...s.copies]
     .map((c) => c.published)
@@ -131,8 +131,9 @@ export const firstPublished = (s: Short): string | null =>
     .sort()[0] ?? null;
 
 /**
- * Пин в формате записи топа: без просмотров (их у пинов нет). Пин-видео (video) «Контент» показывает официальным виджетом
- * пина в кадре ровно его размера (Player.astro, решение Тёмы 26.11), пин-картинку — карточкой 9:16 с обложкой (cover) и ссылкой (PinCard.astro).
+ * A pin in the top entry format: without views (pins have none). «Контент» shows a video pin (video) with the official pin
+ * widget in a frame of exactly its size (Player.astro), an image pin as a 9:16 card with a cover (cover) and a link
+ * (PinCard.astro).
  */
 export function pinShort(pin: Pin): Short {
   return {
@@ -160,17 +161,18 @@ export function pinShort(pin: Pin): Short {
   };
 }
 
-/** Число пина для топа: видео-просмотры за окно аналитики (stats.days, 90 дней), без них — показы; null — цифр нет. */
+/** A pin's number for the top: video views over the analytics window (stats.days, 90 days), else impressions; null — no numbers. */
 export const pinScore = (p: Pin): number | null => p.stats?.video_views ?? p.stats?.impressions ?? null;
 
 /**
- * Какой пин представляет Pinterest в топе: среди пинов-видео (а если видео нет — среди всех) сначала с обложкой на сайте, затем
- * по числу pinScore (видео-просмотры, без них — показы за 90 дней из аналитики воркера), а у пинов без цифр — самый свежий created_at.
+ * Which pin represents Pinterest in the top: among video pins (or all pins if there are no videos), first those with a cover on
+ * the site, then by pinScore (video views, else impressions over 90 days from the worker's analytics), and among pins without
+ * numbers — the newest created_at.
  */
 export function choosePin(boards: PinBoard[]): Pin | null {
   const all = boards.flatMap((b) => b.pins);
   const videos = all.filter((p) => p.is_video);
-  // Пин с обложкой на сайте (fetch-feeds скачал картинку) — раньше пина без неё: карточке без обложки нечего показать
+  // A pin with a cover on the site (fetch-feeds downloaded the image) beats one without: a card without a cover has nothing to show
   const best = (list: Pin[]) =>
     [...list].sort(
       (a, b) =>
@@ -191,19 +193,20 @@ export interface TopConfig {
   dedupe_days?: number;
 }
 export interface TopItem {
-  item: Short; // что показываем (плеер)
-  pin: string | null; // id пина Pinterest, если Pinterest представлен ссылкой у этого скетча
+  item: Short; // what is shown (the player)
+  pin: string | null; // Pinterest pin id, if Pinterest is represented by a link on this sketch
 }
 
 /**
- * Топ по одному скетчу, самые популярные первыми. unique — скетчи (лучшая копия + copies) по убыванию score, platforms —
- * сети с роликами. Pinterest (pins, если фид есть) — после правил сетей с просмотрами: см. комментарий у шага ниже.
+ * The top, one entry per sketch, most popular first. unique — sketches (best copy + copies) by descending score, platforms —
+ * networks with videos. Pinterest (pins, if there is a feed) comes after the rules for networks with views: see the comment at
+ * that step below.
  */
 export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, pins: PinBoard[] = []): TopItem[] {
   const limit = cfg.limit;
-  // Если у скетча есть почти такая же сильная копия в сети, которой в топе пока меньше, показываем её — так другие сети
-  // видны, но слабые ролики не проходят
-  type Choice = { anchor: Short; pick: Short; pin: string | null }; // anchor — лучшая копия (по ней место), pick — что показываем
+  // If a sketch has an almost equally strong copy on a network with fewer places in the top so far, show that one — so other
+  // networks are visible, but weak videos do not get in
+  type Choice = { anchor: Short; pick: Short; pin: string | null }; // anchor — the best copy (it sets the place), pick — what is shown
   const choices: Choice[] = [];
   const shown: Partial<Record<Platform, number>> = {};
   const count = (p: Platform) => shown[p] ?? 0;
@@ -241,8 +244,8 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
     return false;
   };
 
-  // Минимум одно место каждой сети, но только сильным роликом: если сети в топе нет, а её лучший ещё не показанный ролик
-  // не слабее min_one_share от последнего места, он вытесняет с конца ролик сети, у которой мест больше одного
+  // At least one place per network, but only for a strong video: if a network is absent from the top and its best unshown video
+  // is at least min_one_share of the last place, it pushes out from the end a video of a network with more than one place
   if (cfg.min_one_per_network && limit > 0 && choices.length >= limit) {
     const floor = (cfg.min_one_share ?? 0.25) * choices[choices.length - 1].anchor.views;
     const taken = new Set(choices.map((c) => c.anchor));
@@ -265,12 +268,11 @@ export function pickTop(unique: Short[], platforms: Platform[], cfg: TopConfig, 
     choices.sort((x, y) => y.anchor.score - x.anchor.score || y.anchor.views - x.anchor.views);
   }
 
-  // Pinterest: просмотры пинов — аналитика за 90 дней, а не за всё время, как у сетей, поэтому min_one_share к нему неприменимо.
-  // Пин выбирает choosePin (пин-видео с наибольшим числом, без цифр — самый свежий) среди пинов, чей скетч не в топе, и он занимает
-  // последнее место сети, у которой мест больше одного (или свободное, если топ не полон). Все пины — копии скетчей из топа —
-  // отдельного места нет: Pinterest представлен ссылкой у скетча лучшего пина.
-  // Своё место — пину, чей скетч ещё не в топе (choosePin среди них: на «Контенте» пин-видео — виджет Pinterest, решение Тёмы
-  // 26.11, №157); только если все пины — копии скетчей из топа, Pinterest — ссылкой у лучшего из них.
+  // Pinterest: pin views are 90-day analytics, not all-time like the networks', so min_one_share does not apply to it.
+  // choosePin picks a pin (the video pin with the highest number, without numbers — the newest) among pins whose sketch is not
+  // in the top, and it takes the last place of a network with more than one place (or a free one if the top is not full; on
+  // «Контент» a video pin is the Pinterest widget). If all pins are copies of sketches in the top, there is no separate place:
+  // Pinterest is represented by a link on the best pin's sketch.
   if (cfg.min_one_per_network && limit > 0 && pins.some((b) => b.pins.length)) {
     const match = pinMatcher(pins, cfg.dedupe_days ?? 14);
     const hosted = new Set(choices.map((c) => match(c.anchor.key, firstPublished(c.anchor))?.id).filter(Boolean));

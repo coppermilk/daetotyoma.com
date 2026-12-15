@@ -1,14 +1,15 @@
-// Справочник сетей — один список на все экраны и воркеры (план рефакторинга админки, этап 3; раньше списков было три: 8 сетей
-// в автопостинге, 9 в «Подключениях», 5 в «Обзоре» и «Фидах»). Отсюда берут: формулы метрик (shared/metrics.mjs — сети с лентой),
-// «Подключения» (shared/connections.mjs — все сети по порядку), очередь публикаций (воркер social и форма — сети с publish),
-// страницы «Сегодня», «Рост», «Источники данных». Новая сеть — строка здесь; состояние (подключена ли, срок входа) — команда
-// connections, которая накладывает на этот список живой статус воркера.
+// The network directory — one list for every screen and worker. Read by: metric formulas (shared/metrics.mjs — networks with a
+// feed), «Подключения» (shared/connections.mjs — all networks in order), the publishing queue (social worker and the form —
+// networks with publish), the «Сегодня», «Рост», «Источники данных» pages. A new network is a line here; its state (connected
+// or not, sign-in expiry) comes from the `connections` command, which lays the worker's live status over this list.
 //
-// Поля: id, name; feed — воркер social читает ленту сети (подписчики, ролики, история); audience — сеть отдаёт аудиторию;
-// publish — сеть есть в очереди публикаций; login — вход через воркер social (/login/<id>); login_via — сеть входит тем же входом, что указанная (Facebook — входом Meta через Instagram); planned — ещё не подключали;
-// kind — video (ролики), channel (канал с постами), storage (хранилище файлов); caption_limit — предел подписи в знаках у сетей
-// очереди (у YouTube это описание: заголовком станут первые 100 знаков); publish_daily — сколько постов в сутки сеть принимает
-// через API, max_seconds — предел длины ролика в секундах (воркер social, publish.mjs: длиннее — ошибка в очереди словами).
+// Fields: id, name; feed — the social worker reads the network's feed (followers, videos, history); audience — the network
+// returns its audience; publish — the network is in the publishing queue; login — sign-in through the social worker
+// (/login/<id>); login_via — the network signs in with the same sign-in as the named one (Facebook — via the Meta sign-in
+// through Instagram); planned — not connected yet; kind — video (videos), channel (a channel with posts), storage (file
+// storage); caption_limit — the caption limit in characters for queue networks (for YouTube it is the description: the first
+// 100 characters become the title); publish_daily — how many posts a day the network accepts through its API, max_seconds —
+// the video length limit in seconds (social worker, publish.mjs: longer — a queue error in words).
 export const NETWORKS = [
   {
     id: "tiktok",
@@ -92,14 +93,14 @@ export const NETWORKS = [
   { id: "gdrive", name: "Google Диск", kind: "storage", feed: false, audience: false, publish: false, planned: true },
 ];
 export const NETWORK = Object.fromEntries(NETWORKS.map((n) => [n.id, n]));
-/** Название сети по id; незнакомый id возвращается как есть. */
+/** Network name by id; an unknown id is returned as is. */
 export const networkName = (id) => NETWORK[id]?.name || String(id ?? "");
-/** Сети с лентой: их синхронизирует воркер social, по ним считаются подписчики и просмотры. */
+/** Networks with a feed: the social worker syncs them, followers and views are counted from them. */
 export const FEED_NETWORKS = NETWORKS.filter((n) => n.feed);
-/** Сети очереди публикаций (автопостинг). */
+/** Networks of the publishing queue (autopost). */
 export const PUBLISH_NETWORKS = NETWORKS.filter((n) => n.publish);
 export const PUBLISH_IDS = PUBLISH_NETWORKS.map((n) => n.id);
-/** Что сеть умеет — ключами (feed · audience · publish · files); слова для справочника на «Подключениях» называет край. */
+/** What a network can do, as keys (feed · audience · publish · files); the edge names the words for «Подключения». */
 export const capabilities = (n) =>
   [
     n.feed ? "feed" : "",
@@ -107,5 +108,5 @@ export const capabilities = (n) =>
     n.publish ? "publish" : "",
     n.kind === "storage" ? "files" : "",
   ].filter(Boolean);
-/** Предел подписи сети в знаках (сети очереди); у незнакомой — самый строгий из длинных. */
+/** A network's caption limit in characters (queue networks); for an unknown one — the strictest of the long ones. */
 export const captionLimit = (id) => NETWORK[id]?.caption_limit || 2200;

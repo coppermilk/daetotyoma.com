@@ -1,10 +1,10 @@
 import type { Short } from "./shorts";
 
 /**
- * Какую копию скетча показывать — одна функция для «Контента» (склейка в src/lib/shorts.ts → cluster) и «Коллабораций»
- * (data/videos.json → collabs, src/lib/truth.ts): сеть с наибольшими просмотрами, при равенстве — с наибольшими лайками,
- * потом более свежая. Копия без просмотров (null или 0 — например, Instagram без insights) выбирается, только если цифр нет ни
- * у одной копии. Чистый модуль без JSON и фидов — его зовут тесты (tests/best.test.mjs).
+ * Which copy of a sketch to show — one function for «Контент» (the merge in src/lib/shorts.ts → cluster) and «Коллаборации»
+ * (data/videos.json → collabs, src/lib/truth.ts): the network with the most views, on a tie the most likes, then the newer
+ * one. A copy without views (null or 0 — e.g. Instagram without insights) is chosen only if no copy has numbers. A pure
+ * module without JSON or feeds — tests call it (tests/best.test.mjs).
  */
 type Copy = Pick<Short, "views" | "likes" | "published">;
 const time = (c: Copy) => (c.published ? Date.parse(c.published) || 0 : 0);
@@ -17,8 +17,8 @@ export function bestCopy<T extends Copy>(copies: T[]): T | undefined {
   )[0];
 }
 
-/** Ключ скетча в data/videos.json → collabs: «ключ названия|ГГГГ-ММ-ДД» (key из склейки и день самой ранней публикации, UTC) —
- *  у рубрик название повторяется («если бы я учился в хогвартсе» — 28 скетчей), день отличает выпуск. */
+/** Sketch key in data/videos.json → collabs: "title key|YYYY-MM-DD" (the key from the merge and the day of the earliest
+ *  upload, UTC) — series repeat a title («если бы я учился в хогвартсе» — 28 sketches), the day tells the episodes apart. */
 export const sketchRef = (s: Pick<Short, "key" | "published" | "copies">): string => {
   const days = [s, ...s.copies]
     .map((c) => c.published)
@@ -28,7 +28,7 @@ export const sketchRef = (s: Pick<Short, "key" | "published" | "copies">): strin
   return `${s.key}|${days[0] ?? ""}`;
 };
 
-/** Скетч по ключу «ключ|день»: тот, у кого совпадает ключ названия и день самой ранней публикации. Нет такого — undefined. */
+/** Sketch by "key|day": the one whose title key and earliest upload day match. None — undefined. */
 export function findSketch<T extends Pick<Short, "key" | "published" | "copies" | "kind">>(
   sketches: T[],
   ref: string,
