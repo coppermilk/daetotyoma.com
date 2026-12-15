@@ -589,10 +589,10 @@ function writeForm(b, { parent, roles = [] }) {
 
 /** Тред заметки: сама заметка с формами статуса, плана и архива, ответы и форма ответа. Списка в браузере нет (решение 23.11.2026:
  *  «от ленты мы отказываемся») — это доска-канбан (kanban.mjs); читать список машиной — .json, .txt, .md и Atom. */
-export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "" }) {
+export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "", files = "" }) {
   const b = BOARDS.admin;
   const current = "team.board";
-  const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>`;
+  const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>${files ? `<script src="/admin/files.js" defer></script>` : ""}`;
   const n = thread.note;
   // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы
   // номера этого треда и тех, на кого ссылаются тексты (refs воркера): «#339» про ответ отсюда ведёт к якорю, про задачу — «№N»
@@ -629,6 +629,7 @@ export function boardHtml({ thread, msg = "", canArchive = false, roles = [], to
   const body = `<div class="thread"><h1>${esc(b.title)} · ${esc(label)}</h1><p class="muted"><a href="${viewHref("board")}">${t("board.toBoard")}</a>${from} · <a href="#reply">${t("board.replyDown")}</a></p>
 ${noteCard(n, b, { thread: true, canArchive, roles, today, known })}
 ${treeHtml(thread.tree, b.base, n, roles)}
+${files}
 ${thread.replies.length ? `<h2>${count}</h2>${outline}<div class="replies">${replyList}</div>` : ""}
 ${writeForm(b, { parent: n.id, roles })}</div>`;
   return shell({ title: `${b.title} · ${label}`, body, current, msg, head });
