@@ -86,16 +86,18 @@ COMMANDS.push(
 export const COMMAND_WORDS = ["title", "brief", "description"];
 // They are read in the language of the request each time they are asked for (c.title, c.description), so every reader keeps
 // its field; MCP and the build read them in the default language. A placeholder takes its value from the command's `fill`
-// ({ description: { … } }), a sign a text phrase cannot hold from SIGNS (commands/schema.mjs). A command that still writes a
-// word in its own file (the commands of commands/channel.mjs, until their words move) keeps it: the getter is for the rest.
+// ({ description: { … } }; a getter there is read with the phrase), a sign a text phrase cannot hold from SIGNS
+// (commands/schema.mjs). A command writes none of its words in its own file.
 for (const c of COMMANDS)
-  for (const word of COMMAND_WORDS)
-    if (!Object.hasOwn(c, word))
-      Object.defineProperty(c, word, {
-        get: () => t(`commands.${c.name}.${word}`, { ...SIGNS, ...c.fill?.[word] }),
-        enumerable: true,
-        configurable: true,
-      });
+  for (const word of COMMAND_WORDS) {
+    if (Object.hasOwn(c, word))
+      throw new Error(`${c.name}.${word}: the words of a command live in the catalog commands`);
+    Object.defineProperty(c, word, {
+      get: () => t(`commands.${c.name}.${word}`, { ...SIGNS, ...c.fill?.[word] }),
+      enumerable: true,
+      configurable: true,
+    });
+  }
 /** The words of what MCP gives besides the commands, read the same way: phrases of the catalog `registryMcp` by name —
  *  `resource.<name>.title|description` (RESOURCES, LIVE_RESOURCES), `prompt.<name>.title|description` and
  *  `prompt.<name>.arg.<argument>` (the description of an argument of a prompt). */

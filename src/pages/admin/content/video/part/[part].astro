@@ -3,7 +3,8 @@ import '../../../../../lib/admin-build'; // first: the language of the build's a
 import { videoData, videoCharts, partsOf, partRows, STEP } from '../../../../../lib/admin-video';
 import VideoRows from '../../../../../components/admin/VideoRows.astro';
 import PinRows from '../../../../../components/admin/PinRows.astro';
-import { fmtNumber, pluralForm } from '../../../../../../shared/i18n.mjs';
+import { fmtNumber } from '../../../../../../shared/i18n.mjs';
+import { adminIntl, t } from '../../../../../../shared/phrases/admin.mjs';
 
 /**
  * Части страницы «Видео» (/admin/content/video/part/<часть>/): куски разметки без шапки, которые страница догружает сама
@@ -21,8 +22,7 @@ const { rows, pins, pin, truth } = await videoData();
 const [, kind, num] = String(part).match(/^(rows|pins)-(\d+)$/) ?? [];
 const k = Number(num);
 const charts = part === 'charts' ? await videoCharts() : null;
-const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
-const plural = (c: number, one: string, few: string, many: string) => pluralForm(c, [one, few, many]);
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, adminIntl()));
 const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'video_views') => truth.pinterest?.d90?.[key] ?? 0; // суммы — только из истины
 ---
 {kind === 'rows' && <VideoRows rows={partRows(rows, k)} from={(k - 1) * STEP} />}
@@ -31,23 +31,19 @@ const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'v
   <>
     {charts.point && (
       <figure class="fig card">
-        <figcaption><b>Свежие ролики против медианы.</b> Шестнадцать последних скетчей: серое — просмотры до медианы за год,
-          зелёное — сверх неё, красное — сколько не хватило. Свежим роликам нужно время, так что последние недели смотрите с поправкой.</figcaption>
+        <figcaption set:html={t('videos.pointCaptionHtml')} />
         <div class="chart-wrap"><Fragment set:html={charts.point} /></div>
       </figure>
     )}
     {charts.timeline && (
       <figure class="fig card">
-        <figcaption><b>Просмотры по месяцу выхода.</b> Сумма просмотров во всех сетях у роликов, вышедших в этом месяце,
-          с причинами: розовая зона — месяцы, за которые Instagram не отдаёт просмотры (insights есть только у свежих рилсов),
-          подпись у пика — ролик, который его сделал.</figcaption>
+        <figcaption set:html={t('videos.timelineCaptionHtml')} />
         <div class="chart-wrap"><Fragment set:html={charts.timeline} /></div>
       </figure>
     )}
     {charts.seasons && (
       <figure class="fig card">
-        <figcaption><b>Сезоны, год к году.</b> Те же месяцы, но годы наложены друг на друга: текущий год красным, прошлые серым —
-          видно, в какие месяцы ролики заходят лучше.</figcaption>
+        <figcaption set:html={t('videos.seasonsCaptionHtml')} />
         <div class="chart-wrap"><Fragment set:html={charts.seasons} /></div>
       </figure>
     )}
@@ -55,34 +51,37 @@ const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'v
 )}
 {part === 'pins' && pin && (
   <>
-    <p class="muted pin-note">
-      Другая величина, поэтому отдельно: Pinterest считает <strong>показы</strong> пина (impressions) в ленте и поиске, а не просмотры ролика, —
-      показы, сохранения и клики в просмотры на сайте не входят; видео-просмотры пинов входят в просмотры скетча и в «Просмотров всего». Цифры за {pin.analytics?.days ?? 90} дней есть у {pins.length}
-      пинов из {pin.analytics?.pins ?? pin.user?.pins ?? '—'}, видео-просмотры — у {pin.analytics?.from_analytics ?? '—'} (по {pin.analytics?.asked ?? 25} пинов за прогон, дата замера — у пина); подписчиков {n(truth.followers.by.pinterest ?? null)} (из истины), показов профиля за 30 дней {n(pin.user?.monthly_views)}.
-      {pin.analytics && pin.analytics.errors.length > 0 && <> Ошибки Pinterest: {pin.analytics.errors.join('; ')}.</>}
-    </p>
+    <p class="muted pin-note"><Fragment set:html={t('videos.pinNoteHtml')} /> {t('videos.pinNumbers', {
+        days: pin.analytics?.days ?? 90,
+        pins: pins.length,
+        total: pin.analytics?.pins ?? pin.user?.pins ?? '—',
+        video: pin.analytics?.from_analytics ?? '—',
+        asked: pin.analytics?.asked ?? 25,
+        followers: n(truth.followers.by.pinterest ?? null),
+        views: n(pin.user?.monthly_views),
+      })}{pin.analytics && pin.analytics.errors.length > 0 && <> {t('videos.pinErrors', { errors: pin.analytics.errors.join('; ') })}</>}</p>
     {pins.length > 0 ? (
       <>
         <div class="grid pin-kpi">
-          <div class="card kpi"><b>{n(pinSum('impressions'))}</b><small>показов у {pins.length} {plural(pins.length, 'пина', 'пинов', 'пинов')}</small></div>
-          <div class="card kpi"><b>{n(pinSum('saves'))}</b><small>сохранений</small></div>
-          <div class="card kpi"><b>{n(pinSum('clicks'))}</b><small>кликов по пину</small></div>
-          <div class="card kpi"><b>{n(pinSum('outbound_clicks'))}</b><small>переходов по ссылке</small></div>
-          {pinSum('video_views') > 0 && <div class="card kpi"><b>{n(pinSum('video_views'))}</b><small>видео-просмотров (видеопины)</small></div>}
+          <div class="card kpi"><b>{n(pinSum('impressions'))}</b><small>{t('videos.pinsImpressions', { n: pins.length, count: pins.length })}</small></div>
+          <div class="card kpi"><b>{n(pinSum('saves'))}</b><small>{t('videos.pinsSaves')}</small></div>
+          <div class="card kpi"><b>{n(pinSum('clicks'))}</b><small>{t('videos.pinsClicks')}</small></div>
+          <div class="card kpi"><b>{n(pinSum('outbound_clicks'))}</b><small>{t('videos.pinsOutbound')}</small></div>
+          {pinSum('video_views') > 0 && <div class="card kpi"><b>{n(pinSum('video_views'))}</b><small>{t('videos.pinsVideoViews')}</small></div>}
         </div>
         <div class="table-wrap">
           <table class="videos pins">
             <thead>
               <tr>
                 <th class="n">№</th>
-                <th>Пин</th>
-                <th class="m-hide">Доска</th>
-                <th class="m-hide">Создан</th>
-                <th class="num">Показы</th>
-                <th class="num">Сохр.</th>
-                <th class="num m-hide">Клики</th>
-                <th class="num m-hide">Переходы</th>
-                <th class="num m-hide">Видео</th>
+                <th>{t('videos.colPin')}</th>
+                <th class="m-hide">{t('videos.colBoard')}</th>
+                <th class="m-hide">{t('videos.colCreated')}</th>
+                <th class="num">{t('videos.colImpressions')}</th>
+                <th class="num">{t('videos.colSaves')}</th>
+                <th class="num m-hide">{t('videos.colClicks')}</th>
+                <th class="num m-hide">{t('videos.colOutbound')}</th>
+                <th class="num m-hide">{t('videos.colVideo')}</th>
               </tr>
             </thead>
             <tbody id="pins-body" data-more="/admin/content/video/part/pins-" data-parts={partsOf(pins.length)} data-total={pins.length}>
@@ -90,10 +89,10 @@ const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'v
             </tbody>
           </table>
         </div>
-        {partsOf(pins.length) > 1 && <p class="more"><button type="button" class="light" data-more-btn="pins-body" hidden>Показать ещё {STEP}</button> <span class="muted" data-more-left="pins-body"></span></p>}
+        {partsOf(pins.length) > 1 && <p class="more"><button type="button" class="light" data-more-btn="pins-body" hidden>{t('videos.showMore', { count: STEP })}</button> <span class="muted" data-more-left="pins-body"></span></p>}
       </>
     ) : (
-      <p class="muted">Аналитика пинов ещё не пришла: её спросят при следующем обновлении данных Pinterest (кнопка «Обновить» в «Подключениях»).</p>
+      <p class="muted">{t('videos.pinsNone')}</p>
     )}
   </>
 )}

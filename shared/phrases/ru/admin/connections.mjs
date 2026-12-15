@@ -52,4 +52,9 @@ export default {
   driveBlock: "Подхват с Диска",
   moreHtml:
     'Откуда берётся каждая цифра, расписание и фиды, которые сайт отдаёт наружу, — <a href="{sources}">цепочки данных</a>; что происходило — <a href="{status}#log">журнал в «Состоянии»</a>.',
+  canFeed: "лента",
+  canAudience: "аудитория",
+  canPublish: "публикация",
+  canFiles: "файлы",
+  nameGdrive: "Google Диск",
 };

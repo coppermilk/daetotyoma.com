@@ -99,13 +99,13 @@ export const FEED_NETWORKS = NETWORKS.filter((n) => n.feed);
 /** Сети очереди публикаций (автопостинг). */
 export const PUBLISH_NETWORKS = NETWORKS.filter((n) => n.publish);
 export const PUBLISH_IDS = PUBLISH_NETWORKS.map((n) => n.id);
-/** Что сеть умеет — словами, для справочника на «Подключениях». */
+/** Что сеть умеет — ключами (feed · audience · publish · files); слова для справочника на «Подключениях» называет край. */
 export const capabilities = (n) =>
   [
-    n.feed ? "лента" : "",
-    n.audience ? "аудитория" : "",
-    n.publish ? "публикация" : "",
-    n.kind === "storage" ? "файлы" : "",
+    n.feed ? "feed" : "",
+    n.audience ? "audience" : "",
+    n.publish ? "publish" : "",
+    n.kind === "storage" ? "files" : "",
   ].filter(Boolean);
 /** Предел подписи сети в знаках (сети очереди); у незнакомой — самый строгий из длинных. */
 export const captionLimit = (id) => NETWORK[id]?.caption_limit || 2200;
