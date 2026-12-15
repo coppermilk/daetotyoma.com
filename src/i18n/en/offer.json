@@ -3,6 +3,7 @@
     "price_from": "Budget",
     "packages": "Packages",
     "availability": "Availability",
+    "turnaround": "Time from brief to release",
     "response_time": "Response time",
     "rights": "Usage rights",
     "languages": "Languages",
