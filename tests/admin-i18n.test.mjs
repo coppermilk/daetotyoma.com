@@ -87,7 +87,8 @@ const codeFiles = () =>
   ADMIN_CODE_DIRS.flatMap(walk)
     .filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.startsWith("shared/phrases/"))
     .sort();
-const speakers = () => codeFiles().filter((f) => /shared\/phrases\/admin\.mjs/.test(read(f)));
+// a module of shared/ names the catalog from next door: ./phrases/admin.mjs
+const speakers = () => codeFiles().filter((f) => /(shared|\.)\/phrases\/admin\.mjs/.test(read(f)));
 
 test("каждый t() в коде админки — ключ каталога, и вызов передаёт ровно подстановки фразы", () => {
   const files = speakers();

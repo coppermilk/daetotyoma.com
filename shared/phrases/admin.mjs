@@ -10,7 +10,7 @@
 // The language lives in this module for the time of a request: while every request speaks Russian, two requests in one
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
-import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo, markContent } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
 import audience from "./ru/admin/audience.mjs";
 import board from "./ru/admin/board.mjs";
@@ -143,6 +143,14 @@ let current = DEFAULT_LOCALE;
 export const adminLocale = () => current;
 /** Whether the page being rendered is in the pseudo-locale. */
 export const inPseudo = () => current === PSEUDO;
+/**
+ * Words that are not the admin's own but come with data the page shows (the site's own page names, the letters of a role's
+ * name): on a pseudo-locale page they are content, as the answers of the workers are (shared/pseudo.mjs); elsewhere as they are.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+export const asContent = (value) => (current === PSEUDO ? markContent(value) : value);
 /** The tag of <html lang> for the language now: ru stays ru, the pseudo-locale is en-x-qps (scripts read it with Intl). */
 export const htmlLang = () => (current === PSEUDO ? PSEUDO_TAG : current);
 /** The language numbers, dates, plurals and country names are written in now (shared/i18n.mjs takes it as `locale`). */

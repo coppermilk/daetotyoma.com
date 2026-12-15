@@ -35,7 +35,8 @@ export async function checkConnections(env, o = {}) {
     const created = [];
     for (const row of connectionsModel(statuses, log, now).rows) {
       if (!row.alert) continue;
-      const { text, expect } = alertTask(row, `${SOCIAL_URL}/login/${row.id}`, CONN_ALERT.page);
+      // the rule says its reason with a code; the task is text for Тёма, so the phrase is put in here
+      const { text, expect } = alertTask(spoken(row), `${SOCIAL_URL}/login/${row.id}`, CONN_ALERT.page);
       const at = new Date(now).toISOString();
       const id = await insertSystemNote(env, {
         kind: "task",

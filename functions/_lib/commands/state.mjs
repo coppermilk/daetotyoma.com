@@ -5,7 +5,8 @@ import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
 import { ok, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
-import { t } from "../../../shared/phrases/admin.mjs";
+import { t, adminLocale } from "../../../shared/phrases/admin.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const commands = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
@@ -189,7 +190,8 @@ export const commands = [
         ctx.fetchJson(`${ctx.social}/log.json?days=90&limit=300`),
       ]);
       if (!statuses) return problem("social_status_missing");
-      const m = connectionsModel(statuses, log);
+      // the rule says the reasons with codes (shared/connections.mjs); the phrase goes in here, in the language of the request
+      const m = spoken(connectionsModel(statuses, log), adminLocale());
       return ok({
         generated_at: new Date().toISOString(),
         ...m,

@@ -12,22 +12,22 @@ import {
   SLOTS,
   BUDGET,
   ROMAN,
-  SLOT_NAMES,
+  slotName,
   LIMITS,
   DEFAULT_TITLE,
-  PLAN_NOTE,
+  planNote,
   pickSheet,
   sheetsOf,
   sheetStats,
   span,
   isStarted,
 } from "../../shared/plan.mjs";
-import { t } from "../../shared/phrases/admin.mjs";
+import { t, asContent } from "../../shared/phrases/admin.mjs";
 
 const BASE = href("content.plan");
 const idx = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const dm = (day) => (day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : "");
-const where = (w, s) => t("plan.where", { week: ROMAN[w - 1], slot: SLOT_NAMES[s - 1] });
+const where = (w, s) => t("plan.where", { week: ROMAN[w - 1], slot: slotName(s - 1) });
 
 /** Чип энергии недели: «энергия 3 из 3»; выше запаса — предупреждение, не ошибка (запас — привычка Тёмы, а не запрет). */
 export const sumChip = (energy) => {
@@ -57,7 +57,7 @@ function cellHtml(sheet, w, s) {
     .join("");
   // ручка нужна только со скриптом (public/admin/plan.js открывает её, когда в ячейке есть тема); «отложить» и «Переложить в…» — запасной ход:
   // со скриптом их не видно (тасуем перетаскиванием), клавиатуре они открываются в фокусе, без скрипта работает форма
-  return `<div class="plan-cell" data-cell="${w}-${s}"><div class="plan-cap"><span class="plan-capl"><span class="plan-cgrip" draggable="true" data-plan-cellgrip hidden aria-hidden="true" title="${t("plan.dragCell")}"></span><label for="t-${w}-${s}">${esc(SLOT_NAMES[s - 1])}</label></span>${energyHtml(w, s, slot.energy)}</div><textarea class="plan-lines" id="t-${w}-${s}" name="t_${w}_${s}" rows="6" maxlength="${LIMITS.text}" placeholder="${t("plan.topic")}" data-label="${esc(where(w, s))}">${esc(slot.text)}</textarea><div class="plan-cact"><button type="button" class="light plan-unstick" data-plan-unstick hidden>${t("plan.unstick")}</button><select class="plan-mv" data-plan-moveto hidden aria-label="${t("plan.moveFrom", { where: esc(where(w, s)) })}"><option value="">${t("plan.moveTo")}</option>${moves}</select></div></div>`;
+  return `<div class="plan-cell" data-cell="${w}-${s}"><div class="plan-cap"><span class="plan-capl"><span class="plan-cgrip" draggable="true" data-plan-cellgrip hidden aria-hidden="true" title="${t("plan.dragCell")}"></span><label for="t-${w}-${s}">${esc(slotName(s - 1))}</label></span>${energyHtml(w, s, slot.energy)}</div><textarea class="plan-lines" id="t-${w}-${s}" name="t_${w}_${s}" rows="6" maxlength="${LIMITS.text}" placeholder="${t("plan.topic")}" data-label="${esc(where(w, s))}">${esc(slot.text)}</textarea><div class="plan-cact"><button type="button" class="light plan-unstick" data-plan-unstick hidden>${t("plan.unstick")}</button><select class="plan-mv" data-plan-moveto hidden aria-label="${t("plan.moveFrom", { where: esc(where(w, s)) })}"><option value="">${t("plan.moveTo")}</option>${moves}</select></div></div>`;
 }
 
 function weekHtml(sheet, w, stats) {
@@ -111,7 +111,7 @@ function miniHtml(sheet, cur) {
       .flatMap((w) => w.slots)
       .map((s) => `<i${s.text ? ' class="t"' : ""}></i>`)
       .join("");
-  return `<a class="plan-mini${sheet.id === cur ? " cur" : ""}${isStarted(sheet) ? "" : " fresh"}" href="${BASE}?sheet=${esc(sheet.id)}"${sheet.id === cur ? ' aria-current="page"' : ""}><b>${esc(sheet.title || DEFAULT_TITLE)}</b><span class="muted">${esc(span(sheet) || t("plan.noDates"))}</span><span class="plan-grid8" aria-hidden="true">${cells}</span><span class="muted">${t("plan.miniStats", { filled: stats.filled, of: stats.of, energy: stats.energy })}</span></a>`;
+  return `<a class="plan-mini${sheet.id === cur ? " cur" : ""}${isStarted(sheet) ? "" : " fresh"}" href="${BASE}?sheet=${esc(sheet.id)}"${sheet.id === cur ? ' aria-current="page"' : ""}><b>${esc(sheet.title || asContent(DEFAULT_TITLE))}</b><span class="muted">${esc(span(sheet) || t("plan.noDates"))}</span><span class="plan-grid8" aria-hidden="true">${cells}</span><span class="muted">${t("plan.miniStats", { filled: stats.filled, of: stats.of, energy: stats.energy })}</span></a>`;
 }
 
 const post = (action, inner, cls = "") =>
@@ -127,7 +127,7 @@ function stripHtml(plan, sheet) {
   const add = post("new", `<button type="submit" class="ghost plan-add">${t("plan.newSheet")}</button>`, "plan-addf");
   const rail = `<div class="plan-rail" tabindex="0" role="region" aria-label="${t("plan.railLabel")}">${live.map((s) => miniHtml(s, sheet?.id)).join("")}${add}</div>`;
   const arch = archived.length
-    ? `<details class="plan-arch"><summary>${t("plan.archivedN", { count: archived.length })}</summary><ul>${archived.map((s) => `<li><a href="${BASE}?sheet=${esc(s.id)}">${esc(s.title || DEFAULT_TITLE)}</a> <span class="muted">${esc(span(s) || t("plan.noDates"))}</span> ${post("archive", `<input type="hidden" name="sheet" value="${esc(s.id)}"><input type="hidden" name="archived" value="0"><button type="submit" class="light">${t("plan.unarchive")}</button>`, "plan-inl")}</li>`).join("")}</ul></details>`
+    ? `<details class="plan-arch"><summary>${t("plan.archivedN", { count: archived.length })}</summary><ul>${archived.map((s) => `<li><a href="${BASE}?sheet=${esc(s.id)}">${esc(s.title || asContent(DEFAULT_TITLE))}</a> <span class="muted">${esc(span(s) || t("plan.noDates"))}</span> ${post("archive", `<input type="hidden" name="sheet" value="${esc(s.id)}"><input type="hidden" name="archived" value="0"><button type="submit" class="light">${t("plan.unarchive")}</button>`, "plan-inl")}</li>`).join("")}</ul></details>`
     : "";
   const drop =
     sheet && !sheet.archived
@@ -146,13 +146,13 @@ export function planPage({ plan, sheetId = "", followers = null, msg = "", error
   const head = pageHead({
     title: t("plan.title"),
     lead: t("plan.lead", { budget: BUDGET }),
-    dev: t("plan.devHtml", { json: jsonLink("content_plan"), note: esc(PLAN_NOTE) }),
+    dev: t("plan.devHtml", { json: jsonLink("content_plan"), note: esc(planNote()) }),
   });
   if (!plan) return page(t("plan.title"), `${head}${blockError(t("plan.title"), error, BASE)}`, { current, msg });
   const sheet = pickSheet(plan, sheetId),
     stats = sheet ? sheetStats(sheet) : null;
   const paper = sheet
-    ? `<section class="plan-sheet card" aria-labelledby="plan-h"><div class="plan-top"><div><p class="plan-eyebrow" id="plan-h">${t("plan.eyebrow")}</p><input class="plan-title" name="title" value="${esc(sheet.title)}" maxlength="${LIMITS.title}" placeholder="${esc(DEFAULT_TITLE)}" aria-label="${t("plan.titleLabel")}" data-label="${t("plan.titleField")}"></div><div class="plan-meta">${metaHtml(sheet, followers)}</div></div><div class="plan-sub"><span>${t("plan.sub")}</span><span class="plan-legend" aria-label="${t("plan.legendLabel")}"><i class="plan-dot" aria-hidden="true"></i> ${t("plan.legendOne")} <i class="plan-dot on" aria-hidden="true"></i><i class="plan-dot" aria-hidden="true"></i> ${t("plan.legendTwo")}</span></div><div class="plan-weeks">${idx(
+    ? `<section class="plan-sheet card" aria-labelledby="plan-h"><div class="plan-top"><div><p class="plan-eyebrow" id="plan-h">${t("plan.eyebrow")}</p><input class="plan-title" name="title" value="${esc(sheet.title)}" maxlength="${LIMITS.title}" placeholder="${esc(asContent(DEFAULT_TITLE))}" aria-label="${t("plan.titleLabel")}" data-label="${t("plan.titleField")}"></div><div class="plan-meta">${metaHtml(sheet, followers)}</div></div><div class="plan-sub"><span>${t("plan.sub")}</span><span class="plan-legend" aria-label="${t("plan.legendLabel")}"><i class="plan-dot" aria-hidden="true"></i> ${t("plan.legendOne")} <i class="plan-dot on" aria-hidden="true"></i><i class="plan-dot" aria-hidden="true"></i> ${t("plan.legendTwo")}</span></div><div class="plan-weeks">${idx(
         WEEKS,
       )
         .map((w) => weekHtml(sheet, w, stats))

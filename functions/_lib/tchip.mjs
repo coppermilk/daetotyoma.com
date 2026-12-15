@@ -13,7 +13,8 @@
 import { esc } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { isLive } from "../../shared/org.mjs";
-import { t } from "../../shared/phrases/admin.mjs";
+import { t, asContent } from "../../shared/phrases/admin.mjs";
+import { markContent } from "../../shared/pseudo.mjs";
 
 /** Цвет отдела по id отдела (отделы живут в базе, `team_depts`; список в коде — только цвета для известных id). */
 export const DEPT_TONES = {
@@ -45,6 +46,13 @@ export function glyphOf(name, id = "") {
   return (b ? a[0] + b[0] : a.slice(0, 2).join("")).toUpperCase();
 }
 
+// the letters of a name are the name: on a pseudo-locale page they are content (asContent), as the name is
+/** The first letter of the letters, marked as they were. */
+const firstOf = (glyph) => {
+  const bare = String(glyph).replace(/[\u2068\u2069]/g, "");
+  return bare === glyph ? [...bare][0] : markContent([...bare][0] ?? "");
+};
+
 /** Админ (человек, владелец) и CEO — «верх» штата: одна чёрная плитка у обоих. */
 export const isTop = (r) => !!r && (r.kind === "owner" || r.kind === "ceo" || r.id === "admin");
 
@@ -60,7 +68,7 @@ export function look(role, now = Date.now()) {
   const state = ["planned", "paused", "fired"].includes(role.state) ? role.state : "";
   return {
     id: role.id,
-    glyph: glyphOf(role.name, role.id),
+    glyph: asContent(glyphOf(role.name, role.id)),
     color: top ? TOP_LETTER : state === "fired" ? NEUTRAL : deptTone(role),
     top,
     state,
@@ -70,7 +78,7 @@ export function look(role, now = Date.now()) {
 /** Автор без роли: Тёма, написавший из браузера, — это админ; подпись без роли (письмо) — серая плитка с буквами имени. */
 export const guestLook = (name) => ({
   id: "",
-  glyph: glyphOf(name),
+  glyph: asContent(glyphOf(name)),
   color: NEUTRAL,
   top: false,
   state: "",
@@ -90,7 +98,7 @@ export const ghostLook = () => ({
 /** Аватарка. Скрыта от экранных читалок: рядом всегда имя текстом (или подпись у родителя). */
 export function av(l, size = "md") {
   const cls = ["av", size, l.top && "top", l.state, l.ghost && "ghost", l.live && "on"].filter(Boolean).join(" ");
-  const g = size === "xs" ? [...l.glyph][0] : l.glyph;
+  const g = size === "xs" ? firstOf(l.glyph) : l.glyph;
   return `<span class="${cls}" style="--c:${l.color}" aria-hidden="true">${esc(g)}</span>`;
 }
 

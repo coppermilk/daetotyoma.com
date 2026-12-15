@@ -4,6 +4,7 @@
 // Вход — /status воркера social (статус сети и даты токена, поле token) и его журнал /log.json; второго источника нет.
 import { NETWORKS } from "./networks.mjs";
 import { SITE_URL } from "./site.mjs";
+import { refuse } from "./refusal.mjs";
 
 /**
  * Where a person starts the login of a network: an address of the admin (under its own login). The site asks the worker
@@ -48,14 +49,16 @@ export function lastOkAt(id, status, events = []) {
 /**
  * Строка сети. state: planned (не подключали) · off (воркер есть, входа нет) · expired (срок входа прошёл) · failing (последняя
  * синхронизация с ошибкой или их не было staleHours) · soon (до срока входа ≤ soonDays) · ok. alert — задача Тёме: { level, ref, why } или null;
+ * reason и why — слова кодом ({ error, params }, shared/refusal.mjs): фразу собирает край (spoken — команда connections, крон go);
  * Задачу Тёме ставим только сетям со входом: войти заново он может за пять минут, сбой Telegram — работа кода, он только красный.
  * ref — один на сбой: срок входа (у soon и expired общий) или последняя удачная синхронизация, поэтому повтор крона дублей не плодит.
  */
 export function connectionRow(net, status, events = [], now = Date.now(), rules = CONN_RULES) {
   const base = { id: net.id, name: net.name, login: !!net.login };
-  if (net.planned) return { ...base, state: "planned", connected: false, reason: "не подключено", alert: null };
+  if (net.planned)
+    return { ...base, state: "planned", connected: false, reason: refuse("connections.reason_planned"), alert: null };
   if (!status?.at) {
-    const reason = net.login ? "вход не выполнен" : "ещё не синхронизировано";
+    const reason = net.login ? refuse("connections.reason_no_login") : refuse("connections.reason_never_synced");
     return {
       ...base,
       state: "off",
@@ -91,14 +94,16 @@ export function connectionRow(net, status, events = [], now = Date.now(), rules 
     return {
       ...row,
       state: "expired",
-      reason: "срок входа прошёл",
-      alert: { level: "urgent", ref: reloginRef, why: "срок входа прошёл" },
+      reason: refuse("connections.reason_expired"),
+      alert: { level: "urgent", ref: reloginRef, why: refuse("connections.reason_expired") },
     };
   const stale = now - ms(status.at) > rules.staleHours * HOUR;
   if (!status.ok || stale) {
     const reason = !status.ok
-      ? `синхронизация с ошибкой: ${status.error || "без текста"}`
-      : `синхронизаций не было больше ${rules.staleHours} ч`;
+      ? status.error
+        ? refuse("connections.reason_sync_failed", { error: status.error })
+        : refuse("connections.reason_sync_failed_blank")
+      : refuse("connections.reason_stale", { hours: rules.staleHours });
     const alert =
       net.login && okAge > rules.alertHours * HOUR
         ? { level: "urgent", ref: `connections:${net.id}:sync:${last_ok_at ?? "never"}`, why: reason }
@@ -109,13 +114,17 @@ export function connectionRow(net, status, events = [], now = Date.now(), rules 
     return {
       ...row,
       state: "soon",
-      reason: `осталось ${days_left} дн.`,
-      alert: { level: "week", ref: reloginRef, why: "срок входа меньше чем через неделю" },
+      reason: refuse("connections.reason_soon", { days: days_left }),
+      alert: { level: "week", ref: reloginRef, why: refuse("connections.why_soon") },
     };
   return {
     ...row,
     state: "ok",
-    reason: token?.never ? "токен не истекает" : relogin == null && net.login ? "срок неизвестен" : "",
+    reason: token?.never
+      ? refuse("connections.reason_never_expires")
+      : relogin == null && net.login
+        ? refuse("connections.reason_term_unknown")
+        : "",
     alert: null,
   };
 }
@@ -153,7 +162,8 @@ export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_R
   };
 }
 
-/** Текст и ожидание задачи Тёме по строке с alert: что случилось, где войти, как проверить. loginUrl — /login/<сеть> воркера social. */
+/** Текст и ожидание задачи Тёме по строке с alert: что случилось, где войти, как проверить. loginUrl — /login/<сеть> воркера social.
+ *  row — строка, которую край уже озвучил (spoken): reason в ней — фраза. */
 export function alertTask(row, loginUrl, pageUrl) {
   const head =
     row.state === "soon"

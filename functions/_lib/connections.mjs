@@ -19,6 +19,16 @@ const STATE = {
   planned: ["off", "connections.stateOff"],
 };
 const day = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
+/** What a network can do (capabilities of shared/networks.mjs: keys) — the key of its word. */
+const CAN = {
+  feed: "connections.canFeed",
+  audience: "connections.canAudience",
+  publish: "connections.canPublish",
+  files: "connections.canFiles",
+};
+/** The names of networks that hold words of a language (the others are brands, as the list has them): the key of the name. */
+const NAMES = { gdrive: "connections.nameGdrive" };
+const nameOf = (r) => (Object.hasOwn(NAMES, r.id) ? t(NAMES[r.id]) : r.name);
 
 const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
 /** Вход с правом публикации для сети: YouTube — вход с правом загрузки, Instagram и Facebook — общий вход Meta, Pinterest — с правом записи. */
@@ -53,7 +63,7 @@ function driveRow(r, d, conn) {
   const checked = d.last ? when(d.last.at) : `<span class="muted">${t("connections.driveNotChecked")}</span>`;
   const folder = `<a href="#drive">${d.folder_id ? t("connections.folderSet") : t("connections.folderUnset")}</a>`;
   const errors = d.last && !d.last.ok ? esc(driveWhy(d.last.error)) : "";
-  return `<tr id="net-${esc(r.id)}"><td><b>${esc(r.name)}</b><div class="muted">${t("connections.files", { folder })}</div><div class="m-only">${state}${term}</div><div class="muted m-only">${t("connections.folderCheck", { at: d.last ? when(d.last.at) : "—" })}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
+  return `<tr id="net-${esc(r.id)}"><td><b>${esc(nameOf(r))}</b><div class="muted">${t("connections.files", { folder })}</div><div class="m-only">${state}${term}</div><div class="muted m-only">${t("connections.folderCheck", { at: d.last ? when(d.last.at) : "—" })}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
 <td class="m-hide">${state}${term}${enter}</td><td class="m-hide">${checked}</td><td><span class="muted">—</span></td><td class="m-hide wrap${errors ? " down" : " muted"}">${errors || "—"}</td></tr>`;
 }
 
@@ -75,7 +85,11 @@ function row(r, { pub = null, conn = {}, drive = null } = {}) {
   const enter = r.login_url
     ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? t("connections.login") : t("connections.relogin")}</a></div>`
     : "";
-  const can = NETWORK[r.id] ? capabilities(NETWORK[r.id]).join(", ") : "";
+  const can = NETWORK[r.id]
+    ? capabilities(NETWORK[r.id])
+        .map((k) => t(CAN[k]))
+        .join(", ")
+    : "";
   const term = r.state === "planned" ? "" : `<div class="muted">${t("connections.term", { term: termOf(r) })}</div>`;
   const sync =
     r.state === "planned"
@@ -94,7 +108,7 @@ function row(r, { pub = null, conn = {}, drive = null } = {}) {
   ]
     .filter(Boolean)
     .join("<br>");
-  return `<tr id="net-${esc(r.id)}"><td><b>${esc(r.name)}</b>${can ? `<div class="muted">${esc(can)}</div>` : ""}<div class="m-only">${st(label, tone)}${term}</div><div class="muted m-only">${t("connections.syncAt", { at: r.last_ok_at ? when(r.last_ok_at) : "—" })}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
+  return `<tr id="net-${esc(r.id)}"><td><b>${esc(nameOf(r))}</b>${can ? `<div class="muted">${esc(can)}</div>` : ""}<div class="m-only">${st(label, tone)}${term}</div><div class="muted m-only">${t("connections.syncAt", { at: r.last_ok_at ? when(r.last_ok_at) : "—" })}</div>${errors ? `<div class="down m-only">${errors}</div>` : ""}<div class="m-only">${enter}</div></td>
 <td class="m-hide">${st(label, tone)}${term}${enter}</td><td class="m-hide">${sync}</td><td>${right}</td><td class="m-hide wrap${errors ? " down" : " muted"}">${errors || "—"}</td></tr>`;
 }
 
