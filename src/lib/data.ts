@@ -35,6 +35,9 @@ export const playlistSizes: Record<string, number> = videosJson.playlists_size;
 // The playlist of the series in data/videos.json (playlists_size): a key of the data, not a phrase
 export const SERIES_PLAYLIST = "Если бы я учился в Хогвартсе";
 export const audience = audienceJson;
+/** Демография для публичного вывода (/truth.json, /media-kit.json): без стран зрителей — география аудитории на сайте скрыта по решению Тёмы 15.12.2026 (она работает против локальной аудитории). Страны остаются в data/audience.json для админки. */
+const { countries: _hiddenCountries, ...publicViewers } = audienceJson.viewers_7_days;
+export const publicAudience = { ...audienceJson, viewers_7_days: publicViewers };
 export const film = filmJson;
 export const links = linksJson;
 /** Индекс субтитров роликов (data/subtitles/index.json, пишет scripts/subtitles.mjs); разбор файлов и привязка к скетчам — src/lib/subtitles.ts. */

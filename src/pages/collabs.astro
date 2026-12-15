@@ -30,12 +30,11 @@ import { phrases, fill, localeOf } from '../i18n';
 // четыре шага, вопросы и форма брифа на этой же странице. Форматы — те же данные, что /media-kit.json → formats (src/lib/mediakit.ts),
 // кейс — data/cases.json (text от первого лица); без фото в кейсе слота нет. Адрес /collabs/blogger/ отвечает 301 сюда (public/_redirects).
 // Язык страницы — из её адреса (shared/routes.mjs): слова, числа, даты и ссылки на этом языке. Текст данных, написанный
-// только по-русски (кейс, страны зрителей), на странице другого языка сборку останавливает (untranslated).
+// только по-русски (кейс), на странице другого языка сборку останавливает (untranslated).
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('collabs', locale);
 const viewers = audience.viewers_7_days;
-const geo = viewers.countries;
 
 // Все цифры — из единого источника истины (src/lib/truth.ts): те же, что на главной, в llms.txt, медиаките и админке.
 // Демография — ручной снимок TikTok Studio со своей датой (data/audience.json), в API её нет.
@@ -74,7 +73,6 @@ const productVideos = collabVideos
 // Три цифры первого экрана (аудит 09.12.2026): просмотры за год, вовлечённость, доля зрителей 18–34; остальные — ниже, в «Кто смотрит»
 const top3 = [stats4[0], stats2[1], { value: viewers.age_18_34, label: t.stats.age }].filter(Boolean) as { value: string; label: string }[];
 const rest = [...stats4.slice(1), ...(stats2[0] ? [stats2[0]] : []), { value: viewers.female, label: t.stats.female }];
-const geoLine = Object.entries(geo).map(([country, share]) => `${untranslated(country, locale, 'data/audience.json → viewers_7_days.countries')} ${share}`).join(' · ');
 // Ролик первого экрана — первый скетч с продуктом; остальные — ниже, в «Продукт в скетче»
 const [featured, ...moreVideos] = productVideos;
 // Четыре шага: формулировки — из утверждённых текстов («вернусь с идеей», «сам придумываю, снимаю, играю и монтирую»)
@@ -118,7 +116,6 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
     <div class="stats">
       {rest.map((s) => <StatCard value={s.value} label={s.label} />)}
     </div>
-    <p class="geo">{fill(t.audience.geo, { countries: geoLine })}</p>
     {has && <p class="note">{fill(t.audience.note, { month: statsMonth(audience.source, locale) })}</p>}
   </section>
 
@@ -218,7 +215,6 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
   .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 24px; max-width: 1100px; width: 100%; margin: 0 auto; }
   .stats > :global(.stat) { flex: 0 0 calc((100% - 72px) / 4); min-width: 0; }
   .stats.top3 > :global(.stat) { flex-basis: calc((100% - 48px) / 3); }
-  .geo { text-align: center; font-size: 17px; font-weight: 700; line-height: 1.5; color: var(--body); }
   .landings { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
   .landings a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
   .landings a:hover, .landings a:focus-visible { color: var(--red); }
@@ -264,7 +260,6 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
     .block.first { margin-top: 28px; }
     .stats { gap: 20px 16px; }
     .stats > :global(.stat), .stats.top3 > :global(.stat) { flex-basis: calc((100% - 16px) / 2); }
-    .geo { font-size: 16px; }
     .item h3 { font-size: 18px; }
     .item p { font-size: 17px; }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 24px; }

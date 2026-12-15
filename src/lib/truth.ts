@@ -310,3 +310,9 @@ function writeSnapshot(truth: Truth) {
   }
 }
 export { NETWORKS };
+
+/** Истина для публичного /truth.json: без стран зрителей (решение Тёмы 15.12.2026 — география аудитории на сайте скрыта). Админка берёт полный `computeTruth()` (`/admin/data.json`, страница «Аудитория»). */
+export function publicTruth(t: Truth) {
+  const { countries: _hiddenCountries, ...viewers } = t.demographics.viewers_7_days;
+  return { ...t, demographics: { ...t.demographics, viewers_7_days: viewers } };
+}

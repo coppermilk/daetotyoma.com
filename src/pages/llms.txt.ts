@@ -85,9 +85,6 @@ export const GET: APIRoute = async ({ site }) => {
       fill(s.audience, {
         age: v.age_18_34,
         female: v.female,
-        countries: Object.entries(v.countries)
-          .map(([c, p]) => `${c} ${p}`)
-          .join(", "),
         source: `TikTok Studio${snapshotDate ? `, ${snapshotDate}` : ""}`,
       }),
     ),

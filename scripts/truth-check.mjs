@@ -46,6 +46,12 @@ const noGen = (t) => {
   const { generated_at: _g, ...rest } = t;
   return rest;
 };
+// /truth.json — публичный, без стран зрителей (решение Тёмы 15.12.2026); админка берёт полную истину, поэтому её сверяем без стран
+const noCountries = (t) => {
+  if (!t?.demographics?.viewers_7_days) return t;
+  const { countries: _c, ...viewers } = t.demographics.viewers_7_days;
+  return { ...t, demographics: { ...t.demographics, viewers_7_days: viewers } };
+};
 
 const truth = parse("truth.json");
 if (!truth) {
@@ -65,6 +71,7 @@ const collabs = read("collabs/index.html");
 const llms = read("llms.txt");
 const kit = parse("media-kit.json");
 const kitPage = read("media-kit/index.html");
+if (kit) must(!kit.demographics?.viewers_7_days?.countries, "media-kit.json", "страны зрителей в медиаките");
 const hpPage = read("collabs/harry-potter/index.html");
 const recapPage = read("collabs/recaps/index.html");
 const enPage = read("en/index.html");
@@ -241,7 +248,8 @@ if (!F.total) {
 
   // Админка: сборочный JSON несёт ту же истину, сети берут подписчиков и просмотры из неё
   if (data) {
-    must(same(noGen(data.truth), noGen(truth)), "admin/data.json", "truth внутри ≠ dist/truth.json");
+    must(same(noGen(noCountries(data.truth)), noGen(truth)), "admin/data.json", "truth внутри ≠ dist/truth.json");
+    must(!truth.demographics?.viewers_7_days?.countries, "truth.json", "страны зрителей в публичной истине");
     for (const n of data.nets ?? []) {
       must(
         (n.followers ?? null) === (F.by[n.id] ?? null),
