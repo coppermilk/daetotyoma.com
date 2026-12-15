@@ -19,6 +19,7 @@ export interface Offer {
   price_from?: string;
   packages?: OfferPackage[];
   availability?: string;
+  turnaround?: string;
   response_time?: string;
   rights?: string;
   languages?: string[];
@@ -40,6 +41,7 @@ export function offerOf(lang: OfferLang): Offer | null {
     ...(pick(raw.price_from) ? { price_from: pick(raw.price_from) } : {}),
     ...(packages.length ? { packages } : {}),
     ...(pick(raw.availability) ? { availability: pick(raw.availability) } : {}),
+    ...(pick(raw.turnaround) ? { turnaround: pick(raw.turnaround) } : {}),
     ...(pick(raw.response_time) ? { response_time: pick(raw.response_time) } : {}),
     ...(pick(raw.rights) ? { rights: pick(raw.rights) } : {}),
     ...(list(raw.languages).length ? { languages: list(raw.languages) } : {}),

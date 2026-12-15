@@ -3,6 +3,7 @@ import {
   HANDLE,
   film,
   audience,
+  publicAudience,
   email,
   agent,
   manager,
@@ -224,7 +225,7 @@ export async function mediaKit(base: string) {
     demographics: {
       source: audience.source,
       as_of: t.demographics.as_of,
-      viewers_7_days: audience.viewers_7_days,
+      viewers_7_days: publicAudience.viewers_7_days,
       followers: audience.followers,
       traffic_sources: audience.traffic,
       posting: audience.posting,

@@ -74,6 +74,7 @@ export const OfferData = z.strictObject({
   packages: z.array(z.strictObject({ name: localized(text), text: localized(text), price: localized(text) })),
   packages_help: help,
   availability: localized(text),
+  turnaround: localized(text),
   response_time: localized(text),
   rights: localized(text),
   languages: localized(z.array(text)),
