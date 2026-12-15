@@ -60,6 +60,8 @@ async function published() {
     const url = new URL(req.url);
     if (url.pathname === "/api/tg-posts") return handleTgPosts(req, env, url);
     if (url.pathname === "/api/tg-edits") return handleTgEdits(req, env);
+    if (url.pathname === "/telegram/feed.json")
+      return state.channelDown ? new Response("{}", { status: 503 }) : new Response(JSON.stringify(state.channel));
     return url.pathname.startsWith("/api/versions") || url.pathname.startsWith("/api/inbox")
       ? empty()
       : new Response('{"error":"not found"}', { status: 404 });
@@ -93,6 +95,7 @@ async function published() {
     pages,
     ah,
     built,
+    state,
     done: () => {
       globalThis.fetch = real;
     },
@@ -169,7 +172,7 @@ test(
 );
 
 test("tgedit_edit: у поста не больше EDITS_PER_POST правок; пока пост не вышел — отказ", { skip }, async () => {
-  const { pages, ah, env, done } = await published();
+  const { pages, ah, env, state, done } = await published();
   try {
     await give(env, "audience-head");
     for (let i = 0; i < EDITS_PER_POST; i++) {
@@ -187,6 +190,7 @@ test("tgedit_edit: у поста не больше EDITS_PER_POST правок; 
       /уже 10 правок/,
     );
     await env.DB.prepare("UPDATE tg_posts SET published_at = NULL WHERE id = ?1").bind(NEW.id).run();
+    state.channelDown = true; // снимка канала нет: выход сверить нечем
     assert.match(
       (await run("tgedit_edit", ah, { id: NEW.id, old: "слово9", new: "х", basis: BASIS })).error,
       /ещё не вышел/,
@@ -194,6 +198,81 @@ test("tgedit_edit: у поста не больше EDITS_PER_POST правок; 
   } finally {
     done();
   }
+});
+
+test(
+  "tgedit_edit по номеру поста канала (№667): пост Тёмы без согласования правится командой, без PR; нужен grant в области all",
+  { skip },
+  async () => {
+    const { pages, ah, env, state, done } = await published();
+    try {
+      state.channel.posts.push(
+        { id: 1190, date: "2026-12-03T19:00:00Z", text: "☀️ рассвет жатвы\n\nпоставь лайк, ну правда" },
+        { id: 1191, date: "2026-12-03T19:10:00Z", text: "", poll: { question: "кто?" } },
+      );
+      const base = { post: 1190, old: "рассвет жатвы", new: "закат жатвы", basis: BASIS };
+      // роль без grant — отказ с заявкой; own не хватает: у поста без согласования нет автора-роли
+      assert.match((await run("tgedit_edit", ah, base)).error, /не может tgedit\.edit/);
+      await give(env, "audience-head", "own");
+      assert.match((await run("tgedit_edit", ah, base)).error, /не может tgedit\.edit/, "own — только свои анонсы");
+      await env.DB.prepare("UPDATE role_grants SET scope = 'all' WHERE role_id = 'audience-head'").run();
+      assert.match((await run("tgedit_edit", ah, { ...base, post: undefined })).error, /нужен id согласованного/);
+      assert.match((await run("tgedit_edit", ah, { ...base, post: 999 })).error, /поста 999 нет в снимке канала/);
+      assert.match((await run("tgedit_edit", ah, { ...base, post: 1191 })).error, /опрос/);
+      assert.match((await run("tgedit_edit", ah, { ...base, old: "нет такого" })).error, /не найден/);
+      assert.match((await run("tgedit_edit", ah, { ...base, old: "рассвет\n\nпоставь" })).error, /без переносов/);
+      assert.match((await run("tgedit_edit", ah, { ...base, new: "<b>закат</b>" })).error, /знаки < и >/);
+      assert.match((await run("tgedit_edit", ah, { ...base, new: "🤭 закат" })).error, /обычный эмодзи/);
+      state.channelDown = true;
+      assert.match((await run("tgedit_edit", ah, base)).error, /снимок канала недоступен \(ответ 503\)/);
+      state.channelDown = false;
+      const r = await run("tgedit_edit", ah, base);
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.edit.draft_id, "channel");
+      const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [{ post: 1190, action: "edit", old: "рассвет жатвы", new: "закат жатвы" }]);
+      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.match(pkg.why, /правка поста 1190 канала командой, без пакета в PR/);
+      // любая строка поста, а не только первая; вторая правка идёт на текст с первой, пока снимок канала её не знает
+      const second = await run("tgedit_edit", ah, { ...base, old: "ну правда", new: "честно-честно" });
+      assert.equal(second.ok, true, second.error);
+      assert.match(
+        (await run("tgedit_edit", ah, { ...base, old: "рассвет", new: "х" })).error,
+        /не найден/,
+        "первая правка уже легла в текст",
+      );
+    } finally {
+      done();
+    }
+  },
+);
+
+test(
+  "tgedit_edit по номеру поста: правка, которую снимок канала уже несёт, второй раз не накладывается",
+  { skip },
+  async () => {
+    const { ah, env, state, done } = await published();
+    try {
+      await give(env, "audience-head", "all");
+      state.channel.posts.push({ id: 1190, date: "2026-12-03T19:00:00Z", text: "кот" });
+      const first = await run("tgedit_edit", ah, { post: 1190, old: "кот", new: "кот и пёс", basis: BASIS });
+      assert.equal(first.ok, true, first.error);
+      // движок применил правку, ночной снимок канала снят позже неё: в нём уже «кот и пёс»
+      state.channel.posts[state.channel.posts.length - 1].text = "кот и пёс";
+      state.channel.fetched_at = new Date(Date.now() + H).toISOString();
+      const second = await run("tgedit_edit", ah, { post: 1190, old: "пёс", new: "лиса", basis: BASIS });
+      assert.equal(second.ok, true, second.error);
+    } finally {
+      done();
+    }
+  },
+);
+
+test("checkEdit anywhere: любая одна строка поста; премиум-эмодзи и «а» с разметкой не обходятся", () => {
+  const c = cellsOf("первая строка\n\nвторая строка, ку", false);
+  assert.equal(checkEdit(c, "вторая строка", "третья").error, "tgedits.old_outside_first_line");
+  assert.equal(checkEdit(c, "вторая строка", "третья", { anywhere: true }).ok, true);
+  assert.equal(checkEdit(c, "ку", "я", { anywhere: true }).ok, true);
 });
 
 test("builtEditsOf: из пакетов сборки берутся только правки текста этого поста", () => {
