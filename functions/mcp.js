@@ -17,6 +17,7 @@ import { resolveRole, canReview, refusalOf } from "./_lib/mcp-tokens.mjs";
 import { loadAccess } from "./_lib/access.mjs";
 import { endpoints } from "../shared/oauth.mjs";
 import { badOrigin, refusal, serve } from "./_lib/mcp-server.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const HEADERS = {
   "Cache-Control": "no-store",
@@ -46,13 +47,10 @@ export async function onRequest({ request, env, waitUntil }) {
   // Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): вход и так только по Bearer без кук, правило
   // отсекает «null» и не-https страницы, не мешая серверным клиентам (без Origin), Inspector на localhost и claude.ai
   if (badOrigin(request.headers.get("origin")))
-    return respond(
-      rpcError(null, -32600, `Origin ${request.headers.get("origin")} не принят: нужен https или localhost`),
-      403,
-    );
+    return respond(rpcError(null, -32600, t("mcp.badOrigin", { origin: request.headers.get("origin") })), 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (request.method !== "POST")
-    return text("MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без сессий). Как подключиться — /developers/", 405, {
+    return text(t("mcp.postOnly"), 405, {
       Allow: "POST, OPTIONS",
     });
   const go = goUrl(env);
@@ -72,7 +70,7 @@ export async function onRequest({ request, env, waitUntil }) {
     request,
     () => right != null,
     () =>
-      text(`${refusalOf(auth, who)} (docs/MCP.md, «Доступ»)`, 401, {
+      text(t("mcp.refused", { reason: refusalOf(auth, who) }), 401, {
         "WWW-Authenticate": challenge,
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers": "WWW-Authenticate",
@@ -84,7 +82,7 @@ export async function onRequest({ request, env, waitUntil }) {
   try {
     body = await request.json();
   } catch {
-    return respond(rpcError(null, -32700, "Parse error: тело должно быть JSON-RPC 2.0"), 400);
+    return respond(rpcError(null, -32700, t("mcp.parseError")), 400);
   }
   // Подпись на доске и права — по роли (author / by из запроса не действуют); роль на паузе читает, но не пишет
   const ctx = context(env, request, {

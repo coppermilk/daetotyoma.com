@@ -19,9 +19,17 @@ const named = (o) =>
     Object.defineProperty(o, "name", { get: () => navName(o.id), enumerable: true, configurable: true })
   );
 
+/** Sections and their pages, each with its name read from the catalog. A function, so a bundle that takes one export of a
+ *  module importing this one (the MCP windows take ARROW from html.mjs) can leave the map and the catalogs out.
+ *  @template {Array<{ id: string, pages: Array<{ id: string }> }>} T @param {T} sections @returns {T} */
+function withNames(sections) {
+  for (const s of sections) for (const p of [s, ...s.pages]) named(p);
+  return sections;
+}
+
 /** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия и слитые сюда страницы: только подсказки поиска.
  *  @type {Array<{ id: string, name?: string, pages: Array<{ id: string, href: string, name?: string, was?: string[] }> }>} */
-export const SECTIONS = [
+export const SECTIONS = /* @__PURE__ */ withNames([
   {
     id: "content",
     pages: [
@@ -89,7 +97,7 @@ export const SECTIONS = [
       { id: "settings.site-pages", href: "/admin/settings/site-pages/" },
     ],
   },
-];
+]);
 
 /** Страницы внутри страниц меню — у них свой адрес, но не свой пункт: открываются кнопкой или ссылкой со страницы-хозяина. */
 export const SUBPAGES = {
@@ -100,31 +108,39 @@ export const SUBPAGES = {
   "settings.connections.sources": "/admin/settings/connections/sources/", // цепочки «откуда берётся» (бывш. «Источники данных»)
 };
 
-/** Как страница внутри пункта называется в ссылках («У команды есть своя страница: …»). @type {Record<string, string>} */
-export const SUBPAGE_NAMES = Object.defineProperties(
-  {},
-  Object.fromEntries(Object.keys(SUBPAGES).map((id) => [id, { get: () => navName(id), enumerable: true }])),
-);
+/** @returns {Record<string, string>} */
+const subpageNames = () =>
+  Object.defineProperties(
+    {},
+    Object.fromEntries(Object.keys(SUBPAGES).map((id) => [id, { get: () => navName(id), enumerable: true }])),
+  );
+/** Как страница внутри пункта называется в ссылках («У команды есть своя страница: …»). */
+export const SUBPAGE_NAMES = /* @__PURE__ */ subpageNames();
 
-for (const s of SECTIONS) for (const p of [s, ...s.pages]) named(p);
-export const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => named({ ...p, section: s.id })));
+export const PAGES = /* @__PURE__ */ SECTIONS.flatMap((s) => s.pages.map((p) => named({ ...p, section: s.id })));
 /** @typedef {{ id: string, href: string, name: string, section: string, was?: string[], sub?: boolean }} Page  Страница карты: sub — страница внутри пункта. */
-/** @type {Map<string, Page>} */
-const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
-for (const [id, to] of Object.entries(SUBPAGES)) {
-  const host = PAGES.find((p) => to.startsWith(p.href));
-  BY_ID.set(id, {
-    id,
-    href: to,
-    get name() {
-      return host.name;
-    },
-    section: id.split(".")[0],
-    sub: true,
-  });
+/** Every page of the map by id: the pages of the menu and the pages inside them. @returns {Map<string, Page>} */
+function pagesById() {
+  /** @type {Map<string, Page>} */
+  const byId = new Map(PAGES.map((p) => [p.id, p]));
+  for (const [id, to] of Object.entries(SUBPAGES)) {
+    const host = PAGES.find((p) => to.startsWith(p.href));
+    byId.set(id, {
+      id,
+      href: to,
+      get name() {
+        return host.name;
+      },
+      section: id.split(".")[0],
+      sub: true,
+    });
+  }
+  return byId;
 }
+const BY_ID = /* @__PURE__ */ pagesById();
+const firstPage = (sections) => sections[0].pages[0].href;
 /** Первый экран: логотип и /admin/ ведут сюда. */
-export const HOME = SECTIONS[0].pages[0].href;
+export const HOME = /* @__PURE__ */ firstPage(SECTIONS);
 /** Нижняя панель телефона: три раздела и «Ещё», в том же порядке, что и верхнее меню — «Контент», «Сегодня», «Команда» («Контент»
  *  первым — решение Тёмы 11.12.2026; за 7 дней журнала «Команда» и «Сегодня» дали 71% открытий, аудит 08.12.2026, с телефона идёт 28%
  *  открытий). Состав пересматривается по журналу использования. */

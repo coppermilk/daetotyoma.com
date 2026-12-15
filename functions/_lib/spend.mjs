@@ -11,6 +11,7 @@ import { limitPage } from "./limit.mjs";
 import { tokensPage } from "./tokens-page.mjs";
 import { timeBody, timeModel, TIME_DAYS } from "./timesheet.mjs";
 import { callsByRole } from "./usage.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Периоды страницы — те же слова, что везде (ui.mjs, PERIODS): «сегодня» есть только здесь, года и «всё время» нет — табель и
  *  счётчик токенов столько не хранят. */
@@ -39,16 +40,16 @@ export async function spendPage({ ctx, cached, url, request }) {
   ]);
   const roles = team.ok ? team.data.roles || [] : [];
   const stale = [
-    [lim, "лимиты"],
-    [tok, "токены"],
-    [tm, "табель"],
-    [calls, "вызовы"],
-    [team, "штат"],
+    [lim, t("spend.staleLimits")],
+    [tok, t("spend.staleTokens")],
+    [tm, t("spend.staleTimesheet")],
+    [calls, t("spend.staleCalls")],
+    [team, t("spend.staleStaff")],
   ]
     .filter(([r]) => r.cache?.from === "stale")
     .map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
   const msg = url.searchParams.has("saved")
-    ? `Сохранено ${url.searchParams.get("saved")}`
+    ? t("spend.saved", { what: url.searchParams.get("saved") })
     : url.searchParams.get("msg") || "";
   const m = timeModel(
     tm.ok ? { days: tm.data.days, now_hour: tm.data.now_hour, roles: tm.data.roles } : { days: grid, roles: [] },
@@ -56,18 +57,18 @@ export async function spendPage({ ctx, cached, url, request }) {
   const blocks = [
     block(
       "limit",
-      "Лимиты и стоп запусков",
+      t("spend.limitTitle"),
       limitPage({
         d: lim.ok ? lim.data : null,
         msg: url.searchParams.has("saved") ? msg : "",
         error: url.searchParams.get("error") || (lim.ok ? "" : lim.error),
         wrap: bodyOf,
       }),
-      { note: lim.ok ? (lim.data.stop ? "запуски стоят" : "запуски идут") : "" },
+      { note: lim.ok ? (lim.data.stop ? t("spend.launchesStopped") : t("spend.launchesGo")) : "" },
     ),
     block(
       "tokens",
-      "Расход токенов по ролям",
+      t("spend.tokensTitle"),
       tokensPage({
         d: tok.ok ? tok.data : null,
         days,
@@ -79,10 +80,10 @@ export async function spendPage({ ctx, cached, url, request }) {
     ),
     block(
       "activity",
-      "Активность по часам",
+      t("spend.activityTitle"),
       timeBody({
         m,
-        error: tm.ok ? "" : `Табель не получен: ${tm.error}`,
+        error: tm.ok ? "" : t("spend.timesheetFailed", { error: tm.error }),
         period: days,
         calls: calls.ok ? callsByRole(calls.data.mcp) : null,
         callsError: calls.ok ? "" : calls.error,
@@ -93,15 +94,15 @@ export async function spendPage({ ctx, cached, url, request }) {
     ),
   ];
   const body = mergedBody({
-    title: "Расход",
-    lead: "Сколько команда тратит и можно ли ей работать: лимит Claude и стоп запусков, токены по ролям, когда роли работали.",
+    title: t("spend.title"),
+    lead: t("spend.lead"),
     top: `${staleNote(stale, `${href("team.spend")}?days=${days}&fresh=1`)}${periods(href("team.spend"), days, "", SPEND_DAYS)}`,
     blocks,
   });
   const headers = SPEND_DAYS.some(([n]) => n === asked)
     ? { "Set-Cookie": `adm_time_days=${asked}; Path=/admin; HttpOnly; Secure; SameSite=Lax` }
     : undefined;
-  return page("Расход", body, {
+  return page(t("spend.title"), body, {
     current: "team.spend",
     msg: url.searchParams.has("saved") ? "" : msg,
     status: !lim.ok && !tok.ok && !tm.ok ? 503 : 200,

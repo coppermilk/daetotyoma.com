@@ -10,9 +10,18 @@ import { inLocale, t } from "../../../shared/phrases/admin.mjs";
 export const MCP_INSTRUCTIONS = inLocale(DEFAULT_LOCALE, () => t("registry.mcp.instructions"));
 // ---------- ресурсы и промпты MCP (functions/mcp.js). Документы попадают в сборку сайта как /admin/docs.json (src/pages/admin/docs.json.ts)
 // и в этом же порядке рендерятся на /developers/ (src/pages/developers.astro): markdown — единственный источник, страница — зеркало ----------
-// The title and the description of a resource or a prompt (and of a prompt's argument) are phrases of the catalog registryMcp by
-// name; the registry (../commands.mjs) gives every entry getters for them.
-export const RESOURCES = [
+/**
+ * What MCP gives besides the commands. title and description are phrases of the catalog registryMcp: the registry
+ * (../commands.mjs) adds them to every entry as getters, so the entries below do not write them.
+ * @typedef {{ uri: string, name: string, key: string, file: string, mimeType: string, internal?: boolean,
+ *   title: string, description: string }} Resource
+ * @typedef {{ uri: string, name: string, mimeType: string, internal?: boolean, title: string, description: string,
+ *   read: (ctx: any) => Promise<string> }} LiveResource
+ * @typedef {{ name: string, title: string, description: string,
+ *   arguments: Array<{ name: string, description: string, required: boolean }>,
+ *   text: (a?: Record<string, any>) => string }} Prompt
+ */
+export const RESOURCES = /** @type {Resource[]} */ ([
   {
     uri: "docs://analytics",
     name: "analytics",
@@ -114,11 +123,11 @@ export const RESOURCES = [
     file: "workers/social/README.md",
     mimeType: "text/markdown",
   },
-];
+]);
 
 /** Ресурсы MCP, текст которых берётся из базы, а не из документа сборки: у них нет file и на /developers/ их нет (карточки — внутренние).
  *  read(ctx) → markdown. Регистрирует их functions/_lib/mcp-server.mjs рядом с RESOURCES. */
-export const LIVE_RESOURCES = [
+export const LIVE_RESOURCES = /** @type {LiveResource[]} */ ([
   {
     uri: COMPETITORS_URI,
     name: "competitors",
@@ -129,13 +138,13 @@ export const LIVE_RESOURCES = [
       return competitorsMarkdown(Array.isArray(r.data?.cards) ? r.data.cards : []);
     },
   },
-];
+]);
 
 const n = (v, d) => {
   const x = Number(v);
   return Number.isFinite(x) && x > 0 ? Math.round(x) : d;
 };
-export const PROMPTS = [
+export const PROMPTS = /** @type {Prompt[]} */ ([
   {
     name: "weekly_report",
     arguments: [{ name: "days", required: false }],
@@ -160,7 +169,7 @@ export const PROMPTS = [
       return t("registry.prompt.telegram_relink", { lt: "<", gt: ">", quot: '"', limit: l });
     },
   },
-];
+]);
 
 /**
  * Скиллы MCP (расширение io.modelcontextprotocol/skills, решение Тёмы 28.11.2026 «реализуй современный MCP»): те же тексты, что

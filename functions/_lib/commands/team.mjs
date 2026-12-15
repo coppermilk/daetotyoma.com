@@ -99,7 +99,7 @@ export const commands = [
     }),
     run: (ctx, input = {}) => startRun(ctx, input),
     summary: (d) =>
-      `${d.waiting_on_me?.length ? `${waitingLine(d.waiting_on_me)}; ` : ""}${d.prompt_outdated ? `${d.prompt_outdated}; ` : ""}${d.transport === "curl" ? `${t("registry.start.curl")}; ` : ""}${d.rules_changed ? `${t("registry.start.rules", { hash: d.rules_hash })}; ` : ""}${d.map_changed ? `${t("registry.start.map", { hash: d.map_hash })}; ` : ""}${d.brief_changed === false ? "" : d.brief === null ? `${t("registry.start.noBrief")}; ` : `${t("registry.start.newBrief")}; `}${t("registry.start.threads", { threads: d.threads.length })}${d.memo ? "" : `; ${t("registry.start.noMemo")}`}`,
+      `${d.waiting_on_me?.length ? `${waitingLine(d.waiting_on_me)}; ` : ""}${d.prompt_outdated ? `${d.prompt_outdated}; ` : ""}${d.transport === "curl" ? `${t("registry.start.curl")}; ` : ""}${d.rules_changed ? `${t("registry.start.rules", { hash: d.rules_hash })}; ` : ""}${d.map_changed ? `${t("registry.start.map", { hash: d.map_hash })}; ` : ""}${d.brief_changed === false ? "" : d.brief === null ? `${t("registry.start.noBrief")}; ` : `${t("registry.start.newBrief")}; `}${t("registry.start.threads", { threads: d.threads.length })}${d.drafts ? `; ${d.drafts.line}` : ""}${d.memo ? "" : `; ${t("registry.start.noMemo")}`}`,
   },
   {
     name: "memo",

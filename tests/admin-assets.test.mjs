@@ -56,7 +56,7 @@ test("статические страницы админки и вход MCP п�
     "src/pages/admin/content/video/index.astro",
   ]) {
     const src = read(f);
-    assert.ok(src.includes("HEAD_ASSETS") && src.includes("bottomNav(") && !/\$\{CSS\}/.test(src), f);
+    assert.ok(src.includes("headAssets()") && src.includes("bottomNav(") && !/\$\{CSS\}/.test(src), f);
   }
   assert.ok(
     read("src/pages/developers.astro").includes("STYLE_LINK") &&

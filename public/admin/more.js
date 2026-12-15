@@ -7,9 +7,10 @@
 //   <details data-src="…"><div data-src-into>…</div></details> — при раскрытии
 // Скрипту страницы (фильтры «Видео») — window.adminMore: next(tbody) и all(tbody) возвращают Promise.
 (() => {
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const html = async (url) => {
     const r = await fetch(url, { credentials: "same-origin", headers: { accept: "text/html" } });
-    if (!r.ok) throw new Error(`ответ ${r.status}`);
+    if (!r.ok) throw new Error(phrase("client.answer", { status: r.status }));
     return r.text();
   };
   const loaded = new WeakMap(); // tbody → сколько частей уже на странице
@@ -45,14 +46,14 @@
       const note = document.querySelector(`[data-more-left="${btn.dataset.moreBtn}"]`);
       const paint = () => {
         btn.hidden = done(tb);
-        if (note) note.textContent = done(tb) ? "" : `осталось ${left(tb)}`;
+        if (note) note.textContent = done(tb) ? "" : phrase("clientMore.left", { rows: left(tb) });
       };
       btn.addEventListener("click", async () => {
         btn.disabled = true;
         try {
           await next(tb);
         } catch (e) {
-          if (note) note.textContent = `не загрузилось (${e.message}) — нажмите ещё раз`;
+          if (note) note.textContent = phrase("clientMore.partFailed", { error: e.message });
           btn.disabled = false;
           return;
         }
@@ -78,11 +79,11 @@
           into.innerHTML = "";
           const p = document.createElement("p");
           p.className = "muted";
-          p.textContent = `Не загрузилось (${e.message}). `;
+          p.textContent = `${phrase("clientMore.blockFailed", { error: e.message })} `;
           const b = document.createElement("button");
           b.type = "button";
           b.className = "light";
-          b.textContent = "Повторить";
+          b.textContent = phrase("clientMore.retry");
           b.addEventListener("click", load);
           p.append(b);
           into.append(p);

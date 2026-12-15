@@ -25,11 +25,19 @@ import {
   epochHeaders,
 } from "../../shared/oauth.mjs";
 import { overRate } from "../../shared/rate.mjs";
+import { t, htmlLang } from "../../shared/phrases/admin.mjs";
 
 export const REGISTER_PER_MINUTE = 10;
 export const AUTHORIZE_PER_MINUTE = 30; // экран входа открыт без пароля и для CIMD качает чужой адрес: частоту держим до похода в воркер
 const OWNER = "admin";
-const KIND_NAMES = { ceo: "ceo", lead: "тимлид", worker: "работник", controller: "контролёр" };
+const KIND_NAMES = {
+  ceo: "oauth.kindCeo",
+  lead: "oauth.kindLead",
+  worker: "oauth.kindWorker",
+  controller: "oauth.kindController",
+};
+/** A kind of role in words (the language now); one the screen does not know is shown as it came. */
+const kindName = (kind) => (Object.hasOwn(KIND_NAMES, kind) ? t(KIND_NAMES[kind]) : kind);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -58,8 +66,7 @@ const goDown = (r) =>
   !r.data ||
   (r.status === 401 && r.data.error === "unauthorized" && !r.data.error_description) ||
   (r.status === 429 && r.data.error === LOCK_ERROR);
-const unavailable = () =>
-  oauthError(503, "temporarily_unavailable", "Сервер авторизации временно недоступен, попробуйте через минуту");
+const unavailable = () => oauthError(503, "temporarily_unavailable", t("oauth.unavailable"));
 /** The reason go gives in error_description is a refusal with a code; call() has put its phrase there as a line (RFC 6749)
  *  and its code alongside in error_description_code (shared/phrases/refusals.mjs → spoken). A client of OAuth gets the
  *  line and only the fields of the RFC. */
@@ -112,7 +119,7 @@ export async function handleOAuthHttp(request, env, deps = {}) {
       (request.method === "GET" || request.method === "POST") &&
       (await overRate(request, "oauth-auth", AUTHORIZE_PER_MINUTE))
     )
-      return errorPage("слишком много попыток входа с одного адреса, попробуйте через минуту", 429, {
+      return errorPage(t("oauth.tooManyLogins"), 429, {
         "Retry-After": "60",
       });
     if (request.method === "GET") return authorizeGet(url, url.searchParams, callGo, await authorized(env, request));
@@ -132,15 +139,9 @@ export async function handleOAuthHttp(request, env, deps = {}) {
 
 async function registerClient(request, callGo) {
   if (await overRate(request, "oauth-reg", REGISTER_PER_MINUTE))
-    return oauthError(
-      429,
-      "temporarily_unavailable",
-      "Слишком много регистраций с одного адреса, попробуйте через минуту",
-      { "Retry-After": "60" },
-    );
+    return oauthError(429, "temporarily_unavailable", t("oauth.tooManyRegistrations"), { "Retry-After": "60" });
   const meta = await request.json().catch(() => null);
-  if (!meta || typeof meta !== "object")
-    return oauthError(400, "invalid_client_metadata", "Тело — JSON-объект метаданных клиента (RFC 7591)");
+  if (!meta || typeof meta !== "object") return oauthError(400, "invalid_client_metadata", t("oauth.badMetadata"));
   const r = await post(callGo, "/api/oauth/register", meta);
   return goDown(r) ? unavailable() : json(forClient(r.data), r.status);
 }
@@ -176,11 +177,11 @@ async function tokenEndpoint(request, url, callGo, env) {
   const f = await formOf(request);
   const basic = basicClient(request);
   if (basic && f.client_id && f.client_id !== basic.client_id)
-    return oauthError(400, "invalid_request", "client_id в форме и в Authorization разные");
+    return oauthError(400, "invalid_request", t("oauth.clientIdMismatch"));
   let resource = "";
   if (f.resource) {
     resource = canonicalResource(f.resource, url.origin);
-    if (!resource) return oauthError(400, "invalid_target", "resource — не адрес MCP этого сайта");
+    if (!resource) return oauthError(400, "invalid_target", t("oauth.badResource"));
   }
   const r = await post(
     callGo,
@@ -208,7 +209,7 @@ async function tokenEndpoint(request, url, callGo, env) {
 
 async function revokeEndpoint(request, callGo) {
   const f = await formOf(request);
-  if (!f.token) return oauthError(400, "invalid_request", "нет token");
+  if (!f.token) return oauthError(400, "invalid_request", t("oauth.noToken"));
   const r = await post(callGo, "/api/oauth/revoke", { token: f.token });
   return goDown(r)
     ? unavailable()
@@ -245,20 +246,20 @@ function back(p, issuer, fields) {
 
 /** Клиент и адрес возврата — у воркера go. До этой проверки никаких редиректов: отказ — страницей. */
 async function checkClient(p, callGo) {
-  if (!p.client_id || !p.redirect_uri) return { error: "в адресе нет client_id или redirect_uri" };
+  if (!p.client_id || !p.redirect_uri) return { error: t("oauth.noClient") };
   const r = await post(callGo, "/api/oauth/client", { client_id: p.client_id, redirect_uri: p.redirect_uri });
-  if (goDown(r)) return { error: "сервер авторизации временно недоступен, попробуйте через минуту", down: true };
-  return r.ok && r.data?.client ? { client: r.data.client } : { error: r.data?.error || "клиент не найден" };
+  if (goDown(r)) return { error: t("oauth.unavailablePage"), down: true };
+  return r.ok && r.data?.client ? { client: r.data.client } : { error: r.data?.error || t("oauth.clientNotFound") };
 }
 
 /** Остальные поля после проверенного адреса возврата: ошибка уходит клиенту редиректом (RFC 6749, 4.1.2.1). */
 function paramProblem(p, origin) {
-  if (p.response_type !== "code") return ["unsupported_response_type", "response_type — только code"];
+  if (p.response_type !== "code") return ["unsupported_response_type", t("oauth.codeOnly")];
   if (p.code_challenge_method !== "S256" || !CHALLENGE_RE.test(p.code_challenge))
-    return ["invalid_request", "нужен PKCE: code_challenge с методом S256"];
-  if (!canonicalResource(p.resource, origin)) return ["invalid_target", "resource — не адрес MCP этого сайта"];
+    return ["invalid_request", t("oauth.needPkce")];
+  if (!canonicalResource(p.resource, origin)) return ["invalid_target", t("oauth.badResource")];
   if (p.scope && !p.scope.split(/\s+/).every((s) => s === "mcp" || s === ""))
-    return ["invalid_scope", "scope — только mcp"];
+    return ["invalid_scope", t("oauth.scopeOnly")];
   return null;
 }
 
@@ -273,16 +274,16 @@ async function authorizeGet(url, q, callGo, signedIn) {
 
 async function authorizePost(request, env, url, callGo) {
   const foreign = foreignForm(request, url);
-  if (foreign) return text(`Вход не принят: ${foreign}. Начните подключение в приложении заново.`, 403);
+  if (foreign) return text(t("oauth.foreign", { reason: foreign }), 403);
   const f = await request.formData().catch(() => null);
-  if (!f) return errorPage("форма не разобралась", 400);
+  if (!f) return errorPage(t("oauth.badForm"), 400);
   const p = pick(f);
   const c = await checkClient(p, callGo);
   if (c.error) return errorPage(c.error, c.down ? 503 : 400);
   const bad = paramProblem(p, url.origin);
   if (bad) return back(p, url.origin, { error: bad[0], error_description: bad[1] });
   if (f.get("action") !== "allow")
-    return back(p, url.origin, { error: "access_denied", error_description: "Тёма отказал в доступе" });
+    return back(p, url.origin, { error: "access_denied", error_description: t("oauth.denied") });
   const principal = String(f.get("principal") || OWNER).toLowerCase();
   const password = String(f.get("password") || "");
   // Пароль в форме или вход в админку (cookie Google, тот же authorized(), что у /admin). Токен владельца — только паролем:
@@ -302,10 +303,10 @@ async function authorizePost(request, env, url, callGo) {
         principal,
         signedIn: await authorized(env, request),
         error: !env.DASHBOARD_PASSWORD
-          ? "Пароль админки на сайте не задан"
+          ? t("oauth.noPassword")
           : owner && !password
-            ? "Для «Я сам — владелец» нужен пароль админки"
-            : "Неверный пароль админки",
+            ? t("oauth.ownerNeedsPassword")
+            : t("oauth.wrongPassword"),
         status: 401,
       }),
     () => true,
@@ -319,7 +320,7 @@ async function authorizePost(request, env, url, callGo) {
     resource: canonicalResource(p.resource, url.origin),
     principal,
   });
-  if (goDown(r)) return errorPage("сервер авторизации временно недоступен, попробуйте через минуту", 503);
+  if (goDown(r)) return errorPage(t("oauth.unavailablePage"), 503);
   if (!r.ok || !r.data?.code)
     return consentPage({
       p,
@@ -327,7 +328,7 @@ async function authorizePost(request, env, url, callGo) {
       roles: await agentRoles(callGo),
       origin: url.origin,
       principal,
-      error: r.data?.error_description || "Код не выдан",
+      error: r.data?.error_description || t("oauth.noCode"),
       status: 400,
     });
   return back(p, url.origin, { code: r.data.code });
@@ -352,8 +353,8 @@ async function agentRoles(callGo) {
  *  по form-action не пустит редирект после формы). */
 function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}) {
   const csp = `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
-  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title>${STYLE_LINK}</head>
-<body><header class="top"><span class="brand">да это Тёма · вход в MCP<i>_</i></span></header><main class="oauth">${body}</main></body></html>`;
+  const html = `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title>${STYLE_LINK}</head>
+<body><header class="top"><span class="brand">${t("oauth.brand")}<i>_</i></span></header><main class="oauth">${body}</main></body></html>`;
   return new Response(html, {
     status,
     headers: {
@@ -370,8 +371,8 @@ function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}
 }
 function errorPage(reason, status, headers) {
   return doc(
-    "Подключение не начато",
-    `<h1>Подключение не начато</h1><p class="msg err">${esc(reason)}</p><p class="muted">Начните подключение в приложении заново. Как подключить — <a href="/developers/">/developers/</a>.</p>`,
+    t("oauth.notStarted"),
+    `<h1>${t("oauth.notStarted")}</h1><p class="msg err">${esc(reason)}</p><p class="muted">${t("oauth.restartHtml")}</p>`,
     { status, headers },
   );
 }
@@ -399,25 +400,25 @@ export function consentPage({
   const hidden = PARAMS.map((k) => `<input type="hidden" name="${k}" value="${esc(p[k])}">`).join("");
   const opt = (v, label, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
   const options = [
-    opt(OWNER, "Я сам — Тёма (владелец)", principal === OWNER),
+    opt(OWNER, t("oauth.owner"), principal === OWNER),
     ...roles.map((r) =>
       opt(
         r.id,
-        `${r.name} — ${KIND_NAMES[r.kind] || r.kind}${r.dept ? `, ${r.dept}` : ""}${r.paused ? " (пауза: только чтение)" : ""}`,
+        `${r.name} — ${kindName(r.kind)}${r.dept ? `, ${r.dept}` : ""}${r.paused ? ` ${t("oauth.pausedReadOnly")}` : ""}`,
         principal === r.id,
       ),
     ),
   ].join("");
-  const body = `<h1>Подключить приложение к MCP</h1>
-<div class="card"><p class="who">Приложение называет себя: <b>${esc(client.name)}</b>${client.kind === "cimd" ? ` (${esc(client.id)})` : ""}</p>
-<p class="who">Ответ со входом уйдёт на:</p><p class="host">${esc(client.redirect_host)}</p>
-<p class="muted">Разрешайте, только если сами только что начали подключение в этом приложении. Ресурс: ${esc(endpoints(origin).resource)}</p></div>
+  const body = `<h1>${t("oauth.connect")}</h1>
+<div class="card"><p class="who">${t("oauth.appNameHtml", { name: esc(client.name) })}${client.kind === "cimd" ? ` (${esc(client.id)})` : ""}</p>
+<p class="who">${t("oauth.redirectTo")}</p><p class="host">${esc(client.redirect_host)}</p>
+<p class="muted">${t("oauth.allowOnly", { resource: esc(endpoints(origin).resource) })}</p></div>
 ${error ? `<p class="msg err" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/oauth/authorize">${hidden}
-<label>От чьего имени работает приложение<select name="principal">${options}</select></label>
-<ul><li>«Я сам» — все команды реестра, включая найм, увольнение и удаление ссылок; подпись на доске — «админ».</li><li>Роль — её права и её подпись на доске; роль на паузе только читает.</li><li>Отключить — «Команда» → «Штат» → карточка роли, блок «Подключения OAuth».</li></ul>
-${signedIn ? `<label>Пароль админки — только для «Я сам — владелец»; для роли агента хватает входа в админку<input type="password" name="password" autocomplete="current-password"></label>` : `<label>Пароль админки<input type="password" name="password" autocomplete="current-password" required></label>`}
-<div class="acts"><button type="submit" name="action" value="allow">Разрешить</button><button type="submit" class="light" name="action" value="deny" formnovalidate>Отказать</button></div>
+<label>${t("oauth.principal")}<select name="principal">${options}</select></label>
+<ul><li>${t("oauth.ownerRights")}</li><li>${t("oauth.roleRights")}</li><li>${t("oauth.disconnect")}</li></ul>
+${signedIn ? `<label>${t("oauth.passwordOwnerOnly")}<input type="password" name="password" autocomplete="current-password"></label>` : `<label>${t("oauth.password")}<input type="password" name="password" autocomplete="current-password" required></label>`}
+<div class="acts"><button type="submit" name="action" value="allow">${t("oauth.allow")}</button><button type="submit" class="light" name="action" value="deny" formnovalidate>${t("oauth.deny")}</button></div>
 </form>`;
-  return doc("Подключение к MCP", body, { status, formTarget: formTargetOf(p.redirect_uri) });
+  return doc(t("oauth.consentTitle"), body, { status, formTarget: formTargetOf(p.redirect_uri) });
 }

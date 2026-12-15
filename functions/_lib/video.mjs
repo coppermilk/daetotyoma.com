@@ -13,13 +13,16 @@ import { yearMedian } from "../../shared/metrics.mjs";
 import { publications, STATUSES } from "./publish.mjs";
 import { networkName, NETWORKS } from "../../shared/networks.mjs";
 import { sketchId, findSketch } from "../../shared/sketch.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
+// [id, name]: the name is a phrase read each time it is asked for (the language of the request)
+const tab = (id, key) => Object.defineProperty([id], 1, { get: () => t(key), enumerable: true, configurable: true });
 export const TABS = [
-  ["nets", "Сети"],
-  ["links", "Ссылки"],
-  ["telegram", "Telegram"],
-  ["text", "Текст"],
-  ["queue", "Очередь"],
+  tab("nets", "video.tabNets"),
+  tab("links", "video.tabLinks"),
+  tab("telegram", "video.tabTelegram"),
+  tab("text", "video.tabText"),
+  tab("queue", "video.tabQueue"),
 ];
 /** Сети, где у скетча бывает копия, — видеосети справочника с лентой. */
 const VIDEO_NETS = NETWORKS.filter((n) => n.feed && n.kind === "video").map((n) => n.id);
@@ -46,19 +49,19 @@ function netsTab(v) {
   const row = (net) => {
     const b = v.by?.[net];
     if (!b)
-      return `<tr class="vd-none"><td><b>${esc(networkName(net))}</b></td><td colspan="6" class="muted">копии нет</td></tr>`;
+      return `<tr class="vd-none"><td><b>${esc(networkName(net))}</b></td><td colspan="6" class="muted">${t("video.noCopy")}</td></tr>`;
     const pin = net === "pinterest";
     const views = b.views != null ? fmtN(b.views) : "—";
     const extra =
       pin && b.stats
-        ? `<div class="muted">показов ${fmtN(b.stats.impressions)} · сохранений ${fmtN(b.stats.saves)} · за ${b.stats.days} дн.</div>`
+        ? `<div class="muted">${t("video.pinStats", { impressions: fmtN(b.stats.impressions), saves: fmtN(b.stats.saves), days: b.stats.days })}</div>`
         : "";
-    const phone = `<div class="muted m-only">${b.likes != null ? `лайков ${fmtN(b.likes)} · ` : ""}${b.comments != null ? `комментариев ${fmtN(b.comments)} · ` : ""}${b.published ? dmy(b.published) : ""}</div>`;
-    return `<tr><td><b>${esc(networkName(net))}</b>${net === v.best ? ` ${st("больше всего", "ok")}` : ""}${extra}${phone}</td><td class="num"><b>${views}</b>${pin ? '<div class="muted">видео за 90 дн.</div>' : ""}</td><td class="num m-hide">${b.likes != null ? fmtN(b.likes) : "—"}</td><td class="num m-hide">${b.comments != null ? fmtN(b.comments) : "—"}</td><td class="num m-hide">${b.shares != null ? fmtN(b.shares) : "—"}</td><td class="m-hide">${b.published ? dmy(b.published) : "—"}</td><td><a href="${esc(b.url)}" target="_blank" rel="noopener">оригинал ${ARROW}</a></td></tr>`;
+    const phone = `<div class="muted m-only">${b.likes != null ? `${t("video.likesN", { count: fmtN(b.likes) })} · ` : ""}${b.comments != null ? `${t("video.commentsN", { count: fmtN(b.comments) })} · ` : ""}${b.published ? dmy(b.published) : ""}</div>`;
+    return `<tr><td><b>${esc(networkName(net))}</b>${net === v.best ? ` ${st(t("video.most"), "ok")}` : ""}${extra}${phone}</td><td class="num"><b>${views}</b>${pin ? `<div class="muted">${t("video.pinViews")}</div>` : ""}</td><td class="num m-hide">${b.likes != null ? fmtN(b.likes) : "—"}</td><td class="num m-hide">${b.comments != null ? fmtN(b.comments) : "—"}</td><td class="num m-hide">${b.shares != null ? fmtN(b.shares) : "—"}</td><td class="m-hide">${b.published ? dmy(b.published) : "—"}</td><td><a href="${esc(b.url)}" target="_blank" rel="noopener">${t("video.original")} ${ARROW}</a></td></tr>`;
   };
   const copies = VIDEO_NETS.filter((n) => v.by?.[n]).length;
-  return `<div class="card"><table class="vd-nets"><tr><th>Сеть</th><th class="num">Просмотры</th><th class="num m-hide">Лайки</th><th class="num m-hide">Комментарии</th><th class="num m-hide">Репосты</th><th class="m-hide">Опубликовано</th><th></th></tr>${VIDEO_NETS.map(row).join("")}</table></div>
-<p class="muted">Копий ${copies} из ${VIDEO_NETS.length}. Цифры — из сборки сайта; просмотры пина Pinterest — видео-просмотры за 90 дней.</p>`;
+  return `<div class="card"><table class="vd-nets"><tr><th>${t("video.network")}</th><th class="num">${t("video.views")}</th><th class="num m-hide">${t("video.likes")}</th><th class="num m-hide">${t("video.comments")}</th><th class="num m-hide">${t("video.shares")}</th><th class="m-hide">${t("video.published")}</th><th></th></tr>${VIDEO_NETS.map(row).join("")}</table></div>
+<p class="muted">${t("video.copiesNote", { copies, total: VIDEO_NETS.length })}</p>`;
 }
 
 function linksTab(v, { links = null, error = "" } = {}) {
@@ -69,17 +72,13 @@ function linksTab(v, { links = null, error = "" } = {}) {
       b = v.by[net];
     const shortUrl = live?.short || b.short || slug;
     const clicks = live ? live.clicks : b.short_clicks;
-    return `<tr><td><b>${esc(networkName(net))}</b></td><td class="wrap"><a class="short" href="${esc(href("analytics.links"))}${esc(slug)}">${esc(String(shortUrl).replace(/^https?:\/\//, ""))}</a>${live ? "" : '<div class="muted">ещё не заведена: появится после синхронизации ссылок</div>'}</td><td class="num"><b>${clicks != null ? fmtN(clicks) : "—"}</b></td><td class="num m-hide">${live ? fmtN(live.week || 0) : "—"}</td><td class="num m-hide">${live ? fmtN(live.today || 0) : "—"}</td><td class="m-hide">${live?.last ? when(live.last) : "—"}</td></tr>`;
+    return `<tr><td><b>${esc(networkName(net))}</b></td><td class="wrap"><a class="short" href="${esc(href("analytics.links"))}${esc(slug)}">${esc(String(shortUrl).replace(/^https?:\/\//, ""))}</a>${live ? "" : `<div class="muted">${t("video.linkPending")}</div>`}</td><td class="num"><b>${clicks != null ? fmtN(clicks) : "—"}</b></td><td class="num m-hide">${live ? fmtN(live.week || 0) : "—"}</td><td class="num m-hide">${live ? fmtN(live.today || 0) : "—"}</td><td class="m-hide">${live?.last ? when(live.last) : "—"}</td></tr>`;
   });
-  const note = error ? blockError("Переходы по ссылкам", error) : "";
+  const note = error ? blockError(t("video.clicksBlock"), error) : "";
   const table = rows.length
-    ? `<div class="card"><table><tr><th>Сеть</th><th>Короткая ссылка</th><th class="num">Переходов</th><th class="num m-hide">7 дней</th><th class="num m-hide">Сегодня</th><th class="m-hide">Последний</th></tr>${rows.join("")}</table></div>`
-    : empty(
-        "Коротких ссылок у ролика нет",
-        "Ссылка на ролик заводится сама, когда он попадает в фид; свою — для сторис, афиши или другого канала — можно создать.",
-        [`${href("analytics.links")}#new`, "Создать ссылку"],
-      );
-  return `${note}${table}<p class="muted">На один ролик в сети — одна ссылка. Отдельное место размещения считается своим именем: <a href="${esc(href("analytics.links"))}?url=${encodeURIComponent(v.by?.[v.best]?.url || "")}#new">создать ссылку на этот ролик</a>.</p>`;
+    ? `<div class="card"><table><tr><th>${t("video.network")}</th><th>${t("video.shortLink")}</th><th class="num">${t("video.clicks")}</th><th class="num m-hide">${t("video.days7")}</th><th class="num m-hide">${t("video.today")}</th><th class="m-hide">${t("video.last")}</th></tr>${rows.join("")}</table></div>`
+    : empty(t("video.noLinks"), t("video.noLinksText"), [`${href("analytics.links")}#new`, t("video.createLink")]);
+  return `${note}${table}<p class="muted">${t("video.linksNoteHtml", { href: `${esc(href("analytics.links"))}?url=${encodeURIComponent(v.by?.[v.best]?.url || "")}#new` })}</p>`;
 }
 
 function telegramTab(v, { posts = null, drafts = null }) {
@@ -87,58 +86,44 @@ function telegramTab(v, { posts = null, drafts = null }) {
   const ready = (posts || []).find((p) => fold(p.title) === title) || null;
   const mine = publications({ drafts }).filter((r) => r.channel === "telegram" && fold(r.title) === title);
   const feed = ready
-    ? `<div class="card"><h3 class="first">Готовый пост для канала</h3><p><b>${esc(ready.title)}</b></p><ul class="vd-plain">${Object.entries(
+    ? `<div class="card"><h3 class="first">${t("video.readyPost")}</h3><p><b>${esc(ready.title)}</b></p><ul class="vd-plain">${Object.entries(
         ready.links || {},
       )
         .map(
           ([net, url]) =>
             `<li>${esc(networkName(net))}: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(String(url).replace(/^https?:\/\//, ""))}</a></li>`,
         )
-        .join(
-          "",
-        )}</ul><p class="muted">Пост собран из коротких ссылок скетча: его читает постер и публикует те, которых ещё не было.</p></div>`
-    : alertBox(
-        "info",
-        "Готового поста для канала пока нет",
-        "Пост собирается, когда у скетча есть ссылки на копии в сетях (или прошло время ожидания недостающих).",
-      );
+        .join("")}</ul><p class="muted">${t("video.readyPostNote")}</p></div>`
+    : alertBox("info", t("video.noPost"), t("video.noPostText"));
   const review = mine.length
-    ? `<div class="card"><h3 class="first">Согласование</h3><ul class="vd-plain">${mine.map((r) => `<li>${st(...STATUSES[r.status])} ${r.at ? `<span class="muted">${dmy(r.at)}</span> ` : ""}${esc(r.note || "")}</li>`).join("")}</ul><p><a href="${href("content.queue")}?status=approval">Открыть очередь</a></p></div>`
+    ? `<div class="card"><h3 class="first">${t("video.approval")}</h3><ul class="vd-plain">${mine.map((r) => `<li>${st(...STATUSES[r.status])} ${r.at ? `<span class="muted">${dmy(r.at)}</span> ` : ""}${esc(r.note || "")}</li>`).join("")}</ul><p><a href="${href("content.queue")}?status=approval">${t("video.openQueue")}</a></p></div>`
     : "";
-  return `${feed}${review}<p class="muted">Все посты канала — <a href="${href("content.video.posts")}">Посты канала</a>.</p>`;
+  return `${feed}${review}<p class="muted">${t("video.allPostsHtml", { href: href("content.video.posts") })}</p>`;
 }
 
 function textTab(v) {
-  const t = v.transcript;
-  if (!t)
-    return empty(
-      "Текста у ролика нет",
-      "Расшифровка речи появляется после обработки ролика; о содержании по названию не судим.",
-    );
-  const files = [t.vtt && `<a href="${esc(t.vtt)}">.vtt</a>`, t.srt && `<a href="${esc(t.srt)}">.srt</a>`]
+  const tr = v.transcript;
+  if (!tr) return empty(t("video.noText"), t("video.noTextText"));
+  const files = [tr.vtt && `<a href="${esc(tr.vtt)}">.vtt</a>`, tr.srt && `<a href="${esc(tr.srt)}">.srt</a>`]
     .filter(Boolean)
     .join(" · ");
-  const other = (t.other || []).length
-    ? `<details class="vd-other"><summary>Другие дорожки: ${t.other.length}</summary>${t.other.map((o) => `<h3>${esc(o.source)} · ${fmtN(o.words || 0)} слов</h3><p class="vd-text">${esc(o.text || "")}</p>`).join("")}</details>`
+  const other = (tr.other || []).length
+    ? `<details class="vd-other"><summary>${t("video.otherTracks", { count: tr.other.length })}</summary>${tr.other.map((o) => `<h3>${esc(o.source)} · ${t("video.words", { count: fmtN(o.words || 0) })}</h3><p class="vd-text">${esc(o.text || "")}</p>`).join("")}</details>`
     : "";
-  return `<div class="card"><p class="muted">Источник: ${esc(t.source || "—")}${t.manual ? " · проверен вручную" : ""} · качество: ${esc(t.quality || "—")} · ${fmtN(t.words || 0)} слов${files ? ` · файлы: ${files}` : ""}</p><p class="vd-text">${esc(t.text || "")}</p>${other}</div>`;
+  return `<div class="card"><p class="muted">${t("video.source", { source: esc(tr.source || "—") })}${tr.manual ? ` · ${t("video.manual")}` : ""} · ${t("video.quality", { quality: esc(tr.quality || "—") })} · ${t("video.words", { count: fmtN(tr.words || 0) })}${files ? ` · ${t("video.files", { files })}` : ""}</p><p class="vd-text">${esc(tr.text || "")}</p>${other}</div>`;
 }
 
 function queueTab(v, { autopost = null, error = "" }) {
-  if (error && !autopost) return blockError("Очередь публикаций", error);
+  if (error && !autopost) return blockError(t("video.queueBlock"), error);
   const key = fold(v.title);
   // запись очереди — файл с Диска; к скетчу она привязана только названием: ищем его в имени файла и в подписи
   const mine = publications({ autopost }).filter(
     (r) => r.channel === "video" && key && (fold(r.title).includes(key) || fold(r.caption).includes(key)),
   );
   const list = mine.length
-    ? `<div class="card"><table><tr><th>Ролик</th><th>Сети</th><th>Когда (Вена)</th><th>Статус</th></tr>${mine.map((r) => `<tr><td class="wrap"><b>${esc(r.title)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td>${r.networks.map(networkName).map(esc).join(", ")}</td><td class="mono">${r.at ? when(r.at) : "—"}</td><td>${st(...STATUSES[r.status])}</td></tr>`).join("")}</table></div>`
-    : empty(
-        "В очереди нет публикаций этого скетча",
-        "Запись очереди находится по названию скетча в имени файла или в подписи.",
-        [`${href("content.queue")}#new`, "Поставить в очередь"],
-      );
-  return `${list}<p class="muted">Вся очередь и неделя — <a href="${href("content.queue")}">Контент → Очередь</a>.</p>`;
+    ? `<div class="card"><table><tr><th>${t("video.video")}</th><th>${t("video.networks")}</th><th>${t("video.whenVienna")}</th><th>${t("video.status")}</th></tr>${mine.map((r) => `<tr><td class="wrap"><b>${esc(r.title)}</b>${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td>${r.networks.map(networkName).map(esc).join(", ")}</td><td class="mono">${r.at ? when(r.at) : "—"}</td><td>${st(...STATUSES[r.status])}</td></tr>`).join("")}</table></div>`
+    : empty(t("video.noQueue"), t("video.noQueueText"), [`${href("content.queue")}#new`, t("video.enqueue")]);
+  return `${list}<p class="muted">${t("video.wholeQueueHtml", { href: href("content.queue") })}</p>`;
 }
 
 // ---------- склейка ----------
@@ -155,15 +140,15 @@ function mergeBlock(v, { base, others = [] }) {
   const manual = (v.manual || [])
     .map(
       (d) =>
-        `<li>${st(d.kind === "merge" ? "склеено" : "разделено", d.kind === "merge" ? "info" : "warn")} ${label(d.names)} <span class="muted">${d.from === "file" ? "· из файла репозитория" : `· решено на сайте${d.at ? ` ${dmy(d.at)}` : ""}`}</span>${d.from === "site" ? post(`${base}unmerge`, `<input type="hidden" name="kind" value="${d.kind}"><input type="hidden" name="names" value="${esc(d.names.join(","))}"><button type="submit" class="light">убрать решение</button>`, "vd-inline") : ""}</li>`,
+        `<li>${st(d.kind === "merge" ? t("video.merged") : t("video.split"), d.kind === "merge" ? "info" : "warn")} ${label(d.names)} <span class="muted">· ${d.from === "file" ? t("video.fromRepo") : d.at ? t("video.decidedAt", { date: dmy(d.at) }) : t("video.decided")}</span>${d.from === "site" ? post(`${base}unmerge`, `<input type="hidden" name="kind" value="${d.kind}"><input type="hidden" name="names" value="${esc(d.names.join(","))}"><button type="submit" class="light">${t("video.unmerge")}</button>`, "vd-inline") : ""}</li>`,
     )
     .join("");
-  const mergeForm = `<details class="vd-do"><summary class="btn ghost">Склеить с…</summary>${post(`${base}merge`, `<label class="fld"><span>Другой скетч: название, код ссылки или id ролика <b>*</b></span><input name="other" required maxlength="200" list="vd-others" autocomplete="off" placeholder="например, n7su53s"><small>Копии обоих скетчей станут одним скетчем: цифры сложатся, в списках останется одна строка.</small></label><datalist id="vd-others">${others.map((t) => `<option value="${esc(t)}"></option>`).join("")}</datalist><button type="submit">Склеить</button>`)}</details>`;
+  const mergeForm = `<details class="vd-do"><summary class="btn ghost">${t("video.mergeWith")}</summary>${post(`${base}merge`, `<label class="fld"><span>${t("video.otherSketch")} <b>*</b></span><input name="other" required maxlength="200" list="vd-others" autocomplete="off" placeholder="${t("video.otherPlaceholder")}"><small>${t("video.mergeHint")}</small></label><datalist id="vd-others">${others.map((title) => `<option value="${esc(title)}"></option>`).join("")}</datalist><button type="submit">${t("video.merge")}</button>`)}</details>`;
   const splitForm =
     copies.length > 1
-      ? `<details class="vd-do"><summary class="btn ghost">Разделить</summary>${post(`${base}split`, `<label class="fld"><span>Какая копия — другой ролик <b>*</b></span><select name="copy" required>${copies.map((n) => `<option value="${n}">${esc(networkName(n))} — ${esc(v.by[n].title || v.title)}</option>`).join("")}</select><small>Эта копия перестанет клеиться с остальными и станет отдельным скетчем.</small></label><button type="submit">Разделить</button>`)}</details>`
+      ? `<details class="vd-do"><summary class="btn ghost">${t("video.splitAction")}</summary>${post(`${base}split`, `<label class="fld"><span>${t("video.whichCopy")} <b>*</b></span><select name="copy" required>${copies.map((n) => `<option value="${n}">${esc(networkName(n))} — ${esc(v.by[n].title || v.title)}</option>`).join("")}</select><small>${t("video.splitHint")}</small></label><button type="submit">${t("video.splitAction")}</button>`)}</details>`
       : "";
-  return `<section class="card vd-merge" id="merge" aria-labelledby="h-merge"><h2 class="first" id="h-merge">Склейка копий</h2><p class="muted">Ролики разных сетей склеиваются в скетч по названию, дате и длительности. Если правило ошиблось — поправьте здесь: решение главнее правила и применится при следующей сборке сайта (ночью или кнопкой «Обновить» в <a href="${href("settings.connections.sources")}">Источниках данных</a>).</p>${manual ? `<ul class="vd-plain">${manual}</ul>` : ""}<div class="vd-acts">${mergeForm}${splitForm}</div></section>`;
+  return `<section class="card vd-merge" id="merge" aria-labelledby="h-merge"><h2 class="first" id="h-merge">${t("video.mergeTitle")}</h2><p class="muted">${t("video.mergeNoteHtml", { href: href("settings.connections.sources") })}</p>${manual ? `<ul class="vd-plain">${manual}</ul>` : ""}<div class="vd-acts">${mergeForm}${splitForm}</div></section>`;
 }
 
 // ---------- страница ----------
@@ -187,31 +172,34 @@ export function sketchBody({
     ratio == null
       ? ""
       : ratio >= 1
-        ? `<span class="up">×${(Math.round(ratio * 10) / 10).toString().replace(".", ",")} медианы года</span>`
-        : `<span class="${ratio < 0.5 ? "down" : "muted"}">${Math.round(ratio * 100)}% медианы года</span>`;
+        ? `<span class="up">${t("video.timesMedian", { ratio: (Math.round(ratio * 10) / 10).toString().replace(".", ",") })}</span>`
+        : `<span class="${ratio < 0.5 ? "down" : "muted"}">${t("video.pctMedian", { pct: Math.round(ratio * 100) })}</span>`;
   const facts = [
     v.published ? dmy(v.published) : "",
     v.duration ? fmtDur(v.duration) : "",
-    v.series ? `рубрика «${esc(v.series)}»` : "",
-    v.kind === "long" ? "длинное видео" : "",
+    v.series ? t("video.series", { series: esc(v.series) }) : "",
+    v.kind === "long" ? t("video.long") : "",
   ]
     .filter(Boolean)
     .join(" · ");
   const tags = (v.tags || []).length
-    ? `<p class="vd-tags">${v.tags.map((t) => `<a class="chip" href="${href("content.video")}?q=${encodeURIComponent(`#${t}`)}">#${esc(t)}</a>`).join(" ")}</p>`
+    ? `<p class="vd-tags">${v.tags.map((tag) => `<a class="chip" href="${href("content.video")}?q=${encodeURIComponent(`#${tag}`)}">#${esc(tag)}</a>`).join(" ")}</p>`
     : "";
   const head = pageHead({
     title: v.title,
-    back: [href("content.video"), "Видео"],
+    back: [href("content.video"), t("video.back")],
     lead: facts,
-    actions: `<a class="btn" href="${href("content.queue")}#new">Поставить в очередь</a><a class="btn ghost" href="${esc(href("analytics.links"))}?url=${encodeURIComponent(v.by?.[v.best]?.url || "")}#new">Создать ссылку</a><a class="btn ghost" href="#merge">Склейка</a>`,
-    dev: `Скетч — строка <a href="/admin/videos.json">/admin/videos.json</a>, ключ <code>${esc(v.key)}</code>; JSON — <a href="/admin/api/video?id=${encodeURIComponent(sketchId(v) || v.title)}">/admin/api/video</a>; решения по склейке — команда <code>video_merge</code>, фид <a href="/merge-overrides.json">/merge-overrides.json</a>.`,
+    actions: `<a class="btn" href="${href("content.queue")}#new">${t("video.enqueue")}</a><a class="btn ghost" href="${esc(href("analytics.links"))}?url=${encodeURIComponent(v.by?.[v.best]?.url || "")}#new">${t("video.createLink")}</a><a class="btn ghost" href="#merge">${t("video.mergeShort")}</a>`,
+    dev: t("video.devHtml", {
+      key: esc(v.key),
+      api: `/admin/api/video?id=${encodeURIComponent(sketchId(v) || v.title)}`,
+    }),
   });
-  const kpis = `<div class="grid vd-kpis"><div class="card kpi"><b>${short(v.views)}</b><span>просмотров во всех сетях</span><small>${vs}${yearMedian ? ` · медиана ${short(yearMedian)}` : ""}</small></div><div class="card kpi"><b>${fmtN(v.likes ?? 0)}</b><span>лайков</span><small>комментариев ${fmtN(v.comments ?? 0)}${v.shares ? ` · репостов ${fmtN(v.shares)}` : ""}</small></div><div class="card kpi"><b>${esc(networkName(v.best))}</b><span>сильнее всего</span><small>${v.by?.[v.best]?.views != null ? `${fmtN(v.by[v.best].views)} просмотров` : ""}</small></div></div>`;
+  const kpis = `<div class="grid vd-kpis"><div class="card kpi"><b>${short(v.views)}</b><span>${t("video.viewsAll")}</span><small>${vs}${yearMedian ? ` · ${t("video.median", { value: short(yearMedian) })}` : ""}</small></div><div class="card kpi"><b>${fmtN(v.likes ?? 0)}</b><span>${t("video.likesLabel")}</span><small>${t("video.commentsN", { count: fmtN(v.comments ?? 0) })}${v.shares ? ` · ${t("video.sharesN", { count: fmtN(v.shares) })}` : ""}</small></div><div class="card kpi"><b>${esc(networkName(v.best))}</b><span>${t("video.strongest")}</span><small>${v.by?.[v.best]?.views != null ? t("video.viewsN", { count: fmtN(v.by[v.best].views) }) : ""}</small></div></div>`;
   const nav = tabs(
     TABS.map(([id, name]) => [id === "nets" ? base : `${base}?tab=${id}`, name]),
     active === "nets" ? base : `${base}?tab=${active}`,
-    "Вкладки скетча",
+    t("video.tabsLabel"),
   );
   const body =
     active === "links"
@@ -227,7 +215,7 @@ export function sketchBody({
 }
 
 const soft = (p, ms = 9_000) =>
-  Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: "не успел ответить" }), ms))]).catch(
+  Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: t("video.timeout") }), ms))]).catch(
     (e) => ({ ok: false, error: String(e?.message || e) }),
   );
 /** Медиана просмотров скетчей, вышедших за последние 365 дней. */
@@ -239,8 +227,8 @@ export async function sketchPage({ id, ctx, run, url }) {
   const [r, all] = await Promise.all([run("video", ctx, { id }), ctx.assets("/admin/videos.json")]);
   if (!r.ok || !r.data?.key)
     return page(
-      "Видео",
-      `${pageHead({ title: "Такого скетча нет", back: [href("content.video"), "Видео"], lead: esc(r.error || "По этому id ролик не нашёлся: возможно, копию удалили из сети.") })}${empty("Поищите по названию", "Скетч открывается по id копии в любой сети, коду короткой ссылки или точному названию.", [href("content.video"), "Все скетчи"])}`,
+      t("video.back"),
+      `${pageHead({ title: t("video.notFound"), back: [href("content.video"), t("video.back")], lead: esc(r.error || t("video.notFoundText")) })}${empty(t("video.searchByTitle"), t("video.searchByTitleText"), [href("content.video"), t("video.allSketches")])}`,
       { current: "content.video", status: 404 },
     );
   const v = r.data;
@@ -284,7 +272,7 @@ export async function sketchPage({ id, ctx, run, url }) {
  */
 export async function sketchAction({ id, what, form, ctx, run }) {
   const me = await run("video", ctx, { id });
-  if (!me.ok || !me.data?.key) return "Такого скетча нет";
+  if (!me.ok || !me.data?.key) return t("video.notFound");
   const v = me.data,
     mine = Object.values(v.links || {})
       .map(codeOf)
@@ -299,16 +287,16 @@ export async function sketchAction({ id, what, form, ctx, run }) {
   }
   if (what === "merge") {
     const other = String(form?.get("other") || "").trim();
-    if (!other) return "Укажите другой скетч: название, код ссылки или id ролика";
+    if (!other) return t("video.askOther");
     const o = await run("video", ctx, { id: other });
-    if (!o.ok || !o.data?.key) return `Скетч «${other}» не нашёлся: нужно точное название, код ссылки или id ролика`;
-    if (o.data.key === v.key) return "Это тот же скетч: его копии уже вместе";
+    if (!o.ok || !o.data?.key) return t("video.otherNotFound", { other });
+    if (o.data.key === v.key) return t("video.sameSketch");
     const theirs = Object.values(o.data.links || {})
       .map(codeOf)
       .filter(Boolean);
-    if (!mine.length || !theirs.length) return "У одного из скетчей нет копий со ссылками: склеить нечем";
+    if (!mine.length || !theirs.length) return t("video.nothingToMerge");
     const r = await run("video_merge", ctx, { action: "merge", names: [mine[0], theirs[0]] });
-    return r.ok ? `«${v.title}» и «${o.data.title}»: ${r.summary}` : r.error;
+    return r.ok ? t("video.mergedPair", { a: v.title, b: o.data.title, summary: r.summary }) : r.error;
   }
   if (what === "split") {
     const net = String(form?.get("copy") || ""),
@@ -317,7 +305,7 @@ export async function sketchAction({ id, what, form, ctx, run }) {
       .filter(([n]) => n !== net)
       .map(([, l]) => codeOf(l))
       .filter(Boolean);
-    if (!code || !rest.length) return "Разделять нечего: у скетча одна копия или сеть не выбрана";
+    if (!code || !rest.length) return t("video.nothingToSplit");
     // копию отделяем от каждой из остальных парой: остальные между собой остаются склеены
     let done = 0,
       error = "";
@@ -330,11 +318,8 @@ export async function sketchAction({ id, what, form, ctx, run }) {
       }
     }
     return (
-      error ||
-      (done
-        ? `Копия ${networkName(net)} отделена от скетча «${v.title}» — применится при следующей сборке сайта`
-        : "Такое решение уже записано")
+      error || (done ? t("video.splitDone", { network: networkName(net), title: v.title }) : t("video.alreadyDecided"))
     );
   }
-  return "Неизвестное действие";
+  return t("video.unknownAction");
 }
