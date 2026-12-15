@@ -125,7 +125,7 @@ test("зеркала документов: /developers/, «Регламент» 
   );
   const one = read("src/pages/admin/team/docs/[doc].astro");
   assert.ok(
-    one.includes("getStaticPaths") && one.includes("mirrorAll(") && one.includes("<DocMirror docs={[doc]} />"),
+    one.includes("getStaticPaths") && one.includes("mirrorAll(") && one.includes("<DocMirror docs={[doc]}"),
     "у каждого документа своя страница из того же зеркала",
   );
   assert.ok(

@@ -89,6 +89,7 @@ export function markContent(value) {
     return /** @type {T} */ (Object.fromEntries(Object.entries(value).map(([k, v]) => [k, markContent(v)])));
   return value;
 }
-/** A page's text without the marked content: what the pseudo-locale test looks at. A run cut short by a page (a title
- *  shortened to fit) loses its end mark; the letters after the start mark still go with it. */
-export const withoutContent = (html) => String(html).replace(/\u2068[А-Яа-яЁё]*\u2069?/g, "");
+/** A page's text without the marked content: what the pseudo-locale test looks at. A run cut short by a page loses a
+ *  mark: at its end (a title shortened to fit) the letters after the start mark still go with it, at its start (a snippet
+ *  of search that begins inside a word) the letters before the end mark. */
+export const withoutContent = (html) => String(html).replace(/\u2068[А-Яа-яЁё]*\u2069?|[А-Яа-яЁё]+\u2069/g, "");

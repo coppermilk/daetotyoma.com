@@ -7,6 +7,7 @@
  *   node scripts/admin-preview.mjs --net          пускать наружу запросы, которых предпросмотр не знает (по умолчанию — ответ 503)
  *   node scripts/admin-preview.mjs --empty        без демо-данных: пустые состояния страниц
  *   node scripts/admin-preview.mjs --pseudo       пускать псевдоязык: любая страница с ?lang=qps (что осталось русским — зашито в код)
+ *   node scripts/admin-preview.mjs --dist <папка> страницы сборки — из другой папки: псевдосборка scripts/admin-pseudo-build.mjs
  *
  * Что внутри:
  *  - страницы — настоящий роутер functions/admin/[[path]].js; пароль (выдуманный) и Sec-Fetch-Site подставляются сами, входа нет;
@@ -31,8 +32,8 @@ import { FIRE_TOKEN_PREFIX, ROUTINES } from "../shared/wake.mjs";
 import { seedGo, seedSocial, seedAdminKv, autocommentFixture, externalFixture } from "./lib/admin-seed.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DIST = path.join(root, "dist"),
-  PUBLIC = path.join(root, "public");
+let DIST = path.join(root, "dist"); // the build's pages and files; startPreview({ dist }) points it at another build
+const PUBLIC = path.join(root, "public");
 const GO = "https://go.preview",
   SOCIAL = "https://social.preview";
 const PASSWORD = "preview-not-a-secret-0000000000"; // выдуманный: один на «сайт» и оба «воркера», наружу не уходит
@@ -230,9 +231,18 @@ export function previewPages(seed = {}, facts = {}) {
 /**
  * Поднять предпросмотр: { base, pages, warnings, close }. port 0 — любой свободный; net — пускать незнакомые запросы наружу;
  * seed: false — без демо-данных; pseudo — пускать псевдоязык админки (?lang=qps, shared/pseudo.mjs); build: false — не брать
- * dist/, даже если он есть (одинаковые страницы со сборкой и без: тест псевдоязыка).
+ * dist/, даже если он есть (одинаковые страницы со сборкой и без: тест псевдоязыка); dist — папка сборки вместо dist/
+ * (псевдосборка scripts/admin-pseudo-build.mjs).
  */
-export async function startPreview({ port = 8799, net = false, seed = true, pseudo = false, build = true } = {}) {
+export async function startPreview({
+  port = 8799,
+  net = false,
+  seed = true,
+  pseudo = false,
+  build = true,
+  dist = null,
+} = {}) {
+  if (dist) DIST = path.resolve(dist);
   jsonImports();
   globalThis.caches ??= cachesShim();
   const at = (rel) => pathToFileURL(path.join(root, rel)).href;
@@ -435,6 +445,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     net: !!flag(argv, "net"),
     seed: !flag(argv, "empty"),
     pseudo: !!flag(argv, "pseudo"),
+    dist: typeof flag(argv, "dist") === "string" ? flag(argv, "dist") : null,
   });
   console.log(
     `Предпросмотр админки: ${base}/admin/  (демо-данные${flag(argv, "empty") ? " выключены" : ""}, внешняя сеть ${flag(argv, "net") ? "открыта" : "закрыта"}; остановить — Ctrl+C)\n`,

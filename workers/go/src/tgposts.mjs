@@ -36,7 +36,8 @@ import {
   plainPoll,
   pollId,
 } from "../../../shared/tgpoll.mjs";
-import { parsePublishAt, viennaDay } from "../../../shared/schedule.mjs";
+import { isVideoSlotDay, parsePublishAt, viennaDay, weekdayName } from "../../../shared/schedule.mjs";
+import { messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
@@ -62,6 +63,8 @@ export const TEXT_LIMIT = 300;
 export const DECIDED_LIMIT = 100;
 /** Сколько согласованных и ещё не вышедших постов отдаёт публичный фид за раз, от давно согласованных: запас на простой юзербота. */
 export const FEED_LIMIT = 20;
+/** Черновик Тёмы в @draft_tg старше стольких дней личный пост не держит (№646): иначе забытая заметка блокировала бы посты навсегда. */
+export const DRAFT_WATCH_DAYS = 7;
 /** Сколько запланированных постов (publish_at впереди) добавляет чтение к последним решениям: окно в 180 дней при одном посте в день. */
 export const PLAN_LIMIT = 200;
 /** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
@@ -205,8 +208,16 @@ export async function decide(env, input, now = Date.now()) {
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
   if (when.at && verdict !== "yes") return { status: 400, ...refuse("posts.publish_at_needs_yes") };
-  const row = await env.DB.prepare("SELECT status, text, by, decided_at FROM tg_posts WHERE id = ?1").bind(id).first();
+  const row = await env.DB.prepare("SELECT status, text, by, decided_at, picks FROM tg_posts WHERE id = ?1")
+    .bind(id)
+    .first();
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
+  // Автор не согласует свой пост (№658): роль с выданным post_own, которой выдали и post_approve, своё «да» не поставит; admin и audience-head — как раньше.
+  if (!POST_APPROVERS.includes(by) && parse(row.picks, {}).by === by)
+    return {
+      status: 403,
+      ...refuse("tgposts.approve_own", { id, first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
+    };
   if (row.status !== "pending")
     return {
       status: 409,
@@ -666,7 +677,7 @@ const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
  */
 export async function createTextPost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
-  if (!TEXT_CREATORS.includes(by))
+  if (!(TEXT_CREATORS.includes(by) || (await mayAct(env, by, "post_own", { scope: "all" })).ok))
     return { status: 403, ...refuse("tgposts.own_denied", { first: TEXT_CREATORS[0], second: TEXT_CREATORS[1] }) };
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, ...refuse("tgposts.own_text_required") };
@@ -689,6 +700,18 @@ export async function createTextPost(env, input, o = {}) {
     at = new Date(now).toISOString();
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
+  // Слоты (№646): пн и чт — посты о роликах. День выхода — по Вене: publish_at, если задан, иначе сегодня (план вперёд не ломаем).
+  const outDay = viennaDay(when.at || at);
+  if (isVideoSlotDay(outDay))
+    return { status: 409, ...refuse("posts.video_slot", { day: outDay, weekday: weekdayName(outDay) }) };
+  // Черновики Тёмы (№646): пост не по черновику (без draft_msg_id) не уходит, пока в последнем файле @draft_tg лежит необработанный.
+  // Файла нет — не блок, а предупреждение в ответе (№627).
+  const unseen = draftMsg === null ? await unprocessedDrafts(env, now) : { ids: [] };
+  if (unseen.ids.length)
+    return {
+      status: 409,
+      ...refuse("posts.draft_pending", { count: unseen.ids.length, ids: unseen.ids.slice(0, 5).join(", ") }),
+    };
   // Лимит (№641): с publish_at — по дню выхода по Вене (в тот день уже стоит пост — 429), без него — как раньше, по сутки от создания;
   // стоящий на сегодня по publish_at пост занимает и сегодняшний «сразу». Берём живые посты за двое суток и всё, что назначено позже.
   const since = new Date(now - 2 * 86_400_000).toISOString();
@@ -739,7 +762,40 @@ export async function createTextPost(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, draft: rowOut(saved, now), author_html: renderAuthorLine(tokens.text) };
+  return {
+    status: 201,
+    draft: rowOut(saved, now),
+    author_html: renderAuthorLine(tokens.text),
+    ...(unseen.unchecked ? { warning: refuse("posts.drafts_unchecked") } : {}),
+  };
+}
+
+/**
+ * Необработанные черновики Тёмы (№646): сообщения последнего файла @draft_tg (вид tg-drafts), чей msg_id не стоит в draft_msg_id ни одного
+ * поста (ждущего и решённого). Альбом (grouped_id) — один черновик: обработан, если взят любой его кадр. Старше DRAFT_WATCH_DAYS дней
+ * (по `at`) не считаются. Файла нет — { unchecked: true }, без блока. → { ids: id первых сообщений групп, unchecked }
+ */
+async function unprocessedDrafts(env, now) {
+  const last = (await messageHistory(env, "tg-drafts", 1))[0];
+  if (!last) return { ids: [], unchecked: true };
+  const rows = (
+    await env.DB.prepare(
+      "SELECT picks FROM tg_posts /* scan: own posts, at most one a day; reads the last 200 at most */ WHERE kind = 'text' ORDER BY created_at DESC LIMIT 200",
+    ).all()
+  ).results;
+  const used = new Set(rows.map((r) => parse(r.picks, {}).draft_msg_id).filter(Boolean));
+  const since = now - DRAFT_WATCH_DAYS * 86_400_000;
+  const groups = new Map();
+  for (const m of last.body?.messages || []) {
+    if (m.at && Date.parse(m.at) < since) continue;
+    const key = m.grouped_id ?? `m${m.msg_id}`;
+    (groups.get(key) || groups.set(key, []).get(key)).push(m.msg_id);
+  }
+  const ids = [...groups.values()]
+    .filter((g) => !g.some((id) => used.has(id)))
+    .map((g) => Math.min(...g))
+    .sort((a, b) => a - b);
+  return { ids, unchecked: false };
 }
 
 /**
@@ -869,7 +925,10 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   if (body?.own === true) {
     const t = await createTextPost(env, body, opts);
     return t.draft
-      ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status)
+      ? json(
+          { ok: true, draft: t.draft, author_html: t.author_html, ...(t.warning ? { warning: t.warning } : {}) },
+          t.status,
+        )
       : json(refused(t), t.status);
   }
   if (body && "question" in body) {

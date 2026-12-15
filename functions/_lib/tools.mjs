@@ -3,16 +3,29 @@
 // Заявка — корневая заметка доски с тегом TOOL_TAG; своей таблицы нет: список — та же выборка доски по тегу (команда tool_requests),
 // поля заявки — строки текста «НЕТ: …» и «ТЁМЕ: …» (docs/BOARD.md, «Заявки на инструменты»). Страница без скриптов: всё рисует сервер.
 import { esc, whenDay } from "./html.mjs";
+import { t, asContent } from "../../shared/phrases/admin.mjs";
 
 export const TOOL_TAG = "нужен-инструмент";
+/** A kind of lack: [id, its name — a phrase read in the language of the request each time it is asked for, the words it is
+ *  recognized by]. @param {string} id @param {() => string} name @param {RegExp} re @returns {[string, string, RegExp]} */
+const lackKind = (id, name, re) => {
+  /** @type {[string, string, RegExp]} */
+  const kind = [id, "", re];
+  return Object.defineProperty(kind, 1, { get: name, enumerable: true });
+};
 /** Чего нет у роли: id — для фильтров и MCP, слова — для страницы. Первое слово строки «НЕТ:» или слово в тексте решает вид.
  *  @type {Array<[string, string, RegExp]>} */
 export const LACKS = [
-  ["internet", "интернет", /интернет|сеть|прокси|proxy|домен|host|curl|fetch|403|не открыва/i],
-  ["skill", "скилл", /скилл|skill|знани|доктрин|инструкци/i],
-  ["access", "доступ", /доступ|токен|ключ|секрет|парол|oauth|прав[оа]|access|token|key/i],
+  lackKind(
+    "internet",
+    () => t("tools.lackInternet"),
+    /интернет|сеть|прокси|proxy|домен|host|curl|fetch|403|не открыва/i,
+  ),
+  lackKind("skill", () => t("tools.lackSkill"), /скилл|skill|знани|доктрин|инструкци/i),
+  lackKind("access", () => t("tools.lackAccess"), /доступ|токен|ключ|секрет|парол|oauth|прав[оа]|access|token|key/i),
 ];
-const LACK_NAME = Object.fromEntries([...LACKS.map(([id, name]) => [id, name]), ["other", "другое"]]);
+/** The name of a kind of lack by its id, other included. */
+const lackName = (id) => (id === "other" ? t("tools.lackOther") : LACKS.find(([k]) => k === id)?.[1]);
 const line = (text, re) =>
   String(text ?? "")
     .split(/\r?\n/)
@@ -52,7 +65,7 @@ export function toolRequest(n) {
     author: n.author || null,
     at: n.created_at || null,
     lack,
-    lack_name: LACK_NAME[lack],
+    lack_name: lackName(lack),
     need: clip(need || firstLine(n.text), 300),
     fix: fix ? clip(fix, 300) : null,
     replies: n.replies || 0,
@@ -83,25 +96,35 @@ export function toolRequests(notes = []) {
   };
 }
 
-const STATE_NAME = { waiting: "ждёт ответа", answered: "есть ответ", closed: "закрыта" };
+const STATE_NAME = {
+  get waiting() {
+    return t("tools.stateWaiting");
+  },
+  get answered() {
+    return t("tools.stateAnswered");
+  },
+  get closed() {
+    return t("tools.stateClosed");
+  },
+};
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id || "—";
 const day = (iso) => (iso ? whenDay(iso) : ""); // один формат даты: html.mjs
 
 /** Разметка подраздела «Инструменты»: строка-итог, как подать заявку, таблица (на телефоне — карточки строк). */
 export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = "" }) {
-  const head = `<p class="muted tl-intro">Заявки ролей, которым не хватает интернета, скилла или доступа. Роль подаёт заявку заметкой с тегом <code>#${esc(TOOL_TAG)}</code> и строками «НЕТ: …» и «ТЁМЕ: …» — что сделать за 5 минут. Закрыть — ответить в треде или убрать в архив.</p>`;
+  const head = `<p class="muted tl-intro">${t("tools.introHtml", { tag: esc(asContent(TOOL_TAG)) })}</p>`;
   if (!m) return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${head}`;
   const kpi = [
-    ["ждут ответа", m.waiting, m.waiting ? " tl-bad" : ""],
-    ["с ответом", m.answered, ""],
-    ["закрыто", m.closed, ""],
-    ["без «ТЁМЕ:»", m.no_fix, m.no_fix ? " tl-warn" : ""],
+    [t("tools.kpiWaiting"), m.waiting, m.waiting ? " tl-bad" : ""],
+    [t("tools.kpiAnswered"), m.answered, ""],
+    [t("tools.kpiClosed"), m.closed, ""],
+    [t("tools.kpiNoFix"), m.no_fix, m.no_fix ? " tl-warn" : ""],
   ]
     .map(([label, n, cls]) => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`)
     .join("");
   const lacks = Object.entries(m.by_lack)
     .filter(([, n]) => n)
-    .map(([id, n]) => `${esc(LACK_NAME[id])} ${n}`)
+    .map(([id, n]) => `${esc(lackName(id))} ${n}`)
     .join(" · ");
   const rows = m.requests
     .map(
@@ -109,14 +132,14 @@ export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = ""
 <td class="tl-no"><a href="${base}/${r.id}">${r.no ? `№${r.no}` : `#${r.id}`}</a><small>${day(r.at)}</small></td>
 <td>${esc(roleName(roles, r.role))}</td>
 <td><span class="tl-lack">${esc(r.lack_name)}</span> ${esc(r.need)}</td>
-<td data-l="Тёме">${r.fix ? esc(r.fix) : '<span class="muted">не указано</span>'}</td>
-<td class="tl-state">${STATE_NAME[r.state]}${r.replies ? ` · ответов ${r.replies}` : ""}</td></tr>`,
+<td data-l="${t("tools.forTyoma")}">${r.fix ? esc(r.fix) : `<span class="muted">${t("tools.notGiven")}</span>`}</td>
+<td class="tl-state">${STATE_NAME[r.state]}${r.replies ? ` · ${t("board.repliesCount", { count: r.replies })}` : ""}</td></tr>`,
     )
     .join("");
   const table = m.requests.length
-    ? `<div class="tl-wrap"><table class="tl-table"><thead><tr><th scope="col">заявка</th><th scope="col">роль</th><th scope="col">чего нет</th><th scope="col">что сделать Тёме</th><th scope="col">состояние</th></tr></thead><tbody>${rows}</tbody></table></div>`
-    : '<p class="kb-empty">Заявок пока нет.</p>';
+    ? `<div class="tl-wrap"><table class="tl-table"><thead><tr><th scope="col">${t("tools.colRequest")}</th><th scope="col">${t("tools.colRole")}</th><th scope="col">${t("tools.colLack")}</th><th scope="col">${t("tools.colFix")}</th><th scope="col">${t("tools.colState")}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<p class="kb-empty">${t("tools.none")}</p>`;
   return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${head}
-<div class="tl-kpis">${kpi}</div>${lacks ? `<p class="muted">открытые по видам: ${lacks}</p>` : ""}
-<section class="card" aria-label="Заявки на инструменты">${table}</section>`;
+<div class="tl-kpis">${kpi}</div>${lacks ? `<p class="muted">${t("tools.byLack", { list: lacks })}</p>` : ""}
+<section class="card" aria-label="${t("tools.section")}">${table}</section>`;
 }

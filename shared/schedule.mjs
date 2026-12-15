@@ -84,3 +84,19 @@ export function parsePublishAt(value, now) {
 
 /** День выхода по Вене («2026-12-20») для строки UTC ISO. @param {string} iso */
 export const viennaDay = (iso) => isoDay(new Date(iso));
+
+/** Дни недели (1 — пн … 7 — вс) слотов постов о роликах: пн и чт; остальные дни — личные посты (№646). */
+export const VIDEO_SLOT_WEEKDAYS = [1, 4];
+
+/** День недели по ISO-дню («2026-12-17» → 4, чт): 1 — пн … 7 — вс. @param {string} day */
+export function weekdayOf(day) {
+  const n = new Date(`${day}T12:00:00Z`).getUTCDay();
+  return n === 0 ? 7 : n;
+}
+
+/** День выхода занят слотом постов о роликах (пн или чт)? @param {string} day «2026-12-17» — день по Вене */
+export const isVideoSlotDay = (day) => VIDEO_SLOT_WEEKDAYS.includes(weekdayOf(day));
+
+/** Название дня недели по ISO-дню на языке по умолчанию («2026-12-17» → «четверг»). @param {string} day */
+export const weekdayName = (day) =>
+  dateFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));

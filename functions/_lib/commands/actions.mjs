@@ -5,20 +5,17 @@ import { isFull } from "../../../shared/org.mjs";
 import { ok, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
 import { problem, workerFailedSaying } from "./errors.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
 
 export const commands = [
   {
     name: "video_merge",
-    title: "Склеить или разделить ролики скетча",
     scope: "admin",
     ui: { page: "content.video" },
-    brief: "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (action: merge, split, remove).",
-    description:
-      "Только Тёма: ручное решение по склейке роликов разных сетей в один скетч (раньше — правка файла data/merge_overrides.json руками). action: merge — считать копии одним скетчем, split — никогда не клеить их друг с другом, remove — убрать такое же решение, принятое раньше; kind (для remove) — merge или split. names — коды коротких ссылок копий (n7su53s; поле links команды video, часть после «/»), не меньше двух. Решения хранятся на сайте (KV), их отдаёт открытый /merge-overrides.json, сборка складывает их с файлом репозитория; правки главнее эвристик. Применяются при следующей сборке сайта.",
     schema: z.object({
       action: z.enum(["merge", "split", "remove"]),
-      kind: z.enum(["merge", "split"]).describe("Для remove: какое решение убрать").optional(),
-      names: z.array(z.string()).describe("Коды коротких ссылок копий, не меньше двух"),
+      kind: z.enum(["merge", "split"]).describe(t("fields.video_merge.kind")).optional(),
+      names: z.array(z.string()).describe(t("fields.video_merge.names")),
     }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return problem("merge_owner_only");
@@ -35,38 +32,38 @@ export const commands = [
     },
     summary: (d) =>
       d.changed
-        ? `${d.action === "remove" ? "Решение убрано" : d.kind === "merge" ? "Склеено" : "Разделено"}: ${d.names.join(", ")} — применится при следующей сборке сайта`
+        ? d.action === "remove"
+          ? t("registry.video_merge.removed", { names: d.names.join(", ") })
+          : d.kind === "merge"
+            ? t("registry.video_merge.merged", { names: d.names.join(", ") })
+            : t("registry.video_merge.split", { names: d.names.join(", ") })
         : d.action === "remove"
-          ? "Такого решения нет"
-          : "Такое решение уже записано",
+          ? t("registry.video_merge.noSuch")
+          : t("registry.video_merge.already"),
   },
   // ---------- автопостинг (№374, план #1546): очередь и файл — у воркера social (workers/social/src/autopost.mjs) ----------
   {
     name: "autopost_queue",
-    title: "Автопостинг",
     scope: "read",
     ui: { page: "content.queue" },
-    brief: "Очередь автопостинга: ролики, подпись, сети, время публикации и статус каждой записи, расписание слотов.",
-    description:
-      "Очередь автопостинга: ролики с Google Диска, подпись, сети, время публикации (ISO, UTC) и статус — copying (копируется в хранилище), ready (файл в хранилище, ждёт публикации), publishing (уходит в сети), published (вышел), error (с причиной), cancelled. У записи posts — ход по каждой сети: status (pending, processing, published, error, skipped), url поста, error. counts — сколько в каком статусе, next_at — ближайшая публикация. publish — публикация в сети: enabled (включена ли; то же в publishing), networks (в какие сети сервис умеет), access (есть ли у входа сети право публикации: true, false, null — не проверено); storage — есть ли хранилище у воркера, picker — настроен ли выбор файла с Диска. schedule — правило слотов (дни недели 0 — вс, окно from–to по Вене): один ролик на слот, новые файлы первыми. drive — подхват с Диска: folder_id (папка; null — опрос выключен), since (файлы новее этого момента), networks, access (есть ли у входа Google право читать Диск), last — итог последней проверки (at, reason hourly | manual, found, added, error). У записи source: drive — ролик пришёл с Диска сам, file_at — когда файл появился на Диске.",
     schema: z.object({}),
     run: async (ctx) => fromSocial(await ctx.callSocial("/autopost/queue.json")),
     summary: (d) =>
-      `В очереди готовых ${d.counts?.ready ?? 0}, копируется ${d.counts?.copying ?? 0}, ошибок ${d.counts?.error ?? 0}`,
+      t("registry.autopost_queue.summary", {
+        ready: d.counts?.ready ?? 0,
+        copying: d.counts?.copying ?? 0,
+        error: d.counts?.error ?? 0,
+      }),
   },
   // ---------- запись ----------
   {
     name: "create_link",
-    title: "Сократить ссылку",
     scope: "write",
     ui: { page: "analytics.links" },
-    brief: "Найти или создать короткую ссылку на адрес: ролику — по сети и id, чужому адресу — бренд или своё имя.",
-    description:
-      "Найти или создать короткую ссылку на адрес: ролику — имя из сети и id (одно на ролик, существующая возвращается), чужому адресу — бренд и четыре знака или своё имя. Возвращает публичный адрес (short).",
     schema: z.object({
-      url: z.string().describe("Адрес ролика, товара, страницы"),
-      slug: z.string().describe("Своё имя (латиница, цифры, дефис), необязательно").optional(),
-      note: z.string().describe("Заметка до 120 знаков").optional(),
+      url: z.string().describe(t("fields.create_link.url")),
+      slug: z.string().describe(t("fields.create_link.slug")).optional(),
+      note: z.string().describe(t("fields.create_link.note")).optional(),
     }),
     run: (ctx, input = {}) =>
       ctx
@@ -83,38 +80,39 @@ export const commands = [
     summary: (d, ctx) => {
       const shown = d.short
         ? d.short.replace(/^https?:\/\//, "").replace(/\/$/, "")
-        : `«${d.slug}» (без публичного адреса: имя не привязано к сети или странице сайта)`;
-      if (d.existing)
-        return `На этот адрес ссылка уже есть: ${shown} — используйте её. Нужна отдельная (другое место размещения)? Задайте ей своё имя.`;
-      return `${d.updated ? "Обновлена" : "Создана"} ссылка ${shown}${d.canonical ? ` (основная на этот ролик — «${d.canonical}»)` : ""}`;
+        : t("registry.create_link.noAddress", { slug: d.slug });
+      if (d.existing) return t("registry.create_link.existing", { link: shown });
+      const canonical = d.canonical ? ` (${t("registry.create_link.canonical", { name: d.canonical })})` : "";
+      return d.updated
+        ? t("registry.create_link.updated", { link: shown, canonical })
+        : t("registry.create_link.created", { link: shown, canonical });
     },
   },
   {
     name: "sync_links",
-    title: "Завести ссылки на все видео",
     scope: "write",
     ui: { page: "analytics.links" },
-    brief:
-      "Бекфил: хешевое имя каждому ролику из фидов, у которого его ещё нет; старые имена из названий без переходов удаляются; затем сверка ссылок постов канала.",
-    description:
-      "Бекфил: хешевое имя каждому ролику из фидов TikTok, YouTube, Instagram и Pinterest, у которого его ещё нет; старые имена из названий без переходов удаляются. Затем запоминает короткие ссылки постов канала и сверяет ссылки. Возвращает, сколько создано, обновлено, заменено и удалено, и check — итог сверки (как у links).",
     schema: z.object({}),
     task: { call: () => ({ worker: "go", method: "POST", path: "/api/sync" }), finish: fromGo },
     summary: (d) => {
       const dead = Object.entries(d.feeds || {})
         .filter(([, okk]) => !okk)
         .map(([p]) => p);
-      return `Роликов в фидах: ${d.videos}; создано ссылок: ${d.created}, обновлено: ${d.updated}${d.renamed ? `, старых имён заменено: ${d.renamed}` : ""}${d.removed ? `, старых имён без переходов удалено: ${d.removed}` : ""}${dead.length ? `; нет фида: ${dead.join(", ")}` : ""}${d.check?.line ? `. ${d.check.line}` : ""}`;
+      return t("registry.sync_links.summary", {
+        videos: d.videos,
+        created: d.created,
+        updated: d.updated,
+        renamed: d.renamed ? `, ${t("registry.sync_links.renamed", { n: d.renamed })}` : "",
+        removed: d.removed ? `, ${t("registry.sync_links.removed", { n: d.removed })}` : "",
+        dead: dead.length ? `; ${t("registry.sync_links.noFeed", { list: dead.join(", ") })}` : "",
+        check: d.check?.line ? `. ${d.check.line}` : "",
+      });
     },
   },
   {
     name: "refresh",
-    title: "Обновить фиды и пересобрать сайт",
     scope: "write",
     ui: { page: "settings.connections.sources" },
-    brief: "Синхронизировать одну сеть или все у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
-    description:
-      "Синхронизировать одну сеть или все (tiktok, youtube, instagram, pinterest, all) у воркера фидов и запустить пересборку сайта; обычно 1–3 минуты.",
     schema: z.object({ platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest"]).default("all") }),
     task: {
       call: (input) => ({
@@ -127,28 +125,21 @@ export const commands = [
       }),
       finish: (r) => {
         // a task of MCP brings the raw answer of the worker (its message may be coded words): the phrase, as call() gives it
-        if (r.ok) return ok(spoken(r.data) || { message: "Готово" });
+        if (r.ok) return ok(spoken(r.data) || { message: t("registry.refresh.done") });
         // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
         if (!r.status)
           return r.error ? problem("refresh_timeout", { message: r.error }) : problem("refresh_timeout_offline");
         return workerFailedSaying("social", r);
       },
     },
-    summary: (d) => d?.message || "Готово",
+    summary: (d) => d?.message || t("registry.refresh.done"),
   },
   {
     name: "traffic_sync",
-    title: "Собрать архив посещаемости сейчас",
     scope: "write",
     ui: { page: "settings.connections.sources" },
-    brief: "Забрать у Cloudflare статистику сайта в архив, не дожидаясь ночного сбора; backfill — всё доступное окно.",
-    description:
-      "Забрать у Cloudflare статистику сайта в архив (сеть и Web Analytics), не дожидаясь ночного сбора: обычно последние 3 дня; backfill — перечитать всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года), например после смены CF_SITE_TAG. Ответ содержит warning, если Web Analytics не отдал ни одного дня.",
     schema: z.object({
-      backfill: z
-        .boolean()
-        .describe("Перечитать всё окно, которое хранит Cloudflare: Web Analytics до 30 дней, сеть до года")
-        .default(false),
+      backfill: z.boolean().describe(t("fields.traffic_sync.backfill")).default(false),
     }),
     task: {
       call: (input) => ({
@@ -159,6 +150,12 @@ export const commands = [
       finish: (r) => (r.data?.at ? ok(r.data) : fromGo(r)), // сбор прошёл (возможно, с ошибкой одного источника — это тоже результат)
     },
     summary: (d) =>
-      `${d.ok ? `Собрано${d.backfill ? " за всё окно" : ""}: сеть — ${d.zone ?? 0} дн., Web Analytics — ${d.rum ?? 0} дн., записано дней: ${d.days}` : `Собрано с ошибкой: ${d.error || "неизвестно"}; записано дней: ${d.days}`}${d.warning ? ` — внимание: ${d.warning?.error ?? d.warning}` : ""}`,
+      `${
+        d.ok
+          ? d.backfill
+            ? t("registry.traffic_sync.doneAll", { zone: d.zone ?? 0, rum: d.rum ?? 0, days: d.days })
+            : t("registry.traffic_sync.done", { zone: d.zone ?? 0, rum: d.rum ?? 0, days: d.days })
+          : t("registry.traffic_sync.failed", { error: d.error || t("registry.traffic_sync.unknown"), days: d.days })
+      }${d.warning ? ` — ${t("registry.traffic_sync.warning", { warning: d.warning?.error ?? d.warning })}` : ""}`,
   },
 ];

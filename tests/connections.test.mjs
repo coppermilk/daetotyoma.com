@@ -12,6 +12,7 @@ import {
   CONN_RULES,
 } from "../shared/connections.mjs";
 import { checkConnections } from "../workers/go/src/connections.mjs";
+import { spoken } from "../shared/phrases/refusals.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, listNotes } from "../workers/go/src/board.mjs";
 
 const H = 3_600_000,
@@ -87,9 +88,12 @@ test("срок неизвестен и «не истекает» — не выд
   const yt = connectionRow(net("youtube"), okStatus({ token: { relogin_by: null, never: false } }), [], NOW);
   assert.equal(yt.state, "ok");
   assert.equal(yt.relogin_by, null);
-  assert.equal(yt.reason, "срок неизвестен");
+  // the rule says the reason with a code; the edge (spoken) puts the phrase in, the code stays alongside
+  assert.deepEqual(yt.reason, { error: "connections.reason_term_unknown", params: {} });
+  assert.equal(spoken(yt).reason, "срок неизвестен");
+  assert.equal(spoken(yt).reason_code, "connections.reason_term_unknown");
   assert.equal(
-    connectionRow(net("instagram"), okStatus({ token: { relogin_by: null, never: true } }), [], NOW).reason,
+    spoken(connectionRow(net("instagram"), okStatus({ token: { relogin_by: null, never: true } }), [], NOW)).reason,
     "токен не истекает",
   );
 });
@@ -141,7 +145,7 @@ test("модель: все сети, воркер не ответил — всё
 
 test("текст задачи Тёме: адрес входа и проверка", () => {
   const row = connectionRow(net("tiktok"), okStatus({ token: tok(3) }), [], NOW);
-  const { text, expect } = alertTask(row, "https://s/login/tiktok", "https://p/");
+  const { text, expect } = alertTask(spoken(row), "https://s/login/tiktok", "https://p/");
   for (const s of ["TikTok", "https://s/login/tiktok", "https://p/", "3 дн."]) assert.ok(text.includes(s), s);
   assert.ok(expect.includes("TikTok"));
 });

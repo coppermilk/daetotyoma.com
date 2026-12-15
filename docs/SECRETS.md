@@ -107,6 +107,7 @@ Cloudflare или CI.
 | `BUILD_KEY` | секрет | нет | узкий ключ сборки (`scripts/build-auth.mjs`): три чтения — список коротких ссылок у go, инсайты Instagram у social, прошлый фид постов у сайта; задан — сборка ходит им, а не паролем |
 | `ANNOUNCE_PREVIOUS` | локально | нет | файл или адрес прошлого фида постов вместо `/admin/posts.json`; у проекта Pages — только на одну выкладку при первом включении `BUILD_KEY` (`docs/DEPLOY.md`, «Границы доверия», шаг 4) |
 | `BUILD_OFFLINE` | локально | нет | `BUILD_OFFLINE=1`: сборка без сети — ленты не запрашиваются, цифры берутся из снимка `data/truth.json` (`src/lib/snapshot.ts`); так собирает CI (`.github/workflows/ci.yml`), результат не зависит от живых воркеров |
+| `ADMIN_BUILD_LOCALE`, `ADMIN_PSEUDO` | локально | нет | `ADMIN_BUILD_LOCALE=qps` вместе с `ADMIN_PSEUDO=1` — страницы админки, которые рисует сборка («Видео», «Документы»), выходят на псевдоязыке (`src/lib/admin-build.ts`); задаёт только `node scripts/admin-pseudo-build.mjs`, обычная сборка рисует их по-русски |
 | `SNAPSHOT_WRITE` | локально | нет | `SNAPSHOT_WRITE=1`: сборка переписывает отслеживаемые снимки `data/truth.json`, `data/youtube.json`, `data/instagram-views.json`; выставляет только `npm run snapshot` (`scripts/snapshot.mjs`), обычная сборка отслеживаемые файлы не меняет |
 | `IMMICH_URL`, `IMMICH_KEY` | локально | нет | `.immich.env`: поиск фото и выгрузка альбома |
 | `SHOTS_DIR` | локально | нет | куда `npm run shots` кладёт снимки |

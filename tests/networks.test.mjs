@@ -45,9 +45,9 @@ test("один список: формулы, подключения, очере�
 });
 
 test("запись сети: что умеет и как подключается; название по id", () => {
-  assert.deepEqual(capabilities(NETWORK.tiktok), ["лента", "аудитория", "публикация"]);
-  assert.deepEqual(capabilities(NETWORK.telegram), ["лента"]);
-  assert.deepEqual(capabilities(NETWORK.gdrive), ["файлы"]);
+  assert.deepEqual(capabilities(NETWORK.tiktok), ["feed", "audience", "publish"]);
+  assert.deepEqual(capabilities(NETWORK.telegram), ["feed"]);
+  assert.deepEqual(capabilities(NETWORK.gdrive), ["files"]);
   assert.ok(NETWORK.telegram.login === false && !NETWORK.telegram.planned, "Telegram читается без входа");
   assert.ok(
     NETWORKS.filter((n) => n.planned).every((n) => !n.login && !n.feed),

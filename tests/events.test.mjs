@@ -16,7 +16,7 @@ import { emit, tick, CHECKS, handleSignals } from "../workers/go/src/events.mjs"
 import { memoryStore } from "../workers/go/src/wake.mjs";
 import { wakeText, EVENT_NAMES, RANK } from "../shared/wake.mjs";
 import { TOKENS_VAR } from "../shared/wake.mjs";
-import { refuse } from "../shared/refusal.mjs";
+import { refuse, fromText } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
@@ -102,7 +102,7 @@ test("каждый сигнал реестра есть в EVENT_NAMES и RANK, 
   for (const r of EVENT_RULES)
     for (const sig of [r.signal, r.followup?.signal].filter(Boolean)) assert.ok(SIGNALS.includes(sig), sig);
   for (const r of EVENT_RULES.filter((x) => x.implemented))
-    assert.ok(["video_fresh"].includes(r.event), `у ${r.id} нет реализации: добавь в тест и движок`);
+    assert.ok(["video_fresh", "tg_draft_new"].includes(r.event), `у ${r.id} нет реализации: добавь в тест и движок`);
   for (const r of EVENT_RULES.filter((x) => !x.implemented))
     assert.notEqual(r.signal, "fresh_video", `${r.id}: чужой сигнал «ролик вышел»`);
   assert.equal(new Set(EVENT_RULES.map((r) => r.signal)).size, EVENT_RULES.length);
@@ -400,6 +400,20 @@ test("GET /api/signals: последние строки журнала новы�
   const body = await res.json();
   assert.equal(body.log.length, 50);
   assert.equal(body.log[0].key, "tiktok:51");
-  assert.equal(body.rules, 3);
+  assert.equal(body.rules, 4);
   assert.ok(!JSON.stringify(body).includes("секрет"));
 });
+
+test(
+  "ролик при стопе запусков: в журнале «ждёт сброса», после контроля — «передано» дежурной роли (№653)",
+  { skip },
+  async () => {
+    const s = await stack();
+    s.wake.stop = { reason: "limit" };
+    const res = await s.emit("video_fresh", VIDEO());
+    assert.equal(res.results[0].wake[0].state, "deferred");
+    assert.deepEqual(fromText(rows(s.env)[0].detail), refuse("events.waiting_reset", { roles: "audience-head" }));
+    await s.tick(T0 + 11 * MIN);
+    assert.deepEqual(fromText(rows(s.env)[0].detail), refuse("events.handed", { roles: "strateg" }));
+  },
+);

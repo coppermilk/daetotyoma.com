@@ -3,20 +3,32 @@
 import { EVENT_RULES } from "../../shared/event-rules.mjs";
 import { esc, when } from "./html.mjs";
 import { block } from "./components.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
+// the names of the states are phrases of shared/phrases/<language>/admin/triggers.mjs, read when asked for
 export const STATES = {
-  woken: "разбудили",
-  done: "дело сделано",
-  escalated: "контроль сработал",
-  capped: "потолок правила",
-  stale: "слишком старое",
+  get woken() {
+    return t("triggers.stateWoken");
+  },
+  get done() {
+    return t("triggers.stateDone");
+  },
+  get escalated() {
+    return t("triggers.stateEscalated");
+  },
+  get capped() {
+    return t("triggers.stateCapped");
+  },
+  get stale() {
+    return t("triggers.stateStale");
+  },
 };
-const yes = (v) => (v ? "да" : "нет");
+const yes = (v) => (v ? t("triggers.yes") : t("triggers.no"));
 const condition = (r) =>
   [
-    `есть поля: ${r.when.require.join(", ")}`,
+    t("triggers.fields", { fields: r.when.require.join(", ") }),
     ...Object.entries(r.when.oneOf || {}).map(([f, list]) => `${f} — ${list.join(" · ")}`),
-    ...(r.maxAgeMin ? [`не старше ${r.maxAgeMin} мин`] : []),
+    ...(r.maxAgeMin ? [t("triggers.maxAge", { min: r.maxAgeMin })] : []),
   ].join("; ");
 
 /** Правила для страницы и MCP: поля реестра словами, без шаблонов сообщений. */
@@ -46,30 +58,36 @@ export const logView = (rows = []) =>
   }));
 
 const rulesTable = (rules) =>
-  `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Событие</th><th class="m-hide">Условие</th><th>Кого будить</th><th class="num">Срок</th><th>Работает</th></tr>${rules
+  `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>${t("triggers.event")}</th><th class="m-hide">${t("triggers.condition")}</th><th>${t("triggers.wake")}</th><th class="num">${t("triggers.sla")}</th><th>${t("triggers.works")}</th></tr>${rules
     .map(
       (r) =>
-        `<tr><td><code>${esc(r.event)}</code><br><span class="muted">${esc(r.id)}${r.urgent ? " · срочно" : ""}</span></td><td class="m-hide">${esc(r.condition)}</td><td>${esc(r.wake.join(", "))}${r.followup ? `<br><span class="muted">через ${r.followup.after_min} мин повтор: ${esc(r.followup.wake.join(", "))}</span>` : ""}</td><td class="num">${r.sla_min} мин</td><td>${yes(r.implemented)}</td></tr>`,
+        `<tr><td><code>${esc(r.event)}</code><br><span class="muted">${esc(r.id)}${r.urgent ? ` · ${t("triggers.urgent")}` : ""}</span></td><td class="m-hide">${esc(r.condition)}</td><td>${esc(r.wake.join(", "))}${r.followup ? `<br><span class="muted">${t("triggers.followup", { min: r.followup.after_min, roles: esc(r.followup.wake.join(", ")) })}</span>` : ""}</td><td class="num">${t("triggers.minutes", { min: r.sla_min })}</td><td>${yes(r.implemented)}</td></tr>`,
     )
     .join("")}</table></div></div>`;
 
 const logTable = (log) =>
   log.length
-    ? `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Время</th><th>Правило</th><th class="m-hide">Ключ</th><th>Состояние</th><th class="m-hide">Что сделано</th></tr>${log
+    ? `<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>${t("triggers.time")}</th><th>${t("triggers.rule")}</th><th class="m-hide">${t("triggers.key")}</th><th>${t("triggers.state")}</th><th class="m-hide">${t("triggers.done")}</th></tr>${log
         .map(
           (x) =>
             `<tr><td>${esc(when(x.at))}</td><td>${esc(x.rule)}</td><td class="m-hide"><code>${esc(x.key)}</code></td><td>${esc(STATES[x.state] || x.state)}</td><td class="m-hide">${esc(x.detail)}</td></tr>`,
         )
         .join("")}</table></div></div>`
-    : `<p class="muted">В журнале пока пусто: событий не было.</p>`;
+    : `<p class="muted">${t("triggers.logEmpty")}</p>`;
 
 /** Блок «Триггеры» под графом штата. data — ответ команды triggers; error — почему её нет. */
 export function triggersBlock({ data, error = "" }) {
   const body = data
-    ? `${rulesTable(data.rules)}<h3>Последние ${data.log.length} в журнале</h3>${data.log_error ? `<p class="msg">Журнал не получен: ${esc(data.log_error)}</p>` : logTable(data.log)}`
-    : `<p class="msg">Триггеры не получены: ${esc(error)}</p>`;
-  return block("triggers", "Триггеры", body, {
+    ? `${rulesTable(data.rules)}<h3>${t("triggers.last", { count: data.log.length })}</h3>${data.log_error ? `<p class="msg">${t("triggers.logFailed", { error: esc(data.log_error) })}</p>` : logTable(data.log)}`
+    : `<p class="msg">${t("triggers.failed", { error: esc(error) })}</p>`;
+  // the old count said «правило» for one and «правил» for any other number: two phrases keep it as it was
+  const rules = data?.rules.length;
+  return block("triggers", t("triggers.title"), body, {
     open: false,
-    note: data ? `${data.rules.length} ${data.rules.length === 1 ? "правило" : "правил"}` : "",
+    note: data
+      ? rules === 1
+        ? t("triggers.rulesOne", { count: rules })
+        : t("triggers.rulesMany", { count: rules })
+      : "",
   }).html;
 }

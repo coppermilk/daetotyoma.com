@@ -2,38 +2,80 @@
 // на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
 // (bucketize, forOwner) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
-import { esc, when, fmtN, plural, ARROW } from "./html.mjs";
-import { RIGHTS } from "../../shared/org.mjs";
+import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { routineFor, routinePage, envName } from "../../shared/wake.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { TIME_ZONE } from "../../shared/i18n.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 export const TZ = TIME_ZONE;
 // Приоритет задачи (канбан): P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь; у задач Тёме он же делит список «Для Тёмы»
 export const LEVELS = ["urgent", "week", "normal", "someday"];
-export const LEVEL_NAMES = { urgent: "срочно", week: "на неделе", normal: "обычная", someday: "когда-нибудь" };
+// The names below are read in the language of the request each time they are asked for (getters): the objects keep their shape.
+export const LEVEL_NAMES = {
+  get urgent() {
+    return t("team.levelUrgent");
+  },
+  get week() {
+    return t("team.levelWeek");
+  },
+  get normal() {
+    return t("team.levelNormal");
+  },
+  get someday() {
+    return t("team.levelSomeday");
+  },
+};
 const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
 export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "service", "human"];
 export const KIND_NAMES = {
-  owner: "владелец",
-  human: "человек",
+  get owner() {
+    return t("team.kindOwner");
+  },
+  get human() {
+    return t("team.kindHuman");
+  },
   ceo: "ceo",
-  lead: "тимлид",
-  worker: "работник",
-  controller: "контролёр",
-  service: "сервис",
-  unknown: "без роли",
-  reader: "только чтение",
+  get lead() {
+    return t("team.kindLead");
+  },
+  get worker() {
+    return t("team.kindWorker");
+  },
+  get controller() {
+    return t("team.kindController");
+  },
+  get service() {
+    return t("team.kindService");
+  },
+  get unknown() {
+    return t("team.kindUnknown");
+  },
+  get reader() {
+    return t("team.kindReader");
+  },
 };
-export const STATE_NAMES = { active: "работает", paused: "пауза", fired: "расстались" };
+export const STATE_NAMES = {
+  get active() {
+    return t("team.stateActive");
+  },
+  get paused() {
+    return t("team.statePaused");
+  },
+  get fired() {
+    return t("team.stateFired");
+  },
+};
+/** [id, name]: the name is read when it is asked for. */
+const bucket = (id, name) => Object.defineProperty([id], 1, { get: name, enumerable: true });
 export const BUCKETS = [
-  ["overdue", "Просрочено"],
-  ["now", "Сейчас в работе"],
-  ["today", "Сегодня"],
-  ["tomorrow", "Завтра"],
-  ["week", "На этой неделе"],
-  ["later", "Позже и без срока"],
-  ["done", "Сделано за 14 дней"],
+  bucket("overdue", () => t("team.bucketOverdue")),
+  bucket("now", () => t("team.bucketNow")),
+  bucket("today", () => t("team.bucketToday")),
+  bucket("tomorrow", () => t("team.bucketTomorrow")),
+  bucket("week", () => t("team.bucketWeek")),
+  bucket("later", () => t("team.bucketLater")),
+  bucket("done", () => t("team.bucketDone")),
 ];
 const OPEN = new Set(["open", "doing"]);
 
@@ -144,16 +186,24 @@ export const roleNumbers = (r, days) => {
     r.kind === "human" || r.kind === "owner" || !r.has_token
       ? ""
       : r.last_seen_at
-        ? `вход по ключу: ${esc(when(r.last_seen_at))} · `
-        : `<span class="down">после выдачи ключа входа не было</span> · `;
+        ? `${t("team.seenAt", { at: esc(when(r.last_seen_at)) })} · `
+        : `<span class="down">${t("team.noLoginSinceKey")}</span> · `;
   // рейтинг (№346): место среди нанятых агентов, балл и из чего он сложен (формула — docs/BOARD.md, «Рейтинг ролей»)
   const g = r.rating,
     rate = g
-      ? `<div class="muted og-rate">рейтинг: <b>${fmtN(g.place)}-е место из ${fmtN(g.of)}</b> · балл ${g.score > 0 ? "+" : ""}${fmtN(g.score)} = с первого раза ${fmtN(s.first_time || 0)}×3 + сдвиг метрики ${fmtN(s.metric_moved || 0)}×2 − возвраты ${fmtN(s.returned || 0)}×2 − просрочки ${fmtN(s.overdue || 0)}</div>`
+      ? `<div class="muted og-rate">${t("team.ratingHtml", {
+          place: fmtN(g.place),
+          of: fmtN(g.of),
+          score: `${g.score > 0 ? "+" : ""}${fmtN(g.score)}`,
+          firstTime: fmtN(s.first_time || 0),
+          moved: fmtN(s.metric_moved || 0),
+          returned: fmtN(s.returned || 0),
+          overdue: fmtN(s.overdue || 0),
+        })}</div>`
       : "";
   return r.kind === "human" || r.kind === "owner"
     ? ""
-    : `${rate}<div class="muted">${seen}за ${days} дн.: сдано ${fmtN(s.done || 0)} · принято ${fmtN(s.approved || 0)}${s.first_time ? ` (с первого раза ${fmtN(s.first_time)})` : ""} · возвращено ${fmtN(s.returned || 0)}${s.returned_twice ? ` (<span class="down">повторно ${fmtN(s.returned_twice)}</span>)` : ""}${s.overdue ? ` · <span class="down">просрочено ${fmtN(s.overdue)}</span>` : ""} · очередь ${fmtN(s.queue || 0)}${s.queue_runs ? ` (≈ ${fmtN(s.queue_runs)} ${plural(s.queue_runs, "прогон", "прогона", "прогонов")})` : ""}${s.queue_hours ? ` (≈ ${s.queue_hours} ч)` : ""} · задач Тёме ${fmtN(s.tasks_for_owner || 0)} · последний отчёт ${s.last_report ? esc(when(s.last_report)) : "—"}</div>`;
+    : `${rate}<div class="muted">${seen}${t("team.window", { days, done: fmtN(s.done || 0), approved: fmtN(s.approved || 0) })}${s.first_time ? ` ${t("team.firstTime", { count: fmtN(s.first_time) })}` : ""} · ${t("team.returned", { count: fmtN(s.returned || 0) })}${s.returned_twice ? ` (<span class="down">${t("team.returnedTwice", { count: fmtN(s.returned_twice) })}</span>)` : ""}${s.overdue ? ` · <span class="down">${t("team.overdue", { count: fmtN(s.overdue) })}</span>` : ""} · ${t("team.queue", { count: fmtN(s.queue || 0) })}${s.queue_runs ? ` ${t("team.queueRuns", { n: s.queue_runs, count: fmtN(s.queue_runs) })}` : ""}${s.queue_hours ? ` ${t("team.queueHours", { h: s.queue_hours })}` : ""} · ${t("team.ownerTasks", { count: fmtN(s.tasks_for_owner || 0) })} · ${t("team.lastReport", { at: s.last_report ? esc(when(s.last_report)) : "—" })}</div>`;
 };
 
 // Версия шаблона промпта роли (№255): одна константа. Меняется текст tokenPrompt — номер +1; роль передаёт номер из первой строки
@@ -186,7 +236,8 @@ export const promptCheck = (sent) => {
   const v = parsePromptVersion(sent);
   return {
     prompt_version: PROMPT_VERSION,
-    prompt_outdated: v != null && v !== PROMPT_VERSION ? `шаблон устарел: v${v} → v${PROMPT_VERSION}` : null,
+    prompt_outdated:
+      v != null && v !== PROMPT_VERSION ? t("team.promptOutdated", { sent: v, current: PROMPT_VERSION }) : null,
   };
 };
 
@@ -201,6 +252,8 @@ export async function rulesHash(text) {
  *  кто запустился, сайт знает по токену окружения. Токен в текст не попадает. Первая строка — «шаблон vN» (PROMPT_VERSION); порядок
  *  старта: start (с v4; до того catchup) → названный тред. Сайт — родными инструментами MCP (сервер в сессии регистрирует
  *  ROUTINE_SETUP_LINE окружения), curl — запасной путь. role не нужен: оставлен для вызывающих, текст от него не зависит. */
+// Not a phrase of the admin's catalogs (step M5): this is what agents receive, in the team's language whatever language the
+// admin is shown in; it names values the board stores (the tags «заявка», «для-<id>») and is versioned by PROMPT_VERSION.
 export function tokenPrompt({ origin = SITE_URL } = {}) {
   return `шаблон v${PROMPT_VERSION}
 Ты — роль в команде Тёмы (daetotyoma.com). Тёма (@da_eto_tyoma) — автор комедийных скетчей, актёр и косплеер из Вены. Цель команды — его известность и доход. Результат — люди, которые дошли до цели: написали письмо с сайта или пришли в Telegram-канал. Подписчики, просмотры и переходы — дорога к этому, а не результат.
@@ -230,33 +283,36 @@ export function tokenPrompt({ origin = SITE_URL } = {}) {
 export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SITE_URL }) {
   if (role.kind === "service") return serviceTokenHtml({ role, token, base, origin });
   const prompt = tokenPrompt({ origin });
-  return `<h1>Роль «${esc(role.name)}»: ключ</h1>
-<p class="muted">id роли: <code class="og-id">${esc(role.id)}</code> — по нему её находят на доске и в тегах «для-…».</p>
-<p class="card"><b>Ключ показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый ключ» в карточке роли.</p>
+  return `<h1>${t("team.tokenTitle", { name: esc(role.name) })}</h1>
+<p class="muted">${t("team.tokenId", { id: `<code class="og-id">${esc(role.id)}</code>` })}</p>
+<p class="card">${t("team.tokenOnceHtml")}</p>
 <pre class="card">${esc(token)}</pre>
-<h2>Куда его положить</h2>
+<h2>${t("team.tokenWhere")}</h2>
 <ol>${
     routineFor(role).trig
-      ? `<li>Запланированная задача роли уже заведена: <a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>, окружение у неё <code>${esc(envName(role.id))}</code>. Зона, метрика и расписание — в брифе роли (карточка в «Штате»); инструкция задачи у всех ролей одна.</li>`
-      : "<li>Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли (карточка в «Штате»).</li>"
+      ? `<li>${t("team.tokenRoutine", {
+          link: `<a href="${routinePage(routineFor(role).trig)}" target="_blank" rel="noopener noreferrer">site:${esc(role.id)} ${ARROW}</a>`,
+          env: `<code>${esc(envName(role.id))}</code>`,
+        })}</li>`
+      : `<li>${t("team.tokenNoRoutine")}</li>`
   }
-<li>В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — ключ выше (только ключ, без слова Bearer). Заодно разрешить этому окружению сеть до daetotyoma.com.</li>
-<li>В скрипт настройки того же окружения (Setup script) — последней строкой, как есть: она подключает сайт к сессии роли родными инструментами MCP, без неё роль ходит curl'ом и тратит больше токенов.</li></ol>
+<li>${t("team.tokenSecret")}</li>
+<li>${t("team.tokenSetup")}</li></ol>
 <pre class="card">${esc(ROUTINE_SETUP_LINE)}</pre>
-<ol start="4"><li>Бриф роли — в её карточке в «Штате»: без него роль работает только по задачам доски.</li>
-<li>Инструкция задачи — одна на все роли, как есть:</li></ol>
+<ol start="4"><li>${t("team.tokenBrief")}</li>
+<li>${t("team.tokenInstruction")}</li></ol>
 <pre class="card">${esc(prompt)}</pre>
-<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
+<p><a href="/admin/team/staff/">${ARROW} ${t("team.toStaff")}</a></p>`;
 }
 /** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
 function serviceTokenHtml({ role, token, base, origin }) {
-  return `<h1>Служебная учётка «${esc(role.name)}»: ключ</h1>
-<p class="muted">id: <code class="og-id">${esc(role.id)}</code> — так подписаны её заметки на доске.</p>
-<p class="card"><b>Ключ показывается один раз</b> — больше его никто не увидит, в базе только хэш. Если потерян — «новый ключ» в карточке.</p>
+  return `<h1>${t("team.serviceTitle", { name: esc(role.name) })}</h1>
+<p class="muted">${t("team.serviceId", { id: `<code class="og-id">${esc(role.id)}</code>` })}</p>
+<p class="card">${t("team.serviceOnceHtml")}</p>
 <pre class="card">${esc(token)}</pre>
-<h2>Куда его положить</h2>
-<ol><li>В секреты самой программы, на той машине, где она работает; в код и в репозиторий — никогда.</li>
-<li>Программа ходит на сервер MCP <code>${esc(origin)}/mcp</code> с заголовком Authorization: Bearer и этим ключом.</li>
-<li>Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.</li></ol>
-<p><a href="/admin/team/staff/">${ARROW} К штату</a></p>`;
+<h2>${t("team.tokenWhere")}</h2>
+<ol><li>${t("team.serviceSecrets")}</li>
+<li>${t("team.serviceMcp", { mcp: `<code>${esc(origin)}/mcp</code>` })}</li>
+<li>${t("team.serviceRights")}</li></ol>
+<p><a href="/admin/team/staff/">${ARROW} ${t("team.toStaff")}</a></p>`;
 }

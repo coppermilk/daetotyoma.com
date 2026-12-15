@@ -3,28 +3,20 @@ import * as z from "zod";
 import { isFull } from "../../../shared/org.mjs";
 import { NAME_RE, ok, fromGo, lower } from "./core.mjs";
 import { problem, workerError } from "./errors.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
 
 export const commands = [
   {
     name: "autopost_add",
-    title: "Поставить ролик в автопостинг",
     scope: "admin",
     ui: { page: "content.queue" },
-    brief: "Только Тёма: поставить ролик с Google Диска в очередь автопостинга.",
-    description:
-      "Только Тёма: поставить ролик с Google Диска в очередь автопостинга — воркер social копирует файл в хранилище R2 по токену Google с правом drive.file (его даёт выбор файла на странице «Контент» → «Очередь»; токен не сохраняется). file_id — id файла Диска, networks — сети (youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat), at — время публикации (ISO), caption — подпись. Этап 1: в сети ещё не публикует.",
     schema: z.object({
-      file_id: z.string().describe("id файла Google Диска"),
-      access_token: z.string().describe("Токен Google с правом drive.file из выбора файла"),
-      networks: z
-        .array(z.string())
-        .describe("Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat"),
-      at: z.string().describe("Время публикации, ISO 8601 с часовым поясом"),
-      caption: z.string().describe("Подпись, до 2200 знаков").optional(),
-      captions: z
-        .record(z.string(), z.string())
-        .describe("Своя подпись для сети (необязательно): { сеть: текст } — вместо общей, обрезается по пределу сети")
-        .optional(),
+      file_id: z.string().describe(t("fields.autopost_add.file_id")),
+      access_token: z.string().describe(t("fields.autopost_add.access_token")),
+      networks: z.array(z.string()).describe(t("fields.networks")),
+      at: z.string().describe(t("fields.autopost_add.at")),
+      caption: z.string().describe(t("fields.autopost_add.caption")).optional(),
+      captions: z.record(z.string(), z.string()).describe(t("fields.autopost_add.captions")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return problem("autopost_add_owner_only");
@@ -43,17 +35,17 @@ export const commands = [
       });
       return r.ok && r.data?.item ? ok(r.data) : workerError("social", r);
     },
-    summary: (d) => `«${d.item?.name || "ролик"}» в очереди: ${d.item?.networks?.join(", ")}, файл в хранилище`,
+    summary: (d) =>
+      t("registry.autopost_add.summary", {
+        name: d.item?.name || t("registry.autopost_add.video"),
+        networks: d.item?.networks?.join(", "),
+      }),
   },
   {
     name: "autopost_cancel",
-    title: "Убрать ролик из автопостинга",
     scope: "admin",
     ui: { page: "content.queue" },
-    brief: "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue).",
-    description:
-      "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue); копия файла в хранилище удаляется, запись остаётся со статусом cancelled.",
-    schema: z.object({ id: z.string().describe("id записи из autopost_queue") }),
+    schema: z.object({ id: z.string().describe(t("fields.autopost_cancel.id")) }),
     run: async (ctx, { id } = /** @type {any} */ ({})) => {
       if (!isFull(ctx.role)) return problem("autopost_cancel_owner_only");
       if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return problem("autopost_id_required");
@@ -64,16 +56,12 @@ export const commands = [
       });
       return r.ok && r.data?.item ? ok(r.data) : workerError("social", r);
     },
-    summary: (d) => `«${d.item?.name || d.item?.id}» убран из очереди`,
+    summary: (d) => t("registry.autopost_cancel.summary", { name: d.item?.name || d.item?.id }),
   },
   {
     name: "autopost_check",
-    title: "Проверить Диск сейчас",
     scope: "admin",
     ui: { page: "content.queue" },
-    brief: "Только Тёма: проверить папку Google Диска сейчас — новые видео встанут в очередь автопостинга.",
-    description:
-      "Только Тёма: проверить папку видеобиблиотеки Google Диска сейчас, не дожидаясь проверки раз в час, — новые видео копируются в хранилище и встают в очередь автопостинга на ближайшие слоты (подпись — имя файла как есть). Ответ: check (found — сколько новых файлов, added — имена) и очередь, как у autopost_queue.",
     schema: z.object({}),
     run: async (ctx) => {
       if (!isFull(ctx.role)) return problem("autopost_check_owner_only");
@@ -86,29 +74,21 @@ export const commands = [
       return r.ok && r.data?.check ? ok(r.data) : workerError("social", r);
     },
     summary: (d) =>
-      d.check?.added?.length ? `С Диска в очередь: ${d.check.added.join(", ")}` : "Новых роликов на Диске нет",
+      d.check?.added?.length
+        ? t("registry.autopost_check.added", { list: d.check.added.join(", ") })
+        : t("registry.autopost_check.none"),
   },
   {
     name: "autopost_settings",
-    title: "Настройки подхвата с Диска",
     scope: "admin",
     ui: { page: "content.queue" },
-    brief:
-      "Только Тёма: задать папку Google Диска (folder; пусто — подхват выключен), расписание слотов и сети автопостинга; publish — публиковать ли очередь в сети.",
-    description:
-      "Только Тёма: папка Google Диска, из которой ролики сами встают в очередь автопостинга, расписание слотов и сети. folder — ссылка на папку или её id (пусто — подхват выключен; новая папка — в очередь идут только файлы, появившиеся после сохранения), days — дни недели (0 — вс … 6 — сб), from и to — окно слота по Вене (ЧЧ:ММ), networks — сети для роликов с Диска, publish — публиковать ли ролики очереди в сети по расписанию (не передано — остаётся как было). Очередь пересчитывается сразу.",
     schema: z.object({
-      folder: z.string().describe("Ссылка на папку Google Диска или её id; пусто — выключить подхват").optional(),
-      days: z.array(z.int()).describe("Дни недели: 0 — вс, 1 — пн … 6 — сб"),
-      from: z.string().describe("Начало слота по Вене, ЧЧ:ММ"),
-      to: z.string().describe("Конец слота по Вене, ЧЧ:ММ"),
-      networks: z
-        .array(z.string())
-        .describe("Сети: youtube, instagram, facebook, threads, tiktok, pinterest, x, snapchat"),
-      publish: z
-        .boolean()
-        .describe("true — публиковать ролики очереди в сети по расписанию, false — только копить очередь")
-        .optional(),
+      folder: z.string().describe(t("fields.autopost_settings.folder")).optional(),
+      days: z.array(z.int()).describe(t("fields.autopost_settings.days")),
+      from: z.string().describe(t("fields.autopost_settings.from")),
+      to: z.string().describe(t("fields.autopost_settings.to")),
+      networks: z.array(z.string()).describe(t("fields.networks")),
+      publish: z.boolean().describe(t("fields.autopost_settings.publish")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return problem("autopost_settings_owner_only");
@@ -127,23 +107,28 @@ export const commands = [
       return r.ok && r.data?.schedule ? ok(r.data) : workerError("social", r);
     },
     summary: (d) =>
-      `Слоты: дни ${d.schedule.days.join(", ")}, ${d.schedule.from}–${d.schedule.to} по Вене; папка Диска ${d.drive?.folder_id ? "задана" : "не задана"}`,
+      d.drive?.folder_id
+        ? t("registry.autopost_settings.folder", {
+            days: d.schedule.days.join(", "),
+            from: d.schedule.from,
+            to: d.schedule.to,
+          })
+        : t("registry.autopost_settings.noFolder", {
+            days: d.schedule.days.join(", "),
+            from: d.schedule.from,
+            to: d.schedule.to,
+          }),
   },
   {
     name: "delete_link",
-    title: "Удалить ссылку",
     scope: "admin",
     ui: { page: "analytics.links", danger: true },
-    brief: "Только Тёма: удалить имя короткой ссылки; её переходы остаются в архиве.",
-    description:
-      "Удалить имя короткой ссылки; её переходы остаются в архиве (удаляет их только срок хранения — 48 месяцев, суммы по дням без срока). Только Тёма — кнопкой админки или в MCP со входом владельца через OAuth; агентам недоступно.",
     schema: z.object({ name: z.string() }),
     run: (ctx, { name } = /** @type {any} */ ({})) =>
       NAME_RE.test(lower(name))
         ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo)
         : Promise.resolve(problem("link_name_invalid")),
-    confirm: (input) =>
-      `Удалить короткую ссылку ${lower(input.name)}? Переходы по ней перестанут работать, архив переходов останется.`,
-    summary: (d, ctx) => `Удалена ссылка «${d.deleted}»; её переходы остались в архиве`,
+    confirm: (input) => t("registry.delete_link.confirm", { name: lower(input.name) }),
+    summary: (d, ctx) => t("registry.delete_link.summary", { name: d.deleted }),
   },
 ];

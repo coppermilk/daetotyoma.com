@@ -30,7 +30,7 @@ import { refuse } from "./refusal.mjs";
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
 /** Сигналы будильника, которые умеют слать правила (тексты — EVENT_NAMES в shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late", "network_sync_error", "urgent_task_overdue"];
+export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft", "network_sync_error", "urgent_task_overdue"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -61,6 +61,27 @@ export const EVENT_RULES = [
     },
     capHour: 6,
     capDay: 60,
+  },
+  // Новый черновик Тёмы в @draft_tg (№645): шлёт воркер go сам, когда во входящих приходит файл tg-drafts с сообщением, которого не было в прежнем
+  // (workers/go/src/inbox.mjs, newDraftEvents). Ключ — msg_id первого сообщения (альбом — одно событие); событие о черновике старше суток
+  // не будит: первый файл после перерыва не должен поднять роль по старым черновикам.
+  {
+    id: "tg-draft-new",
+    event: "tg_draft_new",
+    implemented: true,
+    when: { require: ["msg_id", "at"] },
+    key: ["msg_id"],
+    fresh: "at",
+    maxAgeMin: 1440,
+    wake: ["audience-head"],
+    signal: "new_tg_draft",
+    urgent: false,
+    quiet: false,
+    slaMin: 1440,
+    info: "черновик Тёмы {msg_id} в @draft_tg (написан {at|time})",
+    followup: null,
+    capHour: 4,
+    capDay: 20,
   },
   // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
   {
@@ -100,6 +121,15 @@ export const EVENT_RULES = [
     capDay: 6,
   },
 ];
+
+/** Сколько минут срочный сигнал остаётся срочным в копилке будильника. Окно maxAgeMin решает, будить ли о событии вообще (emit); если
+ *  роль не получила сигнал из-за стопа запусков или потолка платформы, то после сброса сигнал уходит так же, как свежий, — мимо тихих
+ *  часов и паузы, — в течение суток: стоп длится часами, а пост о вышедшем ролике нужен и через пять часов. 0 — сигнал не срочный. */
+export const URGENT_HELD_MIN = 1440;
+export function urgentWindowMin(signal, rules = EVENT_RULES) {
+  const r = rules.find((x) => x.signal === signal || x.followup?.signal === signal);
+  return r && r.urgent && !r.quiet ? URGENT_HELD_MIN : 0;
+}
 
 const NOTE_VARS = ["info", "late", "sla", "wake", "rule"];
 /** Шаблон — непустая строка, в которой каждый {имя} или {имя|time} — поле нагрузки или служебное имя. */

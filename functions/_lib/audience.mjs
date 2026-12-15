@@ -4,85 +4,101 @@
 import { esc, fmtN, fmtPct, when, whenDay, countryName, page } from "./html.mjs";
 import { shareTable } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
+import { phraseNames } from "./labels.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
+// The words are phrases of shared/phrases/<language>/admin/audience.mjs; the names by key below are read when asked for.
 
-const YT_GENDER = { female: "Женщины", male: "Мужчины", genderUserSpecified: "Другое", user_specified: "Другое" };
-const YT_DEVICES = {
-  MOBILE: "Телефон",
-  DESKTOP: "Компьютер",
-  TABLET: "Планшет",
-  TV: "Телевизор",
-  GAME_CONSOLE: "Игровая приставка",
-  UNKNOWN_PLATFORM: "Неизвестно",
-};
-const YT_SUBSCRIBED = { SUBSCRIBED: "Подписчики", UNSUBSCRIBED: "Не подписаны" };
-const IG_BREAKDOWN = { age: "Возраст", gender: "Пол", country: "Страны", city: "Города" };
-const IG_GENDER = { F: "Женщины", M: "Мужчины", U: "Не указан" };
+const YT_GENDER = phraseNames({
+  female: "audience.women",
+  male: "audience.men",
+  genderUserSpecified: "audience.otherGender",
+  user_specified: "audience.otherGender",
+});
+const YT_DEVICES = phraseNames({
+  MOBILE: "audience.devicePhone",
+  DESKTOP: "audience.deviceDesktop",
+  TABLET: "audience.deviceTablet",
+  TV: "audience.deviceTv",
+  GAME_CONSOLE: "audience.deviceConsole",
+  UNKNOWN_PLATFORM: "audience.deviceUnknown",
+});
+const YT_SUBSCRIBED = phraseNames({ SUBSCRIBED: "audience.ytSubscribed", UNSUBSCRIBED: "audience.ytUnsubscribed" });
+const IG_BREAKDOWN = phraseNames({
+  age: "audience.age",
+  gender: "audience.gender",
+  country: "audience.countries",
+  city: "audience.cities",
+});
+const IG_GENDER = phraseNames({ F: "audience.women", M: "audience.men", U: "audience.genderUnset" });
 const rows = (list, key, n) => (list || []).map((r) => ({ key: r[key], n: +r[n] || 0 }));
 
 function youtubeBlock(y, error) {
   if (!y)
-    return `<div class="card"><h2 class="first">YouTube</h2><p class="muted">${esc(error || "нет данных")}</p></div>`;
+    return `<div class="card"><h2 class="first">YouTube</h2><p class="muted">${esc(error || t("ui.noData"))}</p></div>`;
   const ages = [...new Set((y.demographics || []).map((r) => r.ageGroup))].sort();
   const genders = [...new Set((y.demographics || []).map((r) => r.gender))];
   const demo = ages.length
-    ? `<table><tr><th>Возраст</th>${genders.map((g) => `<th class="num">${esc(YT_GENDER[g] || g)}</th>`).join("")}</tr>${ages.map((age) => `<tr><td>${esc(String(age).replace("age", "").replace(/-$/, "+").replace("-", "–"))}</td>${genders.map((g) => `<td class="num">${fmtPct((y.demographics.find((r) => r.ageGroup === age && r.gender === g) || {}).viewerPercentage)}</td>`).join("")}</tr>`).join("")}</table>`
-    : '<p class="muted">нет данных: YouTube показывает аудиторию только при достаточном числе зрителей</p>';
-  return `<div class="card"><h2 class="first">YouTube: зрители за 28 дней</h2><p class="muted">${esc(y.period?.start || "")} — ${esc(y.period?.end || "")}, аналитика канала, данные от ${y.fetched_at ? when(y.fetched_at) : "—"}.</p>
+    ? `<table><tr><th>${t("audience.age")}</th>${genders.map((g) => `<th class="num">${esc(YT_GENDER[g] || g)}</th>`).join("")}</tr>${ages.map((age) => `<tr><td>${esc(String(age).replace("age", "").replace(/-$/, "+").replace("-", "–"))}</td>${genders.map((g) => `<td class="num">${fmtPct((y.demographics.find((r) => r.ageGroup === age && r.gender === g) || {}).viewerPercentage)}</td>`).join("")}</tr>`).join("")}</table>`
+    : `<p class="muted">${t("audience.ytNoDemo")}</p>`;
+  return `<div class="card"><h2 class="first">${t("audience.ytTitle")}</h2><p class="muted">${t("audience.ytPeriod", { start: esc(y.period?.start || ""), end: esc(y.period?.end || ""), fetched: y.fetched_at ? when(y.fetched_at) : "—" })}</p>
 <div class="cols">
-<div><h3>Возраст и пол, % зрителей</h3>${demo}</div>
-<div><h3>Страны</h3>${shareTable(rows(y.countries, "country", "views"), "Страна", "Просмотров", countryName)}</div>
-<div><h3>Подписчики и нет</h3>${shareTable(rows(y.subscribed, "subscribedStatus", "views"), "Зрители", "Просмотров", (k) => YT_SUBSCRIBED[k] || k)}</div>
-<div><h3>Устройства</h3>${shareTable(rows(y.devices, "deviceType", "views"), "Устройство", "Просмотров", (k) => YT_DEVICES[k] || k)}</div>
+<div><h3>${t("audience.ageGender")}</h3>${demo}</div>
+<div><h3>${t("audience.countries")}</h3>${shareTable(rows(y.countries, "country", "views"), t("audience.country"), t("audience.views"), countryName)}</div>
+<div><h3>${t("audience.subscribedOrNot")}</h3>${shareTable(rows(y.subscribed, "subscribedStatus", "views"), t("audience.viewers"), t("audience.views"), (k) => YT_SUBSCRIBED[k] || k)}</div>
+<div><h3>${t("audience.devices")}</h3>${shareTable(rows(y.devices, "deviceType", "views"), t("audience.device"), t("audience.views"), (k) => YT_DEVICES[k] || k)}</div>
 </div></div>`;
 }
 
 function instagramBlock(i, error) {
   if (!i)
-    return `<div class="card"><h2 class="first">Instagram</h2><p class="muted">${esc(error || "нет данных")}</p></div>`;
+    return `<div class="card"><h2 class="first">Instagram</h2><p class="muted">${esc(error || t("ui.noData"))}</p></div>`;
   const d = i.demographics || {};
   const parts = Object.keys(IG_BREAKDOWN)
     .filter((k) => d[k]?.length)
     .map(
       (k) =>
-        `<div><h3>${IG_BREAKDOWN[k]}</h3>${shareTable(d[k], IG_BREAKDOWN[k], "Подписчиков", (key) => (k === "country" ? countryName(key) : k === "gender" ? IG_GENDER[key] || key : key))}</div>`,
+        `<div><h3>${IG_BREAKDOWN[k]}</h3>${shareTable(d[k], IG_BREAKDOWN[k], t("audience.followersUnit"), (key) => (k === "country" ? countryName(key) : k === "gender" ? IG_GENDER[key] || key : key))}</div>`,
     );
   const missing = Object.keys(i.errors || {})
     .filter((k) => k.startsWith("demographics_"))
     .map((k) => IG_BREAKDOWN[k.replace("demographics_", "")] || k);
-  return `<div class="card"><h2 class="first">Instagram: подписчики</h2><p class="muted">Демография подписчиков по данным Instagram (Graph API), ${esc(whenDay(i.since))} — ${esc(whenDay(i.until))}; подписчиков сейчас ${fmtN(i.followers)}.${missing.length ? ` Meta не отдала: ${esc(missing.join(", "))} (обычно нужно не меньше 100 подписчиков).` : ""}</p>
-${parts.length ? `<div class="cols">${parts.join("")}</div>` : '<p class="muted">демографии пока нет</p>'}</div>`;
+  return `<div class="card"><h2 class="first">${t("audience.igTitle")}</h2><p class="muted">${t("audience.igLead", { since: esc(whenDay(i.since)), until: esc(whenDay(i.until)), followers: fmtN(i.followers) })}${missing.length ? ` ${t("audience.igMissing", { what: esc(missing.join(", ")) })}` : ""}</p>
+${parts.length ? `<div class="cols">${parts.join("")}</div>` : `<p class="muted">${t("audience.noDemo")}</p>`}</div>`;
 }
 
-function tiktokBlock(t) {
-  if (!t)
-    return `<div class="card"><h2 class="first">TikTok</h2><p class="muted">снимка TikTok Studio в сборке нет (data/audience.json)</p></div>`;
+function tiktokBlock(tt) {
+  if (!tt) return `<div class="card"><h2 class="first">TikTok</h2><p class="muted">${t("audience.ttNone")}</p></div>`;
   const kv = (obj) =>
     `<table>${Object.entries(obj || {})
       .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${esc(String(v))}</td></tr>`)
       .join("")}</table>`;
-  const v = t.viewers_7_days || {},
-    f = t.followers || {};
-  return `<div class="card"><h2 class="first">TikTok: снимок TikTok Studio</h2><p class="muted">${esc(t.source || "")}. У TikTok нет API для аудитории — цифры переносятся руками из TikTok Studio в <code>data/audience.json</code>; обновлять раз в квартал.</p>
+  const v = tt.viewers_7_days || {},
+    f = tt.followers || {};
+  return `<div class="card"><h2 class="first">${t("audience.ttTitle")}</h2><p class="muted">${t("audience.ttLeadHtml", { source: esc(tt.source || "") })}</p>
 <div class="cols">
-<div><h3>Зрители за 7 дней</h3>${kv({ Женщины: v.female, Мужчины: v.male, "18–34 года": v.age_18_34 })}</div>
-<div><h3>Страны зрителей</h3>${kv(v.countries)}</div>
-<div><h3>Подписчики</h3>${kv({ Женщины: f.female, "18–34 года": f.age_18_34 })}</div>
-<div><h3>Откуда приходят просмотры</h3>${kv(t.traffic)}</div>
+<div><h3>${t("audience.ttViewers")}</h3>${kv({ [t("audience.women")]: v.female, [t("audience.men")]: v.male, [t("audience.age1834")]: v.age_18_34 })}</div>
+<div><h3>${t("audience.ttCountries")}</h3>${kv(v.countries)}</div>
+<div><h3>${t("audience.followers")}</h3>${kv({ [t("audience.women")]: f.female, [t("audience.age1834")]: f.age_18_34 })}</div>
+<div><h3>${t("audience.ttTraffic")}</h3>${kv(tt.traffic)}</div>
 </div></div>`;
 }
 
 export function audiencePage({ a, msg, error = "", wrap = page }) {
   const current = "/admin/analytics/growth/";
   const intro = pageHead({
-    title: "Аудитория",
-    lead: "Кто смотрит и подписывается: возраст, пол, страны, устройства — из всех источников рядом, у каждого своя дата и своя методика (YouTube считает зрителей за 28 дней, Instagram — подписчиков, TikTok Studio — зрителей за 7 дней и подписчиков). Пол и возраст зрителей на сайте не собираются.",
-    dev: `Маячок сайта — без куки и без личных данных. ${jsonLink("audience")}.`,
+    title: t("audience.title"),
+    lead: t("audience.lead"),
+    dev: t("audience.dev", { json: jsonLink("audience") }),
   });
-  if (!a) return wrap("Аудитория", `${intro}<p class="msg">${esc(error || "Нет данных.")}</p>`, { current, msg });
+  if (!a)
+    return wrap(t("audience.title"), `${intro}<p class="msg">${esc(error || t("audience.empty"))}</p>`, {
+      current,
+      msg,
+    });
   return wrap(
-    "Аудитория",
+    t("audience.title"),
     `${intro}${youtubeBlock(a.youtube, a.youtube_error)}${instagramBlock(a.instagram, a.instagram_error)}${tiktokBlock(a.tiktok_studio)}
-<p class="muted">Что они делают на сайте — в <a href="/admin/analytics/site/">Сайте</a>.</p>`,
+<p class="muted">${t("audience.siteHtml")}</p>`,
     { current, msg },
   );
 }

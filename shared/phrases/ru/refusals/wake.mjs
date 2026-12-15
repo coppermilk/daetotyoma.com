@@ -75,4 +75,32 @@ export default {
   deferred_already_read: "отложенное роль уже прочитала (catchup)",
   not_configured:
     "будильник не настроен: нет ни одного токена запуска (файл токенов — секрет {secret}) и нет сухого режима",
+  // the kinds of events of a wake-up as the role reads them (EVENT_CODES of shared/wake.mjs) and the role's page names them
+  event_manual: "ручной запуск из админки",
+  event_task_assigned: "тебе поставили задачу",
+  event_task_started: "сегодня начало работы по твоей задаче",
+  event_task_rejected: "твою задачу вернули",
+  event_task_done: "задача сдана, ждёт твоей приёмки",
+  event_task_approved: "задача, которую ты ставил, принята",
+  event_task_reopened: "задача снова открыта",
+  event_request: "к тебе обратились (тег «для-…»)",
+  event_mention: "тебя позвали в заметке (@твой-id)",
+  event_reply: "ответ в треде",
+  event_overdue: "срок проверки прошёл",
+  event_waiting_review: "сдана и ждёт приёмки больше суток",
+  event_stuck: "в работе без движения больше недели",
+  event_deferred: "накопились события, пока ты не отвечал на сигнал",
+  event_hire_check: "14 дней после найма: проверь МЕТРИКУ обоснования",
+  event_queue: "в твоей очереди есть задача в работу — продолжай с неё (запуск без простоя)",
+  event_schedule: "плановый запуск по расписанию из карточки роли",
+  event_fresh_video:
+    "вышел новый ролик: готовь пост в Telegram сразу, не жди планового запуска (post_drafts → post_approve)",
+  event_fresh_video_late: "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом",
+  event_new_tg_draft:
+    "в @draft_tg появился новый черновик Тёмы: прочти его (tg_drafts) до личного поста — черновик Тёмы главный материал поста",
+  event_network_sync_error:
+    "сеть перестала отдавать ленту: проверь подключение и синхронизацию сети (connections, feeds_log)",
+  event_urgent_task_overdue: "срочная задача просрочена: посмотри её тред и реши, кто и когда её закроет",
+  event_ask:
+    "вопрос на лету: спросивший ждёт ответа в своём запуске — ответь первым и коротко, ответом в тред (board_post parent=#id)",
 };

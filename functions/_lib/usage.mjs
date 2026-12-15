@@ -6,6 +6,7 @@
 import { href } from "./nav.mjs";
 import { esc, when } from "./html.mjs";
 import { chip, look, guestLook } from "./tchip.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 import { PAGES as NAV_PAGES, SECTIONS as NAV_SECTIONS, SUBPAGES, SUBPAGE_NAMES } from "./nav.mjs";
 /** Периоды счётчика вызовов MCP в команде usage: «сегодня» нужен «Активности» (её переключатель: сегодня, 7, 30, 90 дней). */
@@ -129,29 +130,29 @@ const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><spa
  *  нажатий, функции без вызовов (блок «Для разработчика» в «Состоянии»); без part — всё подряд. Своего периода у блока нет: его задаёт страница. */
 export function usageBody({ d, roles = [], error = "", part = "" }) {
   const msg = error ? `<p class="msg">${esc(error)}</p>` : "";
-  const intro = `<p class="muted tl-intro">Что из сделанного используют: инструменты MCP, страницы и кнопки сайта — без нажатий за 30 дней, функции кода — без вызовов. Это кандидаты, а не приговор: убрать — задачей после проверки. Кто из ролей что вызывал — в <a href="${href("team.spend")}#activity">«Расходе»</a>.</p>`;
+  const intro = `<p class="muted tl-intro">${t("usage.introHtml", { href: href("team.spend") })}</p>`;
   if (!d) return `${msg}${part ? "" : intro}`;
   const { mcp, site, code } = d;
-  const head = `<div class="tl-kpis">${kpi(`${mcp.called} из ${mcp.tools.length}`, `инструментов MCP вызывали за ${mcp.days} дн.`)}${kpi(mcp.total, "вызовов всего")}${kpi(site ? site.pages.length + site.buttons.length : "—", `страниц и кнопок без нажатий за ${SITE_DAYS} дн.`, site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", "функций без вызовов")}</div>`;
+  const head = `<div class="tl-kpis">${kpi(t("usage.calledOf", { called: mcp.called, total: mcp.tools.length }), t("usage.kpiCalled", { days: mcp.days }))}${kpi(mcp.total, t("usage.kpiTotal"))}${kpi(site ? site.pages.length + site.buttons.length : "—", t("usage.kpiSite", { days: SITE_DAYS }), site?.pages.length ? " tl-warn" : "")}${kpi(code ? code.candidates.length : "—", t("usage.kpiCode"))}</div>`;
   const rows = mcp.tools
-    .filter((t) => t.n)
+    .filter((x) => x.n)
     .map(
-      (t) =>
-        `<tr><td><code>${esc(t.tool)}</code>${t.known ? "" : ' <small class="muted">нет в реестре</small>'}</td><td class="us-n">${t.n}${t.errors ? ` <small class="us-err">ошибок ${t.errors}</small>` : ""}</td><td data-l="последний">${when(t.last_at)}</td><td data-l="кто"><span class="us-who">${t.actors.map((a) => who(roles, a)).join("") || "—"}</span></td></tr>`,
+      (x) =>
+        `<tr><td><code>${esc(x.tool)}</code>${x.known ? "" : ` <small class="muted">${t("usage.notInRegistry")}</small>`}</td><td class="us-n">${x.n}${x.errors ? ` <small class="us-err">${t("usage.errorsN", { count: x.errors })}</small>` : ""}</td><td data-l="${t("usage.last")}">${when(x.last_at)}</td><td data-l="${t("usage.who")}"><span class="us-who">${x.actors.map((a) => who(roles, a)).join("") || "—"}</span></td></tr>`,
     )
     .join("");
-  const mcpTable = `<section class="card" aria-label="Вызовы инструментов MCP"><h2>Инструменты MCP за ${mcp.days} дн.${mcp.since ? ` <small class="muted">с ${esc(mcp.since)}, UTC</small>` : ""}</h2>${rows ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">инструмент</th><th scope="col">вызовов</th><th scope="col">последний</th><th scope="col">кто сколько</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
-${mcp.unused.length ? `<h3>Без вызовов (${mcp.unused.length})</h3><p class="us-zero">${mcp.unused.map((n) => `<code>${esc(n)}</code>`).join(" ")}</p>` : ""}</section>`;
+  const mcpTable = `<section class="card" aria-label="${t("usage.toolsLabel")}"><h2>${t("usage.toolsFor", { days: mcp.days })}${mcp.since ? ` <small class="muted">${t("usage.since", { since: esc(mcp.since) })}</small>` : ""}</h2>${rows ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">${t("usage.tool")}</th><th scope="col">${t("usage.calls")}</th><th scope="col">${t("usage.last")}</th><th scope="col">${t("usage.whoHowMany")}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="kb-empty">${t("usage.noCalls")}</p>`}
+${mcp.unused.length ? `<h3>${t("usage.unused", { count: mcp.unused.length })}</h3><p class="us-zero">${mcp.unused.map((n) => `<code>${esc(n)}</code>`).join(" ")}</p>` : ""}</section>`;
   const siteBlock = site
-    ? `<section class="card" aria-label="Страницы и кнопки без нажатий"><h2>Сайт: без нажатий за ${SITE_DAYS} дн.</h2>
-<p class="muted">Знакомых страниц ${site.pages_known}, кнопок ${site.buttons_known} — те, что открывали или нажимали хоть раз за всё время, и страницы меню. Кнопку, которую не нажимали ни разу, маячок не знает.</p>
-<h3>Страницы без просмотров (${site.pages.length})</h3>${site.pages.length ? `<ul class="us-list">${site.pages.map((p) => `<li><code>${esc(p.page)}</code> <small class="muted">за всё время ${p.views_ever}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Таких нет.</p>'}
-<h3>Кнопки без нажатий (${site.buttons.length})</h3>${site.buttons.length ? `<ul class="us-list">${site.buttons.map((b) => `<li><b>${esc(b.target || "без подписи")}</b> <small class="muted">на ${esc(b.page)}${b.url ? ` → ${esc(b.url)}` : ""} · за всё время ${b.clicks_ever}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Таких нет.</p>'}</section>`
-    : `<p class="msg">${esc(d.site_error || "Поведение на сайте не получено")}</p>`;
+    ? `<section class="card" aria-label="${t("usage.siteLabel")}"><h2>${t("usage.siteFor", { days: SITE_DAYS })}</h2>
+<p class="muted">${t("usage.siteText", { pages: site.pages_known, buttons: site.buttons_known })}</p>
+<h3>${t("usage.pagesNoViews", { count: site.pages.length })}</h3>${site.pages.length ? `<ul class="us-list">${site.pages.map((p) => `<li><code>${esc(p.page)}</code> <small class="muted">${t("usage.ever", { count: p.views_ever })}</small></li>`).join("")}</ul>` : `<p class="kb-empty">${t("usage.none")}</p>`}
+<h3>${t("usage.buttonsNoClicks", { count: site.buttons.length })}</h3>${site.buttons.length ? `<ul class="us-list">${site.buttons.map((b) => `<li><b>${esc(b.target || t("usage.noLabel"))}</b> <small class="muted">${t("usage.onPage", { page: esc(b.page) })}${b.url ? ` → ${esc(b.url)}` : ""} · ${t("usage.ever", { count: b.clicks_ever })}</small></li>`).join("")}</ul>` : `<p class="kb-empty">${t("usage.none")}</p>`}</section>`
+    : `<p class="msg">${esc(d.site_error || t("usage.siteError"))}</p>`;
   const codeBlock = code
-    ? `<section class="card" aria-label="Функции без вызовов"><h2>Код: функции без вызовов (${code.candidates.length})</h2>
-<p class="muted">Поиск при сборке ${when(code.generated_at)}: файлов ${code.files}, экспортов ${code.exports}. Кандидат — экспорт, имени которого нет больше нигде в коде.</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · только в тестах (${c.tests})` : ""}</small></li>`).join("")}</ul>` : '<p class="kb-empty">Кандидатов нет.</p>'}</section>`
-    : `<p class="msg">${esc(d.code_error || "Поиск по коду не получен")}</p>`;
+    ? `<section class="card" aria-label="${t("usage.codeLabel")}"><h2>${t("usage.codeFor", { count: code.candidates.length })}</h2>
+<p class="muted">${t("usage.codeText", { when: when(code.generated_at), files: code.files, exports: code.exports })}</p>${code.candidates.length ? `<ul class="us-list">${code.candidates.map((c) => `<li><code>${esc(c.name)}</code> <small class="muted">${esc(c.file)}:${c.line}${c.tests ? ` · ${t("usage.onlyTests", { count: c.tests })}` : ""}</small></li>`).join("")}</ul>` : `<p class="kb-empty">${t("usage.noCandidates")}</p>`}</section>`
+    : `<p class="msg">${esc(d.code_error || t("usage.codeError"))}</p>`;
   if (part === "mcp") return `${msg}${head}${commandsBlock(d.commands, mcp.days)}${mcpTable}`;
   if (part === "dev") return `${msg}${adminBlock(d.admin)}${siteBlock}${codeBlock}`;
   return `${msg}${intro}${head}${adminBlock(d.admin)}${commandsBlock(d.commands, mcp.days)}${mcpTable}${siteBlock}${codeBlock}`;
@@ -167,10 +168,10 @@ export function commandsBlock(c, days) {
     .filter((r) => r.total)
     .map(row)
     .join("");
-  return `<section class="card" aria-label="Команды по поверхностям"><h2>Команды: откуда вызывают за ${days} дн.</h2>
-<p class="muted">Одна строка на команду реестра: MCP — агенты (счётчик воркера), админка — формы и отрисовка страниц, JSON — <code>/admin/api/</code>, машины — NAS, IFTTT и открытые фиды. ${c.surfaces_known ? "Счёт по поверхностям копится с 08.12.2026: «0» в первые недели ещё не значит, что команда не нужна." : "Хранилище настроек сайта не подключено: считается только MCP."}</p>
-${used ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">команда</th><th scope="col">MCP</th><th scope="col">админка</th><th scope="col">JSON</th><th scope="col">машины</th><th scope="col">ошибок</th></tr></thead><tbody>${used}</tbody></table></div>` : '<p class="kb-empty">Вызовов за период нет.</p>'}
-${c.never.length ? `<details><summary>Без вызовов ни с одной поверхности (${c.never.length})</summary><p class="us-zero">${c.never.map((n) => `<a href="${esc(commandHref(n))}"><code>${esc(n)}</code></a>`).join(" ")}</p></details>` : ""}</section>`;
+  return `<section class="card" aria-label="${t("usage.surfacesLabel")}"><h2>${t("usage.surfacesFor", { days })}</h2>
+<p class="muted">${t("usage.surfacesHtml", { more: c.surfaces_known ? t("usage.surfacesSince") : t("usage.surfacesNoStore") })}</p>
+${used ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">${t("usage.command")}</th><th scope="col">MCP</th><th scope="col">${t("usage.admin")}</th><th scope="col">JSON</th><th scope="col">${t("usage.machines")}</th><th scope="col">${t("usage.errors")}</th></tr></thead><tbody>${used}</tbody></table></div>` : `<p class="kb-empty">${t("usage.noCalls")}</p>`}
+${c.never.length ? `<details><summary>${t("usage.never", { count: c.never.length })}</summary><p class="us-zero">${c.never.map((n) => `<a href="${esc(commandHref(n))}"><code>${esc(n)}</code></a>`).join(" ")}</p></details>` : ""}</section>`;
 }
 const commandHref = (name) => `/admin/team/commands/${encodeURIComponent(name)}/`;
 
@@ -178,47 +179,47 @@ const commandHref = (name) => `/admin/team/commands/${encodeURIComponent(name)}/
 export function adminBlock(a) {
   if (a === undefined) return "";
   if (!a)
-    return '<section class="card" aria-label="Использование админки"><h2>Админка: что открывают</h2><p class="muted">Журнал не ведётся: хранилище настроек сайта не подключено.</p></section>';
+    return `<section class="card" aria-label="${t("usage.adminLabel")}"><h2>${t("usage.adminOpened")}</h2><p class="muted">${t("usage.adminNoStore")}</p></section>`;
   if (!a.views)
-    return `<section class="card" aria-label="Использование админки"><h2>Админка: что открывают</h2><p class="muted">Журнал начал копиться с этого релиза; за ${a.days} дн. переходов пока нет.</p></section>`;
-  const name = (id) => PAGE_NAMES[id] || id;
+    return `<section class="card" aria-label="${t("usage.adminLabel")}"><h2>${t("usage.adminOpened")}</h2><p class="muted">${t("usage.adminNoViews", { days: a.days })}</p></section>`;
   const rows = a.pages
     .map(
       (p) =>
-        `<tr><td>${esc(name(p.page))}</td><td class="num">${p.n}</td><td class="num">${p.d}</td><td class="num">${p.m}</td></tr>`,
+        `<tr><td>${esc(pageName(p.page))}</td><td class="num">${p.n}</td><td class="num">${p.d}</td><td class="num">${p.m}</td></tr>`,
     )
     .join("");
-  return `<section class="card" aria-label="Использование админки"><h2>Админка: что открывают за ${a.days} дн.</h2>
-<p class="muted">Дней с данными: ${a.days_with_data}. Переходов ${a.views}, с телефона ${a.phone_share ?? 0}%. В среднем ${a.minutes_per_day ?? 0} мин в день с активностью (минута считается, если в неё открыли хоть одну страницу).</p>
-<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">переходов</th><th scope="col">компьютер</th><th scope="col">телефон</th></tr></thead><tbody>${rows}</tbody></table></div></section>${elementsBlock(a.elements, a.days)}`;
+  return `<section class="card" aria-label="${t("usage.adminLabel")}"><h2>${t("usage.adminOpenedFor", { days: a.days })}</h2>
+<p class="muted">${t("usage.adminText", { days: a.days_with_data, views: a.views, phone: a.phone_share ?? 0, minutes: a.minutes_per_day ?? 0 })}</p>
+<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">${t("usage.page")}</th><th scope="col">${t("usage.views")}</th><th scope="col">${t("usage.desktop")}</th><th scope="col">${t("usage.phone")}</th></tr></thead><tbody>${rows}</tbody></table></div></section>${elementsBlock(a.elements, a.days)}`;
 }
 
-const ZONE_NAMES = { top: "шапка", sub: "страницы раздела", bar: "нижняя панель", pop: "окно", main: "" };
-const KIND_NAMES = { a: "ссылка", b: "кнопка", s: "раскрытие", x: "" };
-const pageName = (id) => PAGE_NAMES[id] || id;
+// where an element sits and what it is: keys of phrases, read when the block is drawn; an empty one is said with no word
+const ZONE_NAMES = { top: "usage.zoneTop", sub: "usage.zoneSub", bar: "usage.zoneBar", pop: "usage.zonePop", main: "" };
+const KIND_NAMES = { a: "usage.kindLink", b: "usage.kindButton", s: "usage.kindDisclosure", x: "" };
+const said = (keys, id) => (Object.hasOwn(keys, id) && keys[id] ? t(keys[id]) : "");
 /** Куда ведёт цель элемента словами: страница админки по карте разделов, иначе сам маршрут; «ext:хост» — наружу. */
 export function targetName(target) {
-  const t = String(target || "");
-  if (!t) return "";
-  if (t.startsWith("ext:")) return `наружу: ${t.slice(4)}`;
-  const cut = t.search(/[?#]/),
-    path = cut < 0 ? t : t.slice(0, cut),
-    tail = cut < 0 ? "" : t.slice(cut);
+  const s = String(target || "");
+  if (!s) return "";
+  if (s.startsWith("ext:")) return t("usage.outside", { host: s.slice(4) });
+  const cut = s.search(/[?#]/),
+    path = cut < 0 ? s : s.slice(0, cut),
+    tail = cut < 0 ? "" : s.slice(cut);
   const hit = NAV_PAGES.find((p) => p.href.replace(/\/$/, "") === path);
   if (hit) return `${pageName(hit.id)}${tail}`;
   // страница внутри пункта меню: «Команда → Команды → Матрица прав»
   const subId = Object.keys(SUBPAGES).find((id) => SUBPAGES[id].replace(/\/$/, "") === path),
     parent = subId && NAV_PAGES.find((p) => SUBPAGES[subId].startsWith(p.href));
-  return parent ? `${pageName(parent.id)} → ${SUBPAGE_NAMES[subId] || subId}${tail}` : t;
+  return parent ? `${pageName(parent.id)} → ${SUBPAGE_NAMES[subId] || subId}${tail}` : s;
 }
 /** Элемент словами: «кнопка «Принять» → /admin/dashboard/*\/status/approved · шапка». */
 export function elementName(e) {
   const to = targetName(e.target);
   return [
-    KIND_NAMES[e.kind] || "",
+    said(KIND_NAMES, e.kind),
     e.label ? `«${e.label}»` : "",
     to ? `→ ${to}` : "",
-    ZONE_NAMES[e.zone] ? `· ${ZONE_NAMES[e.zone]}` : "",
+    said(ZONE_NAMES, e.zone) ? `· ${said(ZONE_NAMES, e.zone)}` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -227,9 +228,9 @@ export const ELEMENTS_TOP = 50;
 /** Кнопки и ссылки админки (счётчик у каждого элемента, admin-usage.mjs): что нажимают и что показывают, но не нажимают. */
 export function elementsBlock(el, days) {
   if (el === undefined) return "";
-  const head = '<section class="card" aria-label="Кнопки и ссылки админки"><h2>Админка: кнопки и ссылки';
+  const head = `<section class="card" aria-label="${t("usage.elementsLabel")}"><h2>`;
   if (!el || !el.known)
-    return `${head}</h2><p class="muted">Счётчик стоит на каждой кнопке и ссылке админки и копится с этого релиза: за ${days} дн. нажатий и показов пока нет.</p></section>`;
+    return `${head}${t("usage.elements")}</h2><p class="muted">${t("usage.elementsEmpty", { days })}</p></section>`;
   const row = (e) =>
     `<tr><td>${esc(pageName(e.page))}</td><td>${esc(elementName(e))}</td><td class="num">${e.n}</td><td class="num">${e.d}</td><td class="num">${e.m}</td><td class="num">${e.shown || "—"}</td></tr>`;
   const top = el.elements.slice(0, ELEMENTS_TOP).map(row).join("");
@@ -238,22 +239,21 @@ export function elementsBlock(el, days) {
   const never = [...byPage]
     .map(
       ([page, list]) =>
-        `<h3>${esc(pageName(page))} (${list.length})</h3><ul class="us-list">${list.map((e) => `<li>${esc(elementName(e))} <small class="muted">показов ${e.shown}</small></li>`).join("")}</ul>`,
+        `<h3>${esc(pageName(page))} (${list.length})</h3><ul class="us-list">${list.map((e) => `<li>${esc(elementName(e))} <small class="muted">${t("usage.shownN", { count: e.shown })}</small></li>`).join("")}</ul>`,
     )
     .join("");
-  return `${head} за ${days} дн.</h2>
-<p class="muted">Счётчик стоит на каждой кнопке, ссылке и раскрытии: элементов ${el.known}, нажимали ${el.clicked}, нажатий ${el.clicks}. Одинаковые элементы списка (ссылки на задачи, скетчи, короткие ссылки) считаются одним маршрутом со звёздочкой. «Показов» — сколько раз элемент был на открытой странице.</p>
-${top ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">страница</th><th scope="col">элемент</th><th scope="col">нажатий</th><th scope="col">компьютер</th><th scope="col">телефон</th><th scope="col">показов</th></tr></thead><tbody>${top}</tbody></table></div>${el.elements.length > ELEMENTS_TOP ? `<p class="muted">Показаны первые ${ELEMENTS_TOP} из ${el.elements.length}; все — в JSON команды usage.</p>` : ""}` : '<p class="kb-empty">Нажатий за период нет.</p>'}
-<details><summary>Показывали, но не нажимали (${el.never_total ?? el.never.length})</summary>${(el.never_total ?? 0) > el.never.length ? `<p class="muted">Показаны первые ${el.never.length}: самые частые по показам.</p>` : ""}${never || '<p class="kb-empty">Таких нет.</p>'}</details></section>`;
+  return `${head}${t("usage.elementsFor", { days })}</h2>
+<p class="muted">${t("usage.elementsText", { known: el.known, clicked: el.clicked, clicks: el.clicks })}</p>
+${top ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th scope="col">${t("usage.page")}</th><th scope="col">${t("usage.element")}</th><th scope="col">${t("usage.clicks")}</th><th scope="col">${t("usage.desktop")}</th><th scope="col">${t("usage.phone")}</th><th scope="col">${t("usage.shown")}</th></tr></thead><tbody>${top}</tbody></table></div>${el.elements.length > ELEMENTS_TOP ? `<p class="muted">${t("usage.elementsTop", { top: ELEMENTS_TOP, total: el.elements.length })}</p>` : ""}` : `<p class="kb-empty">${t("usage.noClicks")}</p>`}
+<details><summary>${t("usage.neverClicked", { count: el.never_total ?? el.never.length })}</summary>${(el.never_total ?? 0) > el.never.length ? `<p class="muted">${t("usage.neverShown", { count: el.never.length })}</p>` : ""}${never || `<p class="kb-empty">${t("usage.none")}</p>`}</details></section>`;
 }
-const PAGE_NAMES = {
-  ...Object.fromEntries(
-    NAV_PAGES.map((p) => [
-      p.id,
-      `${NAV_SECTIONS.find((s) => s.id === p.section).name === p.name ? "" : `${NAV_SECTIONS.find((s) => s.id === p.section).name} → `}${p.name}`,
-    ]),
-  ),
-  task: "Задача (тред)",
-  search: "Поиск",
-  other: "Прочее",
-};
+// Pages of the admin's journal that are not in the menu: keys of phrases.
+const PAGE_EXTRA = { task: "usage.pageTask", search: "usage.pageSearch", other: "usage.pageOther" };
+/** The name of a page of the journal in the language of the request: «Раздел → Страница» (a section of one page — its name). */
+function pageName(id) {
+  if (Object.hasOwn(PAGE_EXTRA, id)) return t(PAGE_EXTRA[id]);
+  const p = NAV_PAGES.find((x) => x.id === id);
+  if (!p) return id;
+  const section = NAV_SECTIONS.find((s) => s.id === p.section).name;
+  return `${section === p.name ? "" : `${section} → `}${p.name}`;
+}

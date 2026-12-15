@@ -5,8 +5,12 @@ import { esc, when, call, goUrl, workerProblem, GO_NAME } from "./html.mjs";
 import { st, alertBox, empty } from "./components.mjs";
 import { fld, select } from "./org.mjs";
 import { ACTIONS, SCOPES } from "../../shared/grants.mjs";
+import { ACTION_TITLES } from "./labels.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
-const SCOPE_WORDS = { own: "свои", dept: "своего отдела", all: "любые" };
+const SCOPE_WORDS = { own: "grants.scopeOwn", dept: "grants.scopeDept", all: "grants.scopeAll" };
+/** A scope in words (the language of the request); one the page does not know is shown as it came. */
+const scopeWord = (s) => (Object.hasOwn(SCOPE_WORDS, s) ? t(SCOPE_WORDS[s]) : s);
 const gmt = (iso) => (iso ? when(iso) : "—");
 
 /** Выданное сейчас и журнал роли из воркера go: { grants, log } или { error }. Истёкшие остаются в списке с пометкой, пока их не сняли. */
@@ -42,55 +46,54 @@ export async function writeGrant(env, roleId, op, f) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (r.ok) return { ok: true, text: op === "grant" ? `Выдано: ${body.action}` : `Снято: ${body.action}` };
+  if (r.ok)
+    return {
+      ok: true,
+      text:
+        op === "grant" ? t("grants.granted", { action: body.action }) : t("grants.revoked", { action: body.action }),
+    };
   return { ok: false, text: r.data?.error || workerProblem(r, GO_NAME) };
 }
 
 const live = (g, now) => !g.expires_at || Date.parse(g.expires_at) > now;
 const stamp = (g, now) =>
-  live(g, now) ? (g.expires_at ? `до ${esc(gmt(g.expires_at))}` : "без срока") : st("истёк", "warn");
+  live(g, now)
+    ? g.expires_at
+      ? t("grants.until", { date: esc(gmt(g.expires_at)) })
+      : t("grants.noTerm")
+    : st(t("grants.expired"), "warn");
 
 function grantRow(g, roleId, base, now) {
-  const revoke = `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/revoke" class="gr-revoke"><input type="hidden" name="action" value="${esc(g.action)}"><input name="reason" required maxlength="300" placeholder="Причина" aria-label="Причина снятия ${esc(g.action)}"><button type="submit" class="danger">Снять</button></form>`;
-  return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(ACTIONS[g.action]?.title || "")}</span></td><td>${esc(SCOPE_WORDS[g.scope] || g.scope)}</td><td>${stamp(g, now)}</td><td class="m-hide">${esc(g.granted_by)} · ${esc(gmt(g.granted_at))}${g.note ? `<br><span class="muted">${esc(g.note)}</span>` : ""}</td><td>${revoke}</td></tr>`;
+  const revoke = `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/revoke" class="gr-revoke"><input type="hidden" name="action" value="${esc(g.action)}"><input name="reason" required maxlength="300" placeholder="${t("grants.reason")}" aria-label="${t("grants.revokeReason", { action: esc(g.action) })}"><button type="submit" class="danger">${t("grants.revoke")}</button></form>`;
+  return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(Object.hasOwn(ACTION_TITLES, g.action) ? ACTION_TITLES[g.action] : "")}</span></td><td>${esc(scopeWord(g.scope))}</td><td>${stamp(g, now)}</td><td class="m-hide">${esc(g.granted_by)} · ${esc(gmt(g.granted_at))}${g.note ? `<br><span class="muted">${esc(g.note)}</span>` : ""}</td><td>${revoke}</td></tr>`;
 }
 
 function grantForm(roleId, base) {
-  const actions = Object.entries(ACTIONS).map(([id, a]) => [id, `${id} — ${a.title}`]);
+  const actions = Object.keys(ACTIONS).map((id) => [id, `${id} — ${ACTION_TITLES[id]}`]);
   return `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/grant" class="gr-form">
-${fld("Действие", select("action", actions, actions[0][0]))}
-${fld("Область", select("scope", [["", "самая узкая допустимая"], ...SCOPES.map((s) => [s, SCOPE_WORDS[s]])], ""), "у поста нет автора-роли: для post_text и post_approve годится только «любые»")}
-${fld("До какой даты", '<input type="date" name="expires_at">', "пусто — без срока; право перестаёт действовать само")}
-${fld("Зачем <b>*</b>", '<input name="reason" required minlength="3" maxlength="300" placeholder="одной строкой — идёт в журнал">')}
-${fld("Заметка к выдаче", '<input name="note" maxlength="200">')}
-<button type="submit">Выдать</button></form>`;
+${fld(t("grants.action"), select("action", actions, actions[0][0]))}
+${fld(t("grants.scope"), select("scope", [["", t("grants.narrowest")], ...SCOPES.map((s) => [s, scopeWord(s)])], ""), t("grants.scopeHint"))}
+${fld(t("grants.untilDate"), '<input type="date" name="expires_at">', t("grants.untilHint"))}
+${fld(t("grants.whyHtml"), `<input name="reason" required minlength="3" maxlength="300" placeholder="${t("grants.whyPlaceholder")}">`)}
+${fld(t("grants.note"), '<input name="note" maxlength="200">')}
+<button type="submit">${t("grants.grant")}</button></form>`;
 }
 
 /** Содержимое вкладки «Права». data — результат loadGrants (null — не загружалось). Выдача поверх прав по умолчанию; запретное и пауза сильнее. */
 export function rightsTab({ r, base, data, now = Date.now() }) {
   if (!data) return "";
-  if (data.error) return alertBox("bad", "Права не получены", esc(data.error));
+  if (data.error) return alertBox("bad", t("grants.notLoaded"), esc(data.error));
   const list = data.grants.length
-    ? `<div class="scroll"><table class="md"><thead><tr><th>Действие</th><th>Область</th><th>Срок</th><th class="m-hide">Кто и когда</th><th></th></tr></thead><tbody>${data.grants.map((g) => grantRow(g, r.id, base, now)).join("")}</tbody></table></div>`
-    : empty(
-        "Ничего не выдано",
-        "Роль работает только с правами своего вида и правками из матрицы прав («Команды» → «Матрица прав»).",
-      );
+    ? `<div class="scroll"><table class="md"><thead><tr><th>${t("grants.action")}</th><th>${t("grants.scope")}</th><th>${t("grants.term")}</th><th class="m-hide">${t("grants.whoWhen")}</th><th></th></tr></thead><tbody>${data.grants.map((g) => grantRow(g, r.id, base, now)).join("")}</tbody></table></div>`
+    : empty(t("grants.nothing"), t("grants.nothingText"));
   const log =
     data.log === null
-      ? alertBox(
-          "warn",
-          "Журнал не получен",
-          "Список выданного выше верный; журнал откроется после обновления страницы.",
-        )
+      ? alertBox("warn", t("grants.logNotLoaded"), t("grants.logNotLoadedText"))
       : data.log.length
-        ? `<div class="scroll"><table class="md"><thead><tr><th>Когда</th><th>Что</th><th>Действие</th><th>Причина</th></tr></thead><tbody>${data.log.map((l) => `<tr><td>${esc(gmt(l.ts))}</td><td>${l.op === "grant" ? "выдано" : "снято"} · ${esc(SCOPE_WORDS[l.scope] || l.scope)}</td><td class="mono">${esc(l.action)}</td><td>${esc(l.reason)}</td></tr>`).join("")}</tbody></table></div>`
-        : '<p class="muted">Выдач и снятий не было.</p>';
-  const paused =
-    r.state === "paused"
-      ? alertBox("warn", "Роль на паузе", "Пока пауза, выданное не действует: пауза закрывает и разрешения.")
-      : "";
-  return `${paused}<section><h2>Выдано сейчас</h2>${list}<p class="muted">Всё, чего здесь нет, закрыто. Отзыв действует сразу для публикации постов; список инструментов у роли обновится в течение минуты.</p></section>
-<section><h2>Выдать</h2>${grantForm(r.id, base)}<p class="muted">Нельзя выдать никому: права и ключи, найм, бриф, доступы, приёмку и всё, что есть только у Тёмы. Повторная выдача того же действия заменяет прежнюю.</p></section>
-<section><h2>Журнал</h2>${log}</section>`;
+        ? `<div class="scroll"><table class="md"><thead><tr><th>${t("grants.when")}</th><th>${t("grants.what")}</th><th>${t("grants.action")}</th><th>${t("grants.reason")}</th></tr></thead><tbody>${data.log.map((l) => `<tr><td>${esc(gmt(l.ts))}</td><td>${l.op === "grant" ? t("grants.opGranted") : t("grants.opRevoked")} · ${esc(scopeWord(l.scope))}</td><td class="mono">${esc(l.action)}</td><td>${esc(l.reason)}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">${t("grants.logEmpty")}</p>`;
+  const paused = r.state === "paused" ? alertBox("warn", t("grants.paused"), t("grants.pausedText")) : "";
+  return `${paused}<section><h2>${t("grants.grantedNow")}</h2>${list}<p class="muted">${t("grants.grantedNowText")}</p></section>
+<section><h2>${t("grants.grant")}</h2>${grantForm(r.id, base)}<p class="muted">${t("grants.grantText")}</p></section>
+<section><h2>${t("grants.log")}</h2>${log}</section>`;
 }

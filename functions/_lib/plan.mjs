@@ -1,8 +1,9 @@
 // Контент-план: чтение и запись плана в KV сайта (ADMIN_KV, ключ PLAN_KEY) и сводка для команд content_plan и content_plan_set
 // (commands.mjs). Правила плана — shared/plan.mjs; здесь только хранилище. Модуль не знает реестра команд (иначе круг импортов):
 // его берут и реестр, и страница (plan-page.mjs).
-import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, PLAN_NOTE, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
+import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, planNote, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
 import { TZ } from "./html.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 export const NO_STORAGE = "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)";
 
@@ -29,11 +30,11 @@ export async function followersNow(ctx) {
 export function planView(plan, { sheet = "", archived = false, followers = null } = {}) {
   const pick = sheet ? plan.sheets.filter((s) => s.id === sheet) : plan.sheets.filter((s) => archived || !s.archived);
   return {
-    note: PLAN_NOTE,
+    note: planNote(),
     rev: plan.rev,
     updated_at: plan.updated_at,
     energy: {
-      per_video: "закрашено кружков: 1 — простое видео, 2 — сложное",
+      per_video: t("plan.perVideo"),
       budget_per_week: BUDGET,
       videos_per_week: SLOTS,
       max_per_video: ENERGY_MAX,
@@ -51,9 +52,12 @@ export function planView(plan, { sheet = "", archived = false, followers = null 
 /** Фраза-итог для MCP и сообщений админки. */
 export function planSummary(d) {
   const first = d.sheets[0],
-    extra = d.archived_sheets ? ` (в архиве ещё ${d.archived_sheets})` : "";
+    extra = d.archived_sheets ? ` ${t("plan.archivedMore", { count: d.archived_sheets })}` : "";
+  const title = first ? first.title || t("plan.untitled") : "";
   const head = first
-    ? `Лист «${first.title || "без надписи"}»${first.span ? ` ${first.span}` : ""}: заполнено ${first.filled} из ${first.of}, энергии ${first.energy}`
-    : "Листов пока нет";
-  return `${head}; листов ${d.sheets.length}${extra}; бумажек в куче: ${d.pile.length}. Это черновик, не обязательство`;
+    ? first.span
+      ? t("plan.sheetSpan", { title, span: first.span, filled: first.filled, of: first.of, energy: first.energy })
+      : t("plan.sheet", { title, filled: first.filled, of: first.of, energy: first.energy })
+    : t("plan.noSheets");
+  return t("plan.summary", { head, sheets: d.sheets.length, extra, pile: d.pile.length });
 }

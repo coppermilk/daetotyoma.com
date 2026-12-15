@@ -10,30 +10,138 @@
 // The language lives in this module for the time of a request: while every request speaks Russian, two requests in one
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
-import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo, markContent } from "../pseudo.mjs";
+import access from "./ru/admin/access.mjs";
+import audience from "./ru/admin/audience.mjs";
+import board from "./ru/admin/board.mjs";
+import buildData from "./ru/admin/buildData.mjs";
+import channel from "./ru/admin/channel.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
+import clientBoard from "./ru/admin/clientBoard.mjs";
 import clientDocs from "./ru/admin/clientDocs.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
+import clientStaff from "./ru/admin/clientStaff.mjs";
+import clientVideos from "./ru/admin/clientVideos.mjs";
+import commands from "./ru/admin/commands.mjs";
+import commandsPage from "./ru/admin/commandsPage.mjs";
+import competitors from "./ru/admin/competitors.mjs";
+import components from "./ru/admin/components.mjs";
+import docs from "./ru/admin/docs.mjs";
+import connections from "./ru/admin/connections.mjs";
+import errors from "./ru/admin/errors.mjs";
+import feeds from "./ru/admin/feeds.mjs";
+import fields from "./ru/admin/fields.mjs";
+import grants from "./ru/admin/grants.mjs";
+import growth from "./ru/admin/growth.mjs";
+import kanban from "./ru/admin/kanban.mjs";
+import labels from "./ru/admin/labels.mjs";
+import limit from "./ru/admin/limit.mjs";
+import links from "./ru/admin/links.mjs";
+import mcp from "./ru/admin/mcp.mjs";
 import nav from "./ru/admin/nav.mjs";
+import oauth from "./ru/admin/oauth.mjs";
+import org from "./ru/admin/org.mjs";
+import periods from "./ru/admin/periods.mjs";
+import plan from "./ru/admin/plan.mjs";
+import publish from "./ru/admin/publish.mjs";
+import registry from "./ru/admin/registry.mjs";
+import registryMcp from "./ru/admin/registryMcp.mjs";
+import role from "./ru/admin/role.mjs";
+import router from "./ru/admin/router.mjs";
+import search from "./ru/admin/search.mjs";
 import shell from "./ru/admin/shell.mjs";
+import site from "./ru/admin/site.mjs";
+import sitePages from "./ru/admin/sitePages.mjs";
+import skills from "./ru/admin/skills.mjs";
+import spend from "./ru/admin/spend.mjs";
+import start from "./ru/admin/start.mjs";
+import status from "./ru/admin/status.mjs";
+import team from "./ru/admin/team.mjs";
+import timesheet from "./ru/admin/timesheet.mjs";
+import today from "./ru/admin/today.mjs";
+import tokens from "./ru/admin/tokens.mjs";
+import tools from "./ru/admin/tools.mjs";
+import triggers from "./ru/admin/triggers.mjs";
+import ui from "./ru/admin/ui.mjs";
+import usage from "./ru/admin/usage.mjs";
+import versions from "./ru/admin/versions.mjs";
+import video from "./ru/admin/video.mjs";
+import videoCharts from "./ru/admin/videoCharts.mjs";
+import videos from "./ru/admin/videos.mjs";
+import wake from "./ru/admin/wake.mjs";
+import worker from "./ru/admin/worker.mjs";
 
 /** @typedef {string | { one: string, few?: string, many?: string, other: string }} Phrase */
 /** Catalogs by language and area. @type {Record<string, Record<string, Record<string, Phrase>>>} */
 export const ADMIN = {
   ru: {
+    access,
+    audience,
+    board,
+    buildData,
+    channel,
     client,
     clientAccess,
     clientAutopost,
+    clientBoard,
     clientDocs,
     clientLimit,
     clientMore,
     clientPlan,
+    clientStaff,
+    clientVideos,
+    commands,
+    commandsPage,
+    competitors,
+    components,
+    docs,
+    connections,
+    errors,
+    feeds,
+    fields,
+    grants,
+    growth,
+    kanban,
+    labels,
+    limit,
+    links,
+    mcp,
     nav,
+    oauth,
+    org,
+    periods,
+    plan,
+    publish,
+    registry,
+    registryMcp,
+    role,
+    router,
+    search,
     shell,
+    site,
+    sitePages,
+    skills,
+    spend,
+    start,
+    status,
+    team,
+    timesheet,
+    today,
+    tokens,
+    tools,
+    triggers,
+    ui,
+    usage,
+    versions,
+    video,
+    videoCharts,
+    videos,
+    wake,
+    worker,
   },
 };
 /** Languages the admin offers (a catalog for each), in the order of the switch. */
@@ -45,6 +153,14 @@ let current = DEFAULT_LOCALE;
 export const adminLocale = () => current;
 /** Whether the page being rendered is in the pseudo-locale. */
 export const inPseudo = () => current === PSEUDO;
+/**
+ * Words that are not the admin's own but come with data the page shows (the site's own page names, the letters of a role's
+ * name): on a pseudo-locale page they are content, as the answers of the workers are (shared/pseudo.mjs); elsewhere as they are.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+export const asContent = (value) => (current === PSEUDO ? markContent(value) : value);
 /** The tag of <html lang> for the language now: ru stays ru, the pseudo-locale is en-x-qps (scripts read it with Intl). */
 export const htmlLang = () => (current === PSEUDO ? PSEUDO_TAG : current);
 /** The language numbers, dates, plurals and country names are written in now (shared/i18n.mjs takes it as `locale`). */
@@ -73,6 +189,16 @@ export function inLocale(locale, fn) {
     });
   current = before;
   return result;
+}
+
+/**
+ * The language of a whole build: the admin pages Astro renders once (src/pages/admin/**) speak the language the build was
+ * started in — Russian, the pseudo-locale for the pseudo build (scripts/admin-pseudo-build.mjs). Only src/lib/admin-build.ts
+ * calls it (tests/admin-i18n.test.mjs); a request chooses its language with inLocale.
+ * @param {string} locale
+ */
+export function setBuildLocale(locale) {
+  current = locale === PSEUDO || Object.hasOwn(ADMIN, locale) ? locale : DEFAULT_LOCALE;
 }
 
 /**

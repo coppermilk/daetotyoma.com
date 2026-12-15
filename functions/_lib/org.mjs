@@ -10,7 +10,7 @@
 // формы найма и отдела открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
 // (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
 import { viewHref, roleHref } from "./nav.mjs";
-import { esc, when, plural } from "./html.mjs";
+import { esc, when } from "./html.mjs";
 import {
   buildTree,
   bossOptions,
@@ -21,28 +21,26 @@ import {
   teamSize,
   LIVE_MS,
   MODES,
-  MODE_NAMES,
-  MODE_SHORT,
-  RIGHTS,
 } from "../../shared/org.mjs";
+import { MODE_NAMES, MODE_SHORT, RIGHTS } from "./labels.mjs";
 import { av, look } from "./tchip.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 const alive = (r) => r.state !== "fired";
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";
 const modeOf = (r) => r.mode || (isHuman(r) ? "human" : "agent");
 const hasToken = (r) => !isHuman(r) && r.state !== "planned";
 /** id роли — заметным чипом: по нему роль находят на доске, в задачах, в тегах «для-…» и в настройке будильника. */
-const idChip = (r) =>
-  `<span class="og-id" title="id роли: по нему её находят на доске, в задачах и в тегах «для-…»">${esc(r.id)}</span>`;
+const idChip = (r) => `<span class="og-id" title="${t("org.idTitle")}">${esc(r.id)}</span>`;
 
 const stateText = (r) =>
   r.state === "planned"
-    ? "в плане — ещё не нанята"
+    ? t("org.statePlanned")
     : r.state === "paused"
-      ? `пауза с ${when(r.paused_at)}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
+      ? `${t("org.statePausedSince", { at: when(r.paused_at) })}${r.paused_by ? ` (${r.paused_by})` : ""}${r.pause_note ? `: ${r.pause_note}` : ""}`
       : r.state === "fired"
-        ? "расстались"
-        : "работает";
+        ? t("org.stateFired")
+        : t("org.stateActive");
 /** Кто делает: «А», «Ч», «А+Ч» — бейдж на узле и в карточке. */
 /** «Кто делает» — бейдж только у не-агентов: в команде все агенты (24.11.2026), «А» на каждом узле было бы шумом. */
 const modeBadge = (r) =>
@@ -73,12 +71,12 @@ function filterBar(roles, base, f, departments = []) {
   const chip = (label, patch, cur, n) =>
     `<a class="kb-f${cur ? " cur" : ""}" href="${staffHref(base, f, patch)}"${cur ? ' aria-current="true"' : ""}>${esc(label)}${n != null ? ` <span class="n">${n}</span>` : ""}</a>`;
   const depts = [
-    chip("Все отделы", { dept: "" }, !f.dept, live.length - 1),
+    chip(t("org.allDepts"), { dept: "" }, !f.dept, live.length - 1),
     ...(departments || []).map((d) => chip(d.name, { dept: d.id }, f.dept === d.id, count(d.id))),
-    ...(count("none") ? [chip("Без отдела", { dept: "none" }, f.dept === "none", count("none"))] : []),
+    ...(count("none") ? [chip(t("org.noDept"), { dept: "none" }, f.dept === "none", count("none"))] : []),
   ];
-  const plan = chip(f.planned ? "скрыть «в плане»" : "показать «в плане»", { planned: !f.planned }, !f.planned);
-  return `<div class="kb-bar og-bar"><div class="kb-people" role="group" aria-label="Отделы">${depts.join("")}</div><div class="kb-people" role="group" aria-label="Роли в плане">${plan}</div></div>`;
+  const plan = chip(f.planned ? t("org.hidePlanned") : t("org.showPlanned"), { planned: !f.planned }, !f.planned);
+  return `<div class="kb-bar og-bar"><div class="kb-people" role="group" aria-label="${t("org.deptsAria")}">${depts.join("")}</div><div class="kb-people" role="group" aria-label="${t("org.plannedAria")}">${plan}</div></div>`;
 }
 
 // ---------- граф ----------
@@ -86,16 +84,16 @@ function filterBar(roles, base, f, departments = []) {
 function nodeHtml(r, { base, parent }) {
   const flags = [
     modeBadge(r),
-    r.state === "planned" ? '<span class="og-st plan">в плане</span>' : "",
-    r.state === "paused" ? '<span class="og-st bad">пауза</span>' : "",
-    hasToken(r) && !r.has_token ? '<span class="og-st bad">без ключа</span>' : "",
+    r.state === "planned" ? `<span class="og-st plan">${t("org.planned")}</span>` : "",
+    r.state === "paused" ? `<span class="og-st bad">${t("org.paused")}</span>` : "",
+    hasToken(r) && !r.has_token ? `<span class="og-st bad">${t("org.noKey")}</span>` : "",
     // место в рейтинге (№346): число с доски за 30 дней, подробности — в карточке роли
     r.rating
-      ? `<span class="og-st og-rank${r.rating.place === 1 ? " top" : ""}" title="рейтинг за 30 дней: ${r.rating.place}-е место из ${r.rating.of}, балл ${r.rating.score}">место ${r.rating.place} из ${r.rating.of}</span>`
+      ? `<span class="og-st og-rank${r.rating.place === 1 ? " top" : ""}" title="${t("org.rankTitle", { place: r.rating.place, of: r.rating.of, score: r.rating.score })}">${t("org.rank", { place: r.rating.place, of: r.rating.of })}</span>`
       : "",
     // «очередь N» — ссылка на доску с фильтром по этому исполнителю (?who=, как у чипов «Загрузка агентов»)
     (r.stats?.queue || 0) > 0
-      ? `<a class="og-st og-queue" href="${viewHref("board", { who: r.id })}" draggable="false" title="задач в очереди — открыть на доске только его задачи">очередь ${r.stats.queue}</a>`
+      ? `<a class="og-st og-queue" href="${viewHref("board", { who: r.id })}" draggable="false" title="${t("org.queueTitle")}">${t("org.queue", { count: r.stats.queue })}</a>`
       : "",
   ].join("");
   const root = r.kind === "owner";
@@ -103,13 +101,12 @@ function nodeHtml(r, { base, parent }) {
   // рамка узла — цвет отдела (--dc, тот же, что у аватарки); «на связи» — зелёная точка на аватарке (одна на всех экранах): роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
   const l = look(r),
     live = l.live;
-  const seen = live
-    ? ` · на связи: ${r.kind === "owner" ? "в админке с" : "вход по ключу в"} ${esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" }))}`
-    : "";
+  const time = live ? esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" })) : "";
+  const seen = live ? ` · ${r.kind === "owner" ? t("org.liveAdmin", { time }) : t("org.liveKey", { time })}` : "";
   return `<div class="og-node k-${esc(r.kind)} st-${esc(r.state)}${live ? " live" : ""}" id="r-${esc(r.id)}" data-id="${esc(r.id)}" data-boss="${esc(parent || "")}" data-kind="${esc(r.kind)}" data-dept="${esc(r.dept || "")}" style="--dc:${esc(l.color)}"${root ? "" : ' draggable="true"'}>
-<a class="og-open" href="${roleHref(r.id)}" draggable="false" title="Открыть карточку: ${esc(r.name)}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? '<span class="sr-only"> (на связи)</span>' : ""}</a>
+<a class="og-open" href="${roleHref(r.id)}" draggable="false" title="${t("org.openCard", { name: esc(r.name) })}${seen}">${av(l, "md")}<span class="og-name">${esc(r.name)}</span>${live ? `<span class="sr-only"> ${t("team.liveSr")}</span>` : ""}</a>
 ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(r)}${flags}</span>
-${r.kind === "human" ? "" : `<a class="og-add" href="${viewHref("staff")}?add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="Добавить роль под этой" aria-label="Добавить роль под: ${esc(r.name)}">+</a>`}</div>`;
+${r.kind === "human" ? "" : `<a class="og-add" href="${viewHref("staff")}?add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="${t("org.addUnder")}" aria-label="${t("org.addUnderAria", { name: esc(r.name) })}">+</a>`}</div>`;
 }
 
 /** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
@@ -120,7 +117,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
     (r) => passes(r, f) && (!f.dept || r.kind === "owner" || (f.dept === "none" ? !r.dept : r.dept === f.dept)),
   );
   const tree = buildTree(shown);
-  if (!tree.root) return '<p class="kb-empty">В штате никого нет.</p>';
+  if (!tree.root) return `<p class="kb-empty">${t("org.emptyStaff")}</p>`;
   const branch = (r) => {
     const kids = tree.kids.get(r.id) || [];
     return `<li>${nodeHtml(r, { base, parent: tree.parent.get(r.id) })}${kids.length ? `<ul>${kids.map(branch).join("")}</ul>` : ""}</li>`;
@@ -133,7 +130,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
       ...known.map((d) => ({ ...d, items: items.filter((r) => r.dept === d.id) })),
       {
         id: "none",
-        name: "Без отдела",
+        name: t("org.noDept"),
         note: "",
         items: items.filter((r) => !r.dept || !known.some((d) => d.id === r.dept)),
       },
@@ -147,8 +144,8 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
     const tools =
       g.id === "none"
         ? ""
-        : `<span class="og-dtools" role="group" aria-label="Отдел «${esc(g.name)}»"><a class="og-dlink og-dplus" href="${viewHref("staff")}?add=${esc(addUnder(roles, g.id))}&amp;in=${esc(g.id)}#og-panel" title="Добавить роль в отдел «${esc(g.name)}»">+ роль</a><a class="og-dlink og-dedit" href="${viewHref("staff")}?deptcard=${esc(g.id)}#og-panel" title="Отдел «${esc(g.name)}»: название, пояснение, порядок, убрать">править</a></span>`;
-    return `<li class="og-dept" data-dept="${esc(g.id)}"><details class="og-dbox"${open ? " open" : ""}><summary class="og-dh"><b>${esc(g.name)}</b>${g.note ? ` <small>${esc(g.note)}</small>` : ""} <span class="og-dn">${done ? `нанято ${done}` : ""}${done && planned ? " · " : ""}${planned ? `в плане ${planned}` : ""}${mine.length ? "" : "пусто"}</span></summary>${tools}${g.items.length ? `<ul>${g.items.map(branch).join("")}</ul>` : ""}</details></li>`;
+        : `<span class="og-dtools" role="group" aria-label="${t("org.deptAria", { name: esc(g.name) })}"><a class="og-dlink og-dplus" href="${viewHref("staff")}?add=${esc(addUnder(roles, g.id))}&amp;in=${esc(g.id)}#og-panel" title="${t("org.addToDept", { name: esc(g.name) })}">${t("org.addRole")}</a><a class="og-dlink og-dedit" href="${viewHref("staff")}?deptcard=${esc(g.id)}#og-panel" title="${t("org.editDeptTitle", { name: esc(g.name) })}">${t("org.editDept")}</a></span>`;
+    return `<li class="og-dept" data-dept="${esc(g.id)}"><details class="og-dbox"${open ? " open" : ""}><summary class="og-dh"><b>${esc(g.name)}</b>${g.note ? ` <small>${esc(g.note)}</small>` : ""} <span class="og-dn">${done ? t("org.hired", { count: done }) : ""}${done && planned ? " · " : ""}${planned ? t("org.plannedCount", { count: planned }) : ""}${mine.length ? "" : t("org.empty")}</span></summary>${tools}${g.items.length ? `<ul>${g.items.map(branch).join("")}</ul>` : ""}</details></li>`;
   };
   const depts = (items) => {
     const groups = groupsOf(items, true);
@@ -163,7 +160,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
     top.filter((r) => r !== hub),
     !hub,
   ); // без ceo отделы ветвятся прямо от Тёмы
-  return `<div class="og-scroll"><ul class="og-tree" aria-label="Штат: отделы и кто кому подчиняется"><li>${nodeHtml(tree.root, { base, parent: null })}${hubLi || rest.length ? `<ul class="og-depts">${hubLi}${rest.map(deptBlock).join("")}</ul>` : ""}</li></ul></div>`;
+  return `<div class="og-scroll"><ul class="og-tree" aria-label="${t("org.treeAria")}"><li>${nodeHtml(tree.root, { base, parent: null })}${hubLi || rest.length ? `<ul class="og-depts">${hubLi}${rest.map(deptBlock).join("")}</ul>` : ""}</li></ul></div>`;
 }
 
 function statusLine(roles) {
@@ -172,13 +169,13 @@ function statusLine(roles) {
     live = roles.filter(alive);
   const paused = live.filter((r) => r.state === "paused").length,
     noToken = live.filter((r) => hasToken(r) && !r.has_token).length;
-  return `<p class="kb-status" role="note">&gt; в команде <b>${n.team}</b>: Тёма и ${n.hired} ${plural(n.hired, "роль", "роли", "ролей")} <span>(агентов ${n.agents}, людей с Тёмой ${n.humans})</span> · в плане <b>${n.planned}</b> · ${paused ? `<span class="bad">${paused} на паузе</span>` : "пауз нет"}${noToken ? ` · <span class="bad">без ключа: ${noToken}</span>` : ""} · расстались: <b>${n.fired}</b></p>`;
+  return `<p class="kb-status" role="note">&gt; ${t("org.teamHtml", { n: n.hired, team: n.team, hired: n.hired, agents: n.agents, humans: n.humans })} · ${t("org.plannedHtml", { count: n.planned })} · ${paused ? `<span class="bad">${t("org.pausedCount", { count: paused })}</span>` : t("org.noPauses")}${noToken ? ` · <span class="bad">${t("org.noKeyCount", { count: noToken })}</span>` : ""} · ${t("org.firedHtml", { count: n.fired })}</p>`;
 }
 
 function firedList(roles) {
   const fired = roles.filter((r) => !alive(r));
   if (!fired.length) return "";
-  return `<details class="og-fired"><summary>Расстались · ${fired.length}</summary><ul>${fired.map((r) => `<li><a href="${roleHref(r.id)}"><b>${esc(r.name)}</b></a> <span class="muted">· ${esc(MODE_NAMES[modeOf(r)] || "")}${r.dept ? ` · ${esc(r.dept_name || r.dept)}` : ""} · ${idChip(r)}${r.pause_note ? ` · ${esc(r.pause_note)}` : ""}</span></li>`).join("")}</ul></details>`;
+  return `<details class="og-fired"><summary>${t("org.firedList", { count: fired.length })}</summary><ul>${fired.map((r) => `<li><a href="${roleHref(r.id)}"><b>${esc(r.name)}</b></a> <span class="muted">· ${esc(MODE_NAMES[modeOf(r)] || "")}${r.dept ? ` · ${esc(r.dept_name || r.dept)}` : ""} · ${idChip(r)}${r.pause_note ? ` · ${esc(r.pause_note)}` : ""}</span></li>`).join("")}</ul></details>`;
 }
 
 /** Под кого встаёт новая роль отдела: его руководитель, иначе ceo, иначе Тёма (то же правило, что defaultBoss). */
@@ -187,7 +184,7 @@ const addUnder = (roles, dept) => deptHead(roles, dept)?.id || defaultBoss(roles
 /** То, что скрипт подменяет при обновлении (#og): строка состояния, чипы, граф, подсказка, расставшиеся. */
 export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", planned: true }, departments = []) {
   return `${statusLine(roles)}${filterBar(roles, base, f, departments)}${graphHtml(roles, base, f, departments)}
-<p class="kb-hint">Ветви — отделы, у каждого один руководитель, он под ceo, остальные роли отдела — под ним · все роли — агенты, Ч — человек без ключа · приглушённые — в плане, нанимаются из карточки · перетащи роль на другую — станет её подчинённой · зелёная точка в углу — роль на связи (входила по ключу за последние 5 минут) · «+» — добавить роль под этой · отдел: «+ роль» и «править» в его шапке, новый — «+ Отдел»</p>${firedList(roles)}`;
+<p class="kb-hint">${t("org.hint")}</p>${firedList(roles)}`;
 }
 
 // ---------- карточка роли и найм ----------
@@ -202,8 +199,12 @@ const post = (action, inner, { confirm = "", cls = "" } = {}) =>
   `<form method="post" action="${action}" data-og${confirm ? ` data-confirm="${esc(confirm)}"` : ""}${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 const panelWrap = (inner, mode) =>
   `<section id="og-panel" class="og-panel card" data-mode="${mode}">${inner}</section>`;
-const deptOptions = (departments = []) => [["", "— без отдела —"], ...(departments || []).map((d) => [d.id, d.name])];
-const modeOptions = MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`]);
+const deptOptions = (departments = []) => [
+  ["", t("org.noDeptOption")],
+  ...(departments || []).map((d) => [d.id, d.name]),
+];
+// built when a form is drawn: the names of the modes are read in the language of the request
+const modeOptions = () => MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`]);
 /** Права словами: кому можно ставить задачи и кто принимает — вместо ярлыков вида. */
 const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 
@@ -211,8 +212,8 @@ const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 function roleFields(r = {}, { editing = false, departments = [] } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
-  return `<div class="kb-two">${fld("Отдел", select("dept", deptOptions(departments), r.dept || ""))}${fld("Кто делает", select("mode", modeOptions, mode), "человек — без ключа, задачи ему ставят")}</div>
-${fixedKind ? `<p class="muted">Права: ${rightsLine(r)}</p>` : `<div class="og-rights">${check("leads", "руководитель отдела: ставит задачи ролям отдела и принимает их работу (у отдела он один)", r.kind === "lead")}${check("controls", "независимая проверка: задач от ceo и руководителей не берёт, на паузу ставит только Тёма", r.kind === "controller")}${check("service", "служебная учётка без ИИ (бот, скрипт): читает доску, пишет только вопрос, отчёт или заметку; задач, очереди, будильника и брифа нет", r.kind === "service")}</div>`}`;
+  return `<div class="kb-two">${fld(t("org.dept"), select("dept", deptOptions(departments), r.dept || ""))}${fld(t("org.mode"), select("mode", modeOptions(), mode), t("org.modeNote"))}</div>
+${fixedKind ? `<p class="muted">${t("org.rights", { rights: rightsLine(r) })}</p>` : `<div class="og-rights">${check("leads", t("org.leads"), r.kind === "lead")}${check("controls", t("org.controls"), r.kind === "controller")}${check("service", t("org.service"), r.kind === "service")}</div>`}`;
 }
 
 export function hirePanel({ roles, base, boss = "", dept = "", departments = [] }) {
@@ -229,12 +230,12 @@ export function hirePanel({ roles, base, boss = "", dept = "", departments = [] 
       : opts[0]?.id || "";
   const head = roles.find((r) => r.id === sel);
   return panelWrap(
-    `<h2 class="og-ph">Новая роль${head ? ` под «${esc(head.name)}»` : ""}</h2>
+    `<h2 class="og-ph">${head ? t("org.newRoleUnder", { name: esc(head.name) }) : t("org.newRole")}</h2>
 ${post(
   `${base}/hire`,
-  `<div class="kb-two">${fld("id (латиница, дефис)", '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="seo" autocapitalize="off" autocomplete="off" spellcheck="false">')}${fld("Название роли", '<input name="name" required minlength="2" maxlength="60" placeholder="Сеошник">', "так роль подписывается на доске")}</div>
+  `<div class="kb-two">${fld(t("org.idLabel"), '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="seo" autocapitalize="off" autocomplete="off" spellcheck="false">')}${fld(t("org.roleName"), `<input name="name" required minlength="2" maxlength="60" placeholder="${t("org.roleNamePlaceholder")}">`, t("org.roleNameNote"))}</div>
 ${fld(
-  "Подчиняется",
+  t("org.reportsTo"),
   select(
     "reports_to",
     opts.map((r) => [r.id, r.name]),
@@ -242,10 +243,10 @@ ${fld(
   ),
 )}
 ${roleFields({ dept: into || head?.dept || "", kind: "worker", mode: "agent" }, { departments })}
-<div class="kb-fld"><span>Когда</span>${check("planned", "пока в план: без ключа, нанять позже из карточки", false)}</div>
+<div class="kb-fld"><span>${t("org.when")}</span>${check("planned", t("org.plannedCheck"), false)}</div>
 <p class="kb-err" role="alert"></p>
-<div class="kb-mbtns"><a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a><button class="kb-save" type="submit">Добавить роль</button></div>
-<p class="muted">Агенту ключ покажется один раз; дальше — запланированная задача с готовым промптом. Человеку ключ не нужен.</p>`,
+<div class="kb-mbtns"><a class="kb-btn" href="${viewHref("staff")}" data-close>${t("org.close")}</a><button class="kb-save" type="submit">${t("org.hireSubmit")}</button></div>
+<p class="muted">${t("org.hireNote")}</p>`,
 )}`,
     "hire",
   );
@@ -254,47 +255,51 @@ ${roleFields({ dept: into || head?.dept || "", kind: "worker", mode: "agent" }, 
 /** Карточка отдела (&deptcard=<id>) или новый отдел (&deptnew=1): название, пояснение, порядок, «+ роль в отдел», убрать пустой.
  *  Отдел — только данные базы (team_dept); id не меняется — по нему роли знают свой отдел. */
 export function deptPanel({ roles, base, departments = [], id = "" }) {
-  const close = `<a class="kb-btn" href="${viewHref("staff")}" data-close>Закрыть</a>`;
+  const close = `<a class="kb-btn" href="${viewHref("staff")}" data-close>${t("org.close")}</a>`;
   if (!id) {
     return panelWrap(
-      `<h2 class="og-ph">Новый отдел</h2>
+      `<h2 class="og-ph">${t("org.newDept")}</h2>
 ${post(
   `${base}/dept`,
-  `<div class="kb-two">${fld("id (латиница, дефис)", '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="sales" autocapitalize="off" autocomplete="off" spellcheck="false">', "не меняется: по нему роли знают свой отдел")}${fld("Название", '<input name="name" required minlength="2" maxlength="40" placeholder="Продажи">')}</div>
-${fld("Пояснение", '<input name="note" maxlength="120" placeholder="что делает отдел">')}
-<p class="kb-err" role="alert"></p><div class="kb-mbtns">${close}<button type="submit" class="kb-save">Завести отдел</button></div>`,
+  `<div class="kb-two">${fld(t("org.idLabel"), '<input name="id" required pattern="[a-z][a-z0-9_\\-]{1,31}" maxlength="32" placeholder="sales" autocapitalize="off" autocomplete="off" spellcheck="false">', t("org.deptIdNote"))}${fld(t("org.deptName"), `<input name="name" required minlength="2" maxlength="40" placeholder="${t("org.deptNamePlaceholder")}">`)}</div>
+${fld(t("org.deptNote"), `<input name="note" maxlength="120" placeholder="${t("org.deptNotePlaceholder")}">`)}
+<p class="kb-err" role="alert"></p><div class="kb-mbtns">${close}<button type="submit" class="kb-save">${t("org.deptCreate")}</button></div>`,
 )}
-<p class="muted">Потом — «+ роль» в шапке отдела: первую роль с правом «руководитель отдела» удобно завести первой, остальные встанут под неё.</p>`,
+<p class="muted">${t("org.deptThen")}</p>`,
       "dept",
     );
   }
   const d = (departments || []).find((x) => x.id === id);
   if (!d)
     return panelWrap(
-      `<h2 class="og-ph">Нет такого отдела</h2><p class="muted">«${esc(id)}» среди отделов нет.</p><div class="kb-mbtns">${close}</div>`,
+      `<h2 class="og-ph">${t("org.noSuchDept")}</h2><p class="muted">${t("org.noSuchDeptLead", { id: esc(id) })}</p><div class="kb-mbtns">${close}</div>`,
       "dept",
     );
   const live = roles.filter((r) => alive(r) && r.dept === d.id),
     head = deptHead(roles, d.id);
   const who = live.length
-    ? `${live.length} ${plural(live.length, "роль", "роли", "ролей")}${head ? ` · руководитель: ${esc(head.name)}` : " · руководителя нет"}`
-    : "пусто";
+    ? `${t("org.roles", { n: live.length, count: live.length })} · ${head ? t("org.deptHead", { name: esc(head.name) }) : t("org.noDeptHead")}`
+    : t("org.empty");
   const remove = live.length
-    ? `<p class="muted">Убрать можно только пустой отдел: сначала переведите роли (${live.map((r) => esc(r.name)).join(", ")}) в другой отдел — поле «Отдел» в карточке роли.</p>`
-    : post(`${base}/dept/${esc(d.id)}/remove`, '<button type="submit" class="kb-btn danger">убрать отдел</button>', {
-        confirm: `Убрать отдел «${d.name}»? Ролей в нём нет, задачи доски не меняются.`,
-      });
+    ? `<p class="muted">${t("org.removeOnlyEmpty", { names: live.map((r) => esc(r.name)).join(", ") })}</p>`
+    : post(
+        `${base}/dept/${esc(d.id)}/remove`,
+        `<button type="submit" class="kb-btn danger">${t("org.removeDept")}</button>`,
+        {
+          confirm: t("org.removeConfirm", { name: d.name }),
+        },
+      );
   return panelWrap(
-    `<h2 class="og-ph">Отдел «${esc(d.name)}» <span class="og-id">${esc(d.id)}</span></h2><p class="muted og-pm">${who}</p>
+    `<h2 class="og-ph">${t("org.deptTitle", { name: esc(d.name) })} <span class="og-id">${esc(d.id)}</span></h2><p class="muted og-pm">${who}</p>
 ${post(
   `${base}/dept/${esc(d.id)}/update`,
-  `<div class="kb-two">${fld("Название", `<input name="name" required minlength="2" maxlength="40" value="${esc(d.name)}">`)}${fld("Порядок", `<input name="sort" type="number" value="${esc(String(d.sort ?? 0))}">`, "меньше — выше в графе и в чипах")}</div>
-${fld("Пояснение", `<input name="note" maxlength="120" value="${esc(d.note || "")}" placeholder="что делает отдел">`)}
-<p class="kb-err" role="alert"></p><div class="kb-mbtns"><button type="submit" class="kb-save">Сохранить отдел</button></div>`,
+  `<div class="kb-two">${fld(t("org.deptName"), `<input name="name" required minlength="2" maxlength="40" value="${esc(d.name)}">`)}${fld(t("org.deptSort"), `<input name="sort" type="number" value="${esc(String(d.sort ?? 0))}">`, t("org.deptSortNote"))}</div>
+${fld(t("org.deptNote"), `<input name="note" maxlength="120" value="${esc(d.note || "")}" placeholder="${t("org.deptNotePlaceholder")}">`)}
+<p class="kb-err" role="alert"></p><div class="kb-mbtns"><button type="submit" class="kb-save">${t("org.deptSave")}</button></div>`,
 )}
-<h3>Состав</h3><p class="muted">${live.length ? live.map((r) => esc(r.name)).join(" · ") : "ролей нет"}</p>
+<h3>${t("org.deptMembers")}</h3><p class="muted">${live.length ? live.map((r) => esc(r.name)).join(" · ") : t("org.noRoles")}</p>
 ${remove}
-<div class="kb-mbtns">${close}<a class="kb-btn" href="${viewHref("staff")}?add=${esc(addUnder(roles, d.id))}&amp;in=${esc(d.id)}#og-panel" data-add>+ роль в отдел</a></div>`,
+<div class="kb-mbtns">${close}<a class="kb-btn" href="${viewHref("staff")}?add=${esc(addUnder(roles, d.id))}&amp;in=${esc(d.id)}#og-panel" data-add>${t("org.addToDeptButton")}</a></div>`,
     "dept",
   );
 }
@@ -303,28 +308,24 @@ ${remove}
 
 const vt = (iso) => when(iso);
 const bytes = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
-const kb = (n) => `${(n / 1024).toFixed(1).replace(".", ",")} КБ`;
+const kb = (n) => t("org.kb", { size: (n / 1024).toFixed(1).replace(".", ",") });
 /**
  * Подключения OAuth карточки (команда oauth_grants для этой роли; у Тёмы — его владельческие): приложение (имя — со слов приложения),
  * хост возврата, когда подключено и последний вход, «отключить» (oauth_revoke). grants === null — список не получен.
  */
 export function oauthBlock({ grants, id, base }) {
-  const hint =
-    id === "admin"
-      ? "Приложение подключается к MCP сайта (адрес /mcp) и на экране входа выбирает «я сам»: все команды, включая найм и удаление ссылок. Смена пароля админки гасит все такие подключения."
-      : "Приложение подключается к MCP сайта (адрес /mcp) и на экране входа выбирает эту роль: её права и её подпись на доске. «Новый ключ» роли подключения не трогает, «расстаться» — гасит.";
-  if (grants == null)
-    return `<h3>Приложения с входом от имени роли (OAuth)</h3><p class="muted">Список не получен (воркер go не ответил).</p>`;
+  const hint = id === "admin" ? t("org.oauthHintOwner") : t("org.oauthHintRole");
+  if (grants == null) return `<h3>${t("org.oauthTitle")}</h3><p class="muted">${t("org.oauthFailed")}</p>`;
   const live = grants.filter((g) => g.live),
     old = grants.filter((g) => !g.live);
   const item = (g) =>
-    `<li class="og-oa${g.live ? "" : " off"}"><b>${esc(g.client_name)}</b> · ${esc(g.redirect_host)}<br><span class="muted">подключено ${esc(when(g.created_at))}${g.last_used_at ? ` · вход ${esc(when(g.last_used_at))}` : ""}${g.live ? "" : g.revoked_at ? ` · отключено ${esc(when(g.revoked_at))}` : " · истекло"}</span>${g.live ? post(`${base}/team/${esc(id)}/oauth/${esc(g.id)}/revoke`, '<button type="submit" class="kb-btn danger">отключить</button>', { confirm: `Отключить «${g.client_name}»: приложению придётся войти заново паролем админки.` }) : ""}</li>`;
-  return `<h3>Приложения с входом от имени роли (OAuth)</h3>${live.length ? `<ul class="og-oal">${live.map(item).join("")}</ul>` : `<p class="muted">Живых подключений нет. ${esc(hint)}</p>`}${old.length ? `<details class="og-next"><summary>отключённые и истёкшие за 30 дней: ${old.length}</summary><ul class="og-oal">${old.map(item).join("")}</ul></details>` : ""}`;
+    `<li class="og-oa${g.live ? "" : " off"}"><b>${esc(g.client_name)}</b> · ${esc(g.redirect_host)}<br><span class="muted">${t("org.oauthConnected", { at: esc(when(g.created_at)) })}${g.last_used_at ? ` · ${t("org.oauthUsed", { at: esc(when(g.last_used_at)) })}` : ""}${g.live ? "" : g.revoked_at ? ` · ${t("org.oauthRevoked", { at: esc(when(g.revoked_at)) })}` : ` · ${t("org.oauthExpired")}`}</span>${g.live ? post(`${base}/team/${esc(id)}/oauth/${esc(g.id)}/revoke`, `<button type="submit" class="kb-btn danger">${t("org.oauthRevoke")}</button>`, { confirm: t("org.oauthRevokeConfirm", { app: g.client_name }) }) : ""}</li>`;
+  return `<h3>${t("org.oauthTitle")}</h3>${live.length ? `<ul class="og-oal">${live.map(item).join("")}</ul>` : `<p class="muted">${t("org.oauthNone", { hint: esc(hint) })}</p>`}${old.length ? `<details class="og-next"><summary>${t("org.oauthOld", { count: old.length })}</summary><ul class="og-oal">${old.map(item).join("")}</ul></details>` : ""}`;
 }
 
 /** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
 export function orgSection({
-  t,
+  t: team,
   base = "/admin/dashboard",
   add = "",
   into = "",
@@ -332,10 +333,9 @@ export function orgSection({
   deptnew = false,
   filters = { dept: "", planned: true },
 }) {
-  if (!t)
-    return '<p class="msg">Команда не получена: воркер go ещё не отвечает на /api/team (после деплоя воркера страница заполнится)</p>';
-  const roles = t.roles || [];
-  const departments = t.departments || [];
+  if (!team) return `<p class="msg">${t("org.noTeam")}</p>`;
+  const roles = team.roles || [];
+  const departments = team.departments || [];
   const panel =
     deptnew || deptcard
       ? deptPanel({ roles, base, departments, id: deptnew ? "" : deptcard })

@@ -5,18 +5,15 @@ import { summarize as summarizeVersions } from "../versions.mjs";
 import { connectionsModel, CONN_RULES, loginUrl } from "../../../shared/connections.mjs";
 import { ok, fromGo, text, lower, clientHeaders, growthOf, NET_NAMES, upstreamCommit, hintOf } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
+import { t, adminLocale } from "../../../shared/phrases/admin.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const commands = [
   // ---------- главное: фиды, рост, аудитория, сайт ----------
   {
     name: "feeds",
-    title: "Фиды",
     scope: "read",
     ui: { page: "settings.connections.sources" },
-    brief:
-      "Все фиды системы с адресами и цепочками «откуда берётся»: сети, что идёт по расписанию, что сборка сайта отдаёт наружу.",
-    description:
-      "Все фиды системы с адресами и цепочками «откуда берётся». networks — фиды соцсетей: подключена ли сеть и что сказал воркер при последней синхронизации (живое), первоисточник (origin) и JSON воркера, что лежит в последней сборке сайта (элементы, подписчики, просмотры; у Telegram — ссылки постов и сколько из них не трекабельные), приросты по истории. sources — что идёт по расписанию: проверка свежих роликов, ночная синхронизация, архив посещаемости Cloudflare с его статусом. outputs — что сборка сайта отдаёт наружу (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…): адрес, из чего, для кого, сколько в ней. Начало любого разговора о данных.",
     schema: z.object({}),
     run: async (ctx) => {
       const [statuses, data, traffic, log] = await Promise.all([
@@ -68,23 +65,22 @@ export const commands = [
         Object.values(statuses || {})
           .filter((s) => s && s.at && s.source)
           .sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
-      const t = traffic.ok && traffic.data && !traffic.data.error ? traffic.data : null;
+      const tr = traffic.ok && traffic.data && !traffic.data.error ? traffic.data : null;
       const sources = [
         {
           id: "fresh",
-          name: "Свежие ролики",
-          schedule: "пн и чт 17:00–18:00 (Вена) каждые 5 минут и ещё 3 часа после, плюс раз в час",
-          chain:
-            "воркер social опрашивает TikTok, YouTube и Instagram → новый ролик → синхронизация и пересборка сайта",
+          name: t("registry.feeds.freshName"),
+          schedule: t("registry.feeds.freshSchedule"),
+          chain: t("registry.feeds.freshChain"),
           last: statuses?.fresh ?? null,
           url: `${ctx.social}/status`,
           page: "/admin/settings/connections/sources/",
         },
         {
           id: "nightly",
-          name: "Ночная синхронизация сетей",
-          schedule: "03:00 UTC TikTok, Instagram, Telegram · 03:10 Pinterest · 03:20 YouTube, затем пересборка сайта",
-          chain: "воркер social → фиды сетей и история подписчиков → deploy hook → сборка сайта → src/data/*.json",
+          name: t("registry.feeds.nightlyName"),
+          schedule: t("registry.feeds.nightlySchedule"),
+          chain: t("registry.feeds.nightlyChain"),
           last: nightly,
           last_any: lastAny ? { at: lastAny.at, source: lastAny.source } : null,
           url: `${ctx.social}/status`,
@@ -92,13 +88,13 @@ export const commands = [
         },
         {
           id: "traffic",
-          name: "Архив посещаемости Cloudflare",
-          schedule: "каждую ночь в 02:30 (Вена) и по кнопке",
-          chain: "Cloudflare GraphQL Analytics (сеть и Web Analytics) → воркер go, база D1 → /api/traffic",
-          status: t?.status ?? null,
-          archive: t?.archive ?? null,
-          configured: t?.configured ?? null,
-          error: t ? null : workerProblem(traffic, GO_NAME),
+          name: t("registry.feeds.trafficName"),
+          schedule: t("registry.feeds.trafficSchedule"),
+          chain: t("registry.feeds.trafficChain"),
+          status: tr?.status ?? null,
+          archive: tr?.archive ?? null,
+          configured: tr?.configured ?? null,
+          error: tr ? null : workerProblem(traffic, GO_NAME),
           url: "/admin/api/traffic",
           page: "/admin/analytics/site/",
         },
@@ -135,21 +131,15 @@ export const commands = [
   },
   {
     name: "feeds_log",
-    title: "Журнал синхронизаций",
     scope: "read",
     ui: { page: "settings.status" },
-    brief: "Журнал воркера фидов: каждая синхронизация сети с итогом, временем и ошибкой — что ломалось и когда.",
-    description:
-      "Что ломалось и когда: журнал воркера фидов — каждая синхронизация сети (ночная, кнопка «Обновить», при входе, по свежему ролику) с итогом, временем, числом элементов, ошибкой или предупреждением (например, «insights: просмотров нет ни у одного ролика» у Instagram — тогда фид не перезаписан и остался прошлый), проверки свежих роликов, когда что-то нашлось или сломалось, и пересборки сайта; плюс последняя отметка архива посещаемости Cloudflare из воркера go. Новые сверху. Смотреть сюда, когда на сайте пропали ролики какой-то сети или просели цифры.",
     schema: z.object({
-      days: z.int().describe("За сколько последних дней (по умолчанию 7, до 90)").default(7),
+      days: z.int().describe(t("fields.feeds_log.days")).default(7),
       platform: z
         .enum(["tiktok", "youtube", "instagram", "pinterest", "telegram", "fresh", "deploy", "traffic", "autocomment"])
-        .describe(
-          "Только одна сеть или вид события (fresh — свежие ролики, deploy — пересборка, traffic — архив посещаемости, autocomment — автокомментарий канала под новым роликом: опубликовано, пробный режим или пропуск и почему)",
-        )
+        .describe(t("fields.feeds_log.platform"))
         .optional(),
-      limit: z.int().describe("Сколько событий отдать (по умолчанию 100, до 300)").default(100),
+      limit: z.int().describe(t("fields.feeds_log.limit")).default(100),
     }),
     run: async (ctx, input = {}) => {
       const days = Math.min(Math.max(Number(input.days) || 7, 1), 90),
@@ -185,16 +175,14 @@ export const commands = [
         events: events.slice(0, limit),
       });
     },
-    summary: (d) => `${d.count} событий за ${d.days} дн., ошибок ${d.errors}, предупреждений ${d.warnings}`,
+    summary: (d) =>
+      t("registry.feeds_log.summary", { count: d.count, days: d.days, errors: d.errors, warnings: d.warnings }),
   },
   {
     name: "connections",
-    title: "Подключения",
     scope: "read",
     ui: { page: "settings.connections" },
-    brief:
-      "Подключения сетей одним списком: состояние, последняя удачная синхронизация, когда войти заново, что сломалось.",
-    description: `Все внешние приложения одним списком (просьба Тёмы №275): подключена ли сеть, последняя удачная синхронизация, когда войти заново (relogin_by; null — срок неизвестен, never — токен не истекает) и что сломалось. state: ok · soon (до срока входа ≤ ${CONN_RULES.soonDays} дн.) · expired · failing (синхронизация с ошибкой или её не было ${CONN_RULES.staleHours} ч) · off (вход не выполнен) · planned (сеть ещё не подключали: Threads, Bluesky, X, Google Диск). alert — задача Тёме, которую ставит крон воркера go (одна на сбой, по ref). Данные — /status и журнал воркера social.`,
+    fill: { description: { soonDays: CONN_RULES.soonDays, staleHours: CONN_RULES.staleHours } },
     schema: z.object({}),
     run: async (ctx) => {
       const [statuses, log] = await Promise.all([
@@ -202,7 +190,8 @@ export const commands = [
         ctx.fetchJson(`${ctx.social}/log.json?days=90&limit=300`),
       ]);
       if (!statuses) return problem("social_status_missing");
-      const m = connectionsModel(statuses, log);
+      // the rule says the reasons with codes (shared/connections.mjs); the phrase goes in here, in the language of the request
+      const m = spoken(connectionsModel(statuses, log), adminLocale());
       return ok({
         generated_at: new Date().toISOString(),
         ...m,
@@ -210,19 +199,18 @@ export const commands = [
       });
     },
     summary: (d) =>
-      `подключено ${d.connected}, срок известен у ${d.known_deadline}; ${Object.entries(d.counts)
-        .map(([k, n]) => `${k} ${n}`)
-        .join(", ")}`,
+      t("registry.connections.summary", {
+        connected: d.connected,
+        known: d.known_deadline,
+        counts: Object.entries(d.counts)
+          .map(([k, n]) => `${k} ${n}`)
+          .join(", "),
+      }),
   },
   {
     name: "versions",
-    title: "Версии",
     scope: "read",
     ui: { page: "settings.status" },
-    brief:
-      "Какая версия где стоит и прошёл ли последний деплой: сайт, воркеры, NAS, Windows — опрос заново при каждом вызове.",
-    description:
-      "Какая версия где стоит и прошёл ли последний деплой — по всем проектам из data/projects.json: сайт и воркеры опрашиваются живьём (/version.json: коммит, ветка, время сборки), NAS и Windows (minion2) присылают отчёты сами (deploy, rollback, heartbeat, start, error) — последний отчёт, последний деплой с итогом, устарел ли (нет отчётов дольше heartbeat_hours), расходится ли живая версия с отчётной. Это и есть «запросить актуальную информацию»: каждый вызов опрашивает заново.",
     schema: z.object({}),
     run: async (ctx) => {
       const data = await ctx.assets("/admin/data.json");
@@ -257,20 +245,19 @@ export const commands = [
     },
     summary: (d) =>
       d.problems.length
-        ? `${d.total} проектов, с вопросами: ${d.problems.map((p) => `${p.name} — ${p.note}`).join("; ")}`
-        : `${d.total} проектов в порядке`,
+        ? t("registry.versions.problems", {
+            total: d.total,
+            list: d.problems.map((p) => `${p.name} — ${p.note}`).join("; "),
+          })
+        : t("registry.versions.fine", { total: d.total }),
   },
   {
     name: "version_history",
-    title: "История версий проекта",
     scope: "read",
     ui: { page: "settings.status" },
-    brief: "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски.",
-    description:
-      "Отчёты одного проекта по порядку, новые сверху: деплои, откаты, heartbeat, запуски — с коммитом, образом, сообщением и подробностями (например, какие контейнеры были нездоровы). До 50 последних.",
     schema: z.object({
-      project: z.string().describe("id проекта из data/projects.json (например minion2-nas)"),
-      limit: z.int().describe("Сколько записей (по умолчанию 20, до 50)").default(20),
+      project: z.string().describe(t("fields.version_history.project")),
+      limit: z.int().describe(t("fields.version_history.limit")).default(20),
     }),
     run: async (ctx, input = {}) => {
       const project = text(input.project).toLowerCase();
@@ -280,16 +267,12 @@ export const commands = [
       );
       return r.ok ? ok(r.data) : workerFailed("go", r, r.data);
     },
-    summary: (d) => `${d.history?.length ?? 0} записей`,
+    summary: (d) => t("registry.version_history.summary", { n: d.history?.length ?? 0 }),
   },
   {
     name: "version_report",
-    title: "Сообщить версию проекта",
     scope: "write",
     ui: { caller: "machine" },
-    brief: "Записать отчёт о состоянии проекта (deploy, rollback, heartbeat и др.) — так о себе сообщают машины.",
-    description:
-      "Записать отчёт о состоянии проекта (так NAS и Windows из minion2 сообщают о себе после деплоя, отката и раз в день): project — id из data/projects.json или новый, event — deploy, rollback, heartbeat, start, stop, error, heal (контейнеры упали и подняты заново); ok; commit (sha), prev_commit, image, version, branch, message (одной строкой — что сделал скрипт), details (любой JSON: контейнеры, причина), started_at, finished_at. Снаружи — PUT /admin/versions/<project> с ключом X-Board-Key.",
     schema: z.object({
       project: z.string(),
       host: z.string().optional(),
@@ -316,18 +299,19 @@ export const commands = [
       return r.ok && r.data?.report ? ok({ ...r.data, code: r.status }) : workerError("go", r);
     },
     summary: (d) =>
-      `Записано: ${d.report.project} · ${d.report.event}${d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : ""}${d.report.ok ? "" : " · не удался"}`,
+      t("registry.version_report.summary", {
+        project: d.report.project,
+        event: d.report.event,
+        commit: d.report.commit ? ` · ${String(d.report.commit).slice(0, 7)}` : "",
+        failed: d.report.ok ? "" : ` · ${t("registry.version_report.failed")}`,
+      }),
   },
   {
     name: "inbox",
-    title: "Входящие с машин",
     scope: "read",
-    brief: "Сообщения машин (NAS) сайту: без kind — виды с последним сообщением каждого, с kind — история вида.",
-    description:
-      "Сообщения, которые машины (NAS) шлют сайту по общему каналу: контейнер кладёт <вид>.json в свою папку outbox, nas-update пересылает файл, когда меняется его смысл. Без kind — все разрешённые виды (kind, about, сколько хранится) с последним сообщением каждого; с kind — история вида, новые сверху (project, host, body — содержимое файла, sent_at, received_at). Новый вид — PR в сайт (INBOX_KINDS в workers/go/src/inbox.mjs).",
     schema: z.object({
-      kind: z.string().describe("вид сообщения, например tgedit-report").optional(),
-      limit: z.int().describe("Сколько последних (по умолчанию 20)").default(20),
+      kind: z.string().describe(t("fields.inbox.kind")).optional(),
+      limit: z.int().describe(t("fields.inbox.limit")).default(20),
     }),
     run: async (ctx, input = {}) => {
       const kind = lower(input.kind);
@@ -341,18 +325,17 @@ export const commands = [
     summary: (d) =>
       d.kinds
         ? d.kinds
-            .map((k) => `${k.kind}: ${k.latest ? `последнее ${k.latest.received_at}` : "ещё не приходило"}`)
+            .map(
+              (k) =>
+                `${k.kind}: ${k.latest ? t("registry.inbox.latest", { at: k.latest.received_at }) : t("registry.inbox.never")}`,
+            )
             .join("; ")
-        : `${d.kind}: ${d.history?.length ?? 0} сообщений`,
+        : t("registry.inbox.messages", { kind: d.kind, n: d.history?.length ?? 0 }),
   },
   {
     name: "inbox_report",
-    title: "Сообщение с машины",
     scope: "write",
     ui: { caller: "machine" },
-    brief: "Записать сообщение во входящие сайта: project, kind, body — так пишут машины.",
-    description:
-      "Записать сообщение во входящие сайта: project — откуда (id проекта, например minion2-nas), kind — вид из разрешённых (команда inbox), body — объект JSON с v: 1 (содержимое файла <вид>.json), host, sent_at. Неизвестный вид — отказ 422. Снаружи — PUT /admin/versions/<project>/<вид> с ключом X-Board-Key (так шлёт nas-update).",
     schema: z.object({
       project: z.string(),
       kind: z.string(),
@@ -376,6 +359,7 @@ export const commands = [
         ? ok({ ...r.data, code: r.status })
         : workerError("go", r, { ...(r.data || {}), code: r.status || 502 });
     },
-    summary: (d) => `Принято: ${d.message.project} · ${d.message.kind} · ${d.message.size} знаков`,
+    summary: (d) =>
+      t("registry.inbox_report.summary", { project: d.message.project, kind: d.message.kind, size: d.message.size }),
   },
 ];

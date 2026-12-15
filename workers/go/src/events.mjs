@@ -160,10 +160,19 @@ export async function emit(env, event, payload, o = {}) {
     await env.DB.prepare("UPDATE event_log SET detail = ?2 WHERE id = ?1")
       .bind(
         Number(ins.meta.last_row_id),
-        sent
-          .map((s) => `${s.role ?? "?"}:${s.state}`)
-          .join(" ")
-          .slice(0, 200),
+        sent.some((s) => s.state === "deferred")
+          ? asText(
+              refuse("events.waiting_reset", {
+                roles: sent
+                  .filter((s) => s.state === "deferred")
+                  .map((s) => s.role ?? "?")
+                  .join(", "),
+              }),
+            )
+          : sent
+              .map((s) => `${s.role ?? "?"}:${s.state}`)
+              .join(" ")
+              .slice(0, 200),
       )
       .run();
     results.push({ rule: rule.id, key, state: "woken", wake: sent.map((s) => ({ role: s.role, state: s.state })) });
@@ -259,6 +268,12 @@ export async function tick(env, o = {}) {
     const evs = wakeEvents(f.wake, f.signal, rule, row.key, p, now);
     if (note) evs.push({ role: f.note_to, event: "request", note, from: null, urgent: false });
     await dispatch(env, evs, { ...(o.wake || {}), now });
+    // Передано: контрольный сигнал ушёл дежурным ролям правила (отложенный — сам дождётся сброса, wake.mjs), заметка — начальнику
+    const handed = f.wake.filter((r) => !rule.wake.includes(r));
+    if (handed.length)
+      await env.DB.prepare("UPDATE event_log SET detail = ?2 WHERE id = ?1")
+        .bind(row.id, asText(refuse("events.handed", { roles: handed.join(", ") })))
+        .run();
   }
   return out;
 }
