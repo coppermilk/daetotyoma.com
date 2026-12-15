@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { validateMessage, handleInbox, INBOX_KINDS, BODY_LIMIT } from "../workers/go/src/inbox.mjs";
 import { mergeReportHistory, readReports, REPORT_KIND } from "../shared/tgedit.mjs";
 import { refuse } from "../shared/refusal.mjs";
+import INBOX_PHRASES from "../shared/phrases/ru/refusals/inbox.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const KEY = "k".repeat(32);
@@ -88,7 +89,7 @@ const put = (onRequest, pages, path, body, headers = { "X-Board-Key": KEY }) =>
     env: pages,
   });
 
-test("разбор: разрешённый вид проходит, неизвестный — 422, тело без v:1 или длиннее предела — отказ с причиной", () => {
+test("parsing: an allowed kind passes, an unknown one — 422, a body without v:1 or over the limit — a refusal with a reason", () => {
   const okMsg = validateMessage(
     { host: "nas-ds", sent_at: "2026-11-26T15:00:00+01:00", body: REPORT },
     "Minion2-NAS",
@@ -109,38 +110,42 @@ test("разбор: разрешённый вид проходит, неизве
     validateMessage({ body: { v: 1, pad: "x".repeat(BODY_LIMIT) } }, "minion2-nas", REPORT_KIND).status,
     413,
   );
-  assert.ok(INBOX_KINDS[REPORT_KIND], "итог редактора канала — разрешённый вид");
-});
-
-test("вход снаружи: без ключа 401, неизвестный вид — 422 отправителю и строка в журнал воркера", { skip }, async () => {
-  const { onRequest } = await import("../functions/admin/[[path]].js");
-  const { pages, go } = await stack();
-  const warned = [];
-  const warn = console.warn;
-  console.warn = (m) => warned.push(String(m));
-  try {
-    await withGo(go, async () => {
-      assert.equal((await put(onRequest, pages, `minion2-nas/${REPORT_KIND}`, { body: REPORT }, {})).status, 401);
-      assert.equal(
-        (await put(onRequest, pages, `minion2-nas/${REPORT_KIND}`, { body: REPORT }, { "X-Board-Key": "wrong" }))
-          .status,
-        401,
-      );
-      const res = await put(onRequest, pages, "minion2-nas/emoji-catalog", { body: { v: 1 } });
-      assert.equal(res.status, 422);
-      assert.match((await res.json()).error, /emoji-catalog/);
-    });
-  } finally {
-    console.warn = warn;
-  }
-  assert.ok(
-    warned.some((m) => /inbox: отвергнут вид emoji-catalog/.test(m)),
-    warned.join("\n"),
-  );
+  assert.ok(INBOX_KINDS[REPORT_KIND], "the channel editor's report is an allowed kind");
 });
 
 test(
-  "новый вид сообщения проходит NAS → сайт строкой в INBOX_KINDS — без правки маршрутов, команд и conf",
+  "outside entry: no key — 401, an unknown kind — 422 to the sender and a line in the worker log",
+  { skip },
+  async () => {
+    const { onRequest } = await import("../functions/admin/[[path]].js");
+    const { pages, go } = await stack();
+    const warned = [];
+    const warn = console.warn;
+    console.warn = (m) => warned.push(String(m));
+    try {
+      await withGo(go, async () => {
+        assert.equal((await put(onRequest, pages, `minion2-nas/${REPORT_KIND}`, { body: REPORT }, {})).status, 401);
+        assert.equal(
+          (await put(onRequest, pages, `minion2-nas/${REPORT_KIND}`, { body: REPORT }, { "X-Board-Key": "wrong" }))
+            .status,
+          401,
+        );
+        const res = await put(onRequest, pages, "minion2-nas/emoji-catalog", { body: { v: 1 } });
+        assert.equal(res.status, 422);
+        assert.match((await res.json()).error, /emoji-catalog/);
+      });
+    } finally {
+      console.warn = warn;
+    }
+    assert.ok(
+      warned.some((m) => /inbox: отвергнут вид emoji-catalog/.test(m)),
+      warned.join("\n"),
+    );
+  },
+);
+
+test(
+  "a new message kind passes NAS → site as one line in INBOX_KINDS — without touching routes, commands or conf",
   { skip },
   async () => {
     const { onRequest } = await import("../functions/admin/[[path]].js");
@@ -159,7 +164,7 @@ test(
         assert.deepEqual(
           hist.data.history.map((m) => m.body.n),
           [5, 4, 3],
-          "хранится history последних, новые сверху",
+          "the last history entries are kept, newest on top",
         );
         assert.equal(hist.data.history[0].host, "nas-ds");
         const all = await run("inbox", ctx);
@@ -169,10 +174,7 @@ test(
         assert.deepEqual(INBOX_KINDS[REPORT_KIND].about, refuse("inbox.about_tgedit_report"));
         const report = all.data.kinds.find((k) => k.kind === REPORT_KIND);
         assert.equal(report.about_code, "inbox.about_tgedit_report");
-        assert.equal(
-          report.about,
-          "итог редактора канала minion2 (tgedit_report.json): какие пакеты /tgedit.json движок прошёл и что в них применено, пропущено, упало",
-        );
+        assert.equal(report.about, INBOX_PHRASES.about_tgedit_report);
         assert.equal(all.data.kinds.find((k) => k.kind === "emoji-catalog").about, "каталог премиум-эмодзи");
       });
     } finally {
@@ -182,7 +184,7 @@ test(
 );
 
 test(
-  "tgedit: итог из входящих убирает выполненный пакет из фида, как раньше итог из отчётов версий",
+  "tgedit: a report from the inbox removes the done package from the feed, as the report from version reports did",
   { skip },
   async () => {
     const { onRequest } = await import("../functions/admin/[[path]].js");
@@ -190,7 +192,11 @@ test(
     await withGo(go, async () => {
       const { run, context } = await import("../functions/_lib/commands.mjs");
       const ctx = context(pages, new Request("https://daetotyoma.com/admin/api/tgedit"));
-      assert.equal((await run("tgedit", ctx)).data.feed.packages.length, 1, "итога ещё нет — пакет в фиде");
+      assert.equal(
+        (await run("tgedit", ctx)).data.feed.packages.length,
+        1,
+        "no report yet — the package is in the feed",
+      );
       assert.equal((await put(onRequest, pages, `minion2-nas/${REPORT_KIND}`, { body: REPORT })).status, 201);
       const t = (await run("tgedit", ctx)).data;
       assert.equal(t.feed.packages.length, 0);
@@ -203,7 +209,7 @@ test(
   },
 );
 
-test("две истории итога сливаются по времени: свежий итог из любого канала главнее", () => {
+test("two report histories merge by time: the fresh report from either channel wins", () => {
   const older = {
     reported_at: "2026-11-26T10:00:00Z",
     details: { v: 1, packages: [{ id: "1-a", mode: "dry", items: [] }] },
@@ -222,7 +228,7 @@ test("две истории итога сливаются по времени: �
 });
 
 test(
-  "tgedit: воркер без /api/inbox (окно между деплоями) не роняет команду — итог берётся из отчётов версий",
+  "tgedit: a worker without /api/inbox (the window between deploys) does not break the command — the report comes from version reports",
   { skip },
   async () => {
     const { pages, go } = await stack();
@@ -251,32 +257,40 @@ const ifttt = (onRequest, pages, kind, body, headers = { "X-Board-Key": IFTTT },
     waitUntil,
   });
 
-test("IFTTT: письмо с ключом — 201 и в базе только домен, без адреса, имени, темы и текста", { skip }, async () => {
-  const { onRequest } = await import("../functions/admin/[[path]].js");
-  const { env, pages, go } = await stack();
-  await withGo(go, async () => {
-    const res = await ifttt(onRequest, pages, "mail-in", {
-      v: 1,
-      from: '"Анна Бренд" <anna.k@Brand-Agency.co.uk>',
-      subject: "Коллаборация",
-      body: "текст письма",
+test(
+  "IFTTT: a letter with the key — 201, and the database keeps only the domain, without address, name, subject and text",
+  { skip },
+  async () => {
+    const { onRequest } = await import("../functions/admin/[[path]].js");
+    const { env, pages, go } = await stack();
+    await withGo(go, async () => {
+      const res = await ifttt(onRequest, pages, "mail-in", {
+        v: 1,
+        from: '"Анна Бренд" <anna.k@Brand-Agency.co.uk>',
+        subject: "Коллаборация",
+        body: "текст письма",
+      });
+      assert.equal(res.status, 201);
+      const { run, context } = await import("../functions/_lib/commands.mjs");
+      const hist = (
+        await run("inbox", context(pages, new Request("https://daetotyoma.com/admin/api/inbox")), { kind: "mail-in" })
+      ).data.history;
+      assert.deepEqual(
+        hist.map((m) => m.body),
+        [{ v: 1, domain: "brand-agency.co.uk" }],
+      );
     });
-    assert.equal(res.status, 201);
-    const { run, context } = await import("../functions/_lib/commands.mjs");
-    const hist = (
-      await run("inbox", context(pages, new Request("https://daetotyoma.com/admin/api/inbox")), { kind: "mail-in" })
-    ).data.history;
-    assert.deepEqual(
-      hist.map((m) => m.body),
-      [{ v: 1, domain: "brand-agency.co.uk" }],
+    const raw = JSON.stringify((await env.DB.prepare("SELECT * FROM inbox").all()).results);
+    assert.doesNotMatch(
+      raw,
+      /anna|Анна|Коллаборация|текст письма/,
+      "address, name, subject and text do not get into the database",
     );
-  });
-  const raw = JSON.stringify((await env.DB.prepare("SELECT * FROM inbox").all()).results);
-  assert.doesNotMatch(raw, /anna|Анна|Коллаборация|текст письма/, "адрес, имя, тема и текст не попадают в базу");
-});
+  },
+);
 
 test(
-  "IFTTT: без ключа и с ключом в адресе — 401, ключ IFTTT на чужой вид и на отчёт версии — отказ, ключ NAS на вид IFTTT — 422",
+  "IFTTT: no key or the key in the address — 401, the IFTTT key on another kind and on a version report — refused, the NAS key on an IFTTT kind — 422",
   { skip },
   async () => {
     const { onRequest } = await import("../functions/admin/[[path]].js");
@@ -295,16 +309,16 @@ test(
           }),
           env: pages,
         });
-        assert.equal(inQuery.status, 401, "ключ только в заголовке");
+        assert.equal(inQuery.status, 401, "the key goes only in the header");
         assert.equal(
           (await ifttt(onRequest, pages, REPORT_KIND, REPORT)).status,
           422,
-          "ключ IFTTT не пишет итог редактора канала",
+          "the IFTTT key does not write the channel editor's report",
         );
         assert.equal(
           (await ifttt(onRequest, pages, "mail-in", mail, { "X-Board-Key": KEY })).status,
           422,
-          "ключ NAS не пишет письма",
+          "the NAS key does not write letters",
         );
         const version = await onRequest({
           request: new Request("https://daetotyoma.com/admin/versions/minion2-nas", {
@@ -314,14 +328,14 @@ test(
           }),
           env: pages,
         });
-        assert.equal(version.status, 401, "ключ IFTTT не пишет отчёты версий");
+        assert.equal(version.status, 401, "the IFTTT key does not write version reports");
         const { run, context } = await import("../functions/_lib/commands.mjs");
         const asRole = await run(
           "inbox_report",
           context(pages, new Request("https://daetotyoma.com/mcp"), { actor: "mcp" }),
           { project: "ifttt", kind: "mail-in", body: mail, sender: "ifttt" },
         );
-        assert.equal(asRole.data.code, 422, "токен роли не записывает письмо, даже назвав себя ifttt");
+        assert.equal(asRole.data.code, 422, "a role token does not write a letter, even calling itself ifttt");
       });
     } finally {
       console.warn = warn;
@@ -330,7 +344,7 @@ test(
 );
 
 test(
-  "IFTTT: письмо без адреса — 400, тело длиннее 2000 знаков — 413, больше 30 писем за час — 429",
+  "IFTTT: a letter without an address — 400, a body over 2000 characters — 413, over 30 letters an hour — 429",
   { skip },
   async () => {
     assert.equal(validateMessage({ body: { v: 1, from: "без собаки" } }, "ifttt", "mail-in", "ifttt").status, 400);
@@ -349,7 +363,7 @@ test(
 );
 
 test(
-  "IFTTT: новый ролик — пересборка своей сети в фоне; второй той же сети за 10 минут — без неё, другой сети — с ней",
+  "IFTTT: a new video — a rebuild of its network in the background; a second one of the same network within 10 minutes — without it, of another network — with it",
   { skip },
   async () => {
     const { onRequest } = await import("../functions/admin/[[path]].js");
@@ -377,7 +391,7 @@ test(
 );
 
 test(
-  "IFTTT: пересборок по новым роликам не больше 12 в сутки — даже если сети разные и ключ утёк",
+  "IFTTT: no more than 12 rebuilds a day for new videos — even with different networks and a leaked key",
   { skip },
   async () => {
     const { env } = await stack();
@@ -393,7 +407,7 @@ test(
   },
 );
 
-test("письма за период: считаются по received_at, домены по числу, counted_since — самое старое в истории", async () => {
+test("letters for a period: counted by received_at, domains by count, counted_since is the oldest in the history", async () => {
   const { mailCount } = await import("../functions/_lib/commands.mjs");
   const now = Date.parse("2026-11-26T12:00:00Z");
   const h = [

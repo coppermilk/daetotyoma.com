@@ -10,27 +10,27 @@ import { RESOURCES, LIVE_RESOURCES, COMMANDS, PROMPTS, TOOL_DOC_TEMPLATE } from 
 const root = new URL("../", import.meta.url);
 const read = (p) => fs.readFileSync(new URL(p, root), "utf8");
 
-test("каждый ресурс MCP — существующий markdown с заголовком первого уровня и описанием", () => {
+test("every MCP resource is an existing markdown file with a first-level heading and a description", () => {
   assert.ok(RESOURCES.length >= 5);
   for (const r of RESOURCES) {
-    assert.ok(fs.existsSync(new URL(r.file, root)), `${r.file} нет в репозитории`);
+    assert.ok(fs.existsSync(new URL(r.file, root)), `${r.file} is not in the repository`);
     const text = read(r.file);
-    assert.match(text, /^# \S/, `${r.file} должен начинаться с «# Заголовок»`);
-    assert.ok(/^## /m.test(text), `${r.file}: нет ни одного раздела «## …» для оглавления`);
+    assert.match(text, /^# \S/, `${r.file} must start with «# Heading»`);
+    assert.ok(/^## /m.test(text), `${r.file}: no «## …» section for the table of contents`);
     // docs://<key> for all but the internal team rules: role prompts know their address team://rules
     if (r.key === "team") assert.equal(r.uri, "team://rules");
     else {
       assert.match(r.uri, /^docs:\/\/[a-z]+(-[a-z]+)*$/);
       assert.equal(r.key, r.uri.slice("docs://".length));
     }
-    assert.ok(r.title && r.description.length > 40, `${r.uri}: нужны title и описание для агента`);
+    assert.ok(r.title && r.description.length > 40, `${r.uri}: a title and a description for the agent are needed`);
   }
-  assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, "ключи ресурсов уникальны");
+  assert.equal(new Set(RESOURCES.map((r) => r.key)).size, RESOURCES.length, "resource keys are unique");
 });
 
 // The team rules once lived at docs://<key> while role prompts, hints and documents called team://rules — agents got
 // «Нет ресурса team://rules» and worked without the rules. Every resource address named in code and documents must be in RESOURCES.
-test("каждый адрес ресурса MCP, который называют код, промпты и документы, есть в RESOURCES", () => {
+test("every MCP resource address named by code, prompts and documents is in RESOURCES", () => {
   const uris = new Set([...RESOURCES, ...LIVE_RESOURCES].map((r) => r.uri)); // LIVE_RESOURCES — resources from the database (docs://competitors), no file
   uris.add(TOOL_DOC_TEMPLATE.split("/{")[0]); // docs://tools/<name> — a template: the full description of each tool
   const walk = (dir) =>
@@ -55,10 +55,14 @@ test("каждый адрес ресурса MCP, который называю�
   for (const f of files)
     for (const m of read(f).matchAll(/\b(?:docs|team):\/\/[a-z_-]+/g))
       if (!uris.has(m[0])) missing.push(`${f}: ${m[0]}`);
-  assert.deepEqual(missing, [], `адресов нет в RESOURCES (functions/_lib/commands.mjs): ${missing.join(", ")}`);
+  assert.deepEqual(
+    missing,
+    [],
+    `addresses missing from RESOURCES (functions/_lib/commands.mjs): ${missing.join(", ")}`,
+  );
 });
 
-test("README воркеров — ресурсы MCP: книга о ссылках слита в workers/go/README.md", () => {
+test("the workers' READMEs are MCP resources: the links book is merged into workers/go/README.md", () => {
   const files = RESOURCES.map((r) => r.file);
   assert.ok(files.includes("workers/go/README.md"));
   assert.ok(files.includes("workers/social/README.md"));
@@ -70,38 +74,38 @@ test("README воркеров — ресурсы MCP: книга о ссылка
     "Восстановление и хранение",
     "Деплой",
   ]) {
-    assert.ok(go.includes(`## ${h}`), `workers/go/README.md: нет раздела «${h}»`);
+    assert.ok(go.includes(`## ${h}`), `workers/go/README.md: no section «${h}»`);
   }
 });
 
-test("в документах нет генерируемых блоков и ссылок на упразднённый npm run mcp-doc", () => {
+test("documents have no generated blocks and no references to the removed npm run mcp-doc", () => {
   for (const f of [...RESOURCES.map((r) => r.file), "AGENTS.md", "README.md", "docs/ADMIN.md", "docs/DEPLOY.md"]) {
     const text = read(f);
     assert.ok(
       !text.includes("registry:start"),
-      `${f}: сгенерированный блок реестра — таблица строится на /developers/ из кода`,
+      `${f}: a generated registry block — the table is built on /developers/ from code`,
     );
-    assert.ok(!text.includes("mcp-doc"), `${f}: упоминает npm run mcp-doc`);
+    assert.ok(!text.includes("mcp-doc"), `${f}: mentions npm run mcp-doc`);
   }
   assert.ok(!fs.existsSync(new URL("scripts/mcp-doc.mjs", root)));
   assert.ok(!JSON.parse(read("package.json")).scripts["mcp-doc"]);
 });
 
-test("зеркала документов: /developers/, «Регламент» и «Все документы» — из файлов и кода, без собственного текста о сервисах", () => {
+test("document mirrors: /developers/, «Rules» and «All documents» come from files and code, with no own text about services", () => {
   // One module (src/lib/docs.ts) turns documents into HTML, one component draws the section; pages only choose what to show
   const lib = read("src/lib/docs.ts");
   assert.ok(lib.includes("import.meta.glob") && lib.includes("compiledContent") && lib.includes("RESOURCES"));
   const src = read("src/pages/developers.astro");
-  assert.ok(src.includes("mirrorDocs('public'"), "/developers/ — открытые документы");
+  assert.ok(src.includes("mirrorDocs('public'"), "/developers/ shows the public documents");
   assert.ok(src.includes("RESOURCES") && src.includes("COMMANDS") && src.includes("PROMPTS"));
   const rules = read("src/pages/admin/team/docs/start.astro");
   assert.ok(
     rules.includes("mirrorDocs('rules'"),
-    "«Правила» — регламент команды; рабочие документы — в «Документации»",
+    "«Rules» is the team rules; working documents are in «Documentation»",
   );
   assert.ok(
     hasCode(lib, "r.uri.startsWith('team://')"),
-    "что идёт в «Правила», решает адрес ресурса в реестре, а не второй список",
+    "what goes to «Rules» is decided by the resource address in the registry, not by a second list",
   );
   assert.deepEqual(
     RESOURCES.filter((r) => r.internal && r.uri.startsWith("team://")).map((r) => r.file),
@@ -109,34 +113,34 @@ test("зеркала документов: /developers/, «Регламент» 
   );
   assert.ok(
     RESOURCES.filter((r) => r.internal && !r.uri.startsWith("team://")).length >= 3,
-    "живой текст, эмодзи Telegram и субтитры читают в «Документации»",
+    "live text, Telegram emoji and subtitles are read in «Documentation»",
   );
   // what the agent gets — from the same functions and constants the server uses to hand it out, not a retelling
   for (const name of ["tokenPrompt", "wakeText", "MCP_INSTRUCTIONS", "RIGHTS"])
-    assert.ok(rules.includes(name), `«Регламент» показывает ${name} из кода`);
+    assert.ok(rules.includes(name), `«Rules» shows ${name} from code`);
   assert.ok(
     RESOURCES.some((r) => r.internal),
-    "есть внутренний документ для «Регламента»",
+    "there is an internal document for «Rules»",
   );
   const all = read("src/pages/admin/team/docs/index.astro");
   assert.ok(
     all.includes("mirrorAll(") && all.includes("docGroups("),
-    "«Документация» — каждый markdown репозитория, списком по читателю",
+    "«Documentation» is every markdown file of the repository, listed by reader",
   );
   const one = read("src/pages/admin/team/docs/[doc].astro");
   assert.ok(
     one.includes("getStaticPaths") && one.includes("mirrorAll(") && one.includes("<DocMirror docs={[doc]}"),
-    "у каждого документа своя страница из того же зеркала",
+    "every document has its own page from the same mirror",
   );
   assert.ok(
     read("src/pages/admin/docs-index.json.ts").includes("searchIndex(await mirrorAll("),
-    "указатель поиска строится из тех же документов",
+    "the search index is built from the same documents",
   );
   assert.ok(
     all.includes('<script src="/admin/docs.js" defer></script>') &&
       all.includes("data-docs-find") &&
       !/<script(?![^>]*\ssrc=)/.test(all),
-    "поиск — внешним скриптом (CSP)",
+    "search runs as an external script (CSP)",
   );
   // Templates must not hold hand-written API chapters and descriptions: only page markup, the table of contents and the registry table
   const tpl = (text) =>
@@ -161,13 +165,13 @@ test("зеркала документов: /developers/, «Регламент» 
     ]) {
       assert.ok(
         !template.includes(marker),
-        `${file} описывает сервисы или правила сам («${marker}») — это место markdown`,
+        `${file} describes services or rules itself («${marker}») — that is the place of markdown`,
       );
     }
   }
 });
 
-test("«Все документы» — действительно все: каждый markdown репозитория попадает в зеркало", () => {
+test("«All documents» is really all: every markdown file of the repository gets into the mirror", () => {
   const lib = read("src/lib/docs.ts");
   const patterns = [
     "../../docs/*.md",
@@ -176,7 +180,7 @@ test("«Все документы» — действительно все: ка�
     "../../README.md",
     "../../skills/*/SKILL.md",
   ];
-  for (const p of patterns) assert.ok(hasCode(lib, `'${p}'`), `зеркало берёт ${p}`);
+  for (const p of patterns) assert.ok(hasCode(lib, `'${p}'`), `the mirror takes ${p}`);
   const covered = (f) =>
     /^docs\/[^/]+\.md$/.test(f) ||
     /^workers\/[^/]+\/README\.md$/.test(f) ||
@@ -198,11 +202,11 @@ test("«Все документы» — действительно все: ка�
       );
   // CLAUDE.md is one line «@AGENTS.md»: a pointer, the document itself is AGENTS.md
   const missing = walk("").filter((f) => f !== "CLAUDE.md" && !covered(f));
-  assert.deepEqual(missing, [], `markdown вне зеркала «Все документы» (src/lib/docs.ts): ${missing.join(", ")}`);
-  assert.equal(read("CLAUDE.md").trim(), "@AGENTS.md", "CLAUDE.md — только указатель на AGENTS.md");
+  assert.deepEqual(missing, [], `markdown outside the «All documents» mirror (src/lib/docs.ts): ${missing.join(", ")}`);
+  assert.equal(read("CLAUDE.md").trim(), "@AGENTS.md", "CLAUDE.md is only a pointer to AGENTS.md");
 });
 
-test("регламент не перечисляет структуру: отделы и роли — только из команды team (MCP)", async () => {
+test("the team rules do not list the structure: departments and roles come only from the team command (MCP)", async () => {
   const { CHART, DEPARTMENTS } = await import("./fixtures/team.mjs"); // names of staff roles and departments — a snapshot for the check
   const text = read("docs/TEAM.md");
   const named = [
@@ -213,15 +217,15 @@ test("регламент не перечисляет структуру: отд�
   assert.deepEqual(
     named,
     [],
-    `docs/TEAM.md называет конкретные роли или отделы — они устаревают, их источник — team: ${named.join(", ")}`,
+    `docs/TEAM.md names specific roles or departments — they go stale, their source is team: ${named.join(", ")}`,
   );
-  assert.ok(text.includes("`team`") && text.includes("`rights`"), "регламент отсылает к team и rights");
+  assert.ok(text.includes("`team`") && text.includes("`rights`"), "the team rules refer to team and rights");
 });
 
-test("реестр: у каждой команды название, описание, право и схема входа", () => {
+test("registry: every command has a title, a description, a scope and an input schema", () => {
   for (const c of COMMANDS) {
     assert.match(c.name, /^[a-z_]+$/);
-    assert.ok(c.title && c.description.length > 30, `${c.name}: нужны title и description`);
+    assert.ok(c.title && c.description.length > 30, `${c.name}: title and description are needed`);
     assert.ok(["read", "write", "admin"].includes(c.scope), `${c.name}: scope`);
     assert.equal(typeof c.run, "function");
   }

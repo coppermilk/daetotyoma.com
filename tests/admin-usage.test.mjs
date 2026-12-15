@@ -40,29 +40,29 @@ const kvOf = (store = new Map()) => ({
 const req = (path, headers = {}) => new Request(`https://daetotyoma.com${path}`, { headers });
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1";
 
-test("день и минута — по Вене; телефон — по User-Agent; ключ страницы — id из карты разделов", () => {
+test("day and minute in Vienna time; phone by User-Agent; the page key is an id from the section map", () => {
   assert.deepEqual(
     viennaDay(Date.parse("2026-12-01T23:30:00Z")),
     { day: "2026-12-02", minute: 30 },
-    "23:30 UTC — уже следующий день в Вене",
+    "23:30 UTC is already the next day in Vienna",
   );
   assert.equal(deviceOf(PHONE), "m");
   assert.equal(deviceOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"), "d");
   assert.equal(pageKey("/admin/dashboard/task/390"), "task");
-  assert.equal(pageKey("/admin/team/board/task/390"), "task", "задача под доской — тоже тред, а не «Доска»");
+  assert.equal(pageKey("/admin/team/board/task/390"), "task", "a task under the board is a thread too, not «Board»");
   assert.equal(pageKey("/admin/team/board/"), "team.board");
   assert.equal(pageKey("/admin/dashboard/1255"), "task");
   assert.equal(pageKey("/admin/search"), "search");
-  assert.equal(pageKey("/admin/analytics/links/tg"), "analytics.links", "детальная страница — в счёт своего списка");
+  assert.equal(pageKey("/admin/analytics/links/tg"), "analytics.links", "a detail page counts toward its list");
   assert.equal(
     pageKey("/admin/team/commands/access/"),
     "team.commands",
-    "страница внутри пункта меню — в счёт своего пункта",
+    "a page inside a menu item counts toward its item",
   );
   assert.equal(pageKey("/admin/team/spend"), "team.spend");
 });
 
-test("переход пишется в запись дня: счётчик страницы по устройству и минута активности; фоновые запросы не считаются", async () => {
+test("a visit goes to the day record: a page counter by device and an active minute; background requests do not count", async () => {
   const kv = kvOf(),
     env = { ADMIN_KV: kv },
     at = Date.parse("2026-12-01T10:00:20Z");
@@ -78,29 +78,29 @@ test("переход пишется в запись дня: счётчик ст�
       at + 10_000,
     ),
     true,
-    "та же минута",
+    "the same minute",
   );
   assert.equal(await noteVisit(env, req("/admin/analytics/growth/"), "/admin/analytics/growth", at + 120_000), true);
   assert.equal(
     await noteVisit(env, req("/admin/data.json", { "sec-fetch-dest": "empty" }), "/admin/data.json", at),
     false,
-    "fetch скрипта — не переход",
+    "a script fetch is not a visit",
   );
   assert.equal(
     await noteVisit(env, new Request("https://daetotyoma.com/admin/refresh", { method: "POST" }), "/admin/refresh", at),
     false,
-    "действие — не просмотр страницы",
+    "an action is not a page view",
   );
-  assert.equal(await noteVisit({}, req("/admin/"), "/admin", at), false, "без хранилища — тихо ничего");
+  assert.equal(await noteVisit({}, req("/admin/"), "/admin", at), false, "without storage — quietly nothing");
   const rec = JSON.parse(kv.store.get(`${USAGE_PREFIX}2026-12-01`));
   assert.deepEqual(rec.pages["analytics.growth"], { d: 1, m: 2 });
-  assert.equal(rec.minutes.length, 2, "две разные минуты");
+  assert.equal(rec.minutes.length, 2, "two different minutes");
   const u = await readUsage(env, 7, at + 3_600_000);
   assert.deepEqual([u.views, u.phone, u.phone_share, u.minutes_per_day, u.days_with_data], [3, 2, 67, 2, 1]);
   assert.deepEqual(u.pages[0], { page: "analytics.growth", d: 1, m: 2, n: 3 });
 });
 
-test("сводка и блок страницы «Использование»: пусто — честно, нет хранилища — сказано словами", () => {
+test("the summary and the «Usage» page block: empty is honest, no storage is said in words", () => {
   assert.deepEqual(addVisit(null, { key: "today", device: "d", minute: 5 }), {
     pages: { today: { d: 1, m: 0 } },
     minutes: [5],
@@ -126,62 +126,70 @@ test("сводка и блок страницы «Использование»: 
 
 // ---------- button and link counter ----------
 
-test("цель элемента приводится к маршруту: номера, имена ролей, ссылок и скетчей — звёздочкой, действие в хвосте остаётся", () => {
+test("an element's target is reduced to a route: numbers, role, link and sketch names become a star, a trailing action stays", () => {
   assert.equal(shapeOf("/admin/dashboard/2073/status/done"), "/admin/dashboard/*/status/done");
   assert.equal(shapeOf("/admin/dashboard/task/511"), "/admin/dashboard/task/*");
   assert.equal(shapeOf("/admin/team/board/task/511"), "/admin/team/board/task/*");
   assert.equal(shapeOf("/admin/team/board/task/511?back=board"), "/admin/team/board/task/*?back=board");
-  assert.equal(shapeOf("/admin/team/board/?view=archive"), "/admin/team/board?view=archive", "вид доски — не задача");
+  assert.equal(
+    shapeOf("/admin/team/board/?view=archive"),
+    "/admin/team/board?view=archive",
+    "a board view is not a task",
+  );
   assert.equal(shapeOf("/admin/dashboard/team/site-lead/pause"), "/admin/dashboard/team/*/pause");
   assert.equal(shapeOf("/admin/analytics/links/tiktok/39rvmry"), "/admin/analytics/links/*");
   assert.equal(shapeOf("/admin/analytics/links/tg-collabs/delete"), "/admin/analytics/links/*/delete");
   assert.equal(
     shapeOf("/admin/analytics/links/sync"),
     "/admin/analytics/links/sync",
-    "действие списка — не имя ссылки",
+    "a list action is not a link name",
   );
   assert.equal(shapeOf("/admin/analytics/links/#new"), "/admin/analytics/links#new");
   assert.equal(shapeOf("/admin/content/video/7716593931009608982/?tab=links"), "/admin/content/video/*?tab=links");
   assert.equal(shapeOf("/admin/content/video/uJHbRJgjTi4/merge"), "/admin/content/video/*/merge");
-  assert.equal(shapeOf("/admin/content/video/"), "/admin/content/video", "список — не скетч");
+  assert.equal(shapeOf("/admin/content/video/"), "/admin/content/video", "the list is not a sketch");
   assert.equal(
     shapeOf("/admin/content/video/posts/"),
     "/admin/content/video/posts",
-    "страница внутри «Видео» — не id скетча",
+    "a page inside «Videos» is not a sketch id",
   );
   assert.equal(shapeOf("/admin/team/docs/board/"), "/admin/team/docs/*");
   assert.equal(
     shapeOf("/admin/team/docs/start/"),
     "/admin/team/docs/start",
-    "страницы внутри «Документов» — не имя документа",
+    "pages inside «Documents» are not a document name",
   );
   assert.equal(shapeOf("/admin/team/docs/competitors/"), "/admin/team/docs/competitors");
   assert.equal(shapeOf("/admin/team/staff/site-lead/"), "/admin/team/staff/*");
   assert.equal(
     shapeOf("/admin/team/spend/?days=90"),
     "/admin/team/spend?days=90",
-    "переключатель периода — свой элемент",
+    "the period switcher is its own element",
   );
   assert.equal(
     shapeOf("/admin/team/spend/#tokens"),
     "/admin/team/spend#tokens",
-    "якорь блока объединённой страницы — как прислал скрипт",
+    "the block anchor of a merged page is as the script sent it",
   );
   assert.equal(shapeOf("ext:www.tiktok.com"), "ext:www.tiktok.com");
   assert.equal(shapeOf(""), "");
 });
 
-test("ключ элемента: вид|место|маршрут|подпись; чужой вид или место, пустой элемент и мусор — не считаются", () => {
+test("element key: kind|zone|route|label; an unknown kind or zone, an empty element and junk do not count", () => {
   assert.equal(
     elementKey("b|main|/admin/dashboard/2073/status/approved|Принять"),
     "b|main|/admin/dashboard/*/status/approved|Принять",
   );
   assert.equal(elementKey("a|top|/admin/content/video/|"), "a|top|/admin/content/video|");
   assert.equal(elementKey("s|bar||Ещё"), "s|bar||Ещё");
-  assert.equal(elementKey("b|main||кнопка | с чертой"), "b|main||кнопка с чертой", "черта в подписи не ломает ключ");
+  assert.equal(
+    elementKey("b|main||кнопка | с чертой"),
+    "b|main||кнопка с чертой",
+    "a bar in the label does not break the key",
+  );
   for (const bad of ["z|top|/x|y", "a|side|/x|", "b|main||", "", null, "просто текст", { a: 1 }])
     assert.equal(elementKey(bad), null);
-  assert.ok(elementKey(`b|main||${"я".repeat(500)}`).length < 90, "подпись обрезается");
+  assert.ok(elementKey(`b|main||${"я".repeat(500)}`).length < 90, "the label is cut");
   assert.deepEqual(parseKey("b|main|/admin/limit|Сохранить"), {
     kind: "b",
     zone: "main",
@@ -197,7 +205,7 @@ test("ключ элемента: вид|место|маршрут|подпись
   );
 });
 
-test("нажатия и показы копятся в своих записях дня; страница помнит не больше потолка разных элементов — остальное в «прочее»", () => {
+test("clicks and impressions pile up in their day records; a page remembers no more than the ceiling of distinct elements — the rest go to «other»", () => {
   let c = addClick(null, { page: "today", key: "b|main||Принять", device: "d" });
   c = addClick(c, { page: "today", key: "b|main||Принять", device: "m" });
   assert.deepEqual(c, { today: { "b|main||Принять": [1, 1] } });
@@ -211,7 +219,7 @@ test("нажатия и показы копятся в своих записях
   assert.deepEqual(
     s,
     { today: { "a|top|/admin/content/video|": 1, "b|main||Принять": 2 } },
-    "повтор в одном сообщении — один показ",
+    "a repeat in one message is one impression",
   );
   let full = null;
   for (let i = 0; i < KEYS_PER_PAGE + 5; i++)
@@ -221,11 +229,11 @@ test("нажатия и показы копятся в своих записях
   assert.deepEqual(
     addClick(full, { page: "video", key: "b|main||кнопка 0", device: "d" }).video["b|main||кнопка 0"],
     [2, 0],
-    "знакомый элемент считается и после потолка",
+    "a known element still counts after the ceiling",
   );
 });
 
-test("сообщение скрипта → запись → сводка: нажатые сверху, показанные без нажатий — отдельным списком", async () => {
+test("script message → record → summary: clicked ones on top, shown without clicks as a separate list", async () => {
   const kv = kvOf(),
     env = { ADMIN_KV: kv },
     at = Date.parse("2026-12-08T10:00:00Z");
@@ -249,7 +257,7 @@ test("сообщение скрипта → запись → сводка: на�
       at,
     ),
     3,
-    "две кнопки «Принять» — один маршрут",
+    "two «Принять» buttons are one route",
   );
   assert.equal(
     await noteHit(
@@ -283,14 +291,14 @@ test("сообщение скрипта → запись → сводка: на�
   assert.equal(
     await noteHit({}, post(), { t: "c", p: "/admin/today/", k: "s|main||подробнее" }, at),
     0,
-    "без хранилища — тихо ничего",
+    "without storage — quietly nothing",
   );
   assert.deepEqual(JSON.parse(kv.store.get(`${CLICKS_PREFIX}2026-12-08`)), {
     today: { "b|main|/admin/dashboard/*/status/approved|Принять": [1, 1] },
     task: { "s|main||подробнее": [1, 0] },
   });
   assert.deepEqual(Object.keys(JSON.parse(kv.store.get(`${SHOWN_PREFIX}2026-12-08`)).today).length, 3);
-  assert.ok(!kv.store.has(`${USAGE_PREFIX}2026-12-08`), "журнал переходов сообщения не трогают");
+  assert.ok(!kv.store.has(`${USAGE_PREFIX}2026-12-08`), "messages do not touch the visit log");
   const e = await readElements(env, 7, at + 3_600_000);
   assert.deepEqual([e.known, e.clicked, e.clicks, e.never_total, e.days_with_data], [4, 2, 3, 2, 1]);
   assert.deepEqual(e.elements[0], {
@@ -311,17 +319,17 @@ test("сообщение скрипта → запись → сводка: на�
   assert.equal(
     (await readElements(env, 7, at, 1)).never.length,
     1,
-    "список не длиннее предела, сколько всего — never_total",
+    "the list is no longer than the limit, the total is never_total",
   );
   assert.equal(await readElements({}, 7, at), null);
 });
 
-test("блок «кнопки и ссылки» на «Использовании»: элемент словами, страница по имени, чужой текст экранирован; пусто — честно", () => {
+test("the «buttons and links» block on «Usage»: an element in words, a page by name, foreign text escaped; empty is honest", () => {
   assert.equal(targetName("/admin/content/video"), "Контент → Видео");
   assert.equal(targetName("/admin/content/queue#new"), "Контент → Очередь#new");
   assert.equal(targetName("/admin/team/spend#tokens"), "Команда → Расход#tokens");
-  assert.equal(targetName("/admin/today"), "Сегодня", "раздел из одной страницы — без повтора имени");
-  assert.equal(targetName("/admin/video"), "/admin/video", "прежний адрес страницей не считается — остаётся маршрутом");
+  assert.equal(targetName("/admin/today"), "Сегодня", "a one-page section without a repeated name");
+  assert.equal(targetName("/admin/video"), "/admin/video", "an old address is not a page — it stays a route");
   assert.equal(targetName("ext:www.tiktok.com"), "наружу: www.tiktok.com");
   assert.equal(targetName("/admin/dashboard/*/reply"), "/admin/dashboard/*/reply");
   assert.equal(
@@ -357,7 +365,7 @@ test("блок «кнопки и ссылки» на «Использовани�
   );
 });
 
-test("маршрут POST /admin/usage/hit: под паролем, только со своих страниц, ответ пустой; мусор и большое тело не роняют", async () => {
+test("route POST /admin/usage/hit: behind the password, only from its own pages, an empty answer; junk and a large body do not break it", async () => {
   const kv = new Map();
   await withAdmin(
     async ({ hit }) => {
@@ -374,7 +382,7 @@ test("маршрут POST /admin/usage/hit: под паролем, только 
           )
         ).status,
         204,
-        "слишком большое тело — молча мимо",
+        "a body too large is silently dropped",
       );
       assert.equal(
         (
@@ -391,12 +399,12 @@ test("маршрут POST /admin/usage/hit: под паролем, только 
   assert.deepEqual(
     JSON.parse(kv.get(day)),
     { today: { "a|top|/admin/content/video|": [1, 0] } },
-    "учтено одно нажатие — своё",
+    "one click counted — its own",
   );
   assert.ok(![...kv.keys()].some((k) => k.startsWith(SHOWN_PREFIX)));
 });
 
-test("скрипт оболочки ставит счётчик сам на каждую ссылку, кнопку и раскрытие — без разметки страниц", () => {
+test("the shell script puts the counter on every link, button and disclosure itself — without page markup", () => {
   const js = fs.readFileSync(new URL("../public/admin/assets/admin.js", import.meta.url), "utf8");
   for (const need of [
     '"/admin/usage/hit"',
@@ -407,5 +415,5 @@ test("скрипт оболочки ставит счётчик сам на ка
     "}, true);",
   ])
     assert.ok(js.includes(need), need);
-  for (const zone of ZONES) assert.ok(js.includes(`"${zone}"`), `место ${zone}`);
+  for (const zone of ZONES) assert.ok(js.includes(`"${zone}"`), `zone ${zone}`);
 });

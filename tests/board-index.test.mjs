@@ -8,7 +8,7 @@ import { BOARD_SCHEMA, BOARD_EXTRA, listNotes, thread } from "../workers/go/src/
 import { workerProblem, platformLimit, LOCK_ERROR } from "../functions/_lib/html.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
 /** A database with the board schema and a pretend D1 that records every SQL; plan(sql) — EXPLAIN QUERY PLAN, one line per step. */
 function recorder() {
@@ -37,11 +37,11 @@ function recorder() {
 }
 
 for (const [name, params] of [
-  ["список задач роли (MCP board kind=task assignee)", "board=admin&kind=task&assignee=astro-dev"],
-  ["доска-канбан (kind=task, limit 500, all)", "board=admin&kind=task&limit=500&all=1"],
-  ["список по умолчанию", "board=admin"],
+  ["a role's task list (MCP board kind=task assignee)", "board=admin&kind=task&assignee=astro-dev"],
+  ["kanban board (kind=task, limit 500, all)", "board=admin&kind=task&limit=500&all=1"],
+  ["default list", "board=admin"],
 ]) {
-  test(`${name}: ответы считаются по индексу board_notes_parent, без SCAN r`, { skip }, async () => {
+  test(`${name}: replies are counted by the board_notes_parent index, without SCAN r`, { skip }, async () => {
     const r = recorder();
     await listNotes(r.env, new URLSearchParams(params));
     assert.equal(r.seen.length, 1);
@@ -52,7 +52,7 @@ for (const [name, params] of [
   });
 }
 
-test("тред: заметка и её ответы — по board_notes_parent, без полного прохода", { skip }, async () => {
+test("thread: a note and its replies by board_notes_parent, without a full scan", { skip }, async () => {
   const r = recorder();
   r.db.exec(
     "INSERT INTO board_notes (board, text, voter, created_at, updated_at) VALUES ('admin', 'корень', 'agent:t', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z')",
@@ -64,7 +64,7 @@ test("тред: заметка и её ответы — по board_notes_parent,
   assert.equal(t.replies.length, 1);
   assert.equal(t.note.replies, 1);
   const replies = r.seen.find((s) => s.includes("WHERE n.parent_id = ?"));
-  assert.ok(replies, "thread выбирает ответы по parent_id");
+  assert.ok(replies, "thread selects replies by parent_id");
   assert.match(r.plan(replies), /SEARCH n USING INDEX board_notes_parent/);
   for (const s of r.seen) {
     assert.doesNotMatch(r.plan(s), /SCAN r\b/, s);
@@ -72,13 +72,13 @@ test("тред: заметка и её ответы — по board_notes_parent,
   }
 });
 
-test("workerProblem: 429 с телом замка — про неверные попытки входа", () => {
+test("workerProblem: 429 with the lock body is about failed sign-in attempts", () => {
   const t = workerProblem({ status: 429, data: { error: LOCK_ERROR } }, "go");
   assert.match(t, /неверных попыток входа/);
   assert.doesNotMatch(t, /лимит Cloudflare/);
 });
 
-test("workerProblem: 429 без тела замка — лимит Cloudflare с кодом ответа, не пароль", () => {
+test("workerProblem: 429 without the lock body is a Cloudflare limit with the status code, not the password", () => {
   for (const data of [null, { error: "rate limited" }, {}]) {
     const t = workerProblem({ status: 429, data }, "go");
     assert.match(t, /упёрлись в лимит Cloudflare \(запросы или чтение D1\), это не пароль/);
@@ -87,7 +87,7 @@ test("workerProblem: 429 без тела замка — лимит Cloudflare с
   }
 });
 
-test("workerProblem: ошибка D1 в ответе 5xx — тоже лимит, а не пароль", () => {
+test("workerProblem: a D1 error in a 5xx answer is a limit too, not the password", () => {
   const r = { status: 500, data: { error: "D1_ERROR: Exceeded maximum rows read" } };
   assert.equal(platformLimit(r), true);
   const t = workerProblem(r, "go");
@@ -97,10 +97,10 @@ test("workerProblem: ошибка D1 в ответе 5xx — тоже лимит
   assert.equal(platformLimit({ status: 401, data: null }), false);
 });
 
-test("тело замка в админке совпадает с tooMany() воркера go", () => {
+test("the lock body in the admin matches tooMany() of the go worker", () => {
   const src = readFileSync(new URL("../workers/go/src/index.mjs", import.meta.url), "utf8");
   assert.ok(
     src.includes(`json({ error: "${LOCK_ERROR}" }, 429`),
-    "tooMany() отвечает другим телом — поправьте LOCK_ERROR в functions/_lib/html.mjs",
+    "tooMany() answers with a different body — fix LOCK_ERROR in functions/_lib/html.mjs",
   );
 });
