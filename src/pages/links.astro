@@ -10,12 +10,12 @@ import { track, REFERRER } from '../lib/track';
 import { LINKS_URL } from '../lib/nav';
 import { SITE_URL } from '../lib/golinks';
 
-// Страница для профиля TikTok, живёт на link.daetotyoma.com (решение Тёмы: одна версия, без шапки и меню сайта — это не
-// «параллельный сайт», а список ссылок; на сайт ведёт кнопка «Сайт»). На основном домене /links/ редиректит сюда
-// (functions/links/index.js). Ссылки на сайт абсолютные: на поддомене корень — это сама страница.
-// Порядок и цвета кнопок — ТЗ #242: Telegram первым (цель команды — люди в канале), сети в своих цветах, свои кнопки белые.
-// Аватар — тот же портрет, что в кружке на главной (решение Тёмы 23.11.2026: «наилучшую для этого места аву»):
-// настоящий круг с прозрачностью и увеличение по клику (№335).
+// The page for the TikTok profile lives on link.daetotyoma.com (one version, without the site header and menu — it is not
+// a parallel site but a list of links; the «Site» button leads to the site). On the main domain /links/ redirects here
+// (functions/links/index.js). Links to the site are absolute: on the subdomain the root is this page itself.
+// Button order and colors: Telegram first (the team's goal is people in the channel), networks in their colors, our own buttons white.
+// The avatar is the same portrait as in the circle on the home page:
+// a real circle with transparency that enlarges on click.
 const avatar = resolveAsset('assets/photos/portrait-round.webp');
 const t = phrases('links');
 ---

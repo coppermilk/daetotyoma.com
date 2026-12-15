@@ -1,11 +1,11 @@
-// Порции и ленивые блоки статических страниц админки (план упрощения, шаг 3: «длинные страницы порциями по 50»).
-// Страница отдаёт первую порцию строк, остальное лежит частями рядом (…/part/<имя>-N/) и приходит по кнопке:
+// Portions and lazy blocks of the static admin pages (long pages come in portions of 50).
+// The page serves the first portion of rows, the rest lies in parts next to it (…/part/<name>-N/) and comes on a button:
 //   <tbody id="x" data-more="/admin/…/part/rows-" data-parts="4" data-total="188"> … </tbody>
 //   <button data-more-btn="x" hidden>Показать ещё 50</button> <span data-more-left="x"></span>
-// Блок, который не нужен на первом экране, приходит целиком, когда до него дошли:
-//   <div data-src="/admin/…/part/charts/">…</div>            — при приближении к экрану
-//   <details data-src="…"><div data-src-into>…</div></details> — при раскрытии
-// Скрипту страницы (фильтры «Видео») — window.adminMore: next(tbody) и all(tbody) возвращают Promise.
+// A block not needed on the first screen comes whole when the reader reaches it:
+//   <div data-src="/admin/…/part/charts/">…</div>            — when it nears the viewport
+//   <details data-src="…"><div data-src-into>…</div></details> — when opened
+// For the page script (the «Videos» filters): window.adminMore — next(tbody) and all(tbody) return a Promise.
 (() => {
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const html = async (url) => {
@@ -13,8 +13,8 @@
     if (!r.ok) throw new Error(phrase("client.answer", { status: r.status }));
     return r.text();
   };
-  const loaded = new WeakMap(); // tbody → сколько частей уже на странице
-  const busy = new WeakMap(); // tbody → Promise текущей догрузки: два нажатия подряд не тянут одну часть дважды
+  const loaded = new WeakMap(); // tbody → how many parts are already on the page
+  const busy = new WeakMap(); // tbody → Promise of the current load: two clicks in a row do not fetch one part twice
   const partsOf = (tb) => Number(tb.dataset.parts) || 1;
   const done = (tb) => (loaded.get(tb) || 1) >= partsOf(tb);
   const left = (tb) => Math.max(0, (Number(tb.dataset.total) || 0) - tb.rows.length);

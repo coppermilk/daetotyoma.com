@@ -11,8 +11,9 @@ import {
 } from "../../lib/subtitles";
 
 /**
- * Текст всех публичных роликов для аналитики (команды subtitles и video, ноутбуки): одна запись на ролик — что за ролик, к какому
- * скетчу сборки он подшит, реплики с таймкодами и сплошной текст. Источники — data/subtitles/ (NAS) и субтитры YouTube (docs/SUBTITLES.md), под паролем админки.
+ * The text of all public videos for analytics (the subtitles and video commands, notebooks): one record per video — which video,
+ * which build sketch it belongs to, cues with timecodes and the full text. Sources: data/subtitles/ (NAS) and YouTube
+ * subtitles (docs/SUBTITLES.md), behind the admin password.
  */
 export const GET: APIRoute = async () => {
   const rows = await sketchRows();
@@ -28,7 +29,7 @@ export const GET: APIRoute = async () => {
       youtube_id: e.youtube_id,
       duration_s: e.duration_s,
       hashtags: e.hashtags,
-      sketch: sketchOf.get(e.id) ?? null, // скетч сборки, к которому подшит текст (null — ролика нет в фидах сетей)
+      sketch: sketchOf.get(e.id) ?? null, // the build sketch the text belongs to (null — the video is not in the network feeds)
       source: e.source,
       model: e.model,
       quality: e.quality,
@@ -38,7 +39,7 @@ export const GET: APIRoute = async () => {
       words: e.words,
       text: transcriptText(cues),
       ...subtitleUrls(e),
-      // все дорожки: основная (её реплики выше) и остальные — с репликами и текстом, если у ролика есть и NAS, и YouTube
+      // all tracks: the main one (its cues above) and the rest with cues and text, if the video has both NAS and YouTube
       tracks: tracksOf(e).map(({ file, ...t }) => {
         if (t.primary) return t;
         const alt = cuesOfFile(file);
@@ -53,7 +54,7 @@ export const GET: APIRoute = async () => {
   const body = {
     generated_at: new Date().toISOString(),
     language: "ru",
-    youtube_captions: youtubeCaptionsStatus, // последний сбор субтитров YouTube воркером: когда и что ответил (нет права — повторный вход)
+    youtube_captions: youtubeCaptionsStatus, // the worker's last YouTube subtitle fetch: when and what it answered (no permission — sign in again)
     by_source: entries.reduce<Record<string, number>>((m, e) => {
       const k = e.source ?? "none";
       m[k] = (m[k] ?? 0) + 1;
@@ -65,7 +66,7 @@ export const GET: APIRoute = async () => {
         const k = t.source ?? "none";
         m[k] = (m[k] ?? 0) + 1;
         return m;
-      }, {}), // все дорожки, не только основные
+      }, {}), // all tracks, not only the main ones
     count: entries.length,
     with_text: entries.filter((e) => e.cues.length).length,
     words: entries.reduce((n, e) => n + e.words, 0),

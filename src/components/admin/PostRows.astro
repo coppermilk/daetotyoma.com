@@ -6,10 +6,10 @@ import { allShortLinks, slugOfShort } from '../../lib/golinks';
 import { TIME_ZONE, dateFormat } from '../../../shared/i18n.mjs';
 import { adminIntl, t } from '../../../shared/phrases/admin.mjs';
 
-/** Строки таблицы «Посты канала» (/admin/content/video/posts/): первая порция на странице и части, которые она догружает. */
+/** Rows of the «Channel posts» table (/admin/content/video/posts/): the first portion on the page and the parts it loads later. */
 interface Props { posts: Post[] }
 const { posts } = Astro.props;
-const clicksOf = new Map((await allShortLinks()).map((l) => [l.short, l.clicks])); // переходы по ссылке, если при сборке есть пароль go
+const clicksOf = new Map((await allShortLinks()).map((l) => [l.short, l.clicks])); // clicks on the link, if the build has the go password
 const nets = announceJson.platforms as Net[];
 const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }, adminIntl()).format(new Date(iso)) : '—');
 const bare = (link: string) => link.replace(/^https?:\/\//, '');

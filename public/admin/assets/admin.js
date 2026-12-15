@@ -1,6 +1,6 @@
-// Скрипт оболочки админки (подключён на каждой странице, functions/_lib/html.mjs → HEAD_ASSETS). Без него всё работает:
-// поиск — обычная форма, меню — <details>. Он добавляет клавиши (⌘K или Ctrl+K — поиск, «/» — тоже, «?» — список клавиш),
-// закрывает меню по Esc и нажатию мимо, показывает «Сохранено в ЧЧ:ММ» после действия и спрашивает про несохранённую форму.
+// The admin shell script (on every page, functions/_lib/html.mjs → HEAD_ASSETS). Everything works without it: search is
+// a plain form, menus are <details>. It adds keys (⌘K or Ctrl+K for search, «/» too, «?» for the key list), closes menus on
+// Esc and on a click outside, shows «Сохранено в ЧЧ:ММ» after an action and asks before leaving an unsaved form.
 (() => {
   "use strict";
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -12,7 +12,7 @@
   // the hint over a wide table on a phone (admin.css, .scroll.wide::before) is a word of the catalog, not of the style file
   if (typeof self.phrase === "function") document.documentElement.style.setProperty("--wide-hint", `"${String(phrase("client.wideHint")).replace(/["\\]/g, "\\$&")}"`);
 
-  // ---------- клавиши ----------
+  // ---------- keys ----------
   let help = null;
   function showKeys() {
     if (!help) {
@@ -35,7 +35,7 @@
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (k === "k" || k === "K" || k === "л" || k === "Л")) {
       if (!search) return;
       e.preventDefault();
-      if (search.offsetParent === null) location.href = search.form.action; // телефон: поле спрятано, поиск — своей страницей
+      if (search.offsetParent === null) location.href = search.form.action; // phone: the field is hidden, search is its own page
       else { search.focus(); search.select(); }
       return;
     }
@@ -47,14 +47,14 @@
     if (k === "/" && search && search.offsetParent !== null) { e.preventDefault(); search.focus(); }
     else if (k === "?") { e.preventDefault(); showKeys(); }
   });
-  // меню шапки и «Ещё» закрываются нажатием мимо; кнопка «?» на странице (data-keys-open) открывает тот же список клавиш
+  // the header menus and «More» close on a click outside; a «?» button on the page (data-keys-open) opens the same key list
   document.addEventListener("click", (e) => {
     if (e.target instanceof Element && e.target.closest("[data-keys-open]")) { e.preventDefault(); showKeys(); return; }
     for (const d of document.querySelectorAll("header.top details[open], nav.bar details[open]")) if (!d.contains(e.target)) d.open = false;
   });
 
-  // ---------- ответ на действие ----------
-  // итог действия (?msg=) подписывается временем и убирается из адреса: обновление страницы не повторяет сообщение
+  // ---------- action result ----------
+  // the action result (?msg=) gets a time stamp and is removed from the address: reloading the page does not repeat it
   const msg = $("main > .msg[role=status]");
   if (msg && new URLSearchParams(location.search).has("msg")) {
     const t = document.createElement("span");
@@ -64,7 +64,7 @@
     const u = new URL(location.href); u.searchParams.delete("msg");
     history.replaceState(history.state, "", u.pathname + u.search + u.hash);
   }
-  // кнопка формы показывает, что нажатие принято (ответ дольше секунды — видно, что идёт)
+  // the form button shows the click was taken (an answer slower than a second visibly runs)
   document.addEventListener("submit", (e) => {
     const f = e.target, b = e.submitter;
     if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post" || f.hasAttribute("data-kb") || f.hasAttribute("data-og")) return;
@@ -72,10 +72,10 @@
     if (b && !b.classList.contains("light")) setTimeout(() => { b.setAttribute("aria-busy", "true"); b.disabled = true; }, 0);
   });
 
-  // ---------- быстрый просмотр роли ----------
-  // Чип роли (.tc[data-role]) везде делает одно: открывает панель с именем, статусом, очередью, последним пуском и ссылкой
-  // «Открыть карточку». Enter или нажатие открывает, Esc закрывает, фокус возвращается на чип; на телефоне панель — нижний лист.
-  // Чип внутри другой кнопки, ссылки или меню (смена исполнителя, фильтр) оставляет действие своему контейнеру.
+  // ---------- role quick view ----------
+  // A role chip (.tc[data-role]) does one thing everywhere: opens a panel with the name, status, queue, last run and an
+  // «Открыть карточку» link. Enter or a click opens it, Esc closes it, focus returns to the chip; on a phone it is a bottom sheet.
+  // A chip inside another button, link or menu (assignee change, filter) leaves the action to its container.
   const ROLE_PAGE = (id) => `/admin/team/staff/${id}/`;
   const STATE = { planned: "client.rolePlanned", paused: "client.rolePaused", fired: "client.roleFired" };
   const whenOf = (iso) => (iso ? new Date(iso).toLocaleString(LANG, { timeZone: "Europe/Vienna", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
@@ -99,7 +99,7 @@
     acts.append(open, tasks, close);
     quick.append(head, facts, acts);
     document.body.append(quick);
-    // рядом с чипом; на телефоне место задаёт CSS (нижний лист)
+    // next to the chip; on a phone CSS places it (bottom sheet)
     const r = chip.getBoundingClientRect(), w = 320;
     quick.style.left = `${Math.max(12, Math.min(r.left, window.innerWidth - w - 12))}px`;
     quick.style.top = `${r.bottom + 220 > window.innerHeight ? Math.max(12, r.top - 228) : r.bottom + 6}px`;
@@ -137,12 +137,12 @@
     openRole(c);
   });
 
-  // ---------- счётчик кнопок и ссылок ----------
-  // Каждая ссылка, кнопка и раскрытие (<summary>) считаются сами, без разметки: через секунду после загрузки скрипт сообщает,
-  // какие элементы были видны на странице (показы), при нажатии — какой нажали. Сообщение — «вид|место|цель|подпись»: вид —
-  // a, b или s; место — шапка (top), страницы раздела (sub), нижняя панель (bar), окно (pop) или сама страница (main); цель —
-  // адрес ссылки или формы; подпись — у кнопок и раскрытий. Номера и имена внутри адресов к маршруту приводит сервер
-  // (functions/_lib/admin-usage.mjs). Своё имя элементу или целой группе даёт атрибут data-u. Итог — «Система» → «Использование».
+  // ---------- button and link counter ----------
+  // Every link, button and disclosure (<summary>) is counted without markup: a second after load the script reports which
+  // elements were visible on the page (impressions), and on a click which one was clicked. The message is «kind|place|target|label»:
+  // kind is a, b or s; place is the header (top), section pages (sub), bottom bar (bar), a popup (pop) or the page itself (main);
+  // target is the link or form address; label is for buttons and disclosures. The server reduces ids and names inside addresses
+  // to a route (functions/_lib/admin-usage.mjs). The data-u attribute names an element or a whole group. Result: «System» → «Usage».
   const HIT = "/admin/usage/hit", HIT_SEL = "a[href], button, summary, input[type=submit], [role=button]", HIT_MAX = 300;
   const HIT_DROP = new Set(["q", "msg", "url", "rev", "id", "code", "state", "access_token"]);
   const flat = (s, n) => String(s || "").replace(/[|\s]+/g, " ").trim().slice(0, n);
@@ -165,8 +165,8 @@
     return `b|${zone}|${action ? targetOf(action).split(/[?#]/)[0] : ""}|${named || captionOf(el)}`;
   }
   const hit = (body) => { try { fetch(HIT, { method: "POST", body: JSON.stringify(body), keepalive: true, credentials: "same-origin" }).catch(() => {}); } catch { /* the counter never gets in the way of the page */ } };
-  // Список из сотен строк (188 скетчей, у каждого свои адреса ссылок) шлёт по одному представителю на группу «вид, место, начало
-  // адреса до страницы раздела, подпись»: сервер всё равно сведёт их к одному маршруту, а сообщение остаётся коротким.
+  // A list of hundreds of rows (every sketch with its own link addresses) sends one representative per group «kind, place, address
+  // prefix up to the section page, label»: the server reduces them to one route anyway, and the message stays short.
   const groupOf = (key) => {
     const [kind, zone, target, label] = key.split("|"), segs = target.split(/[?#]/)[0].replace(/\/+$/, "").split("/");
     return target.startsWith("/") && segs.length > 4 ? `${kind}|${zone}|${segs.slice(0, 4).join("/")}+|${label}` : key;
@@ -174,7 +174,7 @@
   const shown = () => {
     const groups = new Set(), keys = [];
     for (const el of document.querySelectorAll(HIT_SEL)) {
-      if (!el.getClientRects().length) continue; // только то, что нарисовано: закрытые меню и панель другого экрана — нет
+      if (!el.getClientRects().length) continue; // only what is rendered: closed menus and the other screen's panel are not
       const key = hitKey(el), group = groupOf(key);
       if (groups.has(group)) continue;
       groups.add(group); keys.push(key);
@@ -183,15 +183,15 @@
     if (keys.length) hit({ t: "s", p: location.pathname, keys });
   };
   if (document.readyState === "complete") setTimeout(shown, 1000); else window.addEventListener("load", () => setTimeout(shown, 1000), { once: true });
-  // на этапе перехвата: нажатие считается, даже если обработчик страницы остановит событие; Enter на ссылке и в поле формы — тоже нажатие
+  // in the capture phase: a click counts even if the page handler stops the event; Enter on a link or in a form field is a click too
   document.addEventListener("click", (e) => {
     const el = e.target instanceof Element ? e.target.closest(HIT_SEL) : null;
     if (el && !el.disabled) hit({ t: "c", p: location.pathname, k: hitKey(el) });
   }, true);
 
-  // ---------- несохранённое ----------
-  // форма с data-guard: уход со страницы с изменёнными полями спрашивает; панель .savebar внутри неё видна только при изменениях
-  // и называет изменённые поля («Изменено: бриф, расписание»)
+  // ---------- unsaved ----------
+  // a form with data-guard: leaving the page with changed fields asks first; the .savebar panel inside it shows only when something
+  // changed and names the changed fields («Изменено: бриф, расписание»)
   const valueOf = (el) => (el.type === "checkbox" || el.type === "radio" ? String(el.checked) : el.value);
   const fieldsOf = (f) => [...f.elements].filter((el) => el.name && el.type !== "hidden" && el.type !== "submit" && el.type !== "button");
   const labelOf = (el) => el.dataset.label || el.closest("label")?.querySelector("span")?.textContent?.trim() || el.getAttribute("aria-label") || el.name;
@@ -214,8 +214,8 @@
   window.addEventListener("beforeunload", (e) => {
     if (guarded.some((g) => !g.f.dataset.sent && changed(g).length)) { e.preventDefault(); e.returnValue = ""; }
   });
-  // пришли по якорю на свёрнутый блок (или внутрь него) — блок раскрывается: на объединённые страницы ведут адреса прежних
-  // страниц («/admin/team/limit/» → «Расход»#limit), и цель не должна оказаться под спойлером
+  // arriving by anchor at a collapsed block (or inside it) opens the block: old page addresses lead to merged pages
+  // («/admin/team/limit/» → «Usage»#limit), and the target must not stay hidden
   const openTarget = () => {
     const id = decodeURIComponent(location.hash.slice(1));
     const el = id ? document.getElementById(id) : null;

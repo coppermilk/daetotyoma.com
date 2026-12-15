@@ -1,11 +1,11 @@
-// Подсказка при наборе «@» в полях доски: список ролей с аватарками под рукой, вставляется «@id » (по нему воркер будит роль).
-// Работает на странице треда (форма «Ответить») и в окне задачи на доске; список ролей — в data-mentions поля (JSON) или передаётся
-// в window.tyomaMention.attach(поле, список). Скрипт внешний (CSP админки: script-src 'self'), без него в поле просто пишется «@id».
-// Всё собирается из DOM-узлов и textContent — имя роли ни разу не становится разметкой.
+// Suggestions when typing «@» in board fields: a list of roles with avatars, inserts «@id » (the worker wakes the role by it).
+// Works on the thread page (the «Reply» form) and in the task window on the board; the role list is in the field's
+// data-mentions (JSON) or passed to window.tyomaMention.attach(field, list). External script (admin CSP: script-src 'self');
+// without it one just types «@id». Everything is built from DOM nodes and textContent — a role name never becomes markup.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
-  // «@» в начале строки или после пробела/скобки/кавычки; дальше — то, что набрано (id латиницей или часть имени)
+  // «@» at line start or after a space/bracket/quote; then what was typed (a Latin id or part of a name)
   const TOKEN = /(^|[\s(\[«"'—-])@([^\s@]{0,32})$/u;
   const MAX = 8;
   let seq = 0;
@@ -16,7 +16,7 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  // та же аватарка, что на сервере (functions/_lib/tchip.mjs): цвет, буквы, состояние и «на связи» приходят готовыми в списке ролей
+  // the same avatar as on the server (functions/_lib/tchip.mjs): color, letters, state and "online" come ready in the role list
   const avatar = (r) => {
     const a = el(
       "span",
@@ -30,7 +30,7 @@
     return a;
   };
 
-  // Сколько совпало: 0 — начало id, 1 — начало слова в имени, 2 — где-то внутри; null — не подходит. Звать можно только действующих.
+  // Match rank: 0 — id prefix, 1 — start of a word in the name, 2 — somewhere inside; null — no match. Only active roles can be called.
   function rank(r, q) {
     if (!q) return 1;
     const id = r.id.toLowerCase(),
@@ -71,7 +71,7 @@
       const h = pop.offsetHeight,
         below = innerHeight - r.bottom,
         above = r.top;
-      // под полем, если там хватает места, иначе над ним
+      // below the field if there is room, otherwise above it
       if (below >= h + 8 || below >= above) {
         pop.style.top = `${r.bottom + 4}px`;
         pop.style.bottom = "";
@@ -136,7 +136,7 @@
         pop.id = uid;
         pop.setAttribute("role", "listbox");
         pop.setAttribute("aria-label", phrase("client.mentionLabel"));
-        // фокус остаётся в поле: нажатие на строку не должно его отнимать
+        // focus stays in the field: a click on a row must not take it
         pop.addEventListener("mousedown", (e) => e.preventDefault());
         document.body.append(pop);
       }
@@ -189,7 +189,7 @@
         close();
       }
     });
-    // список стоит у поля, а не у края страницы: прокрутка и поворот телефона двигают его вместе с полем
+    // the list is anchored to the field, not the page edge: scrolling and phone rotation move it with the field
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
   }
@@ -200,7 +200,7 @@
     try {
       list = JSON.parse(ta.dataset.mentions || "[]");
     } catch {
-      /* без списка подсказки нет, поле работает как обычно */
+      /* no list, no suggestions: the field works as usual */
     }
     attach(ta, list);
   });

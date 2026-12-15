@@ -10,11 +10,11 @@ import { phrases, fill } from '../i18n';
 import { SITE_URL } from '../../shared/site.mjs';
 import { DEFAULT_LOCALE } from '../../shared/i18n.mjs';
 
-// /media-kit/ — медиакит для людей (бренды, агентства): один экран по-английски, печатается в PDF (Ctrl+P, @media print).
-// Без русской шапки и подвала сайта (chrome={false}): сверху «← daetotyoma.com», подвал свой, по-английски (№207).
-// Задача №183: все числа — из того же mediaKit(), что отдаёт /media-kit.json (src/lib/mediakit.ts → единый источник истины
-// src/lib/truth.ts); на странице ничего руками. Сверяет scripts/truth-check.mjs. Слова — каталоги kit (общие с /en/) и kitPage
-// (свои у этой страницы) в src/i18n/en/; адрес у страницы один и без префикса языка, поэтому язык назван здесь.
+// /media-kit/ — the media kit for people (brands, agencies): one screen in English, prints to PDF (Ctrl+P, @media print).
+// Without the Russian site header and footer (chrome={false}): «← daetotyoma.com» on top, its own English footer.
+// All numbers come from the same mediaKit() that serves /media-kit.json (src/lib/mediakit.ts → the single source of truth
+// src/lib/truth.ts); nothing on the page by hand. scripts/truth-check.mjs verifies it. Words are the kit catalog (shared with /en/) and kitPage
+// (this page's own) in src/i18n/en/; the page has one address without a language prefix, so the language is named here.
 // The words about the site for machines (Open Graph, WebSite and Person nodes) stay Russian until the catalog `meta` exists in
 // English: `identity` names that language to the layout.
 const LOCALE = 'en';
@@ -23,8 +23,8 @@ const t = phrases('kitPage', LOCALE);
 const words = phrases('kit', LOCALE);
 const data = kit[LOCALE];
 const numbers = kitNumbers(kit, LOCALE);
-// Строка сетей под числами (№207): сети из audience.followers.by_network в порядке истины, ссылка — из profiles;
-// сеть без адреса в profiles — текстом, без ссылки. В печати рядом с именем — адрес без https://.
+// The network line under the numbers: networks from audience.followers.by_network in truth order, the link from profiles;
+// a network without an address in profiles is plain text. In print the address without https:// goes next to the name.
 const networks = kitProfiles(kit).map((n) => ({ ...n, bare: n.url?.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') ?? null }));
 const kitJson = `${kit.site.replace(/\/$/, '')}/media-kit.json`;
 const caseMain = data.cases.find((c) => c.partner === 'Wiener Linien') ?? null;
@@ -107,7 +107,7 @@ const write = email.filled ? emailEn : '/contact/';
 </BaseLayout>
 
 <style>
-  /* Своя рамка вместо шапки и подвала сайта (chrome={false}, №207): бренд видит английскую страницу без русского меню */
+  /* Its own frame instead of the site header and footer (chrome={false}): a brand sees an English page without the Russian menu */
   .frame { max-width: 860px; margin: 0 auto; padding: 0 var(--gutter); }
   .back { padding-top: 16px; font-size: 14px; font-weight: 700; }
   .back a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
@@ -151,7 +151,7 @@ const write = email.filled ? emailEn : '/contact/';
     .formats ul { grid-template-columns: minmax(0, 1fr); }
   }
 
-  /* Печать в PDF: один лист A4, без шапки и подвала сайта, кнопка — текстом с адресом */
+  /* Print to PDF: one A4 sheet, without the site header and footer, the button as text with the address */
   @media print {
     @page { size: A4; margin: 14mm; }
     :global(body) { background: #fff; }

@@ -1,9 +1,10 @@
 ---
 /**
- * Пин-картинка Pinterest в топе «Контента» (пин-видео — виджетом пина в Player.astro) — кадр 9:16 того же размера, что плееры соседей (Player.astro): обложка пина с сайта
- * (public/images/pinterest/<id>.webp, scripts/fetch-feeds.mjs) и значок Pinterest в углу внутри кадра, без кнопок поверх
- * (решение Тёмы: никаких кнопок на плееры). Iframe нет: вся карточка — ссылка на пин по короткой ссылке pinterest.daetotyoma.com, открывается по
- * нажатию, до нажатия к Pinterest запросов нет. Просмотров у пинов нет — их не выводим.
+ * A Pinterest image pin in the «Content» top (video pins are the pin widget in Player.astro): a 9:16 frame the size of the
+ * neighbouring players (Player.astro), the pin cover served by the site (public/images/pinterest/<id>.webp, scripts/fetch-feeds.mjs)
+ * and a Pinterest badge in the corner inside the frame, no buttons on top (no buttons over players). No iframe: the whole card is
+ * a link to the pin via the pinterest.daetotyoma.com short link, opened on click; no requests to Pinterest before the click.
+ * Pins have no views, so none are shown.
  */
 import Icon from './Icon.astro';
 interface Props { href: string; title: string; cover?: string | null; width?: number; referrer?: string }

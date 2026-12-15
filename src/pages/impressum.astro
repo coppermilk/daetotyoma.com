@@ -19,7 +19,7 @@ const t = phrases('impressum', locale);
 
 <style>
   .legal { max-width: 820px; margin: 0 auto; padding: 40px 0 72px; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; hyphens: auto; }
-  /* имя не переносим по слогам («Ar-tem Herych», аудит 09.12.2026) */
+  /* the name is not hyphenated («Ar-tem Herych») */
   .name { white-space: nowrap; hyphens: none; }
   h1 { font-family: var(--font-display); font-weight: 800; font-size: 36px; line-height: 1.15; color: var(--ink); }
   p { font-size: 17px; line-height: 1.65; color: var(--body); }
@@ -32,6 +32,6 @@ const t = phrases('impressum', locale);
     p { font-size: 16px; }
   }
   @media (max-width: 460px) {
-    h1 { font-size: 22px; } /* те же размеры, что у условий и политики конфиденциальности */
+    h1 { font-size: 22px; } /* the same sizes as the terms and the privacy policy */
   }
 </style>

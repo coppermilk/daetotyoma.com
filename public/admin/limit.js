@@ -7,7 +7,7 @@ if (form) {
     const used = Math.min(100, Math.max(0, Number(input.value) || 0));
     const key = input.id;
     form.querySelector(`#${key}-progress`).value = String(used);
-    // пустое поле — расход неизвестен, а не 0 %
+    // an empty field means usage is unknown, not 0 %
     form.querySelector(`#${key}-value`).textContent = empty
       ? phrase("clientLimit.unknown")
       : phrase("clientLimit.used", { used });

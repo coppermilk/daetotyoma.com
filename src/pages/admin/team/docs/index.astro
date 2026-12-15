@@ -1,15 +1,14 @@
 ---
 import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
-import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // the shared admin header, bottom bar and styles
 import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
 
 /**
- * «Команда» → «Документы» (/admin/team/docs/): каждый markdown репозитория — ресурсы MCP первыми в порядке реестра, затем скиллы
- * ролей и остальные файлы — решение 24.11.2026 «все документы — зеркалом на сайте». Раньше это была одна страница на полмиллиона
- * знаков без поиска; теперь здесь список с поиском по тексту (public/admin/docs.js, указатель — /admin/docs-index.json), а у каждого
- * документа своя страница ([doc].astro). Под паролем: в документах есть устройство защиты, которого на открытых страницах не
- * называют. Руками ничего не пишется.
+ * «Team» → «Documents» (/admin/team/docs/): every repository markdown — MCP resources first in registry order, then role
+ * skills and the other files (all documents are mirrored on the site). Here is a list with full-text search
+ * (public/admin/docs.js, index /admin/docs-index.json), and every document has its own page ([doc].astro). Behind the
+ * password: the documents describe the protection setup, which open pages do not name. Nothing written by hand.
  */
 const docs = fromData(await mirrorAll('/admin/team/docs/'));
 const groups = docGroups(docs, { mcp: t('docs.groupMcp'), skills: t('docs.groupSkills'), repo: t('docs.groupRepo') });

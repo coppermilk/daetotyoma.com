@@ -1,5 +1,5 @@
-// Окно «Короткая ссылка» к инструменту link: куда ведёт, переходы людей, разные люди, роботы, первый и последний переход, переходы
-// по дням (по Вене, 30 дней) и главные источники — приложения, страны, метки. Только суммы: отдельных переходов окно не показывает.
+// The short link window for the link tool: where it leads, clicks by people, unique people, bots, first and last click, clicks
+// by day (Vienna time, 30 days) and top sources — apps, countries, tags. Only totals: the window shows no individual clicks.
 import { start } from "./bridge.mjs";
 import { el, frame, kpi, bars, outLink, dataOf, date, errorBox, fmtStat } from "./ui.mjs";
 

@@ -1,8 +1,8 @@
-// Вид «Штат» (/admin/team/staff/): граф ролей от владельца вниз. Со скриптом: карточка роли и найм открываются окном,
-// подчинение меняется перетаскиванием роли на нового начальника («Отменить» в тосте), токен показывается в окне один раз, граф
-// обновляется без перезагрузки. Скрипт внешний (CSP: script-src 'self', без встроенных скриптов и обработчиков в атрибутах); без него
-// всё работает обычными ссылками и формами — карточка и найм встают под графом. Правила проверяет воркер go (круг, расставшийся
-// начальник, владелец наверху): здесь только отправка на те же адреса, что у форм (/hire, /team/<id>/<update|pause|…>), с ответом JSON.
+// The staff view (/admin/team/staff/): the role graph from the owner down. With the script the role card and hiring open in a window,
+// the boss changes by dragging a role onto a new boss («Undo» in the toast), the token is shown in the window once, the graph
+// refreshes without a reload. External script (CSP: script-src 'self', no inline scripts or handlers in attributes); without it
+// everything works with plain links and forms — the card and hiring appear below the graph. The go worker checks the rules (cycle, fired
+// boss, owner on top): here we only send to the forms' addresses (/hire, /team/<id>/<update|pause|…>) with a JSON answer.
 (() => {
   "use strict";
   // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
@@ -15,13 +15,13 @@
   try {
     cfg = JSON.parse(root.dataset.cfg || "{}");
   } catch {
-    /* без настроек работают только ссылки и формы */
+    /* without settings only links and forms work */
   }
   const base = cfg.base || "/admin/dashboard";
   const overlay = document.getElementById("kb-overlay");
   const toastEl = document.getElementById("kb-toast");
 
-  // ---------- мелочи ----------
+  // ---------- small helpers ----------
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -53,7 +53,7 @@
     try {
       data = await res.json();
     } catch {
-      /* не JSON — ниже ошибка по коду */
+      /* not JSON: the error by status code below */
     }
     if (!res.ok || !data || data.ok === false)
       throw new Error((data && data.error) || phrase("clientStaff.failed", { status: res.status }));
@@ -89,7 +89,7 @@
     toastTimer = setTimeout(hideToast, bad ? 9000 : 7000);
   }
 
-  // ---------- обновление графа ----------
+  // ---------- graph refresh ----------
   let dragged = null;
   let stale = false;
   let last = Date.now();
@@ -114,9 +114,9 @@
     }
   }
 
-  // ---------- окно ----------
+  // ---------- window ----------
   let opener = null;
-  let locked = false; // окно с токеном закрывается только кнопкой: токен показывается один раз
+  let locked = false; // the token window closes only with its button: the token is shown once
   function closeModal(force) {
     if (locked && !force) return;
     overlay.hidden = true;
@@ -142,7 +142,7 @@
             },
             "×",
           ),
-      // .kb-modal — правая панель с overflow:hidden (PR #75): отступы и прокрутку даёт только обёртка .kb-mb, как в board.js
+      // .kb-modal is a right panel with overflow:hidden: padding and scrolling come only from the .kb-mb wrapper, as in board.js
       h("div", { class: "kb-mb" }, content),
     );
     overlay.replaceChildren(box);
@@ -161,7 +161,7 @@
     panel.removeAttribute("id");
     openModal(panel, { label: panel.querySelector(".og-ph")?.textContent || phrase("clientStaff.roleCard") });
   }
-  // Карточка роли, найм или карточка отдела — та же серверная разметка (#og-panel страницы ?view=staff&role=…, &add=…, &deptcard=… или &deptnew=1), в окне
+  // The role card, hiring or department card: the same server markup (#og-panel of ?view=staff&role=…, &add=…, &deptcard=… or &deptnew=1), in a window
   async function showFrom(href) {
     try {
       const res = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" } });
@@ -199,7 +199,7 @@
     showFrom(a.href);
   });
 
-  // ---------- токен: показывается один раз ----------
+  // ---------- token: shown once ----------
   function showToken(data) {
     const role = data.role || {};
     const copy = (el, btn) => {
@@ -266,7 +266,7 @@
     );
   }
 
-  // ---------- формы карточки и найма ----------
+  // ---------- card and hiring forms ----------
   const sureText = new WeakMap();
   function resetSure(f) {
     delete f.dataset.sure;
@@ -332,7 +332,7 @@
     submit(f);
   });
 
-  // ---------- перетаскивание: роль на нового начальника ----------
+  // ---------- drag and drop: a role onto a new boss ----------
   const parents = () => new Map([...root.querySelectorAll(".og-node")].map((n) => [n.dataset.id, n.dataset.boss]));
   function below(id, pm) {
     const kids = new Map();
@@ -382,7 +382,7 @@
     try {
       e.dataTransfer.setData("text/plain", node.dataset.id);
     } catch {
-      /* не страшно */
+      /* harmless */
     }
     const gone = below(node.dataset.id, parents());
     root.querySelector(".og-tree")?.classList.add("moving");
@@ -415,8 +415,8 @@
     move(id, boss, false);
   });
 
-  // ---------- старт и возвращение на вкладку ----------
-  // Страница открыта ссылкой «роль» или «+» (без скрипта карточка стояла под графом): переносим её в окно и чистим адрес
+  // ---------- start and return to the tab ----------
+  // The page was opened by a role or «+» link (without the script the card sits below the graph): move it into the window, clean the address
   const pre = document.getElementById("og-panel");
   if (pre) {
     pre.remove();
@@ -428,7 +428,7 @@
   };
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("focus", wake);
-  // Зелёная точка «на связи» живёт пять минут: пока вкладка на виду и ничего не открыто, граф тихо обновляется раз в минуту
+  // The green "online" dot lasts five minutes: while the tab is visible and nothing is open, the graph quietly refreshes every minute
   setInterval(() => {
     if (!document.hidden && !dragged && overlay.hidden) refresh(true);
   }, 60_000);

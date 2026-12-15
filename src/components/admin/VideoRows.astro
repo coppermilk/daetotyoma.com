@@ -8,14 +8,14 @@ import { fmtNumber } from '../../../shared/i18n.mjs';
 import { adminIntl, t } from '../../../shared/phrases/admin.mjs';
 
 /**
- * Строки таблицы «Все видео» (/admin/content/video/): одни и те же для первой порции на странице и для частей, которые страница
- * догружает (part/[part].astro). Стили строк — на странице (is:global: у догруженных строк нет метки компонента).
+ * Rows of the «All videos» table (/admin/content/video/): the same for the first portion on the page and for the parts the page
+ * loads later (part/[part].astro). Row styles are on the page (is:global: loaded rows have no component mark).
  */
 interface Props { rows: SketchRow[]; from?: number }
 const { rows, from = 0 } = Astro.props;
-const byVideo = await linksByVideo(); // все короткие ссылки на ролики (если при сборке есть пароль или токен go), основная первой
+const byVideo = await linksByVideo(); // all short links to the videos (if the build has the go password or token), the main one first
 const goOf = (p: Platform, id: string, url: string) => byVideo.get(sourceKey(p, id, url)) ?? [];
-/** Страница скетча в админке: /admin/content/video/<id копии>/ (functions/_lib/video.mjs). */
+/** The sketch page in the admin: /admin/content/video/<copy id>/ (functions/_lib/video.mjs). */
 const sketchHref = (r: SketchRow) => { const id = sketchId(r); return id ? `/admin/content/video/${encodeURIComponent(id)}/` : '/admin/content/video/'; };
 const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, adminIntl()));
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');

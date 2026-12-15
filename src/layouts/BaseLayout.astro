@@ -19,33 +19,33 @@ import { alternates as alternatesAt } from '../lib/routes';
 import { phrases } from '../i18n';
 
 /**
- * Общий каркас страницы: head с SEO и OG, шапка и футер.
- * chrome={false} — для страниц «Ссылки» и /media-kit/, у которых нет шапки, футера и контейнера 1200px.
+ * The shared page frame: head with SEO and OG, header and footer.
+ * chrome={false} — for «Links» and /media-kit/, which have no header, footer or 1200px container.
  */
 interface Props {
-  title: string;          // название страницы, хвост « — Тёма (da_eto_tyoma)» добавляется здесь
-  fullTitle?: string;     // <title> целиком, без префикса (/media-kit/ — английский заголовок для поиска, №377)
+  title: string;          // the page title; the « — Тёма (da_eto_tyoma)» tail is added here
+  fullTitle?: string;     // the whole <title>, without a prefix (/media-kit/ — an English title for search)
   description: string;
   chrome?: boolean;
   ogImage?: string;
-  noindex?: boolean;                       // для 404
-  jsonLd?: Record<string, unknown>[];      // дополнительные узлы JSON-LD со страницы (например, Movie на «Актёрстве»)
-  canonical?: string;                      // свой канонический адрес (страница «Ссылки» живёт на link.daetotyoma.com)
-  lang?: Locale;                           // язык страницы, если он не следует из адреса (/media-kit/ — по-английски); иначе — язык адреса: /en/ — en, /de/ — de
-  identity?: Locale;                       // язык слов о сайте для машин (имя сайта в Open Graph, узлы WebSite и Person): по умолчанию — язык страницы; страницы для зарубежных брендов называют русский, пока каталога `meta` на их языке нет
+  noindex?: boolean;                       // for 404
+  jsonLd?: Record<string, unknown>[];      // extra JSON-LD nodes from the page (for example Movie on «Acting»)
+  canonical?: string;                      // a custom canonical address (the «Links» page lives on link.daetotyoma.com)
+  lang?: Locale;                           // the page language if it does not follow from the address (/media-kit/ is English); otherwise the address's: /en/ — en, /de/ — de
+  identity?: Locale;                       // the language of the words about the site for machines (site name in Open Graph, WebSite and Person nodes): the page language by default; pages for foreign brands name Russian while there is no `meta` catalog in their language
 }
 const { title, fullTitle: fullTitleProp, description, chrome = true, ogImage = '/og.jpg', noindex = false, jsonLd = [], canonical: canonicalProp, lang = localeOf(Astro.currentLocale), identity = lang } = Astro.props;
 const meta = phrases('meta', identity);
 const site = Astro.site ?? new URL(SITE_URL);
 const path = Astro.url.pathname;
-// hreflang-связи языковых версий страницы — из реестра маршрутов (shared/routes.mjs): у страницы на одном языке их нет
+// hreflang links between language versions come from the route registry (shared/routes.mjs): a page in one language has none
 const alternates = alternatesAt(path);
-// Главная — брендовый заголовок (имя сайта и хендл), остальные страницы — «Страница — Тёма (da_eto_tyoma)»: имя есть в каждом title
+// The home page has the brand title (site name and handle), other pages «Страница — Тёма (da_eto_tyoma)»: the name is in every title
 const fullTitle = fullTitleProp ?? (path === '/' ? meta.homeTitle : `${title} — ${meta.titleSuffix}`);
 const canonical = canonicalProp ? new URL(canonicalProp) : new URL(path === '/' ? '/' : path.replace(/\/?$/, '/'), site);
 const ogUrl = new URL(ogImage, site);
-// Подписчики по сетям и профиль Instagram — из единого источника истины (src/lib/truth.ts): те же цифры, что на главной, в llms.txt
-// и медиаките; Telegram учитывается наравне с остальными (решение Тёмы 20.11.2026)
+// Followers per network and the Instagram profile come from the single source of truth (src/lib/truth.ts): the same numbers as on the
+// home page, in llms.txt and the media kit; Telegram counts on a par with the others
 const truth = await computeTruth();
 const followers: Record<string, number> = { ...truth.followers.by };
 const profiles: Record<string, { name: string; url: string }> = truth.profiles.instagram ? { instagram: { name: 'Instagram', url: truth.profiles.instagram } } : {};
@@ -85,7 +85,7 @@ const structured = JSON.stringify(graph([websiteNode(site, identity), personNode
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogUrl.href} />
     <script type="application/ld+json" set:html={structured} />
-    {/* Маячок поведения (public/t.js): просмотры, нажатия, время на странице — в воркер go, без куки; см. docs/ANALYTICS.md */}
+    {/* The behavior beacon (public/t.js): views, clicks, time on page — to the go worker, no cookies; see docs/ANALYTICS.md */}
     <script is:inline defer src="/t.js" data-endpoint={`${GO_URL}/api/events`}></script>
     {analyticsToken && (
       <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analyticsToken })}></script>

@@ -1,8 +1,8 @@
 ---
 import Icon from './Icon.astro';
 /**
- * Кнопка-ссылка со страницы «Ссылки»: иконка, название и строка под ним. brand — цвет сети из tokens.css (ТЗ #242):
- * фон сети, белый текст, рамка остаётся; accent — своя кнопка с красной рамкой; без brand — белая.
+ * A link button of the «Links» page: icon, title and a line under it. brand — the network color from tokens.css:
+ * network background, white text, the border stays; accent — our own button with a red border; without brand — white.
  */
 type Brand = 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'letterboxd' | 'accent';
 interface Props {
@@ -45,7 +45,7 @@ const { href, icon, title, brand, external = false, ...rest } = Astro.props;
   .brand-pinterest { background: var(--pinterest); color: var(--white); }
   .brand-letterboxd { background: var(--letterboxd); color: var(--white); }
   .brand-accent { border-color: var(--red); }
-  /* Фон при наведении не меняется: иначе пропадает узнавание сети. */
+  /* The background does not change on hover: otherwise the network is no longer recognizable. */
   .link:hover,
   .link:focus-visible { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
   @media (prefers-reduced-motion: reduce) {

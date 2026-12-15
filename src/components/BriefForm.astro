@@ -8,11 +8,12 @@ import EmailOff from './EmailOff.astro';
 import Phrase from './Phrase.astro';
 
 /**
- * Бриф онлайн (план «как ИИ и поисковые агенты найдут Тёму», п. 4): форма вместо одного mailto — её заполнит и человек, и агент, который
- * не умеет отправлять письмо. Шлёт JSON на POST /api/brief воркера go (workers/go/src/brief.mjs): задача Тёме «срочно» на доске.
- * Скрипт — бандл Astro (внешний файл, CSP script-src 'self'), без JS остаётся письмо. Язык формы — язык страницы: подписи — из каталога brief этого языка, поля те же.
+ * The online brief: a form instead of a lone mailto — both a person and an agent that cannot send email can fill it in.
+ * Sends JSON to POST /api/brief of the go worker (workers/go/src/brief.mjs): an urgent task for Tyoma on the board.
+ * The script is an Astro bundle (external file, CSP script-src 'self'); without JS the email remains. The form's language is the
+ * page's: labels come from that language's brief catalog, the fields are the same.
  */
-interface Props { lang?: Locale; mail?: 'above' | 'below' }  // lang — язык формы, если он не язык адреса; mail — где на странице адрес для письма: выше формы (по умолчанию) или под ней
+interface Props { lang?: Locale; mail?: 'above' | 'below' }  // lang — the form's language if it is not the address's; mail — where the email address goes: above the form (default) or below it
 const { lang = localeOf(Astro.currentLocale), mail = 'above' } = Astro.props;
 // Offer kinds: the keys the go worker accepts (BRIEF_KINDS in workers/go/src/brief.mjs); their labels are T.kinds.
 const KINDS = ['sketch', 'recap', 'event', 'casting', 'pr', 'other'] as const;
@@ -48,11 +49,11 @@ const T = phrases('brief', lang);
   .lead { max-width: 640px; font-size: 17px; line-height: 1.6; color: var(--body); }
   .form { width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: left; }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; width: 100%; }
-  /* подпись — один блок (иначе «· обязательно» уезжало отдельной строкой), а поля соседей по ряду стоят на одной линии, даже если подпись слева в две строки */
+  /* the label is one block (otherwise «· обязательно» wrapped to its own line), and fields in one row line up even if the left label takes two lines */
   label { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); }
   .lbl { display: block; line-height: 1.35; }
   .wide { grid-column: 1 / -1; }
-  /* пометка не разрывается и в начале второй строки не оставляет повисшую точку: «(обязательно)» */
+  /* the mark does not break and leaves no dangling dot at the start of the second line: «(обязательно)» */
   .req { font-weight: 500; color: var(--muted); white-space: nowrap; }
   input, select, textarea { font: inherit; font-size: 16px; font-weight: 500; color: var(--ink); background: var(--white); border: 2px solid var(--ink); border-radius: 0; padding: 12px 14px; min-height: 48px; width: 100%; box-sizing: border-box; }
   select { text-overflow: ellipsis; }
@@ -74,7 +75,7 @@ const T = phrases('brief', lang);
 </style>
 
 <script>
-  // Бриф уходит JSON-ом на воркер go; ответ 201 — спасибо, иначе — понятная ошибка сервера или письмо на почту. Без куки и без отпечатка.
+  // The brief goes as JSON to the go worker; 201 means thanks, otherwise a clear server error or the email fallback. No cookies, no fingerprint.
   const form = document.querySelector<HTMLFormElement>('form.form[data-endpoint]');
   if (form) {
     const status = form.querySelector<HTMLElement>('.status')!;
@@ -96,7 +97,7 @@ const T = phrases('brief', lang);
         const body = await res.json().catch(() => ({} as { error?: string; id?: number | null }));
         if (res.ok) {
           status.textContent = form.dataset.ok ?? ''; form.reset();
-          // принят настоящий бриф (у ответа на скрытое поле для роботов id нет): маячок записывает цель «Отправить бриф»
+          // a real brief was accepted (the answer to the hidden bot field has no id): the beacon records the «Send brief» goal
           if (body.id != null) document.dispatchEvent(new CustomEvent('brief:sent'));
         }
         else { status.classList.add('bad'); status.textContent = body.error ?? form.dataset.fail ?? ''; }

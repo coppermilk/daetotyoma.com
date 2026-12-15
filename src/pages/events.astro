@@ -6,11 +6,11 @@ import VideoFile from '../components/VideoFile.astro';
 import Cta from '../components/Cta.astro';
 import { BRIEF_HREF } from '../lib/data';
 
-// «Ивенты» (переименовано по слову Тёмы 07.12.2026, №482 п.1). Четыре ролика, одна кнопка-призыв в конце — к форме брифа
-// (/contact/#brief; аудит 09.12.2026: пять кнопок с тремя названиями → одна, слово «ивент» на всём сайте), внизу призыв (слова Тёмы 06.12 и 07.12.2026, №471/№472/№481: «призыв к действию написать, пригласить»). Файлы свои
-// (public/video/). Порядок: Иноскэ → премьера → Андре Рьё → новогоднее. Telegram здесь нет: единственное действие — письмо (№482 п.4).
-// `start` — секунда, с которой ролик начинает играть (№482 п.2: с седьмой; клип короче семи секунд — с нуля, поле не ставят; длины
-// файлов 87 · 62 · 22 · 70 с). Строка `line` под названием — текст пришлёт руководитель аудитории в тред №471, пока её нет — не выводится.
+// «Events»: four videos, one call-to-action button at the end — to the brief form
+// (/contact/#brief; one button, the word «ивент» across the site), with a call to write and invite at the bottom. Our own files
+// (public/video/). Order: Inosuke → premiere → André Rieu → New Year. No Telegram here: the only action is email.
+// `start` — the second a video starts playing at (the seventh; a clip shorter than seven seconds starts at zero and gets no field; file
+// lengths 87 · 62 · 22 · 70 s). The `line` under the title — its text will come from the audience lead; until then it is not shown.
 const START = 7;
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
 const t = phrases('events', localeOf(Astro.currentLocale));
@@ -44,8 +44,8 @@ const clips: { file: string; title: string; line?: string; start?: number }[] = 
 </BaseLayout>
 
 <style>
-  /* Первый ролик — на всю ширину, остальные три — в ряд (на широком экране); на планшете и телефоне — один под другим.
-     Кнопки в ряду выровнены по нижнему краю подписей. */
+  /* The first video is full width, the other three in a row (on a wide screen); stacked on a tablet and a phone.
+  Buttons in the row align to the bottom of the captions. */
   .clips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 32px; margin: 24px 0 64px; }
   .clip { display: flex; flex-direction: column; margin: 0; min-width: 0; }
   .clip.lead { grid-column: 1 / -1; }
