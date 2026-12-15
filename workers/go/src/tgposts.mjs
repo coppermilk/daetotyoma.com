@@ -36,7 +36,14 @@ import {
   plainPoll,
   pollId,
 } from "../../../shared/tgpoll.mjs";
-import { isVideoSlotDay, parsePublishAt, viennaDay, weekdayName } from "../../../shared/schedule.mjs";
+import {
+  EDIT_WINDOW_MS,
+  OWN_LEAD_MS,
+  isVideoSlotDay,
+  parsePublishAt,
+  viennaDay,
+  weekdayName,
+} from "../../../shared/schedule.mjs";
 import { messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -208,7 +215,9 @@ export async function decide(env, input, now = Date.now()) {
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
   if (when.at && verdict !== "yes") return { status: 400, ...refuse("posts.publish_at_needs_yes") };
-  const row = await env.DB.prepare("SELECT status, text, by, decided_at, picks FROM tg_posts WHERE id = ?1")
+  const row = await env.DB.prepare(
+    "SELECT status, text, by, decided_at, picks, kind, publish_at FROM tg_posts WHERE id = ?1",
+  )
     .bind(id)
     .first();
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
@@ -229,6 +238,13 @@ export async function decide(env, input, now = Date.now()) {
       }),
     };
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
+  // A personal text post never goes out at once: "yes" needs a publish time (given now or already set by post_own) at least OWN_LEAD_MS
+  // away, so the text can still be edited in that window (setText). Posts about videos and polls are not affected.
+  if (verdict === "yes" && row.kind === "text") {
+    const at = when.at ?? row.publish_at;
+    if (!at || Date.parse(at) - now < OWN_LEAD_MS)
+      return { status: 409, ...refuse("posts.window_required", { hours: OWN_LEAD_MS / 3_600_000 }) };
+  }
   // WHERE status and text: a parallel second decision or a text edit between read and write overwrite nothing
   const saved = await env.DB.prepare(
     "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5, publish_at = COALESCE(?7, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
@@ -245,7 +261,12 @@ export async function decide(env, input, now = Date.now()) {
  *  post_drafts. The video transcript is checked by the post_text command on the site side. The first line of its text is the post title, the rest is the body;
  *  the site sets the cover, the role writes the link line itself in the text ("[caption](address)", only addresses of this video, checkLinks). The text is
  *  stored in picks.announce, so a rebuild of the post by a late network does not wipe it — only
- *  rev changes, and "yes" has to be given to the new rev. An edit must be on the text that was read: rev is required. */
+ *  rev changes, and "yes" has to be given to the new rev. An edit must be on the text that was read: rev is required.
+ *  A personal text post (kind = text) is edited by the same rules as post_own (no video links, no length of the video limit), its
+ *  text is the rendered markup itself. An approved post ("yes") with a publish time ahead is editable while more than EDIT_WINDOW_MS
+ *  is left before publish_at and it has not gone out: the text and rev change, the post goes back to pending with the same publish_at
+ *  and needs a new "yes" (a decision, its reason and author are cleared). Later, without publish_at, or published — a coded 409. A
+ *  personal post keeps its publish time: another one in an edit is refused (day limit and video slots are checked at creation). */
 export async function setText(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_text")))
@@ -257,8 +278,10 @@ export async function setText(env, input, now = Date.now()) {
     rev = String(input?.rev ?? "");
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, ...refuse("tgposts.text_required") };
+  const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
+  const isOwn = row?.kind === "text";
   const shown = visibleAuthorText(line).length; // link addresses in "[caption](address)" do not count toward the character limit: the reader sees the caption
-  if (shown > AUTHOR_TEXT_LIMIT)
+  if (!isOwn && shown > AUTHOR_TEXT_LIMIT)
     return { status: 400, ...refuse("tgposts.text_too_long", { max: AUTHOR_TEXT_LIMIT, now: shown }) };
   if (line.split("\n").length > AUTHOR_LINES_MAX)
     return { status: 400, ...refuse("tgposts.text_too_many_lines", { max: AUTHOR_LINES_MAX }) };
@@ -267,35 +290,73 @@ export async function setText(env, input, now = Date.now()) {
   const why = checkBasis(input?.basis);
   const when = parsePublishAt(input?.publish_at, now); // the publish time is stored in the row; an empty field leaves the previous value
   if (when.error) return { status: 400, ...when };
-  const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
-  // links in the text — only short links of this video (post_drafts → links); without them the text is checked as before
-  const own = checkLinks(tokens.text, Object.values(parse(row?.links, {})));
+  // video post: links in the text — only short links of this video (post_drafts → links); a personal post has no video and no links of its own
+  const own = isOwn ? { errors: [], text: tokens.text } : checkLinks(tokens.text, Object.values(parse(row?.links, {})));
   const rules = checkAuthorLine(own.text);
-  const errors = [...tokens.errors, ...own.errors, ...rules.errors, ...checkDuration(visibleAuthorText(tokens.text))];
+  const errors = [
+    ...tokens.errors,
+    ...own.errors,
+    ...rules.errors,
+    ...(isOwn ? [] : checkDuration(visibleAuthorText(tokens.text))),
+  ];
   if (errors.length) return { status: 400, ...listed("tgposts.text_rules", errors) };
   if (why.error) return { status: 400, ...why };
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
   if (row.kind === "poll") return { status: 409, ...refuse("tgposts.text_of_poll", { id }) };
-  if (row.kind === "text") return { status: 409, ...refuse("tgposts.text_of_own", { id }) };
-  if (row.status !== "pending")
+  // "yes" before the post goes out: editable only inside the window; every other way out is a coded refusal
+  const reopen = row.status === "yes";
+  if (reopen) {
+    if (row.published_at) return { status: 409, ...refuse("posts.edit_published", { id }) };
+    if (!row.publish_at) return { status: 409, ...refuse("posts.edit_no_window", { id }) };
+    if (Date.parse(row.publish_at) - now <= EDIT_WINDOW_MS)
+      return {
+        status: 409,
+        ...refuse("posts.edit_window_closed", { id, at: row.publish_at, minutes: EDIT_WINDOW_MS / 60_000 }),
+      };
+  } else if (row.status !== "pending")
     return {
       status: 409,
       ...refuse("tgposts.already_decided", { id, status: row.status, by: row.by, at: row.decided_at }),
     };
   if (rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
-  const next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
-  const text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
-  const seen = plainOf(text).length;
-  if (seen > POST_PLAIN_LIMIT)
-    return { status: 400, ...refuse("tgposts.post_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
+  if (isOwn && when.at && when.at !== row.publish_at)
+    return { status: 409, ...refuse("posts.edit_publish_at_fixed", { id }) };
+  let next, text, title;
+  if (isOwn) {
+    next = { ...parse(row.picks, {}), basis: why.basis };
+    text = renderAuthorLine(tokens.text);
+    title = oneLine(plainOf(splitAuthorText(text).head), 300);
+    const seen = plainOf(text).length;
+    if (seen > POST_PLAIN_LIMIT)
+      return { status: 400, ...refuse("tgposts.own_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
+  } else {
+    next = { ...parse(row.picks, {}), announce: tokens.text, basis: why.basis };
+    text = composePost({ title: row.title, links: parse(row.links, {}) }, next);
+    title = row.title;
+    const seen = plainOf(text).length;
+    if (seen > POST_PLAIN_LIMIT)
+      return { status: 400, ...refuse("tgposts.post_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
+  }
   const picks = JSON.stringify(next);
-  const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET text = ?2, picks = ?3, publish_at = COALESCE(?5, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *",
-  )
-    .bind(id, text, picks, row.text, when.at)
-    .first();
+  // WHERE status and text: a parallel decision or edit between read and write overwrites nothing; for "yes" also published_at and the window
+  const saved = reopen
+    ? await env.DB.prepare(
+        "UPDATE tg_posts SET status = 'pending', reason = NULL, by = NULL, decided_at = NULL, stuck_at = NULL, text = ?2, picks = ?3, title = ?6, publish_at = COALESCE(?5, publish_at) WHERE id = ?1 AND status = 'yes' AND published_at IS NULL AND publish_at > ?7 AND text = ?4 RETURNING *",
+      )
+        .bind(id, text, picks, row.text, when.at, title, new Date(now + EDIT_WINDOW_MS).toISOString())
+        .first()
+    : await env.DB.prepare(
+        "UPDATE tg_posts SET text = ?2, picks = ?3, title = ?6, publish_at = COALESCE(?5, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *",
+      )
+        .bind(id, text, picks, row.text, when.at, title)
+        .first();
   if (!saved) return { status: 409, ...refuse("tgposts.changed_while_editing", { id }) };
-  return { status: 201, draft: rowOut(saved, now), author_html: renderAuthorLine(tokens.text) };
+  return {
+    status: 201,
+    draft: rowOut(saved, now),
+    author_html: renderAuthorLine(tokens.text),
+    ...(reopen ? { reopened: true } : {}),
+  };
 }
 
 // Approved posts that are not in the channel yet, oldest approved first: one selection for the feed and for the channel check.
@@ -951,7 +1012,10 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   if (body && "text" in body) {
     const t = await setText(env, body, now);
     return t.draft
-      ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status)
+      ? json(
+          { ok: true, draft: t.draft, author_html: t.author_html, ...(t.reopened ? { reopened: true } : {}) },
+          t.status,
+        )
       : json(refused(t), t.status);
   }
   const r = await decide(env, body, now);

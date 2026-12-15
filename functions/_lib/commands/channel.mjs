@@ -140,7 +140,11 @@ export const commands = [
       });
       return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
-    summary: (d) => t("registry.post_text.summary", { id: d.draft.id, rev: d.draft.rev }),
+    summary: (d) =>
+      t(d.reopened ? "registry.post_text.reopened" : "registry.post_text.summary", {
+        id: d.draft.id,
+        rev: d.draft.rev,
+      }),
   },
   {
     name: "post_archive",

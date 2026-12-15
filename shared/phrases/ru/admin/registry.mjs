@@ -103,6 +103,8 @@ export default {
   "post_approve.no": "{id}: нет — {reason}",
   "post_revoke.summary": "{id}: «да» отозвано — {reason}; в канал не выйдет",
   "post_text.summary": "{id}: текст принят, новый rev {rev}",
+  "post_text.reopened":
+    "{id}: текст принят, пост снят с таймера и вернулся в ожидание — «да» post_approve на новый rev {rev}, время выхода прежнее",
   "post_archive.summary": "{id}: черновик из архива собран, ждёт «да» — post_approve с rev {rev}",
   "poll.summary": "{id}: опрос «{question}» ({options} вар.) ждёт «да» — post_approve с rev {rev}",
   "post_own.summary": "{id}: текстовый пост ждёт «да» — post_approve с rev {rev}{at}",
