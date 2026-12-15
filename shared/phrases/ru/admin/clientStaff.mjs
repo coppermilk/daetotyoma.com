@@ -1,7 +1,7 @@
 // Words of the staff script (public/admin/staff.js): the window, the key of a role shown once, moving a role to a new boss,
 // toasts. The script reads them with phrase("clientStaff.key") from /admin/phrases.<language>.js
-// (functions/_lib/client-phrases.mjs). The key window repeats part of the server's page after hiring (tokenHtml in
-// functions/_lib/team.mjs).
+// (functions/_lib/client-phrases.mjs). The key window repeats part of the server's page after hiring (team.token*,
+// tokenHtml in functions/_lib/team.mjs).
 export default {
   failed: "Не получилось (код {status})",
   undo: "Отменить",

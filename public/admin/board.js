@@ -1695,7 +1695,8 @@
       openEditor(task);
     } else if (k === "a") {
       e.preventDefault();
-      if (task.status === "approved") archiveTask(task, "сделано");
+      // the first reason is «done» in the page's language (ARCHIVE_REASONS of functions/_lib/board.mjs)
+      if (task.status === "approved") archiveTask(task, (cfg.reasons || [])[0]);
       else pickArchive(task, card);
     } else if (k === "ArrowUp" || k === "ArrowDown") {
       e.preventDefault();

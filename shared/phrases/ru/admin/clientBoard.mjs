@@ -1,7 +1,7 @@
 // Words of the board script (public/admin/board.js): the task window, its thread, menus, field errors and toasts. The script
 // reads them with phrase("clientBoard.key") from /admin/phrases.<language>.js (functions/_lib/client-phrases.mjs). The step
-// labels and the task types repeat the server's (STEP_LABELS and TYPE_NAMES in functions/_lib/board.mjs): the script falls
-// back to them when the page sends no settings.
+// labels and the task types repeat the server's (board.step* and board.type*, read by STEP_LABELS and TYPE_NAMES in
+// functions/_lib/board.mjs): the script falls back to them when the page sends no settings.
 export default {
   // tags
   tags: "Теги",
