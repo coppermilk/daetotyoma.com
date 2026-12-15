@@ -4,7 +4,8 @@ import { PLATFORM_ORDER, type SketchRow, type PlatformStat } from '../../lib/adm
 import { spanSvg } from '../../lib/admin-charts';
 import { linksByVideo, sourceKey } from '../../lib/golinks';
 import { sketchId } from '../../../shared/sketch.mjs';
-import { fmtNumber, pluralForm } from '../../../shared/i18n.mjs';
+import { fmtNumber } from '../../../shared/i18n.mjs';
+import { adminIntl, t } from '../../../shared/phrases/admin.mjs';
 
 /**
  * Строки таблицы «Все видео» (/admin/content/video/): одни и те же для первой порции на странице и для частей, которые страница
@@ -16,19 +17,17 @@ const byVideo = await linksByVideo(); // все короткие ссылки н
 const goOf = (p: Platform, id: string, url: string) => byVideo.get(sourceKey(p, id, url)) ?? [];
 /** Страница скетча в админке: /admin/content/video/<id копии>/ (functions/_lib/video.mjs). */
 const sketchHref = (r: SketchRow) => { const id = sketchId(r); return id ? `/admin/content/video/${encodeURIComponent(id)}/` : '/admin/content/video/'; };
-const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, adminIntl()));
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
-const plural = (k: number, one: string, few: string, many: string) => pluralForm(k, [one, few, many]);
-const count = (k: number, one: string, few: string, many: string) => `${n(k)} ${plural(k, one, few, many)}`;
 const pct = (x: number | null) => (x == null ? '—' : `${(x * 100).toFixed(1).replace('.', ',')}%`);
 const statLine = (b: PlatformStat) => {
-  const parts = [`${n(b.views)} просмотров`];
-  if (b.likes != null) parts.push(`${n(b.likes)} лайков`);
-  if (b.comments != null) parts.push(`${n(b.comments)} комм.`);
-  if (b.shares != null) parts.push(`${n(b.shares)} репостов`);
-  if (b.saved != null) parts.push(`${n(b.saved)} сохранений`);
+  const parts = [t('videos.statViews', { count: n(b.views) })];
+  if (b.likes != null) parts.push(t('videos.statLikes', { count: n(b.likes) }));
+  if (b.comments != null) parts.push(t('videos.statComments', { count: n(b.comments) }));
+  if (b.shares != null) parts.push(t('videos.statShares', { count: n(b.shares) }));
+  if (b.saved != null) parts.push(t('videos.statSaved', { count: n(b.saved) }));
   parts.push(day(b.published));
-  if (b.duration != null) parts.push(`${b.duration} с`);
+  if (b.duration != null) parts.push(t('videos.seconds', { s: b.duration }));
   return parts.join(' · ');
 };
 ---
@@ -51,15 +50,15 @@ const statLine = (b: PlatformStat) => {
     <td class="n">{from + i + 1}</td>
     <td class="video">
       <a href={sketchHref(r)}>{r.title}</a>
-      <span class="sub">{day(r.published)}{r.duration != null && ` · ${r.duration} с`}{r.kind === 'long' && ' · длинное'}{r.series && ` · ${r.series}`}</span>
-      {r.tags.length > 0 && <span class="tags">{r.tags.map((t) => <button type="button" class="tag" data-tag={t}>#{t}</button>)}</span>}
+      <span class="sub">{day(r.published)}{r.duration != null && ` · ${t('videos.seconds', { s: r.duration })}`}{r.kind === 'long' && ` · ${t('videos.long')}`}{r.series && ` · ${r.series}`}</span>
+      {r.tags.length > 0 && <span class="tags">{r.tags.map((tag) => <button type="button" class="tag" data-tag={tag}>#{tag}</button>)}</span>}
       {byVideo.size > 0 && (
         <span class="shorts">
-          {r.platforms.flatMap((p) => goOf(p, r.by[p]!.id, r.by[p]!.url).map((l) => <span class="golink"><a href={`/admin/analytics/links/${l.slug}`} title="накопленная статистика ссылки">{l.short.replace(/^https?:\/\//, '')}</a> · {count(l.clicks, 'переход', 'перехода', 'переходов')}</span>))}
+          {r.platforms.flatMap((p) => goOf(p, r.by[p]!.id, r.by[p]!.url).map((l) => <span class="golink"><a href={`/admin/analytics/links/${l.slug}`} title={t('videos.linkStats')}>{l.short.replace(/^https?:\/\//, '')}</a> · {t('videos.clicks', { n: l.clicks })}</span>))}
         </span>
       )}
       <details>
-        <summary>по сетям</summary>
+        <summary>{t('videos.byNet')}</summary>
         <ul>
           {r.platforms.map((p) => (
             <li><a href={r.by[p]!.url} target="_blank" rel="noopener">{PLATFORM_NAMES[p]}</a> · {statLine(r.by[p]!)}</li>
@@ -69,7 +68,7 @@ const statLine = (b: PlatformStat) => {
     </td>
     <td class="span-cell m-hide"><Fragment set:html={spanSvg(r)} /></td>
     {PLATFORM_ORDER.map((p) => (
-      <td class="num m-hide">{r.by[p] ? <a href={r.by[p]!.url} target="_blank" rel="noopener">{r.by[p]!.views > 0 ? n(r.by[p]!.views) : 'нет данных'}</a> : '—'}</td>
+      <td class="num m-hide">{r.by[p] ? <a href={r.by[p]!.url} target="_blank" rel="noopener">{r.by[p]!.views > 0 ? n(r.by[p]!.views) : t('videos.noData')}</a> : '—'}</td>
     ))}
     <td class="num total">{n(r.views)}</td>
     <td class="num m-hide">{n(r.likes)}</td>

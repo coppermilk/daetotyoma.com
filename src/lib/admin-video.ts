@@ -3,6 +3,7 @@ import { computeTruth } from "./truth";
 import { sketchRows, type SketchRow } from "./admin";
 import { pointChart, timelineChart, seasonsChart, byMonth } from "./admin-charts";
 import { yearMedian } from "../../shared/metrics.mjs";
+import { fromData } from "./admin-build";
 
 /**
  * Данные страницы «Видео» админки (/admin/content/video/) — одни для самой страницы и для её частей (part/[part].astro).
@@ -32,7 +33,8 @@ async function build() {
     .sort((a, b) => (b.stats!.impressions ?? 0) - (a.stats!.impressions ?? 0));
   // медиана за год — одно определение с «Сегодня» (shared/metrics.mjs): короткие ролики за 365 дней до момента сборки
   const year = yearMedian(rows, builtAt);
-  return { builtAt, rows, truth, pin, pins, yearMedian: year.median ?? 0, yearCount: year.count };
+  // what the feeds wrote (titles, hashtags, series, pins and boards, Pinterest's errors) is content: marked in the pseudo build
+  return fromData({ builtAt, rows, truth, pin, pins, yearMedian: year.median ?? 0, yearCount: year.count });
 }
 let memo: ReturnType<typeof build> | null = null;
 export function videoData() {
