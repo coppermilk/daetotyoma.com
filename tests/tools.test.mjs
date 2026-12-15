@@ -7,6 +7,7 @@ import { ADMIN_CSS } from "./setup/admin-css.mjs";
 import { COMMANDS, context, run } from "../functions/_lib/commands.mjs";
 import { headBar } from "../functions/_lib/kanban.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const NOTES = [
   {
@@ -55,7 +56,7 @@ const NOTES = [
   },
 ];
 
-test("заявка: вид нехватки по строке «НЕТ:», иначе по словам текста; что сделать Тёме — строка «ТЁМЕ:»", () => {
+test("request: the kind of gap by the «НЕТ:» line, otherwise by the text's words; what Tyoma should do is the «ТЁМЕ:» line", () => {
   assert.equal(lackOf("интернет — 403"), "internet");
   assert.equal(lackOf("скилл tg-emoji"), "skill");
   assert.equal(lackOf("", "Не хватает токена YouTube"), "access");
@@ -65,13 +66,17 @@ test("заявка: вид нехватки по строке «НЕТ:», ин�
   assert.equal(r.need, "интернет — api.deepseek.com отвечает 403 прокси");
   assert.equal(r.fix, "окружение рутины → сеть → добавить api.deepseek.com");
   const bare = toolRequest(NOTES[2]);
-  assert.equal(bare.fix, null, "без строки «ТЁМЕ:» — не указано");
-  assert.equal(bare.need, "Не хватает токена YouTube Analytics для отчёта", "без строки «НЕТ:» — первая строка текста");
-  assert.equal(toolRequest(NOTES[3]).state, "closed", "сделанная задача — закрыта");
-  assert.equal(toolRequest(NOTES[4]).state, "closed", "в архиве — закрыта");
+  assert.equal(bare.fix, null, "without a «ТЁМЕ:» line: not stated");
+  assert.equal(
+    bare.need,
+    "Не хватает токена YouTube Analytics для отчёта",
+    "without a «НЕТ:» line: the first line of text",
+  );
+  assert.equal(toolRequest(NOTES[3]).state, "closed", "a done task is closed");
+  assert.equal(toolRequest(NOTES[4]).state, "closed", "archived is closed");
 });
 
-test("список: ждущие ответа первыми, счётчики по состояниям и видам открытых", () => {
+test("list: those awaiting an answer first, counters by state and by kind of open ones", () => {
   const m = toolRequests(NOTES);
   assert.equal(m.tag, TOOL_TAG);
   assert.deepEqual([m.total, m.waiting, m.answered, m.closed, m.no_fix], [5, 2, 1, 2, 1]);
@@ -83,7 +88,7 @@ test("список: ждущие ответа первыми, счётчики �
   assert.deepEqual(toolRequests([]).requests, []);
 });
 
-test("страница: роль, чего нет, что сделать Тёме, состояние; текст экранирован; без скриптов; на телефоне — карточки", () => {
+test("page: role, what is missing, what Tyoma should do, state; text escaped; no scripts; cards on the phone", () => {
   const roles = [{ id: "astro-dev", name: "Разработчик Astro" }];
   const evil = {
     id: 20,
@@ -95,23 +100,26 @@ test("страница: роль, чего нет, что сделать Тём�
   };
   const html = toolsBody({ m: toolRequests([...NOTES, evil]), roles });
   assert.ok(html.includes("Разработчик Astro") && html.includes("добавить api.deepseek.com"));
-  assert.ok(html.includes('<a href="/admin/dashboard/400">') === false && html.includes("№400"), "задача — по номеру");
-  assert.ok(html.includes("ждёт ответа") && html.includes("не указано"));
-  assert.ok(!html.includes("<img") && html.includes("&lt;img"), "текст заявки — только экранированным");
-  assert.ok(!/<script|\son[a-z]+=/i.test(html.replace(/&lt;img[^]*?&gt;/g, "")), "без скриптов и обработчиков");
+  assert.ok(
+    html.includes('<a href="/admin/dashboard/400">') === false && html.includes("№400"),
+    "the task by its number",
+  );
+  assert.ok(html.includes(t("tools.stateWaiting")) && html.includes(t("tools.notGiven")));
+  assert.ok(!html.includes("<img") && html.includes("&lt;img"), "the request text only escaped");
+  assert.ok(!/<script|\son[a-z]+=/i.test(html.replace(/&lt;img[^]*?&gt;/g, "")), "no scripts and no handlers");
   assert.ok(
     html.includes('class="tl-wrap"'),
-    "на компьютере — таблица, на телефоне — карточки без подсказки «листается вбок»",
+    "a table on the computer, cards on the phone without the scroll-sideways hint",
   );
   assert.ok(toolsBody({ m: toolRequests([]) }).includes("Заявок пока нет"));
   assert.ok(toolsBody({ m: null, error: "Заявки не получены: нет" }).includes("Заявки не получены"));
   assert.ok(
     /@media\(max-width:600px\)\{[^@]*\.tl-table thead\{display:none\}/.test(ADMIN_CSS),
-    "на телефоне таблица — карточками, без прокрутки вбок",
+    "on the phone the table becomes cards, no sideways scroll",
   );
 });
 
-test("команда tool_requests: в реестре (чтение), спрашивает доску по тегу вместе с архивом", async () => {
+test("tool_requests command: in the registry (read), asks the board by tag including the archive", async () => {
   const c = COMMANDS.find((x) => x.name === "tool_requests");
   assert.ok(c && c.scope === "read" && c.description.includes(TOOL_TAG));
   const real = globalThis.fetch;
@@ -143,11 +151,11 @@ test("команда tool_requests: в реестре (чтение), спраш
   }
 });
 
-test("«Табель» → «Инструменты»: вкладка и страница ?view=tools из команды tool_requests", async () => {
+test("Timesheet → Tools: the tab and the ?view=tools page from the tool_requests command", async () => {
   const h = headBar("/admin/dashboard", "tools");
   assert.ok(
-    h.includes("<h1>Заявки на инструменты</h1>") && !h.includes('class="views'),
-    "заявки — вид доски, не вкладка «Табеля»",
+    h.includes(`<h1>${t("kanban.viewTools")}</h1>`) && !h.includes('class="views'),
+    "requests are a board view, not a Timesheet tab",
   );
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
@@ -167,10 +175,10 @@ test("«Табель» → «Инструменты»: вкладка и стр�
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(html.includes("<title>Инструменты — админка daetotyoma.com</title>"));
-    assert.ok(html.includes("Разработчик Astro") && html.includes("ждут ответа"));
+    assert.ok(html.includes("Разработчик Astro") && html.includes(t("tools.kpiWaiting")));
     globalThis.fetch = async () => new Response("x", { status: 503 });
     const down = await (await boardAdmin(new Request(url, { headers: { accept: "text/html" } }), env, url, "")).text();
-    assert.ok(down.includes("Заявки не получены"), "воркер не ответил — сказано на самой странице");
+    assert.ok(down.includes("Заявки не получены"), "the worker did not answer: the page itself says so");
   } finally {
     globalThis.fetch = real;
   }

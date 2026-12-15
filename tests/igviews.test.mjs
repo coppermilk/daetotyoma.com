@@ -12,7 +12,7 @@ const items = [
 ];
 const snap = { as_of: "2026-11-20T12:20:41.156Z", views: { a: 100, b: 50 } };
 
-test("фид без просмотров + снимок → просмотры из снимка по id, новый ролик без них", () => {
+test("feed without views + snapshot → views from the snapshot by id, a new video without them", () => {
   const r = carryViews(items, snap);
   assert.equal(r.carried, true);
   assert.equal(r.as_of, snap.as_of);
@@ -22,7 +22,7 @@ test("фид без просмотров + снимок → просмотры �
   );
 });
 
-test("фид с просмотрами → как есть, снимка не трогаем; без снимка — как есть", () => {
+test("feed with views → as is, the snapshot untouched; without a snapshot, as is", () => {
   const fresh = [
     { id: "a", views: 120 },
     { id: "b", views: null },
@@ -32,7 +32,7 @@ test("фид с просмотрами → как есть, снимка не т
   assert.deepEqual(carryViews(items, { as_of: null, views: {} }), { items, carried: false, as_of: null });
 });
 
-test("viewsOf: просмотры по id, null без единого просмотра", () => {
+test("viewsOf: views by id, null without a single view", () => {
   assert.deepEqual(
     viewsOf([
       { id: "a", views: 1 },
@@ -43,8 +43,8 @@ test("viewsOf: просмотры по id, null без единого просм
   assert.equal(viewsOf(items), null);
 });
 
-test("снимок в репозитории: есть, с датой и просмотрами рилсов", () => {
+test("the snapshot in the repository exists, with a date and reel views", () => {
   const s = JSON.parse(fs.readFileSync(new URL("../data/instagram-views.json", import.meta.url), "utf8"));
-  assert.ok(s.as_of && Object.keys(s.views).length >= 50, "data/instagram-views.json — последние известные просмотры");
+  assert.ok(s.as_of && Object.keys(s.views).length >= 50, "data/instagram-views.json holds the last known views");
   assert.ok(Object.values(s.views).every((v) => Number.isInteger(v) && v >= 0));
 });

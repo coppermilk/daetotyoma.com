@@ -25,6 +25,7 @@ import {
 import { tokenHash } from "../workers/go/src/team.mjs";
 import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 import {
   redirectAllowed,
   canonicalResource,
@@ -102,7 +103,7 @@ async function login(env, { principal = OWNER_ID, clientId, now } = {}) {
   return { c, code: code.body.code, t: t.body };
 }
 
-test("адреса возврата: только claude.ai, claude.com, chatgpt.com, vscode.dev, loopback на любом порту и cursor://", () => {
+test("redirect addresses: only claude.ai, claude.com, chatgpt.com, vscode.dev, loopback on any port and cursor://", () => {
   for (const ok of [
     CB,
     "https://claude.com/api/mcp/auth_callback",
@@ -129,7 +130,7 @@ test("адреса возврата: только claude.ai, claude.com, chatgpt
     assert.ok(!redirectAllowed(bad), bad);
 });
 
-test("адреса возврата https — только точные колбэки: другой путь, запрос или слеш на том же хосте — отказ", () => {
+test("https redirect addresses are exact callbacks only: another path, query or slash on the same host is refused", () => {
   for (const bad of [
     "https://claude.ai/",
     "https://claude.ai/chat/phish",
@@ -143,7 +144,7 @@ test("адреса возврата https — только точные колб
     assert.ok(!redirectAllowed(bad), bad);
 });
 
-test("resource: адрес MCP этого сайта в любом написании; чужой — null; нет — адрес MCP", () => {
+test("resource: this site's MCP address in any spelling; foreign is null; missing means the MCP address", () => {
   for (const ok of [RESOURCE, `${RESOURCE}/`, ORIGIN, `${ORIGIN}/`, "HTTPS://DaEtoTyoma.com/mcp", undefined, ""])
     assert.equal(canonicalResource(ok, ORIGIN), RESOURCE, String(ok));
   for (const bad of [
@@ -156,7 +157,7 @@ test("resource: адрес MCP этого сайта в любом написа�
     assert.equal(canonicalResource(bad, ORIGIN), null, bad);
 });
 
-test("метаданные: issuer — origin, адреса внутри него, только S256, CIMD и iss заявлены", () => {
+test("metadata: issuer is the origin, addresses inside it, only S256, CIMD and iss declared", () => {
   const as = authServerMetadata(ORIGIN),
     pr = resourceMetadata(ORIGIN),
     e = endpoints(ORIGIN);
@@ -170,7 +171,7 @@ test("метаданные: issuer — origin, адреса внутри нег�
   assert.equal(e.resourceMetadata, `${ORIGIN}/.well-known/oauth-protected-resource/mcp`);
 });
 
-test("регистрация: чужой адрес возврата — отказ словами; публичный клиент без секрета; client_secret_* — секрет один раз, хранится хеш", async () => {
+test("registration: a foreign redirect address is refused in words; a public client has no secret; client_secret_* gives the secret once, a hash is stored", async () => {
   const env = await setup();
   const bad = await register(env, { redirect_uris: ["https://evil.example/cb"] });
   assert.equal(bad.status, 400);
@@ -200,7 +201,7 @@ test("регистрация: чужой адрес возврата — отк�
   assert.equal((await register(env, [])).status, 400);
 });
 
-test("регистрация не растёт без предела: при лимите вытесняется самый старый клиент без подключений", async () => {
+test("registration does not grow without bound: at the limit the oldest client without grants is evicted", async () => {
   const env = await setup();
   const now = Date.now();
   for (let i = 0; i < MAX_DCR_CLIENTS; i++)
@@ -215,11 +216,11 @@ test("регистрация не растёт без предела: при л�
   assert.equal(
     await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = 'c0'").first(),
     null,
-    "вытеснен самый старый",
+    "the oldest is evicted",
   );
 });
 
-test("экран входа: клиент и адрес возврата проверяются до редиректа", async () => {
+test("login screen: the client and the redirect address are checked before the redirect", async () => {
   const env = await setup();
   const c = await client(env);
   assert.deepEqual((await checkRedirect(env, c.client_id, CB)).client, {
@@ -232,7 +233,7 @@ test("экран входа: клиент и адрес возврата про�
   assert.equal((await checkRedirect(env, "dtcl_nope", CB)).error, "oauth.client_unknown");
 });
 
-test("клиент по адресу (CIMD): документ скачивается, client_id сверяется, без «Разрешить» не кэшируется; IP и http — не скачиваются", async () => {
+test("client by address (CIMD): the document is fetched, client_id is checked, nothing is cached without Allow; IP and http are not fetched", async () => {
   const env = await setup();
   const id = "https://app.example/oauth/client.json";
   let calls = 0;
@@ -253,7 +254,7 @@ test("клиент по адресу (CIMD): документ скачивает
   assert.equal(
     calls,
     2,
-    "до кода в базе ничего нет — второй раз снова скачивается (кэш после «Разрешить» — тест Б1 ниже)",
+    "nothing in the database before the code: the second time it is fetched again (cache after Allow is test B1 below)",
   );
   const liar = async () =>
     new Response(JSON.stringify({ ...doc, client_id: "https://other.example/c.json" }), { status: 200 });
@@ -264,7 +265,7 @@ test("клиент по адресу (CIMD): документ скачивает
   const big = async () => new Response("x".repeat(20_000), { status: 200 });
   assert.equal((await resolveClient(env, "https://app3.example/c.json", { fetcher: big })).error, "oauth.cimd_too_big");
   const never = async () => {
-    throw new Error("не должен скачиваться");
+    throw new Error("must not be fetched");
   };
   for (const bad of [
     "http://app.example/c.json",
@@ -275,7 +276,7 @@ test("клиент по адресу (CIMD): документ скачивает
     assert.ok((await resolveClient(env, bad, { fetcher: never })).error, bad);
 });
 
-test("код: нужен PKCE S256; роль — агент, нанятый или на паузе; уволенная, «в плане», человек и выдуманная — отказ", async () => {
+test("code: PKCE S256 required; the role is an agent, hired or paused; fired, planned, human and made-up roles are refused", async () => {
   const env = await setup();
   const c = await client(env);
   const base = {
@@ -298,7 +299,7 @@ test("код: нужен PKCE S256; роль — агент, нанятый ил
   );
 });
 
-test("обмен кода: verifier, redirect_uri, клиент, resource и срок сверяются; повтор кода гасит выданное подключение", async () => {
+test("code exchange: verifier, redirect_uri, client, resource and expiry are checked; a reused code revokes the issued grant", async () => {
   const env = await setup();
   const c = await client(env);
   const issue = async (now) =>
@@ -344,7 +345,7 @@ test("обмен кода: verifier, redirect_uri, клиент, resource и с�
   assert.deepEqual(
     (await whoisAccess(env, ok.body.access_token, RESOURCE)).body,
     { error: "revoked" },
-    "повтор кода погасил подключение",
+    "the reused code revoked the grant",
   );
   const late = await issue(Date.now() - CODE_TTL_MS - 1000);
   assert.deepEqual((await tok(late)).body.error_description, refuse("oauth.code_expired"));
@@ -352,7 +353,7 @@ test("обмен кода: verifier, redirect_uri, клиент, resource и с�
   assert.equal((await token(env, { grant_type: "password" })).body.error, "unsupported_grant_type");
 });
 
-test("конфиденциальный клиент: без верного client_secret обмен не проходит", async () => {
+test("confidential client: no exchange without the right client_secret", async () => {
   const env = await setup();
   const r = await register(env, {
     client_name: "Conf",
@@ -383,7 +384,7 @@ test("конфиденциальный клиент: без верного clien
   assert.equal((await token(env, { ...base, client_secret: r.body.client_secret })).status, 200);
 });
 
-test("refresh: новая пара при каждом обновлении; старый refresh в первые две минуты — повтор, позже — гасит подключение", async () => {
+test("refresh: a new pair on every refresh; an old refresh within two minutes is a retry, later it revokes the grant", async () => {
   const env = await setup();
   const now = Date.now();
   const { c, t } = await login(env, { now });
@@ -395,7 +396,7 @@ test("refresh: новая пара при каждом обновлении; с�
   assert.equal(
     (await whoisAccess(env, t.access_token, RESOURCE, { now: now + 2000 })).status,
     404,
-    "старый access стёрт",
+    "the old access is erased",
   );
   assert.equal((await whoisAccess(env, r1.body.access_token, RESOURCE, { now: now + 2000 })).status, 200);
   const retry = await ref(t.refresh_token, now + 30_000); // the client got no answer and retried
@@ -405,13 +406,13 @@ test("refresh: новая пара при каждом обновлении; с�
   assert.deepEqual(
     (await whoisAccess(env, retry.body.access_token, RESOURCE, { now: now + 40_000 })).body,
     { error: "revoked" },
-    "подключение погашено целиком",
+    "the whole grant is revoked",
   );
   assert.equal((await ref(retry.body.refresh_token, now + 50_000)).body.error, "invalid_grant");
   assert.equal((await ref("dtr_nope", now)).body.error, "invalid_grant");
 });
 
-test("кто за токеном: владелец, роль, пауза; просрочка — expired; чужой resource — не наш; отзыв, увольнение и смена пароля гасят", async () => {
+test("who is behind a token: owner, role, pause; expiry is expired; a foreign resource is not ours; revocation, firing and a password change revoke", async () => {
   const env = await setup();
   const now = Date.now();
   const owner = await login(env, { now });
@@ -423,7 +424,7 @@ test("кто за токеном: владелец, роль, пауза; про
   assert.equal(
     (await whoisAccess(env, owner.t.access_token, "https://preview.daetotyoma.pages.dev/mcp", { now })).status,
     404,
-    "токен другого ресурса — не наш",
+    "a token of another resource is not ours",
   );
   assert.deepEqual((await whoisAccess(env, owner.t.access_token, RESOURCE, { now: now + ACCESS_TTL_MS + 1 })).body, {
     error: "expired",
@@ -444,18 +445,18 @@ test("кто за токеном: владелец, роль, пауза; про
   assert.deepEqual(
     (await whoisAccess(env, lead.t.access_token, RESOURCE, { now })).body,
     { error: "revoked" },
-    "увольнение гасит сразу",
+    "firing revokes at once",
   );
   env.DASHBOARD_PASSWORD = "pw-2";
   assert.deepEqual(
     (await whoisAccess(env, owner.t.access_token, RESOURCE, { now })).body,
     { error: "revoked" },
-    "новый пароль админки гасит входы владельца",
+    "a new admin password revokes the owner's logins",
   );
   assert.equal((await whoisAccess(env, "dto_nope", RESOURCE, { now })).status, 404);
 });
 
-test("отзыв: по токену (RFC 7009) и из «Штата»; список подключений с именами", async () => {
+test("revocation: by token (RFC 7009) and from Staff; the grant list with names", async () => {
   const env = await setup();
   const a = await login(env);
   const b = await login(env, { principal: "designer" });
@@ -463,9 +464,9 @@ test("отзыв: по токену (RFC 7009) и из «Штата»; спис�
   assert.deepEqual(
     (await whoisAccess(env, a.t.access_token, RESOURCE)).body,
     { error: "revoked" },
-    "отозванный токен узнаётся: 401, а не «не наш»",
+    "a revoked token is recognised: 401, not 'not ours'",
   );
-  assert.equal((await revokeToken(env, "dto_unknown")).status, 200, "неизвестный токен — тоже готово");
+  assert.equal((await revokeToken(env, "dto_unknown")).status, 200, "an unknown token is done too");
   const list = await listGrants(env);
   assert.equal(list.length, 2);
   // the owner's name is a label of the site: the worker gives the key, the command oauth_grants names him
@@ -475,7 +476,7 @@ test("отзыв: по токену (RFC 7009) и из «Штата»; спис�
       ["Дизайнер", true],
       ["admin", false],
     ],
-    "живые сверху",
+    "live ones on top",
   );
   const { command } = await import("../functions/_lib/commands.mjs");
   const shown = await command("oauth_grants").run({
@@ -486,24 +487,24 @@ test("отзыв: по токену (RFC 7009) и из «Штата»; спис�
     shown.data.grants.map((g) => [g.principal_name, g.live]),
     [
       ["Дизайнер", true],
-      ["Тёма (владелец)", false],
+      [t("registry.oauth_grants.owner"), false],
     ],
-    "в ответе команды владелец назван словами",
+    "the command's answer names the owner in words",
   );
   assert.deepEqual(
     (await listGrants(env, { principal: "designer" })).map((g) => g.principal),
     ["designer"],
   );
   assert.equal(await revokeGrant(env, list[0].id), true);
-  assert.equal(await revokeGrant(env, list[0].id), false, "второй раз — уже отозвано");
+  assert.equal(await revokeGrant(env, list[0].id), false, "the second time it is already revoked");
   assert.equal(
     (await whoisAccess(env, b.t.access_token, RESOURCE)).status,
     401,
-    "отключённое в «Штате» больше не пускает",
+    "a grant disconnected in Staff no longer lets in",
   );
 });
 
-test("уборка: просроченные коды, старые отозванные подключения и клиенты без подключений; живое остаётся", async () => {
+test("cleanup: expired codes, old revoked grants and clients without grants; live ones stay", async () => {
   const env = await setup();
   const now = Date.now();
   const live = await login(env, { now });
@@ -527,11 +528,11 @@ test("уборка: просроченные коды, старые отозва
   assert.equal(await env.DB.prepare("SELECT hash FROM oauth_codes WHERE hash = 'h'").first(), null);
   assert.ok(
     await env.DB.prepare("SELECT id FROM oauth_clients WHERE id = ?").bind(live.c.client_id).first(),
-    "клиент с живым подключением остаётся",
+    "a client with a live grant stays",
   );
 });
 
-test("HTTP /api/oauth/*: регистрация 201, whois 401/404, список и отзыв, чужой метод 405", async () => {
+test("HTTP /api/oauth/*: registration 201, whois 401/404, list and revoke, a foreign method 405", async () => {
   const env = await setup();
   const call = (path, body, method = "POST") =>
     handleOAuth(
@@ -576,17 +577,17 @@ const lazyBody = (total, chunk = 4096) => {
   return { body, seen };
 };
 
-test("CIMD: тело в 8 МБ обрывается на 16 КБ, а не скачивается целиком", async () => {
+test("CIMD: an 8 MB body is cut at 16 KB, not fetched whole", async () => {
   const env = await setup();
   const { body, seen } = lazyBody(8 * 1024 * 1024);
   const r = await resolveClient(env, "https://big.example/c.json", {
     fetcher: async () => new Response(body, { status: 200 }),
   });
   assert.equal(r.error, "oauth.cimd_too_big");
-  assert.ok(seen.bytes <= 16_384 + 4096 * 2, `прочитано ${seen.bytes} байт`);
+  assert.ok(seen.bytes <= 16_384 + 4096 * 2, `${seen.bytes} bytes read`);
 });
 
-test("CIMD: экран входа без «Разрешить» в базу не пишет — 250 чужих адресов дают 0 строк; после кода строка одна", async () => {
+test("CIMD: the login screen writes nothing to the database without Allow — 250 foreign addresses give 0 rows; after the code there is one row", async () => {
   const env = await setup();
   const fetcher = async (url) =>
     new Response(
@@ -625,17 +626,17 @@ test("CIMD: экран входа без «Разрешить» в базу не
     },
     {
       fetcher: async () => {
-        throw new Error("из кэша");
+        throw new Error("from the cache");
       },
     },
   );
   assert.equal(t.status, 200, JSON.stringify(t.body));
 });
 
-test("CIMD: свой домен не скачивается, статус чужого адреса в отказе не называется", async () => {
+test("CIMD: our own domain is not fetched, a foreign address's status is not named in the refusal", async () => {
   const env = await setup();
   const never = async () => {
-    throw new Error("не должен скачиваться");
+    throw new Error("must not be fetched");
   };
   for (const own of ["https://daetotyoma.com/c.json", "https://go.daetotyoma.com/c.json", "https://DaEtoTyoma.com/x"])
     assert.ok((await resolveClient(env, own, { fetcher: never })).error, own);
@@ -650,19 +651,20 @@ const pwOf = async (env, id) =>
   (await env.DB.prepare("SELECT pw FROM oauth_grants WHERE id = ?1").bind(id).first())?.pw;
 const legacyPw = async (password) => tokenHash(`oauth:${password}`);
 
-test("отпечаток владельца: по эпохе пароля и id подключения — у двух входов разный и не равен несолёному SHA-256", async () => {
+test("owner fingerprint: by the password epoch and the grant id — differs for two logins and is not the unsalted SHA-256", async () => {
   const env = await setup();
   await login(env);
   await login(env);
   const rows = (await env.DB.prepare("SELECT id, pw FROM oauth_grants WHERE principal = 'admin'").all()).results;
   assert.equal(rows.length, 2);
   for (const r of rows) assert.match(r.pw, /^p2:[0-9a-f]{64}$/, r.id);
-  assert.notEqual(rows[0].pw, rows[1].pw, "соль — id подключения");
+  assert.notEqual(rows[0].pw, rows[1].pw, "the salt is the grant id");
   const epoch = await ownerEpoch(env.DASHBOARD_PASSWORD);
   assert.match(epoch, /^[0-9a-f]{64}$/);
-  for (const r of rows) assert.equal(r.pw, await epochPw(epoch, r.id), "эпоха воркера и сайта выводится одинаково");
+  for (const r of rows)
+    assert.equal(r.pw, await epochPw(epoch, r.id), "the worker's and the site's epochs are derived the same way");
   const legacy = await legacyPw(env.DASHBOARD_PASSWORD);
-  assert.ok(!rows.some((r) => r.pw.includes(legacy)), "несолёного SHA-256 нет");
+  assert.ok(!rows.some((r) => r.pw.includes(legacy)), "no unsalted SHA-256");
   assert.equal(
     (
       await env.DB.prepare(
@@ -670,11 +672,11 @@ test("отпечаток владельца: по эпохе пароля и id 
       ).first()
     ).n,
     0,
-    "у ролей отпечатка нет",
+    "roles have no fingerprint",
   );
 });
 
-test("отпечаток старого вида: живое подключение не гаснет, а переписывается солёным; при другом пароле — гаснет", async () => {
+test("old-style fingerprint: a live grant is not revoked but rewritten salted; with another password it is revoked", async () => {
   const env = await setup();
   const now = Date.now();
   const a = await login(env, { now });
@@ -685,22 +687,22 @@ test("отпечаток старого вида: живое подключен�
   assert.equal(
     (await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status,
     200,
-    "старый отпечаток с верным паролем пускает",
+    "an old fingerprint with the right password lets in",
   );
-  assert.match(await pwOf(env, ga), /^p2:/, "и сразу переписан отпечатком эпохи");
-  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, "после пересчёта пускает");
+  assert.match(await pwOf(env, ga), /^p2:/, "and is rewritten with the epoch fingerprint at once");
+  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200, "lets in after the rewrite");
   await env.DB.prepare("UPDATE oauth_grants SET pw = ?1 WHERE id = ?2")
     .bind(await legacyPw("pw-0"), ga)
     .run();
   assert.deepEqual(
     (await whoisAccess(env, a.t.access_token, RESOURCE, { now })).body,
     { error: "revoked" },
-    "отпечаток старого пароля гасит",
+    "an old password's fingerprint revokes",
   );
-  assert.equal(await pwOf(env, ga), null, "у погашенного отпечаток стёрт");
+  assert.equal(await pwOf(env, ga), null, "a revoked grant's fingerprint is erased");
 });
 
-test("уборка переписывает отпечатки старого вида у неиспользуемых входов владельца и стирает их у погашенных", async () => {
+test("cleanup rewrites old-style fingerprints of unused owner logins and erases them from revoked ones", async () => {
   const env = await setup();
   const now = Date.now();
   await login(env, { now });
@@ -718,9 +720,9 @@ test("уборка переписывает отпечатки старого в
   const rows = Object.fromEntries(
     (await env.DB.prepare("SELECT id, pw, revoked_at FROM oauth_grants").all()).results.map((r) => [r.id, r]),
   );
-  assert.match(rows[ids[0]].pw, /^p2:/, "живой с верным паролем — переписан");
-  assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], "со старым паролем — погашен");
-  assert.equal(rows[ids[2]].pw, null, "у погашенного — стёрт");
+  assert.match(rows[ids[0]].pw, /^p2:/, "live with the right password: rewritten");
+  assert.deepEqual([rows[ids[1]].pw, Boolean(rows[ids[1]].revoked_at)], [null, true], "with an old password: revoked");
+  assert.equal(rows[ids[2]].pw, null, "revoked: erased");
   assert.equal(
     (await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_grants WHERE pw IS NOT NULL AND pw NOT LIKE 'p2:%'").first())
       .n,
@@ -728,7 +730,7 @@ test("уборка переписывает отпечатки старого в
   );
 });
 
-test("эпоха владельца: воркер без пароля сверяет вход по эпохе от сайта; другая эпоха гасит, без эпохи — отказ без гашения", async () => {
+test("owner epoch: a worker without the password checks a login by the epoch from the site; another epoch revokes, no epoch refuses without revoking", async () => {
   const env = await setup();
   const now = Date.now();
   const a = await login(env, { now });
@@ -736,22 +738,26 @@ test("эпоха владельца: воркер без пароля сверя
   const epoch = await ownerEpoch("pw-1");
   // the password left the worker: the check is only by the epoch the site sent
   delete env.DASHBOARD_PASSWORD;
-  assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status, 200, "эпоха сайта пускает");
-  const blind = await whoisAccess(env, a.t.access_token, RESOURCE, { now });
-  assert.equal(blind.status, 401, "без эпохи сверить нечем — отказ");
-  assert.match(await pwOf(env, id), /^p2:/, "но подключение не погашено и отпечаток на месте");
   assert.equal(
     (await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status,
     200,
-    "с эпохой снова пускает",
+    "the site's epoch lets in",
+  );
+  const blind = await whoisAccess(env, a.t.access_token, RESOURCE, { now });
+  assert.equal(blind.status, 401, "without an epoch there is nothing to check: refused");
+  assert.match(await pwOf(env, id), /^p2:/, "but the grant is not revoked and the fingerprint is in place");
+  assert.equal(
+    (await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status,
+    200,
+    "with the epoch it lets in again",
   );
   // the password changed on the site — another epoch: the connection dies
   const changed = await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch: await ownerEpoch("pw-2") });
   assert.deepEqual(changed.body, { error: "revoked" });
-  assert.equal(await pwOf(env, id), null, "у погашенного отпечаток стёрт");
+  assert.equal(await pwOf(env, id), null, "a revoked grant's fingerprint is erased");
 });
 
-test("эпоха владельца: строка прежнего вида (p1) переписывается отпечатком эпохи, пока у воркера есть пароль", async () => {
+test("owner epoch: an old-style row (p1) is rewritten with the epoch fingerprint while the worker has the password", async () => {
   const env = await setup();
   const now = Date.now();
   const a = await login(env, { now });
@@ -761,18 +767,22 @@ test("эпоха владельца: строка прежнего вида (p1)
     .run();
   assert.match(await pwOf(env, id), /^p1:/);
   assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200);
-  assert.equal(await pwOf(env, id), await epochPw(await ownerEpoch("pw-1"), id), "переписана отпечатком эпохи");
+  assert.equal(
+    await pwOf(env, id),
+    await epochPw(await ownerEpoch("pw-1"), id),
+    "rewritten with the epoch fingerprint",
+  );
   // cleanup leaves such rows alone: without an epoch and a password there is nothing to check against, and they must not be killed
   delete env.DASHBOARD_PASSWORD;
   await purgeOAuth(env, { now });
-  assert.match(await pwOf(env, id), /^p2:/, "уборка без пароля отпечаток эпохи не гасит");
+  assert.match(await pwOf(env, id), /^p2:/, "cleanup without the password does not revoke the epoch fingerprint");
   assert.equal((await listGrants(env)).length, 1);
 });
 
-test("эпоха владельца: заголовок от сайта доходит до сверки и до нового входа (HTTP)", async () => {
+test("owner epoch: the header from the site reaches the check and the new login (HTTP)", async () => {
   const { OWNER_EPOCH_HEADER, epochOf, epochHeaders } = await import("../shared/oauth.mjs");
-  assert.equal(epochOf("zz"), "", "не 64 hex — эпохи нет");
-  assert.deepEqual(await epochHeaders(""), {}, "без пароля заголовка нет");
+  assert.equal(epochOf("zz"), "", "not 64 hex: no epoch");
+  assert.deepEqual(await epochHeaders(""), {}, "no header without the password");
   const headers = await epochHeaders("pw-1");
   assert.equal(headers[OWNER_EPOCH_HEADER], await ownerEpoch("pw-1"));
   const env = await setup();
@@ -790,12 +800,12 @@ test("эпоха владельца: заголовок от сайта дохо
       new URL("https://go.daetotyoma.com/api/oauth/whois"),
       ["api", "oauth", "whois"],
     );
-  assert.equal((await ask(headers)).status, 200, "с заголовком эпохи — владелец");
-  assert.equal((await ask({})).status, 401, "без заголовка — отказ");
-  assert.equal((await ask(headers)).status, 200, "и подключение при этом живо");
+  assert.equal((await ask(headers)).status, 200, "with the epoch header: the owner");
+  assert.equal((await ask({})).status, 401, "without the header: refused");
+  assert.equal((await ask(headers)).status, 200, "and the grant stays live");
 });
 
-test("роль, ставшая человеком, теряет вход OAuth: whois — revoked, refresh — отказ", async () => {
+test("a role turned human loses its OAuth login: whois is revoked, refresh is refused", async () => {
   const env = await setup();
   const now = Date.now();
   const lead = await login(env, { principal: "site-lead", now });

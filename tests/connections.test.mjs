@@ -12,7 +12,7 @@ import {
   CONN_RULES,
 } from "../shared/connections.mjs";
 import { checkConnections } from "../workers/go/src/connections.mjs";
-import { spoken } from "../shared/phrases/refusals.mjs";
+import { spoken, refusalPhrase } from "../shared/phrases/refusals.mjs";
 import { BOARD_SCHEMA, BOARD_EXTRA, listNotes } from "../workers/go/src/board.mjs";
 
 const H = 3_600_000,
@@ -23,7 +23,7 @@ const net = (id) => CONNECTIONS.find((n) => n.id === id);
 const okStatus = (extra = {}) => ({ ok: true, at: iso(NOW - 9 * H), source: "daily", items: 10, ...extra });
 const tok = (reloginInDays) => ({ relogin_by: iso(NOW + reloginInDays * D), never: false });
 
-test("tokenDates: только даты, срок входа по сети, сам токен не уходит", () => {
+test("tokenDates: dates only, login expiry per network, the token itself does not leave", () => {
   const t = {
     access_token: "секрет",
     refresh_token: "секрет2",
@@ -43,19 +43,19 @@ test("tokenDates: только даты, срок входа по сети, са
   assert.equal(
     tokenDates("pinterest", { ...t, refresh_expires_at: null }).relogin_by,
     null,
-    "Pinterest без срока refresh — срок неизвестен",
+    "Pinterest without a refresh expiry: expiry unknown",
   );
-  assert.equal(tokenDates("instagram", t).relogin_by, iso(NOW + D), "Instagram — срок самого долгого токена");
+  assert.equal(tokenDates("instagram", t).relogin_by, iso(NOW + D), "Instagram: the expiry of the longest-lived token");
   assert.equal(
     tokenDates("instagram", { access_token: "x", expires_at: null }).never,
     true,
-    "системный токен не истекает",
+    "a system token does not expire",
   );
-  assert.equal(tokenDates("youtube", t).relogin_by, null, "YouTube: срок refresh Google не отдаёт");
+  assert.equal(tokenDates("youtube", t).relogin_by, null, "YouTube: Google does not give the refresh expiry");
   assert.equal(tokenDates("tiktok", null), null);
 });
 
-test("состояния: ok, soon, expired, failing, off, planned", () => {
+test("states: ok, soon, expired, failing, off, planned", () => {
   assert.equal(connectionRow(net("tiktok"), okStatus({ token: tok(200) }), [], NOW).state, "ok");
   const soon = connectionRow(net("tiktok"), okStatus({ token: tok(5) }), [], NOW);
   assert.equal(soon.state, "soon");
@@ -74,7 +74,7 @@ test("состояния: ok, soon, expired, failing, off, planned", () => {
   assert.equal(
     connectionRow(net("instagram"), okStatus({ at: iso(NOW - (CONN_RULES.staleHours + 1) * H) }), [], NOW).state,
     "failing",
-    "синхронизаций не было 48 ч",
+    "no syncs for 48 h",
   );
   const off = connectionRow(net("youtube"), { ok: false, error: "Не подключено: откройте /login/youtube" }, [], NOW);
   assert.equal(off.state, "off");
@@ -84,21 +84,21 @@ test("состояния: ok, soon, expired, failing, off, planned", () => {
   assert.equal(planned.alert, null);
 });
 
-test("срок неизвестен и «не истекает» — не выдумываем дату", () => {
+test("unknown expiry and never-expires: no made-up date", () => {
   const yt = connectionRow(net("youtube"), okStatus({ token: { relogin_by: null, never: false } }), [], NOW);
   assert.equal(yt.state, "ok");
   assert.equal(yt.relogin_by, null);
   // the rule says the reason with a code; the edge (spoken) puts the phrase in, the code stays alongside
   assert.deepEqual(yt.reason, { error: "connections.reason_term_unknown", params: {} });
-  assert.equal(spoken(yt).reason, "срок неизвестен");
+  assert.equal(spoken(yt).reason, refusalPhrase("connections.reason_term_unknown"));
   assert.equal(spoken(yt).reason_code, "connections.reason_term_unknown");
   assert.equal(
     spoken(connectionRow(net("instagram"), okStatus({ token: { relogin_by: null, never: true } }), [], NOW)).reason,
-    "токен не истекает",
+    refusalPhrase("connections.reason_never_expires"),
   );
 });
 
-test("сбой синхронизации: задача только после суток без удачной и только сети со входом", () => {
+test("sync failure: a task only after a day without a successful sync and only for networks with a login", () => {
   const events = [
     { platform: "tiktok", ok: false, at: iso(NOW - H) },
     { platform: "tiktok", ok: true, at: iso(NOW - 5 * H) },
@@ -106,20 +106,16 @@ test("сбой синхронизации: задача только после 
   const fresh = connectionRow(net("tiktok"), okStatus({ ok: false, error: "x", at: iso(NOW - H) }), events, NOW);
   assert.equal(fresh.state, "failing");
   assert.equal(fresh.last_ok_at, iso(NOW - 5 * H));
-  assert.equal(fresh.alert, null, "один сбой после удачной синхронизации 5 ч назад — только красная строка");
+  assert.equal(fresh.alert, null, "one failure after a successful sync 5 h ago: only a red row");
   const old = [{ platform: "tiktok", ok: true, at: iso(NOW - 30 * H) }];
   const broken = connectionRow(net("tiktok"), okStatus({ ok: false, error: "x", at: iso(NOW - H) }), old, NOW);
-  assert.equal(
-    broken.alert.ref,
-    `connections:tiktok:sync:${iso(NOW - 30 * H)}`,
-    "ref держится, пока нет удачной синхронизации",
-  );
+  assert.equal(broken.alert.ref, `connections:tiktok:sync:${iso(NOW - 30 * H)}`, "ref holds until a successful sync");
   const tg = connectionRow(net("telegram"), okStatus({ ok: false, error: "x" }), [], NOW);
   assert.equal(tg.state, "failing");
-  assert.equal(tg.alert, null, "Telegram без входа: Тёме нечего сделать за пять минут");
+  assert.equal(tg.alert, null, "Telegram has no login: nothing for Tyoma to do in five minutes");
 });
 
-test("lastOkAt: удачный статус главнее журнала, журнал — новые сверху", () => {
+test("lastOkAt: a successful status beats the log, the log is newest first", () => {
   assert.equal(lastOkAt("x", { ok: true, at: "A" }, [{ platform: "x", ok: true, at: "B" }]), "A");
   assert.equal(
     lastOkAt("x", { ok: false, at: "A" }, [
@@ -131,7 +127,7 @@ test("lastOkAt: удачный статус главнее журнала, жу�
   assert.equal(lastOkAt("x", { ok: false }, []), null);
 });
 
-test("модель: все сети, воркер не ответил — всё «не подключено» без дат", () => {
+test("model: all networks; the worker did not answer, so everything is not connected, without dates", () => {
   const m = connectionsModel(
     { tiktok: okStatus({ token: tok(100) }), instagram: okStatus({ token: { relogin_by: null, never: true } }) },
     null,
@@ -139,11 +135,15 @@ test("модель: все сети, воркер не ответил — всё
   );
   assert.equal(m.rows.length, CONNECTIONS.length);
   assert.equal(m.known_deadline, 2);
-  assert.equal(m.counts.planned, 5, "не подключали: Threads, X, Snapchat, Bluesky, Google Диск — справочник сетей");
+  assert.equal(
+    m.counts.planned,
+    5,
+    "never connected: Threads, X, Snapchat, Bluesky, Google Drive — the network directory",
+  );
   assert.equal(connectionsModel(null, null, NOW).worker_alive, false);
 });
 
-test("текст задачи Тёме: адрес входа и проверка", () => {
+test("the text of Tyoma's task: the login address and the check", () => {
   const row = connectionRow(net("tiktok"), okStatus({ token: tok(3) }), [], NOW);
   const { text, expect } = alertTask(spoken(row), "https://s/login/tiktok", "https://p/");
   for (const s of ["TikTok", "https://s/login/tiktok", "https://p/", "3 дн."]) assert.ok(text.includes(s), s);
@@ -171,8 +171,8 @@ function d1() {
 }
 
 test(
-  "крон go: задача Тёме одна на сбой, с номером и уровнем",
-  { skip: sqlite ? false : "нет node:sqlite" },
+  "go cron: one task for Tyoma per failure, with a number and a level",
+  { skip: sqlite ? false : "no node:sqlite" },
   async () => {
     const env = { DB: d1() };
     for (const s of BOARD_SCHEMA) await env.DB.prepare(s).run();
@@ -187,8 +187,8 @@ test(
     const fetchFn = async (url) =>
       new Response(JSON.stringify(url.includes("/status") ? status : { events: [] }), { status: 200 });
     const first = await checkConnections(env, { fetchFn, now: NOW });
-    assert.equal(first.length, 2, "TikTok скоро, Pinterest истёк; Telegram — без задачи");
-    assert.deepEqual(await checkConnections(env, { fetchFn, now: NOW + H }), [], "повтор крона — без дублей");
+    assert.equal(first.length, 2, "TikTok soon, Pinterest expired; Telegram without a task");
+    assert.deepEqual(await checkConnections(env, { fetchFn, now: NOW + H }), [], "a repeated cron makes no duplicates");
     const list = await listNotes(env, new URLSearchParams({ board: "admin", tag: "подключения" }));
     assert.equal(list.notes.length, 2);
     const byNet = Object.fromEntries(list.notes.map((n) => [n.tags.find((t) => t !== "подключения"), n]));
@@ -204,7 +204,7 @@ test(
   },
 );
 
-test("крон go: /status не ответил — ни задачи, ни исключения", async () => {
+test("go cron: /status did not answer — no task, no exception", async () => {
   const orig = console.error,
     logged = [];
   console.error = (...a) => logged.push(a.join(" "));
@@ -212,7 +212,7 @@ test("крон go: /status не ответил — ни задачи, ни ис�
     const env = {
       DB: {
         prepare: () => {
-          throw new Error("в базу не ходим");
+          throw new Error("no database access");
         },
       },
     };
