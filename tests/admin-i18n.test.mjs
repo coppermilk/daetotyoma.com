@@ -33,6 +33,17 @@ import {
 } from "../shared/pseudo.mjs";
 import { REFUSALS, refusalPhrase } from "../shared/phrases/refusals.mjs";
 import { SECTIONS, PAGES, SUBPAGES, SUBPAGE_NAMES, navName } from "../functions/_lib/nav.mjs";
+import {
+  COMMANDS,
+  COMMAND_WORDS,
+  MCP_WORDS,
+  RESOURCES,
+  LIVE_RESOURCES,
+  PROMPTS,
+  SIGNS,
+  fieldKey,
+  fieldHint,
+} from "../functions/_lib/commands.mjs";
 import { when, fmtN } from "../functions/_lib/html.mjs";
 import { keysOfObject } from "./setup/source.mjs";
 import { adminFiles, russianLines, codeWords } from "../scripts/lib/admin-i18n.mjs";
@@ -99,8 +110,26 @@ test("каждый t() в коде админки — ключ каталога,
   assert.ok(calls > 20, `вызовов t() найдено ${calls}`);
 });
 
-// Areas whose keys the code builds from an id (nav: `nav.${id}`): their keys are checked against the ids, not the code.
-const BY_ID = { nav: () => [...SECTIONS.map((s) => s.id), ...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)] };
+// Areas whose keys the code builds from an id (nav: `nav.${id}`; commands: `commands.${name}.${word}`; registryMcp:
+// `registryMcp.resource.${name}.${word}`, `registryMcp.prompt.${name}.${word}`): their keys are checked against the ids, not
+// the code.
+// A word of a command comes from the catalog through a getter of the registry; a command that still writes its words in its own
+// file (commands/channel.mjs, until they move) keeps plain fields, and its field hints stay in the schema with them.
+const fromCatalog = (c, word) => !!Object.getOwnPropertyDescriptor(c, word)?.get;
+const moved = () => COMMANDS.filter((c) => COMMAND_WORDS.every((word) => fromCatalog(c, word)));
+
+const BY_ID = {
+  nav: () => [...SECTIONS.map((s) => s.id), ...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)],
+  commands: () =>
+    COMMANDS.flatMap((c) => COMMAND_WORDS.filter((word) => fromCatalog(c, word)).map((word) => `${c.name}.${word}`)),
+  registryMcp: () => [
+    ...[...RESOURCES, ...LIVE_RESOURCES].flatMap((r) => MCP_WORDS.map((word) => `resource.${r.name}.${word}`)),
+    ...PROMPTS.flatMap((p) => [
+      ...MCP_WORDS.map((word) => `prompt.${p.name}.${word}`),
+      ...(p.arguments || []).map((a) => `prompt.${p.name}.arg.${a.name}`),
+    ]),
+  ],
+};
 
 test("каждая фраза каталога кому-то нужна: ключ назван в коде (или это id из карты админки)", () => {
   const code = speakers().map(read).join("\n");
@@ -114,6 +143,59 @@ test("каждая фраза каталога кому-то нужна: клю�
     [...new Set(BY_ID.nav())].sort(),
     "nav: по ключу на раздел и страницу",
   );
+  assert.deepEqual(
+    Object.keys(ADMIN.ru.commands).sort(),
+    [...new Set(BY_ID.commands())].sort(),
+    "commands: название, короткое и полное описание у каждой команды реестра, и ничего сверх",
+  );
+  assert.deepEqual(
+    Object.keys(ADMIN.ru.registryMcp).sort(),
+    [...new Set(BY_ID.registryMcp())].sort(),
+    "registryMcp: название и описание у каждого ресурса и промпта MCP, описание у аргумента промпта, и ничего сверх",
+  );
+});
+
+test("слова реестра — из каталогов: команда, подсказки её полей, на языке запроса", () => {
+  assert.ok(moved().length > 70, `команд со словами из каталога: ${moved().length}`);
+  // a placeholder of a command's phrase is a sign or a value the command gives in `fill`, nothing else
+  for (const c of moved())
+    for (const word of COMMAND_WORDS) {
+      const own = placeholders(ADMIN.ru.commands[`${c.name}.${word}`]).filter((n) => !Object.hasOwn(SIGNS, n));
+      assert.deepEqual(
+        own,
+        Object.keys(c.fill?.[word] || {}).sort(),
+        `commands.${c.name}.${word}: подстановки — из fill`,
+      );
+    }
+  // every hint a schema carries is a phrase of `fields`, and every phrase is the hint of some field; one text — one key
+  const used = new Set();
+  const walkSchema = (name, s) => {
+    if (!s || typeof s !== "object") return;
+    if (s.description) {
+      const found = fieldKey(s.description);
+      assert.ok(found, `${name}: подсказка «${s.description}» — не фраза каталога fields`);
+      used.add(found.key);
+    }
+    for (const v of Object.values(s.properties || {})) walkSchema(name, v);
+    walkSchema(name, s.items);
+  };
+  for (const c of moved()) walkSchema(c.name, c.input);
+  assert.deepEqual([...used].sort(), Object.keys(ADMIN.ru.fields).sort(), "fields: у каждой фразы есть поле");
+  const texts = Object.values(ADMIN.ru.fields);
+  assert.equal(new Set(texts).size, texts.length, "fields: одна подсказка — один ключ");
+  // the language of the request: the words of a command and the hint of its field
+  const plan = COMMANDS.find((c) => c.name === "content_plan_set");
+  const { title: field, weeks } = plan.input.properties;
+  assert.equal(plan.title, "Править контент-план");
+  assert.equal(fieldHint(field.description), field.description);
+  assert.equal(fieldHint(weeks.description), weeks.description, "знаки фразы возвращаются как были");
+  inLocale(PSEUDO, () => {
+    assert.equal(plan.title, "[Právítʹ kóńtéńt-pláń]");
+    assert.match(plan.description, /^\[.*content_plan.*\]$/s);
+    assert.equal(fieldHint(field.description), "[Ńádpísʹ vvérkhú lístá, dó 60 zńákóv]");
+    assert.match(RESOURCES.find((r) => r.name === "admin").title, /^\[.+\]$/, "ресурс MCP — тоже из каталога");
+  });
+  assert.equal(plan.title, "Править контент-план", "после страницы на псевдоязыке — снова по-русски");
 });
 
 test("названия разделов и страниц — из каталога, на языке запроса", () => {
