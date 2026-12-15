@@ -6,7 +6,7 @@ import { migratedEnv } from "./setup/d1.mjs";
 import { behaviorStats } from "../workers/go/src/behavior.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const base = { os: "Android", lang: "ru", screen: "360x804@3", city: "Berlin", browser: "Chrome 151", bot: 0, own: 0 };
 
 function seed(env, visitor, fields, withMail = false) {
@@ -50,7 +50,7 @@ function seed(env, visitor, fields, withMail = false) {
     );
 }
 
-test("люди делятся на извне, своих, проверки и роботов без пересечений", { skip }, async () => {
+test("people split into outside, own, checks and robots without overlap", { skip }, async () => {
   const env = await migratedEnv();
   globalThis.fetch = async () => new Response("", { status: 404 });
   seed(env, "outside", {}, true);
@@ -67,10 +67,14 @@ test("люди делятся на извне, своих, проверки и �
   assert.deepEqual(b.checks, { visitors: 1, views: 1, clicks: 0 });
   assert.deepEqual(b.robots, { visitors: 2, views: 2, clicks: 0 });
   assert.deepEqual(b.everyone, { visitors: 7, views: 7, clicks: 1 });
-  assert.equal(b.goals.find((g) => g.key === "contact").conversion, 0.5, "знаменатель конверсии — только «извне»");
+  assert.equal(
+    b.goals.find((g) => g.key === "contact").conversion,
+    0.5,
+    "the conversion denominator is only «outside»",
+  );
 });
 
-test("строка без города, языка и экрана не пропадает из «извне»", { skip }, async () => {
+test("a row without city, language and screen does not drop out of «outside»", { skip }, async () => {
   const env = await migratedEnv();
   globalThis.fetch = async () => new Response("", { status: 404 });
   seed(env, "bare", { os: null, lang: null, screen: null, city: null, browser: null });

@@ -12,8 +12,8 @@ const BODY = {
 };
 const check = (body) => validateMessage({ body }, "minion2-nas", "tg-drafts");
 
-test("вход tg-drafts: ключ машины, в базу — msg_id, at, text, media, grouped_id; лишние поля (автор, файл) отбрасываются", () => {
-  assert.equal(INBOX_KINDS["tg-drafts"].sender, undefined, "пишет NAS ключом машины");
+test("tg-drafts inbox: the machine key; msg_id, at, text, media, grouped_id go into the database; extra fields (author, file) are dropped", () => {
+  assert.equal(INBOX_KINDS["tg-drafts"].sender, undefined, "the NAS writes with the machine key");
   const r = check({ ...BODY, messages: [{ ...MSG, from: "кто-то", file: "x.jpg" }] });
   assert.equal(r.ok, true);
   assert.deepEqual(JSON.parse(r.message.body), {
@@ -23,10 +23,10 @@ test("вход tg-drafts: ключ машины, в базу — msg_id, at, tex
       { msg_id: 41, at: "2026-12-11T10:00:00.000Z", text: "кринж про соседей", media: true, grouped_id: null },
     ],
   });
-  assert.equal(check({ ...BODY, messages: [] }).ok, true, "пустой канал — не ошибка");
+  assert.equal(check({ ...BODY, messages: [] }).ok, true, "an empty channel is not an error");
 });
 
-test("вход tg-drafts: пределы и мусор — 400 с причиной", () => {
+test("tg-drafts inbox: limits and garbage — 400 with a reason", () => {
   const many = (n) => Array.from({ length: n }, (_, i) => ({ ...MSG, msg_id: i + 1 }));
   assert.equal(check({ ...BODY, messages: many(TG_DRAFTS_MAX) }).ok, true);
   // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
@@ -45,7 +45,11 @@ test("вход tg-drafts: пределы и мусор — 400 с причино
   assert.deepEqual(refused([{ ...MSG, media: "да" }]), ["inbox.message_media_invalid", { at }]);
   assert.deepEqual(refused([{ ...MSG, grouped_id: "abc" }]), ["inbox.message_group_invalid", { at }]);
   assert.deepEqual(refused([{ ...MSG, text: "  ", media: false }]), ["inbox.message_empty", { at }]);
-  assert.equal(validateMessage({ body: BODY }, "ifttt", "tg-drafts", "ifttt").status, 422, "ключ IFTTT не подходит");
+  assert.equal(
+    validateMessage({ body: BODY }, "ifttt", "tg-drafts", "ifttt").status,
+    422,
+    "the IFTTT key does not fit",
+  );
 });
 
 const inbox = (history) => ({
@@ -53,13 +57,13 @@ const inbox = (history) => ({
     if (path === "/api/inbox/tg-drafts?limit=1") return { ok: true, status: 200, data: { history } };
     if (path === "/api/tg-posts")
       return { ok: true, status: 200, data: { drafts: [{ draft: { msg_id: 41 } }], decided: [] } };
-    throw new Error(`лишний вызов ${path}`);
+    throw new Error(`unexpected call ${path}`);
   },
   role: { id: "audience-head", name: "a", kind: "lead" },
 });
 const stored = () => ({ body: JSON.parse(check(BODY).message.body), received_at: "2026-12-11T10:06:00.000Z" });
 
-test("tg_drafts: сообщения как пришли, used — какие msg_id уже взяты постами; пока не приходило — причина", async () => {
+test("tg_drafts: messages as they came, used — which msg_id posts already took; nothing came yet — a reason", async () => {
   const r = await command("tg_drafts").run(inbox([stored()]), {});
   assert.equal(r.ok, true);
   assert.deepEqual(
@@ -70,18 +74,18 @@ test("tg_drafts: сообщения как пришли, used — какие msg
     ],
   );
   assert.match(command("tg_drafts").summary(r.data), /Сообщений в @draft_tg: 2, с медиа 2, уже в постах 1/);
-  assert.match((await command("tg_drafts").run(inbox([]), {})).error, /ещё не приходили/);
+  assert.equal((await command("tg_drafts").run(inbox([]), {})).code, "tg_drafts_missing");
 });
 
-test("post_own: draft_msg_id должен быть в последнем файле @draft_tg и с медиа — иначе отказ до записи", async () => {
+test("post_own: draft_msg_id must be in the last @draft_tg file and have media — otherwise refused before the write", async () => {
   const run = (history, id) =>
     command("post_own").run(inbox(history), {
       text: "пост",
       basis: "основание длиннее двадцати знаков",
       draft_msg_id: id,
     });
-  assert.match((await run([stored()], 999)).error, /нет в последнем файле/);
+  assert.equal((await run([stored()], 999)).code, "draft_msg_missing");
   const noMedia = { body: { ...stored().body, messages: [{ ...MSG, media: false }] }, received_at: "x" };
-  assert.match((await run([noMedia], 41)).error, /нет фото или файла/);
-  assert.match((await run([], 41)).error, /ещё не приходили/);
+  assert.equal((await run([noMedia], 41)).code, "draft_msg_no_media");
+  assert.equal((await run([], 41)).code, "tg_drafts_missing");
 });

@@ -9,9 +9,10 @@ import { roleRuns, runEvents, RUNS_MAX } from "../workers/go/src/runs.mjs";
 import { teamTime } from "../workers/go/src/timesheet.mjs";
 import { roleBody, runsByDay } from "../functions/_lib/role.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
@@ -73,7 +74,7 @@ const note = async (env, actor, at) => {
   return r.body.note.id;
 };
 
-test("события запуска — из строки журнала; без них — главное событие строки", () => {
+test("run events come from the log line; without them — the line's main event", () => {
   assert.deepEqual(runEvents({ detail: "разбужена: task_assigned #905, reply #1002, deferred" }), [
     { event: "task_assigned", id: 905 },
     { event: "reply", id: 1002 },
@@ -89,7 +90,7 @@ test("события запуска — из строки журнала; без
 });
 
 test(
-  "запуски роли: действия до следующего запуска, пустой и двойной запуск, неделя совпадает с табелем",
+  "role runs: actions until the next run, an empty and a double run, the week matches the timesheet",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -115,15 +116,15 @@ test(
     assert.deepEqual(
       r.runs.map((x) => x.actions),
       [1, 0, 2],
-      "новые сверху",
+      "newest first",
     );
     assert.equal(r.runs[0].double, true);
-    assert.equal(r.runs[2].events[0].no, undefined, "у заметки без номера — только id");
+    assert.equal(r.runs[2].events[0].no, undefined, "a note without a number has only the id");
     assert.equal(r.last_run_at, new Date(t3).toISOString());
     const tt = (await teamTime(env, 7, now)).roles.find((x) => x.id === "site-lead");
-    assert.equal(tt.woken, r.week.runs, "запусков — как в табеле");
-    assert.equal(tt.total, r.week.actions, "действий — как в табеле");
-    assert.ok(!r.hire?.by_agent, "нанял не агент");
+    assert.equal(tt.woken, r.week.runs, "runs as in the timesheet");
+    assert.equal(tt.total, r.week.actions, "actions as in the timesheet");
+    assert.ok(!r.hire?.by_agent, "not hired by an agent");
     await env.DB.prepare(
       "UPDATE team_roles SET hired_by = 'strateg', hired_at = '2026-11-27T12:00:00.000Z', hire_note = 942 WHERE id = 'site-lead'",
     ).run();
@@ -137,13 +138,13 @@ test(
         note: 942,
         check_at: "2026-12-11T12:00:00.000Z",
       },
-      "найм агентом: обоснование и проверка через 14 дней",
+      "hired by an agent: the reason and a check in 14 days",
     );
-    assert.ok(POLICY.runningMs > 2 * MIN, "двойной — ближе окна «сессия ещё идёт»");
+    assert.ok(POLICY.runningMs > 2 * MIN, "double means closer than the «session still running» window");
   },
 );
 
-test("не больше 10 запусков, остальное — числом; HTTP: GET /api/wake/runs", { skip }, async () => {
+test("at most 10 runs, the rest as a number; HTTP: GET /api/wake/runs", { skip }, async () => {
   const env = await freshEnv();
   const now = Date.now();
   for (let i = 0; i < RUNS_MAX + 3; i++) await wake(env, "strateg", now - (i + 1) * 61 * MIN, "разбужена: reply #662");
@@ -158,7 +159,7 @@ test("не больше 10 запусков, остальное — числом
   assert.equal((await handleWake(new Request(bad), env, bad, bad.pathname.split("/").filter(Boolean))).status, 400);
 });
 
-test("команда runs: роль видит свои запуски, чужие — только Тёма", async () => {
+test("the runs command: a role sees its own runs, others' only Tyoma", async () => {
   const cmd = COMMANDS.find((c) => c.name === "runs");
   const callGo = async (path) => ({
     ok: true,
@@ -178,7 +179,7 @@ test("команда runs: роль видит свои запуски, чужи
   );
 });
 
-test("страница роли: памятка (не обновлена), запуски по дням, полоса цифр, следующий запуск с размером, найм агентом; текст экранирован", () => {
+test("role page: memo (not updated), runs by day, the number strip, the next run with its size, hired by an agent; text escaped", () => {
   const at = (m) => new Date(Date.UTC(2026, 10, 27, 12, m)).toISOString();
   const roles = [
     { id: "admin", name: "Тёма", kind: "owner", state: "active" },
@@ -219,20 +220,20 @@ test("страница роли: памятка (не обновлена), за�
       now: Date.parse(at(40)),
     });
   const html = card(work);
-  for (const h of ["Памятка роли", "Запуски по дням", "Что роль увидит в следующем запуске", "Найм агентом"])
+  for (const h of [t("role.memo"), t("role.runsByDay"), t("role.nextRun"), t("role.hireByAgent")])
     assert.ok(html.includes(h), h);
-  assert.ok(html.includes("не обновлена"), "памятка старше последнего запуска");
-  assert.ok(html.includes("жду &lt;b&gt;ответа&lt;/b&gt;") && !html.includes("<b>ответа"), "текст памятки экранирован");
-  assert.ok(html.includes("пустой запуск") && html.includes("3 действия") && html.includes("двойной"));
+  assert.ok(html.includes("не обновлена"), "the memo is older than the last run");
+  assert.ok(html.includes("жду &lt;b&gt;ответа&lt;/b&gt;") && !html.includes("<b>ответа"), "the memo text is escaped");
+  assert.ok(html.includes(t("role.emptyRun")) && html.includes("3 действия") && html.includes("двойной"));
   assert.ok(
     html.includes('href="/admin/team/board/task/151">№151') &&
       html.includes('href="/admin/dashboard/942">#942') &&
       !html.includes("/admin/dashboard/task/"),
-    "задача — страницей под доской, тред заметки без номера — на прежнем адресе",
+    "a task is a page under the board, the thread of a note without a number is at the old address",
   );
   assert.match(html, /получит в начале запуска: \d+,\d КБ/);
-  assert.ok(html.includes("11.12.2026"), "дата проверки метрики");
-  // runs grouped by day: «27.11.2026: 2 запуска, 1 пустой, 1 двойной», task numbers as chips
+  assert.ok(html.includes("11.12.2026"), "the metric check date");
+  // runs grouped by day: a date, the runs, empty and double ones; task numbers as chips
   assert.deepEqual(
     runsByDay(work.runs.runs).map((d) => [d.day, d.runs, d.empty, d.doubles, d.actions]),
     [["2026-11-27", 2, 1, 1, 3]],
@@ -243,12 +244,10 @@ test("страница роли: памятка (не обновлена), за�
     ) && html.includes('<a class="chip" href="/admin/team/board/task/214">№214</a>'),
   );
   // the number strip: runs and empty runs over 7 days, the last run
-  assert.ok(
-    html.includes('class="rp-strip"') && html.includes("запусков за 7 дней") && html.includes("последний пуск"),
-  );
+  assert.ok(html.includes('class="rp-strip"') && html.includes(t("role.runsWeek")) && html.includes(t("role.lastRun")));
   const fresh = card({ ...work, catchup: { ...work.catchup, memo: { ...work.catchup.memo, updated_at: at(35) } } });
-  assert.ok(!fresh.includes("не обновлена"), "обновлена после запуска — без пометки");
+  assert.ok(!fresh.includes("не обновлена"), "updated after the run — no mark");
   const byOwner = card({ ...work, runs: { ...work.runs, hire: { ...work.runs.hire, by: "admin", by_agent: false } } });
-  assert.ok(!byOwner.includes("Найм агентом"), "нанял Тёма — блока найма нет");
-  assert.ok(card(null).includes("Запуски не получены"), "не получили — сказано словами, страница не падает");
+  assert.ok(!byOwner.includes(t("role.hireByAgent")), "hired by Tyoma — no hiring block");
+  assert.ok(card(null).includes("Запуски не получены"), "not received — said in words, the page does not crash");
 });

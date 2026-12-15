@@ -25,7 +25,7 @@ const loader = (sets) => {
   };
 };
 
-test("makeHashCache: промах — одно перечитывание сразу, а не через 10 минут", async () => {
+test("makeHashCache: a miss gives one reread at once, not after 10 minutes", async () => {
   const c = clock(),
     l = loader([
       [["old1234", "A"]],
@@ -37,11 +37,11 @@ test("makeHashCache: промах — одно перечитывание сра
   const get = makeHashCache(l.load, c.now);
   assert.equal(await get("env", "old1234"), "A");
   c.tick(MISS_REFRESH_MS);
-  assert.equal(await get("env", "new5678"), "B", "свежий ролик находится через минуту, не через десять");
+  assert.equal(await get("env", "new5678"), "B", "a fresh video is found after a minute, not ten");
   assert.equal(l.calls.length, 2);
 });
 
-test("makeHashCache: второй промах в ту же минуту — без запроса", async () => {
+test("makeHashCache: a second miss within the same minute — no request", async () => {
   const c = clock(),
     l = loader([[["a234567", "A"]]]);
   const get = makeHashCache(l.load, c.now);
@@ -51,10 +51,10 @@ test("makeHashCache: второй промах в ту же минуту — б�
   assert.equal(l.calls.length, 2);
   c.tick(MISS_REFRESH_MS - 1);
   assert.equal(await get("env", "yyyyyyy"), null);
-  assert.equal(l.calls.length, 2, "сканер с выдуманными кодами не долбит social");
+  assert.equal(l.calls.length, 2, "a scanner with made-up codes does not hammer social");
 });
 
-test("makeHashCache: попадание не перечитывает до истечения 10 минут", async () => {
+test("makeHashCache: a hit does not reread until 10 minutes pass", async () => {
   const c = clock(),
     l = loader([[["a234567", "A"]]]);
   const get = makeHashCache(l.load, c.now);
@@ -67,7 +67,7 @@ test("makeHashCache: попадание не перечитывает до ис�
   assert.equal(l.calls.length, 2);
 });
 
-test("makeHashCache: пустой ответ фидов не затирает прошлый набор", async () => {
+test("makeHashCache: an empty feeds answer does not wipe the previous set", async () => {
   const c = clock(),
     l = loader([[["a234567", "A"]], []]);
   const get = makeHashCache(l.load, c.now);
@@ -76,7 +76,7 @@ test("makeHashCache: пустой ответ фидов не затирает п
   assert.equal(await get("env", "a234567"), "A");
 });
 
-test("makeHashCache: одновременные промахи — один запрос", async () => {
+test("makeHashCache: simultaneous misses — one request", async () => {
   const c = clock(),
     l = loader([[["a234567", "A"]]]);
   const get = makeHashCache(l.load, c.now);

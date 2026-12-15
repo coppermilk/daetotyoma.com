@@ -29,9 +29,9 @@ const SAMPLE = {
   },
 };
 
-test("autocomment: есть в реестре, право read, зовёт /autocomment.json и отдаёт ответ как есть", async () => {
+test("autocomment: in the registry, read permission, calls /autocomment.json and returns the answer as is", async () => {
   const c = command("autocomment");
-  assert.ok(c, "команда autocomment в COMMANDS");
+  assert.ok(c, "the autocomment command is in COMMANDS");
   assert.equal(c.scope, "read");
   const calls = [];
   const ctx = {
@@ -45,9 +45,9 @@ test("autocomment: есть в реестре, право read, зовёт /auto
   assert.deepEqual(
     calls.map((x) => x.path),
     ["/autocomment.json"],
-    "без log=1: журнал не пишем",
+    "without log=1: no log written",
   );
-  assert.equal(calls[0].init, undefined, "только GET");
+  assert.equal(calls[0].init, undefined, "GET only");
   assert.equal(r.ok, true);
   assert.deepEqual(r.data, spoken(SAMPLE));
   assert.equal(
@@ -56,7 +56,7 @@ test("autocomment: есть в реестре, право read, зовёт /auto
   );
 });
 
-test("autocomment: ошибка воркера — через fromSocial (ok: false с текстом)", async () => {
+test("autocomment: a worker error goes through fromSocial (ok: false with text)", async () => {
   const r = await command("autocomment").run({ callSocial: async () => ({ ok: false, status: 401, data: null }) }, {});
   assert.equal(r.ok, false);
   assert.ok(typeof r.error === "string" && r.error.length > 0);

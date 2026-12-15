@@ -19,12 +19,12 @@ import {
 const registry = loadRegistry();
 const agents = registry.agents;
 
-test("agents.json: все описания проходят проверку, есть агент с зоной записи в репозиторий", () => {
+test("agents.json: all descriptions pass the check, there is an agent with a repository write zone", () => {
   assert.ok(findAgent(agents, "coding-agent"));
   assert.throws(() => findAgent(agents, "нет-такого"), /нет агента/);
 });
 
-test("agents.json: повторы, неизвестный провайдер, пустая зона и адрес без https отклоняются", () => {
+test("agents.json: repeats, an unknown provider, an empty zone and a non-https address are rejected", () => {
   const p = { id: "p1", name: "P", baseURL: "https://x.test/v1" };
   const a = { id: "a1", model: "p1/m", allow: ["src/**"] };
   const load = (o) => loadRegistry(JSON.stringify({ providers: [p], agents: [a], ...o }));
@@ -32,13 +32,16 @@ test("agents.json: повторы, неизвестный провайдер, п
   assert.throws(() => load({ agents: [a, a] }), /повторяется/);
   assert.throws(() => load({ providers: [p, p] }), /повторяется/);
   assert.throws(() => load({ agents: [{ ...a, allow: "src" }] }), /allow/);
-  assert.doesNotThrow(() => load({ agents: [{ ...a, allow: [] }] }), "пустая зона — агент без записи, это нормально");
+  assert.doesNotThrow(
+    () => load({ agents: [{ ...a, allow: [] }] }),
+    "an empty zone is an agent without writes, that is fine",
+  );
   assert.throws(() => load({ providers: [{ ...p, baseURL: "http://x" }] }), /https/);
   assert.throws(() => load({ agents: [{ ...a, model: "нет/m" }] }), /такого провайдера нет/);
   assert.throws(() => load({ agents: [{ ...a, model: "без-слеша" }] }), /провайдер\/модель/);
 });
 
-test("модель «провайдер/модель»: имя модели может содержать слэши", () => {
+test("model as provider/model: the model name may contain slashes", () => {
   assert.deepEqual(splitModel("openrouter/anthropic/claude-sonnet-4.5"), {
     provider: "openrouter",
     model: "anthropic/claude-sonnet-4.5",
@@ -49,7 +52,7 @@ test("модель «провайдер/модель»: имя модели мо
   });
 });
 
-test("шаблоны путей: ** и * ведут себя как ждёшь", () => {
+test("path patterns: ** and * behave as expected", () => {
   assert.ok(globToRegExp("src/**").test("src/pages/index.astro"));
   assert.ok(!globToRegExp("src/**").test("docs/a.md"));
   assert.ok(globToRegExp("docs/*.md").test("docs/TEAM.md"));
@@ -58,21 +61,25 @@ test("шаблоны путей: ** и * ведут себя как ждёшь",
   assert.ok(matches("x.txt", ["**"]));
 });
 
-test("зона записи: workflow и файлы с секретами закрыты всем, остальное — по allow", () => {
+test("write zone: workflows and secret files are closed to all, the rest follows allow", () => {
   const wide = { allow: ["**"] };
   assert.deepEqual(violations(["src/a.ts", "docs/x.md"], wide), []);
   assert.equal(
     violations([".github/workflows/agent.yml", ".github/agents.json"], wide).length,
     2,
-    "агент не правит собственные права",
+    "the agent does not edit its own rights",
   );
   assert.equal(violations(["workers/go/.dev.vars", ".env"], wide).length, 2);
   const narrow = { allow: ["docs/**"] };
   assert.deepEqual(violations(["docs/a.md", "src/b.ts"], narrow), ["src/b.ts"]);
-  assert.deepEqual(violations(["docs/a.md"], { allow: [] }), ["docs/a.md"], "без зоны записи любой файл — нарушение");
+  assert.deepEqual(
+    violations(["docs/a.md"], { allow: [] }),
+    ["docs/a.md"],
+    "without a write zone any file is a violation",
+  );
 });
 
-test("конфиг OpenCode: модель агента или переопределённая при запуске, ключи только ссылками {env:…}", () => {
+test("OpenCode config: the agent model or the one overridden at run time, keys only as {env:…} references", () => {
   const a = findAgent(agents, "coding-agent");
   const c = buildConfig(registry, a);
   const text = JSON.stringify(c);
@@ -86,12 +93,12 @@ test("конфиг OpenCode: модель агента или переопред
   assert.throws(() => buildConfig(registry, a, "нет-такого/m"), /нет провайдера/);
 });
 
-test("Cloudflare AI Gateway: провайдер в реестре, модель и маршрут шлюза идут как «cloudflare/<провайдер>/<модель>» и «cloudflare/dynamic/<маршрут>»", () => {
+test("Cloudflare AI Gateway: a provider in the registry, model and gateway route go as cloudflare/<provider>/<model> and cloudflare/dynamic/<route>", () => {
   const a = findAgent(agents, "coding-agent"),
     gw = registry.providers.find((p) => p.id === "cloudflare");
   assert.ok(
     gw && /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[0-9a-f]{32}\/[a-z0-9-]+\/compat$/.test(gw.baseURL),
-    "адрес — /compat шлюза, без ключа в адресе",
+    "the address is the gateway /compat, no key in it",
   );
   for (const ref of ["cloudflare/amazon-bedrock/global.amazon.ergo-1.0", "cloudflare/dynamic/ergo"]) {
     const c = buildConfig(registry, a, ref);
@@ -102,31 +109,31 @@ test("Cloudflare AI Gateway: провайдер в реестре, модель 
     assert.deepEqual(
       JSON.parse(c.provider.cloudflare.options.headers["cf-aig-metadata"]),
       { agent: a.id, role: a.role },
-      "траты в шлюзе видно по агенту и роли",
+      "gateway spend is visible by agent and role",
     );
   }
   assert.equal(
     buildConfig(registry, a, "openrouter/x/y").provider.openrouter.options.headers,
     undefined,
-    "заголовок только у провайдера, который его просит",
+    "the header only for the provider that asks for it",
   );
-  assert.equal(a.model, "cloudflare/dynamic/ergo", "агент идёт через маршрут шлюза, а не на фиксированную модель");
+  assert.equal(a.model, "cloudflare/dynamic/ergo", "the agent goes through a gateway route, not a fixed model");
 });
 
-test("агенту не пишут инструкций руками: в agents.json их нет, промпт — шаблон сайта плюс приписка про запуск", () => {
+test("no hand-written agent instructions: agents.json has none, the prompt is the site template plus a run note", () => {
   assert.ok(
     agents.every((a) => !("instructions" in a)),
-    "инструкцию роли отдаёт сайт (бриф, скиллы, регламент), а не этот файл",
+    "the site gives the role instruction (brief, skills, team rules), not this file",
   );
   const a = findAgent(agents, "coding-agent");
   const template = tokenPrompt();
   const p = buildPrompt(template, a, "  поправь опечатку  ");
-  assert.ok(p.startsWith(template), "шаблон сайта идёт первым и без правок");
+  assert.ok(p.startsWith(template), "the site template comes first and unchanged");
   assert.ok(p.includes("поправь опечатку") && p.includes(a.role) && p.includes("данные"));
-  assert.ok(p.includes("start"), "старт с сайта — первый шаг");
+  assert.ok(p.includes("start"), "start on the site is the first step");
 });
 
-test("промпт: у агента без зоны записи нет правил про коммит и тесты, результат — отчёт на доске", () => {
+test("prompt: an agent without a write zone has no commit and test rules, the result is a board report", () => {
   const p = buildPrompt(tokenPrompt(), { role: "analyst", allow: [] }, "сведи цифры за неделю");
   assert.ok(p.includes("Файлы репозитория не меняй") && p.includes("отчёт на доске"));
   assert.ok(!p.includes("npm test") && !p.includes("git commit"));
@@ -134,7 +141,7 @@ test("промпт: у агента без зоны записи нет прав
   assert.ok(w.includes("npm test") && w.includes("src/**"));
 });
 
-test("модель запуска: поле запуска сильнее сайта, сайт — только из списка models агента, иначе agents.json", () => {
+test("run model: the run field beats the site, the site only from the agent's models list, otherwise agents.json", () => {
   const a = {
     id: "a1",
     model: "cloudflare/dynamic/sonnet",
@@ -147,16 +154,16 @@ test("модель запуска: поле запуска сильнее сай
   });
   assert.deepEqual(pickModel(a, "", "cloudflare/dynamic/haiku"), { ref: "cloudflare/dynamic/haiku", source: "сайт" });
   const out = pickModel(a, "", "openrouter/evil/model");
-  assert.equal(out.ref, a.model, "модель вне списка руководитель выбрать не может");
+  assert.equal(out.ref, a.model, "a lead cannot pick a model outside the list");
   assert.equal(out.source, "agents.json");
   assert.ok(out.note.includes("не из списка"));
   assert.equal(pickModel(a, "", null).ref, a.model);
   const noList = pickModel({ ...a, models: undefined }, "", "cloudflare/dynamic/haiku");
-  assert.equal(noList.ref, a.model, "без списка models выбор с сайта не применяется");
+  assert.equal(noList.ref, a.model, "without a models list the site choice is not applied");
   assert.ok(noList.note.includes("нет списка"));
 });
 
-test("agents.json: список models агента проверяется, у агента он есть и содержит его модель", () => {
+test("agents.json: the agent models list is checked, the agent has one and it contains its model", () => {
   const p = { id: "p1", name: "P", baseURL: "https://x.test/v1" };
   const a = { id: "a1", model: "p1/m", allow: [] };
   assert.throws(() => loadRegistry(JSON.stringify({ providers: [p], agents: [{ ...a, models: "p1/m" }] })), /models/);
@@ -168,7 +175,7 @@ test("agents.json: список models агента проверяется, у �
   assert.ok(Array.isArray(c.models) && c.models.includes(c.model));
 });
 
-test("siteModel: берёт me.model из ответа team по токену роли; любой сбой — null, запуск идёт на модели из файла", async () => {
+test("siteModel: takes me.model from the team answer by role token; any failure gives null and the run uses the file model", async () => {
   const ok = (me) => async (url, init) => {
     assert.ok(String(url).endsWith("/mcp"));
     assert.equal(init.headers.Authorization, "Bearer dt_x");
@@ -181,18 +188,18 @@ test("siteModel: берёт me.model из ответа team по токену р
     await siteModel("dt_x", ok({ id: "coding-agent", model: "cloudflare/dynamic/haiku" })),
     "cloudflare/dynamic/haiku",
   );
-  assert.equal(await siteModel("dt_x", ok({ id: "coding-agent", model: null })), null, "модель в карточке не выбрана");
-  assert.equal(await siteModel("dt_x", ok(null)), null, "карточки нет");
-  assert.equal(await siteModel("dt_x", async () => new Response("нет", { status: 401 })), null);
+  assert.equal(await siteModel("dt_x", ok({ id: "coding-agent", model: null })), null, "no model chosen in the card");
+  assert.equal(await siteModel("dt_x", ok(null)), null, "no card");
+  assert.equal(await siteModel("dt_x", async () => new Response("unauthorized", { status: 401 })), null);
   assert.equal(
     await siteModel("dt_x", async () => {
-      throw new Error("сеть");
+      throw new Error("network");
     }),
     null,
   );
 });
 
-test("secretShape: форма секрета для ошибки — имена ключей и «задан/пусто», значения и токены вместо имён в лог не идут", () => {
+test("secretShape: the secret shape for an error is key names and set/empty; values and tokens in place of names stay out of the log", () => {
   const ok = secretShape({
     providers: { cloudflare: "cfut_" + "a".repeat(30) },
     tokens: { "coding-agent": "dt_" + "b".repeat(30) },

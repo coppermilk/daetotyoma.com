@@ -11,7 +11,7 @@ const page = parseTelegramPage(html, "da_eto_tyoma");
 const post = (id) => page.posts.find((p) => p.id === id);
 const ALLOWED = ["a", "b", "i", "u", "s", "code", "pre", "blockquote", "br"];
 
-test("подписчики, посты и ссылка «ещё» из data-before", () => {
+test('followers, posts and the "more" link from data-before', () => {
   assert.equal(page.subscribers, 287);
   assert.deepEqual(
     page.posts.map((p) => p.id),
@@ -23,7 +23,7 @@ test("подписчики, посты и ссылка «ещё» из data-befo
   assert.equal(tgNumber(post(1147).views), 144);
 });
 
-test("ссылки из текста: адрес, подпись, трекабельность; упоминание канала — не ссылка", () => {
+test("links from text: URL, caption, trackability; a channel mention is not a link", () => {
   const p = post(1169);
   assert.deepEqual(
     p.links.map((l) => [l.kind, l.text, l.short]),
@@ -40,21 +40,25 @@ test("ссылки из текста: адрес, подпись, трекабе
   );
   assert.ok(
     p.links[0].href.includes("?utm_campaign=tt4d_open_api&amp;utm_source="),
-    "сущности декодируются ровно один раз",
+    "entities are decoded exactly once",
   );
   assert.ok(
     !p.links.some((l) => l.href === "https://t.me/da_eto_tyoma"),
-    "упоминание @da_eto_tyoma — текст, не ссылка",
+    "the @da_eto_tyoma mention is text, not a link",
   );
   assert.ok(p.text.startsWith("@da_eto_tyoma 🤭\n\n👁‍🗨 Драко всё ещё ходит на кружок ⬇️\n\n🤩 Посмотреть"), p.text);
   assert.ok(p.html.includes('<a href="https://www.youtube.com/watch?v=9eZ2CS-4Q84"><u>Посмотреть</u></a>'), p.html);
 });
 
-test("превью под постом и инлайн-кнопка попадают в links, дубли по адресу не плодятся", () => {
+test("the preview under a post and the inline button get into links, no duplicates by URL", () => {
   const preview = post(1153);
   assert.equal(preview.links.length, 1);
   assert.equal(preview.links[0].href, "https://t.me/questianonbot?start=2016417411");
-  assert.equal(preview.links[0].kind, "text", "тот же адрес уже есть в тексте — превью не дублирует его");
+  assert.equal(
+    preview.links[0].kind,
+    "text",
+    "the same URL is already in the text — the preview does not duplicate it",
+  );
   const button = post(1160);
   assert.deepEqual(button.links, [
     {
@@ -67,26 +71,26 @@ test("превью под постом и инлайн-кнопка попада
   assert.equal(button.text, "Конкурс🤩\nСтикербук от Тёмы 💗");
 });
 
-test("текст без тегов, с переносами и без цитаты-ответа; пост без текста — пустой", () => {
+test("text without tags, with line breaks and without the reply quote; a post without text is empty", () => {
   const p = post(1156);
   assert.ok(p.text.startsWith("кароче. я случайно удалил бота"), p.text);
-  assert.ok(!p.text.includes("Как твои дела"), "цитируемый пост (reply) не попадает в текст");
-  assert.ok(!/<|&[a-z#]+;/.test(p.text), "в тексте нет тегов и сущностей");
-  assert.ok(p.text.includes("\n\n"), "переносы строк сохраняются");
+  assert.ok(!p.text.includes("Как твои дела"), "the quoted post (reply) does not get into the text");
+  assert.ok(!/<|&[a-z#]+;/.test(p.text), "no tags or entities in the text");
+  assert.ok(p.text.includes("\n\n"), "line breaks are kept");
   assert.deepEqual([post(1147).text, post(1147).html, post(1147).links], ["", "", []]);
 });
 
-test("html — только белый список тегов и href без onclick/style/class", () => {
+test("html is only a whitelist of tags and href without onclick/style/class", () => {
   for (const p of page.posts) {
     for (const [, tag] of p.html.matchAll(/<\/?([a-z][\w-]*)/g))
-      assert.ok(ALLOWED.includes(tag), `${p.id}: тег <${tag}>`);
+      assert.ok(ALLOWED.includes(tag), `${p.id}: tag <${tag}>`);
     assert.doesNotMatch(p.html, /onclick|style=|class=|target=|tg-emoji|<span|<div/, String(p.id));
     for (const [, attrs] of p.html.matchAll(/<a\b([^>]*)>/g))
-      assert.match(attrs, /^ href="https?:[^"]*"$/, `${p.id}: у ссылки только href`);
+      assert.match(attrs, /^ href="https?:[^"]*"$/, `${p.id}: a link has only href`);
   }
 });
 
-test("tgRich: эмодзи, хештеги, спойлер, цитата, числовые сущности, короткая ссылка", () => {
+test("tgRich: emoji, hashtags, spoiler, quote, numeric entities, short link", () => {
   const r = tgRich(
     '<b>Жирный</b> <i class="emoji"><b>😀</b></i> <a href="?q=%23tag">#tag</a> <a href="https://tiktok.daetotyoma.com/n23x885" onclick="x()"><u>Смотреть</u></a> &#33;<br/><span class="tg-spoiler">секрет</span><blockquote>цитата</blockquote>после',
   );
@@ -110,7 +114,7 @@ test("tgRich: эмодзи, хештеги, спойлер, цитата, чис
   );
 });
 
-test("tgRich: ломаная разметка — незакрытый и вложенный <a> не проносят onclick и javascript:", () => {
+test("tgRich: broken markup — an unclosed and a nested <a> do not carry onclick and javascript:", () => {
   // an unclosed <a> with javascript: and onclick — the tag disappears, the text stays
   assert.equal(tgRich('<a href="javascript:alert(1)" onclick="alert(2)">click').html, "click");
   // a nested <a> with onmouseover — rebuilt with href only, closing tags become bare </a>
@@ -123,7 +127,7 @@ test("tgRich: ломаная разметка — незакрытый и вло
   assert.equal(tgRich('<a href="https://ok.example/p" class="x">text').html, '<a href="https://ok.example/p">text');
 });
 
-test("ссылки превью и кнопок — только http(s): javascript: и tg:// в links не попадают", () => {
+test("preview and button links are only http(s): javascript: and tg:// do not get into links", () => {
   const block = (
     href,
   ) => `<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="c/5"><div class="tgme_widget_message_text js-message_text">текст</div>
@@ -137,18 +141,18 @@ test("ссылки превью и кнопок — только http(s): javasc
   );
 });
 
-test("название канала на сайте — как в Telegram («подвал Тёмы»), без латинских букв внутри русских слов", () => {
+test("the channel name on the site is as in Telegram, without Latin letters inside Russian words", () => {
   const title = html.match(/tgme_widget_message_author_name" dir="auto">([^<]+)</)?.[1];
   const links = JSON.parse(fs.readFileSync(new URL("../data/links.json", import.meta.url), "utf8"));
-  assert.equal(title, "подвал Тёмы", "снимок канала: название");
+  assert.equal(title, "подвал Тёмы", "channel snapshot: name");
   assert.equal(
     links.telegram_name,
     title,
-    "подвал сайта, «Ссылки» и выгрузка канала берут data/links.json — там то же название",
+    'the site footer, "Links" and the channel export take data/links.json — the same name is there',
   );
   for (const w of links.telegram_name.match(/\p{L}+/gu))
     assert.ok(
       !(/\p{Script=Cyrillic}/u.test(w) && /\p{Script=Latin}/u.test(w)),
-      `«${w}»: латинская буква в русском слове`,
+      `"${w}": a Latin letter in a Russian word`,
     );
 });

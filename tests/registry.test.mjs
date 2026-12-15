@@ -13,61 +13,64 @@ const files = fs.readdirSync(new URL(`../${DIR}/`, import.meta.url)).filter((f) 
 const domains = files.filter((f) => !SHARED.includes(f)).map((f) => f.replace(/\.mjs$/, ""));
 const { COMMANDS } = await import("../functions/_lib/commands.mjs");
 
-test("реестр — только сборка: не длиннее 300 строк и без команд внутри", () => {
+test("the registry only assembles: no longer than 300 lines and no commands inside", () => {
   assert.ok(
     registry.split("\n").length <= 300,
-    "functions/_lib/commands.mjs вырос: команды живут в commands/<область>.mjs",
+    "functions/_lib/commands.mjs grew: commands live in commands/<area>.mjs",
   );
-  assert.ok(!/^\s+name: "[a-z_]+",$/m.test(registry), "в реестре описана команда — перенесите её в файл области");
+  assert.ok(
+    !/^\s+name: "[a-z_]+",$/m.test(registry),
+    "a command is described in the registry — move it to its area file",
+  );
 });
 
-test("каждая область подключена к реестру один раз, порядок сборки — порядок импортов", () => {
+test("every area is wired into the registry once, the assembly order is the import order", () => {
   const imported = [...registry.matchAll(/^import \{ commands as (\w+) \} from "\.\/commands\/(\w+)\.mjs";$/gm)];
   assert.deepEqual(
     imported.map((m) => m[2]).sort(),
     [...domains].sort(),
-    "файл области лежит в commands/, но реестр его не собирает (или наоборот)",
+    "an area file is in commands/, but the registry does not assemble it (or the other way round)",
   );
-  for (const m of imported) assert.equal(m[1], m[2], "область импортируется под своим именем");
+  for (const m of imported) assert.equal(m[1], m[2], "an area is imported under its own name");
   const pushed = registry.match(/COMMANDS\.push\(([\s\S]*?)\);/)?.[1].match(/\.\.\.(\w+)/g) || [];
   assert.deepEqual(
     pushed.map((x) => x.slice(3)),
     imported.map((m) => m[2]),
-    "COMMANDS.push собирает области в порядке импортов, без пропусков и повторов",
+    "COMMANDS.push assembles the areas in import order, with no gaps or repeats",
   );
 });
 
-test("список команд = команды областей подряд; имена не повторяются", async () => {
+test("command list = the areas' commands in a row; names do not repeat", async () => {
   const order = [...registry.matchAll(/^import \{ commands as (\w+) \}/gm)].map((m) => m[1]);
   const built = [];
   for (const d of order) {
     const { commands } = await import(`../${DIR}/${d}.mjs`);
-    assert.ok(Array.isArray(commands) && commands.length > 0, `${d}.mjs: пустая область`);
+    assert.ok(Array.isArray(commands) && commands.length > 0, `${d}.mjs: empty area`);
     built.push(...commands);
   }
   assert.equal(COMMANDS.length, built.length);
-  COMMANDS.forEach((c, i) => assert.equal(c, built[i], `команда ${c.name}: тот же объект, то же место`));
+  COMMANDS.forEach((c, i) => assert.equal(c, built[i], `command ${c.name}: the same object, the same place`));
   const names = COMMANDS.map((c) => c.name);
-  assert.equal(new Set(names).size, names.length, "имена команд уникальны");
+  assert.equal(new Set(names).size, names.length, "command names are unique");
 });
 
-test("общие файлы от областей не зависят, а ресурсы — и от core: циклов внутри папки нет", () => {
+test("shared files do not depend on areas, and resources not on core either: no cycles inside the folder", () => {
   const imports = (f) => [...read(`${DIR}/${f}`).matchAll(/from "\.\/(\w+)\.mjs"/g)].map((m) => m[1]);
-  assert.deepEqual(imports("resources.mjs"), [], "resources.mjs не импортирует соседей");
-  assert.deepEqual(imports("schema.mjs"), [], "schema.mjs не импортирует соседей");
-  assert.deepEqual(imports("errors.mjs"), [], "errors.mjs не импортирует соседей");
-  assert.deepEqual(imports("brief.mjs"), [], "brief.mjs не импортирует соседей");
+  assert.deepEqual(imports("resources.mjs"), [], "resources.mjs does not import its neighbours");
+  assert.deepEqual(imports("schema.mjs"), [], "schema.mjs does not import its neighbours");
+  assert.deepEqual(imports("errors.mjs"), [], "errors.mjs does not import its neighbours");
+  assert.deepEqual(imports("brief.mjs"), [], "brief.mjs does not import its neighbours");
   assert.deepEqual(
     imports("core.mjs").filter((x) => !["resources", "errors"].includes(x)),
     [],
-    "core.mjs импортирует только resources.mjs и errors.mjs",
+    "core.mjs imports only resources.mjs and errors.mjs",
   );
   for (const d of domains)
     for (const dep of imports(`${d}.mjs`))
-      assert.ok(SHARED.includes(`${dep}.mjs`), `${d}.mjs импортирует область ${dep}: общее выносится в core.mjs`);
+      assert.ok(SHARED.includes(`${dep}.mjs`), `${d}.mjs imports area ${dep}: shared code goes to core.mjs`);
 });
 
-test("снаружи папки команды берут только из реестра, не из файлов областей", () => {
+test("outside the folder commands are taken only from the registry, not from area files", () => {
   const walk = (dir) =>
     fs.readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((e) => {
       const p = `${dir}/${e.name}`;
@@ -78,36 +81,36 @@ test("снаружи папки команды берут только из ре
     .flatMap(walk)
     .filter((p) => p !== "functions/_lib/commands.mjs")
     .filter((p) => /from\s+["'][^"']*\/commands\/\w+\.mjs["']/.test(read(p)));
-  assert.deepEqual(direct, [], "импорт мимо реестра: берите из functions/_lib/commands.mjs");
+  assert.deepEqual(direct, [], "an import bypassing the registry: take it from functions/_lib/commands.mjs");
 });
 
-test("вход команды описан один раз: схема zod, JSON Schema выводится из неё", async () => {
+test("a command's input is described once: a zod schema, the JSON Schema is derived from it", async () => {
   const z = await import("zod");
   const { jsonSchema } = await import(`../${DIR}/schema.mjs`);
   for (const c of COMMANDS) {
-    assert.ok(c.schema instanceof z.ZodObject, `${c.name}: поле schema — z.object(...)`);
-    assert.deepEqual(c.input, jsonSchema(c.schema), `${c.name}: input выведен из schema`);
-    assert.equal(c.input, c.input, `${c.name}: вывод считается один раз`);
+    assert.ok(c.schema instanceof z.ZodObject, `${c.name}: the schema field is z.object(...)`);
+    assert.deepEqual(c.input, jsonSchema(c.schema), `${c.name}: input is derived from schema`);
+    assert.equal(c.input, c.input, `${c.name}: the derivation runs once`);
     assert.equal(c.input.type, "object");
-    assert.ok(c.input.properties && typeof c.input.properties === "object", `${c.name}: у входа есть properties`);
-    assert.ok(!("$schema" in c.input) && !("additionalProperties" in c.input), `${c.name}: без служебных ключей zod`);
+    assert.ok(c.input.properties && typeof c.input.properties === "object", `${c.name}: the input has properties`);
+    assert.ok(!("$schema" in c.input) && !("additionalProperties" in c.input), `${c.name}: no zod service keys`);
   }
 });
 
-test("рукописной JSON Schema в файлах команд нет", () => {
+test("no handwritten JSON Schema in command files", () => {
   for (const d of domains) {
     const src = read(`${DIR}/${d}.mjs`);
-    assert.ok(!/^\s+input:\s/m.test(src), `${d}.mjs: поле input пишет реестр, команда задаёт schema`);
+    assert.ok(!/^\s+input:\s/m.test(src), `${d}.mjs: the registry writes the input field, the command sets schema`);
     assert.ok(
       !/\btype:\s*"(object|string|integer|boolean|array|number)"/.test(src),
-      `${d}.mjs: кусок JSON Schema руками`,
+      `${d}.mjs: a handwritten piece of JSON Schema`,
     );
   }
   const core = read(`${DIR}/core.mjs`);
-  assert.ok(!/\btype:\s*"(object|integer|boolean|array)"/.test(core), "core.mjs: общие куски схем — тоже zod");
+  assert.ok(!/\btype:\s*"(object|integer|boolean|array)"/.test(core), "core.mjs: shared schema pieces are zod too");
 });
 
-test("вывод JSON Schema: то, что zod добавляет от себя, убрано; порядок ключей — тип и описание первыми", async () => {
+test("JSON Schema output: what zod adds on its own is removed; key order — type and description first", async () => {
   const z = await import("zod");
   const { jsonSchema } = await import(`../${DIR}/schema.mjs`);
   const s = jsonSchema(

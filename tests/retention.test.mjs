@@ -8,7 +8,7 @@ import { linkRows, linkSummary, stats } from "../workers/go/src/index.mjs";
 import { behaviorStats } from "../workers/go/src/behavior.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const NOW = Date.parse("2031-03-15T12:00:00Z");
 const DAY = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -78,7 +78,7 @@ const behavior = async (env) => {
   };
 };
 
-test("граница срока: 48 месяцев назад, целыми днями по правилу «по дням» (date(ts, +1 hour))", () => {
+test("the retention boundary: 48 months back, in whole days by the by-day rule (date(ts, +1 hour))", () => {
   assert.equal(RETENTION_MONTHS, 48);
   const { day, before } = retentionCutoff(NOW);
   assert.equal(day, "2027-03-15");
@@ -86,11 +86,11 @@ test("граница срока: 48 месяцев назад, целыми дн
   assert.equal(
     dayOf("2027-01-10T23:30:00Z"),
     "2027-01-11",
-    "после 23:00 UTC — уже следующий день, как у «по дням» поведения",
+    "after 23:00 UTC it is already the next day, as in behavior by day",
   );
 });
 
-test("чистка: строки старше 48 месяцев удалены, свежие на месте, суммы по дням записаны", { skip }, async () => {
+test("purge: rows older than 48 months are deleted, fresh ones stay, daily sums are written", { skip }, async () => {
   const env = await fixture();
   const db = env.DB.raw;
   const { before } = retentionCutoff(NOW);
@@ -98,20 +98,20 @@ test("чистка: строки старше 48 месяцев удалены, 
   const freshClicks = db.prepare("SELECT COUNT(*) AS n FROM clicks WHERE ts >= ?").get(before).n;
   assert.ok(oldClicks > 0 && freshClicks > 0);
   const r = await purgeOld(env, NOW);
-  assert.deepEqual([r.clicks, r.events], [3, 3], "три старых дня в каждой таблице");
+  assert.deepEqual([r.clicks, r.events], [3, 3], "three old days in each table");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM clicks WHERE ts < ?").get(before).n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM events WHERE ts < ?").get(before).n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM clicks").get().n, freshClicks, "свежие переходы не тронуты");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM clicks").get().n, freshClicks, "fresh clicks are untouched");
   assert.equal(
     db.prepare("SELECT SUM(clicks) + SUM(bots) AS n FROM click_days").get().n,
     oldClicks,
-    "каждая удалённая строка — в суммах ровно один раз",
+    "every deleted row is in the sums exactly once",
   );
-  assert.deepEqual(await purgeOld(env, NOW), { before, clicks: 0, events: 0 }, "повторный запуск ничего не делает");
+  assert.deepEqual(await purgeOld(env, NOW), { before, clicks: 0, events: 0 }, "a repeated run does nothing");
 });
 
 test(
-  "сумма за всё время до и после чистки равна: links, страница ссылки, сводка за 3660 дней, поведение",
+  "the all-time sum is equal before and after the purge: links, the link page, the 3660-day summary, behavior",
   { skip },
   async () => {
     const env = await fixture();
@@ -135,7 +135,7 @@ test(
   },
 );
 
-test("чистка батчами: за запуск не больше limit дней, остальное — следующей ночью, итог тот же", { skip }, async () => {
+test("batched purge: at most limit days per run, the rest the next night, the same result", { skip }, async () => {
   const env = await fixture();
   const all = (await linkTotals(env))["tiktok/a"];
   assert.equal((await purgeOld(env, NOW, { limit: 1 })).clicks, 1);
@@ -144,7 +144,7 @@ test("чистка батчами: за запуск не больше limit д�
   assert.deepEqual((await linkTotals(env))["tiktok/a"], all);
 });
 
-test("журнал событий: закрытые строки старше 90 дней удалены, woken и свежие на месте", { skip }, async () => {
+test("event log: closed rows older than 90 days are deleted, woken and fresh ones stay", { skip }, async () => {
   const env = await migratedEnv();
   const ins = env.DB.raw.prepare("INSERT INTO event_log (rule, event, key, at, state) VALUES ('r', 'e', ?, ?, ?)");
   const old = NOW - 91 * DAY,
@@ -159,5 +159,5 @@ test("журнал событий: закрытые строки старше 90
     .all()
     .map((r) => r.key);
   assert.deepEqual(left, ["new-capped", "new-done", "new-escalated", "new-stale", "new-woken", "old-woken"]);
-  assert.equal(await purgeEventLog(env, NOW), 0, "повторный запуск ничего не делает");
+  assert.equal(await purgeEventLog(env, NOW), 0, "a repeated run does nothing");
 });

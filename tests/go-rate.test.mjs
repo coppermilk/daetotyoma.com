@@ -55,7 +55,7 @@ async function click(env, ip) {
   return res;
 }
 
-test("переходы: 60 с одного IP за минуту — люди, 61-й — bot=1 и всё равно 302, другой IP в ту же минуту — человек", async () => {
+test("clicks: 60 from one IP in a minute are people, the 61st is bot=1 and still 302, another IP in the same minute is a person", async () => {
   store.clear();
   const realNow = Date.now,
     t = 1_800_000_010_000; // one and the same minute for the whole test: a minute boundary mid-loop does not break it
@@ -66,31 +66,31 @@ test("переходы: 60 с одного IP за минуту — люди, 61
     assert.equal(rows.length, 60);
     assert.ok(
       rows.every((r) => r.bot === 0),
-      "первые 60 — не роботы",
+      "the first 60 are not robots",
     );
     const res = await click(env, "203.0.113.7");
-    assert.equal(res.status, 302, "редирект сверх лимита не меняется");
+    assert.equal(res.status, 302, "the redirect over the limit does not change");
     assert.equal(res.headers.get("location"), "https://example.com/v");
-    assert.equal(rows.length, 61, "61-й переход записан, не потерян");
+    assert.equal(rows.length, 61, "the 61st click is recorded, not lost");
     assert.equal(rows[60].bot, 1);
     await click(env, "198.51.100.9");
-    assert.equal(rows[61].bot, 0, "другой адрес считается отдельно");
+    assert.equal(rows[61].bot, 0, "another address is counted separately");
   } finally {
     Date.now = realNow;
   }
 });
 
-test("overRate: счётчики событий и переходов разные, новая минута — с нуля", async () => {
+test("overRate: event and click counters are separate, a new minute starts from zero", async () => {
   store.clear();
   const t = 1_800_000_000_000,
     r = req("192.0.2.1");
   for (let i = 0; i < 3; i++) assert.equal(await overRate(r, "clicks", 3, t), false);
   assert.equal(await overRate(r, "clicks", 3, t), true);
-  assert.equal(await overRate(r, "events", 3, t), false, "маячок не делит счётчик с переходами");
-  assert.equal(await overRate(r, "clicks", 3, t + 60_000), false, "следующая минута");
+  assert.equal(await overRate(r, "events", 3, t), false, "the beacon does not share a counter with clicks");
+  assert.equal(await overRate(r, "clicks", 3, t + 60_000), false, "the next minute");
 });
 
-test("переходы: из сети хостинга (cf.asn или cf.asOrganization) — bot=1, из сети домашнего провайдера — человек", async () => {
+test("clicks: from a hosting network (cf.asn or cf.asOrganization) bot=1, from a home provider network a person", async () => {
   store.clear();
   const { rows, env } = fakeEnv();
   const withNet = (ip, asn, asOrganization) =>
@@ -114,6 +114,6 @@ test("переходы: из сети хостинга (cf.asn или cf.asOrgan
       [3356, 1],
       [3356, 0],
     ],
-    "строка из хостинга пишется, но роботом",
+    "a row from hosting is written, but as a robot",
   );
 });

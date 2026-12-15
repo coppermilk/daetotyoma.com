@@ -6,17 +6,17 @@ import { publicUrl, ROOT_RESERVED } from "../workers/go/src/index.mjs";
 
 const env = {}; // the worker takes the domain, profiles and service subdomains from shared/site.mjs (data/links.json), not from the environment
 
-test("publicUrl: ролик — слово сети и код на поддомене", () => {
+test("publicUrl: a video — the network word and the code on the subdomain", () => {
   assert.equal(publicUrl(env, "tiktok/n23x885", "tiktok:7708801898266004758"), "https://tiktok.daetotyoma.com/n23x885");
   assert.equal(publicUrl(env, "youtube/jt5ukdv"), "https://youtube.daetotyoma.com/jt5ukdv");
 });
 
-test("publicUrl: профиль из PROFILES — корень поддомена", () => {
+test("publicUrl: a profile from PROFILES — the subdomain root", () => {
   assert.equal(publicUrl(env, "telegram", "url:https://t.me/da_eto_tyoma"), "https://telegram.daetotyoma.com/");
   assert.equal(publicUrl(env, "youtube"), "https://youtube.daetotyoma.com/");
 });
 
-test("publicUrl: своя страница под именем-словом — корень поддомена (revolut.daetotyoma.com)", () => {
+test("publicUrl: an own page under a word name — the subdomain root (revolut.daetotyoma.com)", () => {
   assert.equal(publicUrl(env, "revolut", "url:https://revolut.me/da_eto_tyoma"), "https://revolut.daetotyoma.com/");
   assert.equal(
     publicUrl(env, "amazon", "url:https://www.amazon.com/shop/da_eto_tyoma"),
@@ -24,11 +24,11 @@ test("publicUrl: своя страница под именем-словом — 
   );
 });
 
-test("publicUrl: чужой адрес бренд-хеш — слово и четыре знака на поддомене", () => {
+test("publicUrl: a foreign address brand-hash — the word and four characters on the subdomain", () => {
   assert.equal(publicUrl(env, "amazon-k7mq", "url:https://www.amazon.com/dp/x"), "https://amazon.daetotyoma.com/k7mq");
 });
 
-test("publicUrl: остальное — публичного адреса нет, если имя не ведёт на страницу сайта", () => {
+test("publicUrl: anything else has no public address unless the name leads to a site page", () => {
   assert.equal(
     publicUrl(
       env,
@@ -38,40 +38,40 @@ test("publicUrl: остальное — публичного адреса нет
       "https://www.youtube.com/@da_eto_tyoma",
     ),
     null,
-    "дефис — не слово",
+    "a hyphen is not a word",
   );
   assert.equal(
     publicUrl(env, "revolut", null, null, "https://revolut.me/da_eto_tyoma"),
     null,
-    "без источника url: имя не считается своей страницей",
+    "without a url source the name is not an own page",
   );
   assert.equal(
     publicUrl(env, "www", "url:https://example.com/"),
     null,
-    "поддомены сервисов (PASS_HOSTS) не занимаются",
+    "service subdomains (PASS_HOSTS) are not taken",
   );
   assert.equal(publicUrl(env, "social", "url:https://example.com/"), null);
   assert.equal(publicUrl(env, "go", "url:https://example.com/"), null);
 });
 
-test("publicUrl: имя, ведущее на страницу сайта, — прямой адрес страницы", () => {
+test("publicUrl: a name leading to a site page — the page's direct address", () => {
   assert.equal(
     publicUrl(env, "tg-collabs", null, null, "https://daetotyoma.com/collabs/"),
     "https://daetotyoma.com/collabs/",
   );
 });
 
-test("publicUrl: служебное слово (login, admin, mail…) не становится корнем поддомена и не получает адрес", () => {
+test("publicUrl: a reserved word (login, admin, mail…) does not become a subdomain root and gets no address", () => {
   for (const w of ["login", "admin", "mail", "mcp", "secure"])
     assert.equal(publicUrl(env, w, "url:https://example.com/"), null, w);
   assert.equal(
     publicUrl(env, "revolut", "url:https://revolut.me/da_eto_tyoma"),
     "https://revolut.daetotyoma.com/",
-    "обычное слово — как раньше",
+    "an ordinary word works as before",
   );
 });
 
-test("ROOT_RESERVED: не пересекается с профилями и поддоменами сервисов", () => {
+test("ROOT_RESERVED: does not overlap with profiles and service subdomains", () => {
   for (const w of ["tiktok", "telegram", "youtube", "instagram", "letterboxd", "revolut", "link", "www", "social"])
     assert.equal(ROOT_RESERVED.has(w), false, w);
 });

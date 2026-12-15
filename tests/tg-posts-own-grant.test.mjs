@@ -11,7 +11,7 @@ import { handleTgPosts, DRAFT_WATCH_DAYS } from "../workers/go/src/tgposts.mjs";
 import { messageHistory } from "../workers/go/src/inbox.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
@@ -95,17 +95,17 @@ const hire = (env, id) =>
 const post = async (pages, who, extra = {}) =>
   run("post_own", await as(pages, who), { text: OWN, basis: BASIS, ...extra });
 
-test("post_own в ACTIONS рядом с post_text, область — только «все»; FORBIDDEN и выдача себе не затронуты", () => {
+test("post_own is in ACTIONS next to post_text, scope «all» only; FORBIDDEN and self-granting are untouched", () => {
   assert.deepEqual(ACTIONS.post_own, ACTIONS.post_text);
   assert.equal(checkGrant({ roleId: "smm", action: "post_own" }).ok, true);
   assert.equal(checkGrant({ roleId: "smm", action: "post_own", scope: "own" }).error, "grants.scope_invalid");
   assert.equal(isForbidden("post_own"), false);
   for (const x of ["role_brief", "team_skills", "grants"]) assert.equal(isForbidden(x), true, x);
-  assert.ok(ACTION_TITLES.post_own, "у действия есть название для страницы «Права»");
+  assert.ok(ACTION_TITLES.post_own, "the action has a title for the rights page");
 });
 
 test(
-  "smm без выдачи post_own — 403; с выдачей кладёт пост, заметка идёт согласующему; снятие закрывает сразу",
+  "smm without a post_own grant gets 403; with the grant it adds a post and a note goes to the approver; revoking closes it at once",
   { skip },
   async () => {
     const { env, go, pages } = await stack(WED);
@@ -121,11 +121,11 @@ test(
       assert.equal(made.ok, true, made.error);
       const row = env.DB.raw.prepare("SELECT status, picks FROM tg_posts WHERE id = ?1").get(made.data.draft.id);
       assert.equal(row.status, "pending");
-      assert.equal(JSON.parse(row.picks).by, "smm", "автор записан");
+      assert.equal(JSON.parse(row.picks).by, "smm", "the author is recorded");
       const note = env.DB.raw
         .prepare("SELECT tags FROM board_notes WHERE ref = ?1")
         .get(`tg-post:${made.data.draft.id}`);
-      assert.match(note.tags, /для-audience-head/, "согласует audience-head");
+      assert.match(note.tags, /для-audience-head/, "audience-head approves");
       await env.DB.prepare("UPDATE role_grants SET revoked_at = '2026-12-02T00:00:00Z'").run();
       assert.equal((await post(pages, "smm", { text: "другой пост без ролика, про котов" })).params.status, 403);
     });
@@ -133,7 +133,7 @@ test(
 );
 
 test(
-  "автор не согласует свой пост: smm с post_own и даже с post_approve получает 403; audience-head и Тёма — да, «да» smm не появилось",
+  "an author does not approve their own post: smm with post_own and even post_approve gets 403; audience-head and Tyoma can, no «yes» from smm appeared",
   { skip },
   async () => {
     const { env, go, pages } = await stack(WED);
@@ -147,14 +147,14 @@ test(
         run("post_approve", await as(pages, who), { id, verdict, rev, reason: "не подходит" });
       // without post_approve: the command is not in the list or the worker refuses — either way "yes" is not given
       const bare = await approve("smm");
-      assert.equal(bare.ok, false, "без выданного post_approve автор не согласует");
+      assert.equal(bare.ok, false, "without a post_approve grant the author cannot approve");
       await give(env, "smm", "post_approve");
       const own = await approve("smm");
       assert.equal(own.ok, false);
       assert.equal(own.params.status, 403);
       assert.equal(own.code, "tgposts.approve_own");
       assert.match(own.error, /положила эта же роль.*admin или audience-head/);
-      assert.equal((await approve("smm", "no")).params.status, 403, "и «нет» тоже не ставит автор");
+      assert.equal((await approve("smm", "no")).params.status, 403, "and the author cannot set «no» either");
       assert.equal(env.DB.raw.prepare("SELECT status FROM tg_posts WHERE id = ?1").get(id).status, "pending");
       const ok = await approve("audience-head");
       assert.equal(ok.ok, true, ok.error);
@@ -164,7 +164,7 @@ test(
 );
 
 test(
-  "другая роль с выданным post_approve согласует пост smm; своё «да» audience-head и Тёмы работает как раньше",
+  "another role with a post_approve grant approves smm's post; audience-head's and Tyoma's own «yes» works as before",
   { skip },
   async () => {
     const { env, go, pages } = await stack(WED);
@@ -187,7 +187,7 @@ test(
         verdict: "yes",
         rev: mine.data.draft.rev,
       });
-      assert.equal(self.ok, true, "audience-head согласует как раньше: правило про роли с выданным правом");
+      assert.equal(self.ok, true, "audience-head approves as before: the rule is about roles with a granted right");
     });
   },
 );

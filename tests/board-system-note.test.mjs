@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, insertSystemNote } from "../workers/go/src/board.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "нет node:sqlite";
+const skip = sqlite ? false : "no node:sqlite";
 
 async function board() {
   const db = new sqlite.DatabaseSync(":memory:");
@@ -40,7 +40,7 @@ const task = (ref) => ({
   estimate: "5 мин",
 });
 
-test("insertSystemNote: задачи получают номера подряд, заметка — без номера", { skip }, async () => {
+test("insertSystemNote: tasks get consecutive numbers, a note gets none", { skip }, async () => {
   const { env, row } = await board();
   const a = await insertSystemNote(env, task("a")),
     b = await insertSystemNote(env, task("b"));
@@ -58,7 +58,7 @@ test("insertSystemNote: задачи получают номера подряд,
   assert.equal(row(n).status, null);
 });
 
-test("insertSystemNote: поля системной записи — admin, auto, human 0, без роли", { skip }, async () => {
+test("insertSystemNote: system record fields — admin, auto, human 0, no role", { skip }, async () => {
   const { env, row } = await board();
   const r = row(await insertSystemNote(env, task("a")));
   assert.deepEqual(
@@ -91,14 +91,14 @@ test("insertSystemNote: поля системной записи — admin, auto
   );
 });
 
-test("insertSystemNote: повтор ref — null и без записи, номер не сгорает", { skip }, async () => {
+test("insertSystemNote: a repeated ref — null and no record, the number is not burned", { skip }, async () => {
   const { env, row } = await board();
   await insertSystemNote(env, task("a"));
   assert.equal(await insertSystemNote(env, task("a")), null);
   assert.equal(row(await insertSystemNote(env, task("b"))).task_no, 2);
 });
 
-test("insertSystemNote: без ref — ошибка, а не дубль каждый час", { skip }, async () => {
+test("insertSystemNote: without ref — an error, not a duplicate every hour", { skip }, async () => {
   const { env } = await board();
   await assert.rejects(insertSystemNote(env, { ...task("a"), ref: null }), /ref/);
 });

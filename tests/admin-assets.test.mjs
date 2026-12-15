@@ -8,46 +8,46 @@ import { ADMIN_CSS_RAW } from "./setup/admin-css.mjs";
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
-test("functions/_lib/assets.gen.mjs не разошёлся с public/admin/assets/ (лечится: npm run admin:assets)", () => {
+test("functions/_lib/assets.gen.mjs matches public/admin/assets/ (fix: npm run admin:assets)", () => {
   assert.equal(
     fs.readFileSync(TARGET, "utf8"),
     render(),
-    "версия общих файлов устарела: выполните npm run admin:assets и закоммитьте файл",
+    "the shared files version is stale: run npm run admin:assets and commit the file",
   );
 });
 
-test("контраст токенов: текст на каждом фоне не ниже 4,5:1, рамки управления — 3:1; провал называет пару", () => {
+test("token contrast: text on every background at least 4.5:1, control borders 3:1; a failure names the pair", () => {
   assert.deepEqual(contrastFailures(ADMIN_CSS_RAW), []);
   const t = tokens(ADMIN_CSS_RAW);
   assert.ok(pairs().length >= 40 && contrast(t.ctl, t.panel2) >= 3 && contrast(t.mute, t.panel2) >= 4.5);
   const broken = ADMIN_CSS_RAW.replace("--mute:#9096c4", "--mute:#4a505a");
   assert.ok(
     contrastFailures(broken).some((x) => x.fg === "mute" && x.bg === "bg" && x.need === 4.5),
-    "тусклый текст не проходит",
+    "dim text fails",
   );
 });
 
-test("стили — один файл: в отрисовщиках функций нет встроенного CSS, токены типографики и отступов заданы", () => {
+test("styles are one file: no inline CSS in the function renderers, typography and spacing tokens are set", () => {
   const dir = new URL("../functions/_lib/", import.meta.url);
   const inline = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".mjs"))
     .filter((f) => /<style[\s>]|_CSS = `/.test(fs.readFileSync(new URL(f, dir), "utf8")));
-  assert.deepEqual(inline, [], "стили страниц — в public/admin/assets/admin.css, не строкой в модуле");
+  assert.deepEqual(inline, [], "page styles are in public/admin/assets/admin.css, not a string in a module");
   const t = tokens(ADMIN_CSS_RAW);
   for (const k of ["s1", "s2", "s3", "s4", "r-s", "r-m", "r-l", "fs", "fs-s", "fs-xs", "tap", "sans", "mono"])
-    assert.ok(t[k], `токен --${k}`);
-  assert.deepEqual([t.s1, t.s2, t.s3, t.s4], ["4px", "8px", "16px", "24px"], "шаг отступов 4/8/16/24");
-  assert.equal(t.tap, "44px", "цель нажатия на телефоне");
+    assert.ok(t[k], `token --${k}`);
+  assert.deepEqual([t.s1, t.s2, t.s3, t.s4], ["4px", "8px", "16px", "24px"], "spacing steps 4/8/16/24");
+  assert.equal(t.tap, "44px", "tap target on the phone");
   assert.ok(
     !/font-size:(9|10|11)px/.test(ADMIN_CSS_RAW.replace(/\.av\.xs\{[^}]*\}|\.ts-n\{[^}]*\}/g, "")),
-    "текст не мельче 12 px (исключения — буква в плитке 16 px и число в клетке часа)",
+    "text no smaller than 12 px (exceptions: the letter in a 16 px tile and the number in an hour cell)",
   );
-  assert.ok(/body\{[^}]*font:var\(--fs\)\/1\.5 var\(--sans\)/.test(ADMIN_CSS_RAW), "основной текст — обычным шрифтом");
-  assert.ok(/prefers-reduced-motion:reduce/.test(ADMIN_CSS_RAW), "анимации отключаются системной настройкой");
+  assert.ok(/body\{[^}]*font:var\(--fs\)\/1\.5 var\(--sans\)/.test(ADMIN_CSS_RAW), "body text uses the regular font");
+  assert.ok(/prefers-reduced-motion:reduce/.test(ADMIN_CSS_RAW), "animations turn off with the system setting");
 });
 
-test("статические страницы админки и вход MCP подключают тот же файл, а не вшивают стили", () => {
+test("static admin pages and the MCP sign-in link the same file instead of embedding styles", () => {
   for (const f of [
     "src/pages/admin/team/docs/start.astro",
     "src/pages/admin/team/docs/index.astro",
@@ -61,12 +61,12 @@ test("статические страницы админки и вход MCP п�
   assert.ok(
     read("src/pages/developers.astro").includes("STYLE_LINK") &&
       !read("src/pages/developers.astro").includes("header('"),
-    "/developers/ — публичная: стили общие, меню админки нет",
+    "/developers/ is public: shared styles, no admin menu",
   );
   assert.ok(read("functions/_lib/oauth.mjs").includes("${STYLE_LINK}"));
 });
 
-test("шрифты оболочки предзагружаются: те же файлы и та же версия, что в @font-face (иначе файл скачается дважды или вторым заходом)", async () => {
+test("shell fonts are preloaded: the same files and version as in @font-face (otherwise a file downloads twice or on a second pass)", async () => {
   const { HEAD_ASSETS, FONT_FILES, FONT_V } = await import("../functions/_lib/html.mjs");
   const faces = [...ADMIN_CSS_RAW.matchAll(/@font-face\{[^}]*src:url\(([a-z0-9-]+)\.woff2\?v=(\d+)\)/g)].map((m) => [
     m[1],
@@ -75,30 +75,36 @@ test("шрифты оболочки предзагружаются: те же ф
   assert.deepEqual(
     faces.map((f) => f[0]).sort(),
     [...FONT_FILES].sort(),
-    "каждый файл из @font-face — в списке предзагрузки",
+    "every @font-face file is in the preload list",
   );
   assert.ok(
     faces.every((f) => f[1] === FONT_V),
-    "версия в адресе шрифта одна и та же в стилях и в предзагрузке",
+    "the version in the font address is the same in styles and preload",
   );
   for (const f of FONT_FILES) {
     assert.ok(
       HEAD_ASSETS.includes(
         `<link rel="preload" as="font" type="font/woff2" href="/admin/assets/${f}.woff2?v=${FONT_V}" crossorigin>`,
       ),
-      `предзагрузка ${f}`,
+      `preload ${f}`,
     );
-    assert.ok(fs.existsSync(new URL(`../public/admin/assets/${f}.woff2`, import.meta.url)), `файл ${f}.woff2 на месте`);
+    assert.ok(
+      fs.existsSync(new URL(`../public/admin/assets/${f}.woff2`, import.meta.url)),
+      `file ${f}.woff2 is in place`,
+    );
   }
-  assert.ok(HEAD_ASSETS.indexOf('rel="preload"') < HEAD_ASSETS.indexOf('rel="stylesheet"'), "предзагрузка — до стилей");
+  assert.ok(
+    HEAD_ASSETS.indexOf('rel="preload"') < HEAD_ASSETS.indexOf('rel="stylesheet"'),
+    "preload comes before styles",
+  );
   assert.ok(
     !/^html\{--i-/m.test(ADMIN_CSS_RAW) &&
       !/^td\{transition/m.test(ADMIN_CSS_RAW) &&
       !/^body::before/m.test(ADMIN_CSS_RAW),
-    "цена отрисовки: значки не в общих переменных, у ячеек нет transition, фон без закреплённого слоя",
+    "render cost: icons not in shared variables, no transition on cells, background without a fixed layer",
   );
   assert.ok(
     !/^\.bar[{:.]/m.test(ADMIN_CSS_RAW) && /^\.chart \.bar:hover\{/m.test(ADMIN_CSS_RAW),
-    "правила столбиков графика привязаны к .chart: голое .bar совпадало с нижней панелью телефона nav.bar и делало её прозрачной",
+    "chart bar rules are bound to .chart: a bare .bar matched the phone's bottom nav.bar and made it transparent",
   );
 });

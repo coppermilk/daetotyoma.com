@@ -15,7 +15,7 @@ import {
 } from "../workers/go/src/tgedits.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
@@ -109,13 +109,13 @@ async function published() {
   };
 }
 
-test("знаки поста: премиум-эмодзи отмечены, ссылки и экранирование сняты", () => {
+test("post characters: premium emoji are marked, links and escaping are removed", () => {
   const c = cellsOf(`@da_eto_tyoma ${PREMIUM} a &amp; b\n\n<a href="https://x.y">Посмотреть</a>`);
   assert.equal(c.text, "@da_eto_tyoma 🤭 a & b\n\nПосмотреть");
   assert.deepEqual([c.prot[13], c.prot[14], c.prot[15], c.prot[16]], [false, true, true, false]);
 });
 
-test("правила правки: один раз, первая строка, мимо премиум-эмодзи, new по правилам строки автора", () => {
+test("edit rules: once, first line, not touching premium emoji, new follows the author line rules", () => {
   const c = cellsOf(`@da_eto_tyoma ${PREMIUM} ку ку, смотри где удобно\n\nПост ку`);
   assert.deepEqual(checkEdit(c, "смотри где удобно", "посмотри").ok, true);
   // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them. The author line rules — the tgtext refusal list
@@ -133,7 +133,7 @@ test("правила правки: один раз, первая строка, �
 });
 
 test(
-  "tgedit_edit: правка вышедшего анонса встаёт пакетом в фид; чужие роли и чужие посты — отказ",
+  "tgedit_edit: an edit of a published announcement becomes a package in the feed; other roles and other posts are refused",
   { skip },
   async () => {
     const { pages, ah, env, done } = await published();
@@ -147,7 +147,7 @@ test(
       assert.match(
         (await run("tgedit_edit", ah, { ...base, old: "TikTok" })).error,
         /не найден/,
-        "в тексте автора такого куска нет (сайт строку ссылок не добавляет)",
+        "the author text has no such piece (the site does not add the links line)",
       );
       assert.match((await run("tgedit_edit", ah, { ...base, new: "🤭 ну" })).error, /обычный эмодзи/);
       const r = await run("tgedit_edit", ah, base);
@@ -157,7 +157,7 @@ test(
       const pkg = feed.packages.find((p) => p.id === r.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 1182, action: "edit", old: "ну правда", new: "честно-честно" }]);
       assert.equal(pkg.author, "audience-head");
-      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
       // the second edit applies to the text with the first; the post number may be omitted when there is one
       const second = await run("tgedit_edit", ah, {
         id: NEW.id,
@@ -169,7 +169,7 @@ test(
       assert.match(
         (await run("tgedit_edit", ah, { id: NEW.id, old: "🤭 правда", new: "х", basis: BASIS })).error,
         /премиум/,
-        "эмодзи первой правки тоже защищены",
+        "emoji from the first edit are protected too",
       );
       assert.equal((await run("tgedit", ah)).data.feed.packages.length, 2);
     } finally {
@@ -178,37 +178,41 @@ test(
   },
 );
 
-test("tgedit_edit: у поста не больше EDITS_PER_POST правок; пока пост не вышел — отказ", { skip }, async () => {
-  const { pages, ah, env, state, done } = await published();
-  try {
-    await give(env, "audience-head");
-    for (let i = 0; i < EDITS_PER_POST; i++) {
-      const r = await run("tgedit_edit", ah, {
-        id: NEW.id,
-        old: i ? `слово${i - 1}` : "ну правда",
-        new: `слово${i}`,
-        basis: BASIS,
-      });
-      assert.equal(r.ok, true, r.error);
-      await env.DB.prepare("UPDATE tg_edits SET id = ?1 || id WHERE id = ?2").bind(`${i}0`, r.data.edit.id).run(); // different seconds for the test edits
+test(
+  "tgedit_edit: no more than EDITS_PER_POST edits per post; refused until the post is published",
+  { skip },
+  async () => {
+    const { pages, ah, env, state, done } = await published();
+    try {
+      await give(env, "audience-head");
+      for (let i = 0; i < EDITS_PER_POST; i++) {
+        const r = await run("tgedit_edit", ah, {
+          id: NEW.id,
+          old: i ? `слово${i - 1}` : "ну правда",
+          new: `слово${i}`,
+          basis: BASIS,
+        });
+        assert.equal(r.ok, true, r.error);
+        await env.DB.prepare("UPDATE tg_edits SET id = ?1 || id WHERE id = ?2").bind(`${i}0`, r.data.edit.id).run(); // different seconds for the test edits
+      }
+      assert.match(
+        (await run("tgedit_edit", ah, { id: NEW.id, old: `слово${EDITS_PER_POST - 1}`, new: "х", basis: BASIS })).error,
+        /уже 10 правок/,
+      );
+      await env.DB.prepare("UPDATE tg_posts SET published_at = NULL WHERE id = ?1").bind(NEW.id).run();
+      state.channelDown = true; // no channel snapshot: nothing to check publication against
+      assert.match(
+        (await run("tgedit_edit", ah, { id: NEW.id, old: "слово9", new: "х", basis: BASIS })).error,
+        /ещё не вышел/,
+      );
+    } finally {
+      done();
     }
-    assert.match(
-      (await run("tgedit_edit", ah, { id: NEW.id, old: `слово${EDITS_PER_POST - 1}`, new: "х", basis: BASIS })).error,
-      /уже 10 правок/,
-    );
-    await env.DB.prepare("UPDATE tg_posts SET published_at = NULL WHERE id = ?1").bind(NEW.id).run();
-    state.channelDown = true; // no channel snapshot: nothing to check publication against
-    assert.match(
-      (await run("tgedit_edit", ah, { id: NEW.id, old: "слово9", new: "х", basis: BASIS })).error,
-      /ещё не вышел/,
-    );
-  } finally {
-    done();
-  }
-});
+  },
+);
 
 test(
-  "tgedit_edit по номеру поста канала (№667): пост Тёмы без согласования правится командой, без PR; нужен grant в области all",
+  "tgedit_edit by channel post number (№667): Tyoma's post without approval is edited by the command, without a PR; needs a grant with scope all",
   { skip },
   async () => {
     const { pages, ah, env, state, done } = await published();
@@ -221,7 +225,11 @@ test(
       // a role without a grant — a refusal with a request; own is not enough: a post without approval has no author role
       assert.match((await run("tgedit_edit", ah, base)).error, /не может tgedit\.edit/);
       await give(env, "audience-head", "own");
-      assert.match((await run("tgedit_edit", ah, base)).error, /не может tgedit\.edit/, "own — только свои анонсы");
+      assert.match(
+        (await run("tgedit_edit", ah, base)).error,
+        /не может tgedit\.edit/,
+        "own covers only the role's own announcements",
+      );
       await env.DB.prepare("UPDATE role_grants SET scope = 'all' WHERE role_id = 'audience-head'").run();
       assert.match((await run("tgedit_edit", ah, { ...base, post: undefined })).error, /нужен id согласованного/);
       assert.match((await run("tgedit_edit", ah, { ...base, post: 999 })).error, /поста 999 нет в снимке канала/);
@@ -238,7 +246,7 @@ test(
       assert.equal(r.data.edit.draft_id, "channel");
       const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 1190, action: "edit", old: "рассвет жатвы", new: "закат жатвы" }]);
-      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
       assert.match(pkg.why, /правка поста 1190 канала командой, без пакета в PR/);
       // any line of the post, not only the first; the second edit applies to the text with the first while the channel snapshot does not know it
       const second = await run("tgedit_edit", ah, { ...base, old: "ну правда", new: "честно-честно" });
@@ -246,7 +254,7 @@ test(
       assert.match(
         (await run("tgedit_edit", ah, { ...base, old: "рассвет", new: "х" })).error,
         /не найден/,
-        "первая правка уже легла в текст",
+        "the first edit is already in the text",
       );
     } finally {
       done();
@@ -255,7 +263,7 @@ test(
 );
 
 test(
-  "tgedit_edit по номеру поста: правка, которую снимок канала уже несёт, второй раз не накладывается",
+  "tgedit_edit by post number: an edit the channel snapshot already has is not applied twice",
   { skip },
   async () => {
     const { ah, env, state, done } = await published();
@@ -264,7 +272,7 @@ test(
       state.channel.posts.push({ id: 1190, date: "2026-12-03T19:00:00Z", text: "кот" });
       const first = await run("tgedit_edit", ah, { post: 1190, old: "кот", new: "кот и пёс", basis: BASIS });
       assert.equal(first.ok, true, first.error);
-      // the engine applied the edit, the nightly channel snapshot was taken after it: it already has «кот и пёс»
+      // the engine applied the edit, the nightly channel snapshot was taken after it: it already has the edited text
       state.channel.posts[state.channel.posts.length - 1].text = "кот и пёс";
       state.channel.fetched_at = new Date(Date.now() + H).toISOString();
       const second = await run("tgedit_edit", ah, { post: 1190, old: "пёс", new: "лиса", basis: BASIS });
@@ -276,16 +284,20 @@ test(
 );
 
 test(
-  "tg_pin (№692): закреп существующего поста встаёт пакетом action=pin; нужен grant tg.pin, пост — в снимке канала, state — on или off",
+  "tg_pin (№692): pinning an existing post becomes a package with action=pin; needs the tg.pin grant, the post in the channel snapshot, state on or off",
   { skip },
   async () => {
     const { ah, env, state, done } = await published();
     try {
       state.channel.posts.push({ id: 1190, date: "2026-12-03T19:00:00Z", text: "кот" });
       const base = { post: 1190, state: "on", basis: BASIS };
-      assert.match((await run("tg_pin", ah, base)).error, /не может tg\.pin/, "без grant — отказ с заявкой");
+      assert.match(
+        (await run("tg_pin", ah, base)).error,
+        /не может tg\.pin/,
+        "without a grant: refused with a request",
+      );
       await give(env, "audience-head", "all", "tgedit.edit");
-      assert.match((await run("tg_pin", ah, base)).error, /не может tg\.pin/, "tgedit.edit закреп не даёт");
+      assert.match((await run("tg_pin", ah, base)).error, /не может tg\.pin/, "tgedit.edit does not allow pinning");
       await give(env, "audience-head", "all", "tg.pin");
       assert.match((await run("tg_pin", ah, { ...base, state: "yes" })).error, /state/);
       assert.match((await run("tg_pin", ah, { ...base, post: 999 })).error, /поста 999 нет в снимке канала/);
@@ -298,7 +310,7 @@ test(
       const feed = (await run("tgedit", ah)).data.feed.packages;
       const pkg = feed.find((p) => p.id === r.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 1190, action: "pin", new: "on" }]);
-      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
       assert.match(pkg.why, /закреп или открепление поста 1190/);
       // a pin does not block a text edit of the same post: previous edits are counted only among edit
       const edit = await run("tgedit_edit", ah, { post: 1190, old: "кот", new: "кот и пёс", basis: BASIS });
@@ -310,7 +322,7 @@ test(
 );
 
 test(
-  "tg_about (№692): описание канала целиком — action=about, post 0; нужен grant tg.about; old и new обязательны, до 255 знаков, без премиум-эмодзи",
+  "tg_about (№692): the whole channel description is action=about, post 0; needs the tg.about grant; old and new required, up to 255 characters, no premium emoji",
   { skip },
   async () => {
     const { ah, env, done } = await published();
@@ -327,16 +339,16 @@ test(
       assert.equal(r.data.edit.post, 0);
       const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 0, action: "about", old: base.old, new: base.new }]);
-      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
       assert.match(pkg.why, /замена описания канала/);
-      assert.equal((await run("tg_about", ah, { ...base, new: "x".repeat(255) })).ok, true, "ровно 255 — можно");
+      assert.equal((await run("tg_about", ah, { ...base, new: "x".repeat(255) })).ok, true, "exactly 255 is allowed");
     } finally {
       done();
     }
   },
 );
 
-test("схема пакета: pin — new on или off и пост > 0; about — old и new до 255 знаков, пост 0", () => {
+test("package schema: pin has new on or off and post > 0; about has old and new up to 255 characters, post 0", () => {
   const pkg = (edits) => ({ id: "692-test", author: "senior-dev", why: "проверка", edits });
   assert.deepEqual(checkPackage(pkg([{ post: 5, action: "pin", new: "on" }])), []);
   assert.deepEqual(checkPackage(pkg([{ post: 0, action: "about", old: "a", new: "b" }])), []);
@@ -349,7 +361,7 @@ test("схема пакета: pin — new on или off и пост > 0; about 
   assert.match(bad({ post: 0, action: "about", old: "a", new: "b".repeat(256) }), /до 255/);
 });
 
-test("checkLinkTo (№672): только https-адрес сайта — сам сайт или его поддомен", () => {
+test("checkLinkTo (№672): only an https address of the site, the site itself or its subdomain", () => {
   for (const ok of [
     "https://tiktok.daetotyoma.com/devochke-tsvety",
     "https://daetotyoma.com/collabs/?s=tg-post",
@@ -376,9 +388,9 @@ test("checkLinkTo (№672): только https-адрес сайта — сам 
   assert.equal(
     checkEdit(c, "тут", "тут", { anywhere: true }).error,
     "tgedits.new_same",
-    "без ссылки замена на то же — отказ",
+    "without a link, replacing with the same is refused",
   );
-  assert.equal(checkEdit(c, "тут", "тут", { anywhere: true, link }).ok, true, "со ссылкой слова остаются");
+  assert.equal(checkEdit(c, "тут", "тут", { anywhere: true, link }).ok, true, "with a link the words stay");
   assert.equal(checkEdit(c, "тут", "тут", { anywhere: true, link: "https://a.b/" }).error, "tgedits.link_host");
   assert.equal(
     checkEdit(c, "тут", '<tg-emoji emoji-id="5413511100685658345">🐱</tg-emoji> тут', { anywhere: true, link }).error,
@@ -387,7 +399,7 @@ test("checkLinkTo (№672): только https-адрес сайта — сам 
 });
 
 test(
-  "tgedit_edit link_to (№672): слова поста получают ссылку, пакет несёт link_to, видимых тегов нет",
+  "tgedit_edit link_to (№672): the post words get a link, the package carries link_to, no visible tags",
   { skip },
   async () => {
     const { ah, env, state, done } = await published();
@@ -425,8 +437,12 @@ test(
       assert.equal(r.data.edit.new, "TikTok");
       const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 1190, action: "edit", old: "TikTok", new: "TikTok", link_to: tiktok }]);
-      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
-      assert.equal(/<a\b|&lt;a/.test(JSON.stringify(pkg)), false, "в пакете нет ни тега ссылки, ни его экранирования");
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
+      assert.equal(
+        /<a\b|&lt;a/.test(JSON.stringify(pkg)),
+        false,
+        "the package has neither a link tag nor its escaped form",
+      );
       // replacing words together with the link; the next edit goes by the text with the previous ones
       const second = await run("tgedit_edit", ah, {
         ...base,
@@ -451,14 +467,14 @@ test(
   },
 );
 
-test("checkEdit anywhere: любая одна строка поста; премиум-эмодзи и «а» с разметкой не обходятся", () => {
+test("checkEdit anywhere: any one line of the post; premium emoji and markup are not bypassed", () => {
   const c = cellsOf("первая строка\n\nвторая строка, ку", false);
   assert.equal(checkEdit(c, "вторая строка", "третья").error, "tgedits.old_outside_first_line");
   assert.equal(checkEdit(c, "вторая строка", "третья", { anywhere: true }).ok, true);
   assert.equal(checkEdit(c, "ку", "я", { anywhere: true }).ok, true);
 });
 
-test("builtEditsOf: из пакетов сборки берутся только правки текста этого поста", () => {
+test("builtEditsOf: only text edits of this post are taken from the build packages", () => {
   const raw = [
     { post: 1182, action: "edit", old: "а", new: "б" },
     { post: 1182, action: "delete" },
@@ -472,7 +488,7 @@ test("builtEditsOf: из пакетов сборки берутся только
 });
 
 test(
-  "tgedit_edit: пакет сборки уже заменил строку в канале — old берётся из канала, а не из черновика (№528)",
+  "tgedit_edit: a build package already replaced the line in the channel; old is taken from the channel, not the draft (№528)",
   { skip },
   async () => {
     const { pages, ah, built, env, done } = await published();
@@ -489,7 +505,7 @@ test(
       assert.match(
         (await run("tgedit_edit", ah, { ...base, old: "смотри где удобно" })).error,
         /не найден/,
-        "текста из черновика в канале уже нет",
+        "the draft text is no longer in the channel",
       );
       const r = await run("tgedit_edit", ah, { ...base, old: "всего сорок четыре зайца" });
       assert.equal(r.ok, true, r.error);
@@ -522,7 +538,7 @@ test(
 );
 
 test(
-  "tgedit_edit: закрыто по умолчанию — без grant отказ с причиной и готовой заявкой, даже audience-head",
+  "tgedit_edit: closed by default; without a grant refused with a reason and a ready request, even for audience-head",
   { skip },
   async () => {
     const { pages, ah, env, done } = await published();
@@ -541,7 +557,7 @@ test(
       assert.match(
         (await run("tgedit_edit", ah, { ...base, old: "честно-честно", new: "х" })).error,
         /нет grant/,
-        "отзыв действует сразу",
+        "revocation takes effect at once",
       );
     } finally {
       done();
@@ -550,7 +566,7 @@ test(
 );
 
 test(
-  "tgedit_edit: область own — только посты, вышедшие по «да» самой роли; all — любые; пауза закрывает",
+  "tgedit_edit: scope own covers only posts published on the role's own yes; all covers any; a pause closes it",
   { skip },
   async () => {
     const { pages, env, done } = await published();
@@ -558,7 +574,11 @@ test(
       const lead = await as(pages, "site-lead");
       const base = { id: NEW.id, post: 1182, old: "ну правда", new: "честно-честно", basis: BASIS };
       await give(env, "site-lead", "own");
-      assert.match((await run("tgedit_edit", lead, base)).error, /причина — область/, "пост согласовала не она");
+      assert.match(
+        (await run("tgedit_edit", lead, base)).error,
+        /причина — область/,
+        "the post was not approved by this role",
+      );
       await env.DB.prepare("UPDATE role_grants SET scope = 'all'").run();
       assert.equal((await run("tgedit_edit", lead, base)).ok, true);
       await env.DB.prepare("UPDATE team_roles SET state = 'paused' WHERE id = 'site-lead'").run();
@@ -572,7 +592,7 @@ test(
   },
 );
 
-test("tgedit_edit: Тёма правит без grant", { skip }, async () => {
+test("tgedit_edit: Tyoma edits without a grant", { skip }, async () => {
   const { pages, done } = await published();
   try {
     const r = await run("tgedit_edit", await as(pages, "admin"), {

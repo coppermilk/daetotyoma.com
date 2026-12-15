@@ -16,17 +16,17 @@ const tt = {
   platform: "tiktok",
 };
 
-test("TikTok с обложкой на сайте — thumbnailUrl абсолютный, свой", () => {
+test("TikTok with a cover on the site: thumbnailUrl is absolute and ours", () => {
   const n = videoThumbnail(site, { ...tt, thumbnail: "/images/tiktok/1.webp" });
   assert.equal(n, "https://daetotyoma.com/images/tiktok/1.webp");
 });
 
-test("TikTok без обложки — узла нет; временная ссылка сети в разметку не попадает", () => {
+test("TikTok without a cover: no node; the network's temporary link does not reach the markup", () => {
   assert.equal(videoThumbnail(site, tt), null);
   assert.equal(videoThumbnail(site, { ...tt, thumbnail: null }), null);
 });
 
-test("YouTube — обложка i.ytimg.com без файла на сайте", () => {
+test("YouTube: an i.ytimg.com cover without a file on the site", () => {
   const n = videoThumbnail(site, {
     ...tt,
     platform: "youtube",
@@ -36,7 +36,7 @@ test("YouTube — обложка i.ytimg.com без файла на сайте",
   assert.equal(n, "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg");
 });
 
-test("thumbOf: своя обложка, иначе обложка любой копии скетча, иначе null", () => {
+test("thumbOf: its own cover, else the cover of any copy of the sketch, else null", () => {
   assert.equal(thumbOf({ thumb: "/a.webp", copies: [{ thumb: "/b.webp" }] }), "/a.webp");
   assert.equal(thumbOf({ copies: [{ thumb: null }, { thumb: "/b.webp" }] }), "/b.webp");
   assert.equal(thumbOf({ thumb: null, copies: [] }), null);
@@ -60,8 +60,8 @@ const videos = (o) =>
   o && typeof o === "object" ? [...(o["@type"] === "VideoObject" ? [o] : []), ...Object.values(o).flatMap(videos)] : [];
 
 test(
-  "в собранных страницах каждый VideoObject имеет свой стабильный thumbnailUrl (только после npm run build)",
-  { skip: pages.length ? false : "нет dist — сначала npm run build" },
+  "in built pages every VideoObject has its own stable thumbnailUrl (only after npm run build)",
+  { skip: pages.length ? false : "no dist: run npm run build first" },
   () => {
     let total = 0;
     for (const f of pages) {
@@ -72,17 +72,20 @@ test(
         for (const v of videos(JSON.parse(m[1]))) {
           total++;
           const u = v.thumbnailUrl;
-          assert.ok(typeof u === "string" && u, `${rel}: у VideoObject «${v.name}» нет thumbnailUrl`);
+          assert.ok(typeof u === "string" && u, `${rel}: VideoObject «${v.name}» has no thumbnailUrl`);
           assert.match(
             u,
             /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/hqdefault\.jpg|https:\/\/daetotyoma\.com\/images\/tiktok\/\d+\.webp)$/,
-            `${rel}: thumbnailUrl не из стабильных: ${u}`,
+            `${rel}: thumbnailUrl is not a stable one: ${u}`,
           );
           if (u.includes("/images/tiktok/"))
-            assert.ok(fs.existsSync(path.join(dist, new URL(u).pathname)), `${rel}: файла обложки нет в dist: ${u}`);
+            assert.ok(
+              fs.existsSync(path.join(dist, new URL(u).pathname)),
+              `${rel}: the cover file is not in dist: ${u}`,
+            );
         }
       }
     }
-    assert.ok(total > 0, "в dist нет ни одного VideoObject — разметка пропала");
+    assert.ok(total > 0, "no VideoObject in dist: the markup is gone");
   },
 );

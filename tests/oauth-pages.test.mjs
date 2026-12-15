@@ -17,6 +17,8 @@ import { onRequest as mcp } from "../functions/mcp.js";
 import { forgetRoles } from "../functions/_lib/mcp-tokens.mjs";
 import { s256 } from "../shared/oauth.mjs";
 import { SESSION_COOKIE, sign } from "../functions/_lib/session.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const ORIGIN = "https://daetotyoma.com";
 const GO = "https://go.test";
@@ -146,7 +148,7 @@ const rpc = (token, method, params = {}) =>
     env,
   });
 
-test("метаданные: /.well-known отдаёт RFC 9728 и RFC 8414 от origin запроса, с CORS; прочее — дальше в статику", async () => {
+test("metadata: /.well-known gives RFC 9728 and RFC 8414 from the request origin, with CORS; the rest goes on to the static files", async () => {
   const pr = wellKnown(new Request(`${ORIGIN}/.well-known/oauth-protected-resource/mcp`));
   assert.equal(pr.headers.get("access-control-allow-origin"), "*");
   assert.deepEqual((await pr.json()).authorization_servers, [ORIGIN]);
@@ -155,11 +157,11 @@ test("метаданные: /.well-known отдаёт RFC 9728 и RFC 8414 от 
     `${ORIGIN}/mcp`,
   );
   const as = await wellKnown(new Request("http://localhost:8788/.well-known/oauth-authorization-server")).json();
-  assert.equal(as.issuer, "http://localhost:8788", "локально — свой origin, не боевой");
+  assert.equal(as.issuer, "http://localhost:8788", "locally its own origin, not production");
   assert.equal(wellKnown(new Request(`${ORIGIN}/.well-known/security.txt`)), null);
 });
 
-test("регистрация через сайт: 201 и client_id; чужой адрес возврата — 400; больше 10 в минуту с адреса — 429", async () => {
+test("registration through the site: 201 and client_id; a foreign redirect address — 400; more than 10 a minute from an address — 429", async () => {
   const ok = await register();
   assert.equal(ok.status, 201);
   assert.ok(ok.body.client_id.startsWith("dtcl_"));
@@ -167,13 +169,13 @@ test("регистрация через сайт: 201 и client_id; чужой �
   assert.equal(evil.status, 400);
   assert.equal(
     evil.body.error_description,
-    "Адрес возврата не в списке разрешённых (колбэки claude.ai, claude.com, chatgpt.com, vscode.dev, loopback, cursor://): https://evil.example/cb. Добавить клиента — PR в shared/oauth.mjs",
+    refusalPhrase("oauth.redirect_not_allowed", { uri: "https://evil.example/cb" }),
   );
   for (let i = 0; i < REGISTER_PER_MINUTE; i++) await register();
   assert.equal((await register()).status, 429);
 });
 
-test("экран входа: неизвестный клиент и чужой redirect_uri — страница без редиректа; плохой PKCE — ошибка редиректом на клиента", async () => {
+test("sign-in screen: an unknown client and a foreign redirect_uri — a page without a redirect; bad PKCE — an error redirected to the client", async () => {
   const { body: c } = await register();
   const unknown = await site(`/oauth/authorize?${form(await authParams("dtcl_nope"))}`);
   assert.equal(unknown.status, 400);
@@ -195,26 +197,26 @@ test("экран входа: неизвестный клиент и чужой r
   );
 });
 
-test("экран входа: имя клиента экранировано, хост возврата крупно, выбор «от имени» — я сам и нанятые роли; без скриптов, кадрировать нельзя", async () => {
+test("sign-in screen: the client name is escaped, the return host is large, the «on behalf of» choice is me and the hired roles; no scripts, no framing", async () => {
   const { body: c } = await register({ client_name: "<script>alert(1)</script>" });
   const page = await site(`/oauth/authorize?${form(await authParams(c.client_id))}`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.ok(!html.includes("<script>alert"), "имя клиента экранировано");
+  assert.ok(!html.includes("<script>alert"), "the client name is escaped");
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /class="host">claude\.ai</);
   assert.match(html, /value="admin" selected>Я сам — Тёма \(владелец\)/);
   assert.match(html, /value="site-lead">Тимлид сайта — тимлид/);
   assert.match(html, /value="designer">Дизайнер — работник \(пауза: только чтение\)/);
-  assert.ok(!html.includes("Ушедший"), "уволенной роли в списке нет");
+  assert.ok(!html.includes("Ушедший"), "a fired role is not in the list");
   assert.ok(!/<script/i.test(html.replace(/&lt;script&gt;/g, "")));
   const csp = page.headers.get("content-security-policy");
   assert.match(csp, /frame-ancestors 'none'/);
-  assert.match(csp, /form-action 'self' https:\/\/claude\.ai;/, "форма может уйти редиректом только на адрес возврата");
+  assert.match(csp, /form-action 'self' https:\/\/claude\.ai;/, "the form can redirect only to the return address");
   assert.equal(page.headers.get("x-frame-options"), "DENY");
 });
 
-test("решение: чужая форма — 403; «Отказать» — access_denied; неверный пароль — 401 и счётчик; верный — код, state и iss", async () => {
+test("decision: a foreign form — 403; «Deny» — access_denied; a wrong password — 401 and the counter; the right one — code, state and iss", async () => {
   const { body: c } = await register();
   const p = await authParams(c.client_id);
   const cross = await approve(p, {}, { "Sec-Fetch-Site": "cross-site" });
@@ -223,8 +225,8 @@ test("решение: чужая форма — 403; «Отказать» — ac
   assert.equal(new URL(deny.headers.get("location")).searchParams.get("error"), "access_denied");
   const wrong = await approve(p, { password: "nope" });
   assert.equal(wrong.status, 401);
-  assert.match(await wrong.text(), /Неверный пароль админки/);
-  assert.equal(kv.get("auth:2.2.2.2").n, 1, "неверный пароль — в общий счётчик перебора");
+  assert.ok((await wrong.text()).includes(t("oauth.wrongPassword")));
+  assert.equal(kv.get("auth:2.2.2.2").n, 1, "a wrong password goes into the shared brute-force counter");
   const ok = await approve(p);
   assert.equal(ok.status, 303);
   const loc = new URL(ok.headers.get("location"));
@@ -232,28 +234,28 @@ test("решение: чужая форма — 403; «Отказать» — ac
   assert.ok(loc.searchParams.get("code").startsWith("dtc_"));
   assert.deepEqual([loc.searchParams.get("state"), loc.searchParams.get("iss")], ["st-1", ORIGIN]);
   const fired = await approve(p, { principal: "gone" });
-  assert.equal(fired.status, 400, "от имени уволенной роли — нельзя");
+  assert.equal(fired.status, 400, "not on behalf of a fired role");
 });
 
-test("вход в админку (cookie Google) хватает для роли агента; «Я сам — владелец» — только с паролем", async () => {
+test("an admin sign-in (Google cookie) is enough for an agent role; «Me — the owner» only with the password", async () => {
   Object.assign(env, { ADMIN_SESSION_KEY: "k".repeat(64), ADMIN_GOOGLE_EMAILS: "tema@example.com" });
   const cookie = `${SESSION_COOKIE}=${await sign(env.ADMIN_SESSION_KEY, { sub: "1", email: "tema@example.com", exp: Math.floor(Date.now() / 1000) + 600 })}`;
   const { body: c } = await register();
   const p = await authParams(c.client_id);
   const page = await site(`/oauth/authorize?${form(p)}`, { headers: { cookie } });
-  assert.match(await page.text(), /name="password"/, "поле пароля есть и при входе — для владельца");
+  assert.match(await page.text(), /name="password"/, "the password field is there even when signed in — for the owner");
   const owner = await approve(p, { password: "" }, { cookie });
-  assert.equal(owner.status, 401, "токен владельца по одной cookie не выдаётся");
+  assert.equal(owner.status, 401, "the owner token is not issued on a cookie alone");
   assert.match(await owner.text(), /пароль/i);
   assert.equal((await approve(p, { password: PW }, { cookie })).status, 303);
   assert.equal(
     (await approve(p, { principal: "site-lead", password: "" }, { cookie })).status,
     303,
-    "роль агента — по cookie",
+    "an agent role — by the cookie",
   );
 });
 
-test("/token: обмен с PKCE, refresh, ошибки JSON RFC 6749; чужой resource — invalid_target; /revoke гасит", async () => {
+test("/token: exchange with PKCE, refresh, RFC 6749 JSON errors; a foreign resource — invalid_target; /revoke revokes", async () => {
   const { client, tokens } = await fullLogin();
   assert.deepEqual(Object.keys(tokens).sort(), ["access_token", "expires_in", "refresh_token", "scope", "token_type"]);
   const tok = (body) =>
@@ -265,7 +267,10 @@ test("/token: обмен с PKCE, refresh, ошибки JSON RFC 6749; чужо�
   const bad = await tok({ grant_type: "refresh_token", refresh_token: "dtr_nope", client_id: client.client_id });
   assert.equal(bad.status, 400);
   // the worker refuses with a code; the client gets error_description as a line (RFC 6749): the phrase, word for word
-  assert.deepEqual(await bad.json(), { error: "invalid_grant", error_description: "refresh_token не найден" });
+  assert.deepEqual(await bad.json(), {
+    error: "invalid_grant",
+    error_description: refusalPhrase("oauth.refresh_not_found"),
+  });
   assert.equal(bad.headers.get("cache-control"), "no-store");
   assert.equal(
     (
@@ -293,12 +298,12 @@ test("/token: обмен с PKCE, refresh, ошибки JSON RFC 6749; чужо�
   assert.equal((await rpc(fresh.access_token, "tools/list")).status, 401);
 });
 
-test("/mcp: без токена — 401 с resource_metadata; владелец по OAuth видит команды admin, роль — нет", async () => {
+test("/mcp: without a token — 401 with resource_metadata; the owner via OAuth sees the admin commands, a role does not", async () => {
   const none = await rpc(null, "tools/list");
   assert.equal(none.status, 401);
   const www = none.headers.get("www-authenticate");
   assert.match(www, /resource_metadata="https:\/\/daetotyoma\.com\/\.well-known\/oauth-protected-resource\/mcp"/);
-  assert.ok(!/invalid_token/.test(www), "без токена — просто вызов войти");
+  assert.ok(!/invalid_token/.test(www), "without a token — just a call to sign in");
   assert.equal(none.headers.get("access-control-expose-headers"), "WWW-Authenticate");
   const owner = await fullLogin("admin");
   const ownerTools = (await (await rpc(owner.tokens.access_token, "tools/list")).json()).result.tools.map(
@@ -325,11 +330,11 @@ test("/mcp: без токена — 401 с resource_metadata; владелец �
   const pausedTools = (await (await rpc(paused.tokens.access_token, "tools/list")).json()).result.tools;
   assert.ok(
     pausedTools.every((t) => t.annotations.readOnlyHint),
-    "роль на паузе — только чтение",
+    "a paused role — read only",
   );
 });
 
-test("/mcp: погашенный токен OAuth — 401 invalid_token без счёта перебора; выдуманный — со счётом", async () => {
+test("/mcp: a revoked OAuth token — 401 invalid_token without counting brute force; a made-up one — counted", async () => {
   const { tokens } = await fullLogin();
   await site("/oauth/revoke", {
     method: "POST",
@@ -341,12 +346,12 @@ test("/mcp: погашенный токен OAuth — 401 invalid_token без �
   assert.equal(gone.status, 401);
   assert.match(gone.headers.get("www-authenticate"), /error="invalid_token"/);
   assert.match(await gone.text(), /Токен OAuth не найден/);
-  assert.equal(kv.get("auth:3.3.3.3"), undefined, "отозванный токен воркер узнаёт — это не перебор");
+  assert.equal(kv.get("auth:3.3.3.3"), undefined, "the worker recognises a revoked token — not brute force");
   assert.equal((await rpc("dto_made_up", "tools/list")).status, 401);
-  assert.equal(kv.get("auth:3.3.3.3").n, 1, "выдуманный токен — в счётчик");
+  assert.equal(kv.get("auth:3.3.3.3").n, 1, "a made-up token goes into the counter");
 });
 
-test("consentPage: адрес возврата приложения (cursor://) попадает в form-action схемой", () => {
+test("consentPage: an app return address (cursor://) gets into form-action as a scheme", () => {
   const res = consentPage({
     p: { redirect_uri: "cursor://anysphere.cursor-retrieval/oauth/cb" },
     client: { name: "Cursor", kind: "dcr", redirect_host: "cursor://anysphere.cursor-retrieval" },
@@ -355,7 +360,7 @@ test("consentPage: адрес возврата приложения (cursor://) 
   assert.match(res.headers.get("content-security-policy"), /form-action 'self' cursor:;/);
 });
 
-test("экран входа: больше AUTHORIZE_PER_MINUTE в минуту с адреса — 429 до похода в воркер (GET и POST — один счётчик)", async () => {
+test("sign-in screen: more than AUTHORIZE_PER_MINUTE a minute from an address — 429 before going to the worker (GET and POST share one counter)", async () => {
   const { body: c } = await register();
   const p = await authParams(c.client_id);
   const get = () => site(`/oauth/authorize?${form(p)}`, { headers: { "cf-connecting-ip": "4.4.4.4" } });
@@ -367,6 +372,6 @@ test("экран входа: больше AUTHORIZE_PER_MINUTE в минуту �
   assert.equal(
     (await site(`/oauth/authorize?${form(p)}`, { headers: { "cf-connecting-ip": "5.5.5.5" } })).status,
     200,
-    "чужой адрес не задет",
+    "another address is not affected",
   );
 });

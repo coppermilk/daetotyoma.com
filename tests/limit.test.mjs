@@ -1,6 +1,6 @@
 // Stopping runs at the Claude plan limit (workers/go/src/limit.mjs): at ≥75 % of any window or "disable all" the wake wakes
 // no one and the sweep looks for no events; below that they work; a window whose reset has passed does not count; a role's
-// refusal has no word «лимит». No network or database. Run: npm test.
+// refusal has no word "limit". No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -37,43 +37,47 @@ const fetchOk = () => {
   return f;
 };
 
-test("limitStop: порог 75 % любого окна; ниже — null; прошедший сброс не считается; «отключить всех» — без срока", () => {
+test('limitStop: a 75 % threshold of any window; below it — null; a past reset does not count; "switch off everyone" has no end', () => {
   assert.equal(LIMIT.stopPct, 75);
   const st = (fh, sd, extra = {}) => ({ five_hour: fh, seven_day: sd, ...extra });
-  assert.equal(limitStop(st({ pct: 50, resets_at: NOW + H }, null), NOW), null, "50 % — работают");
+  assert.equal(limitStop(st({ pct: 50, resets_at: NOW + H }, null), NOW), null, "50 % — they work");
   assert.equal(limitStop(st({ pct: 74.9, resets_at: NOW + H }, { pct: 10, resets_at: NOW + 48 * H }), NOW), null);
   assert.deepEqual(
     limitStop(st({ pct: 80, resets_at: NOW + H }, null), NOW),
     { reason: "five_hour", resets_at: NOW + H, stop_pct: 75 },
-    "80 % — стоп",
+    "80 % — stop",
   );
   assert.deepEqual(
     limitStop(st({ pct: 75, resets_at: NOW + H }, { pct: 90, resets_at: NOW + 48 * H }), NOW),
     { reason: "seven_day", resets_at: NOW + 48 * H, stop_pct: 75 },
-    "два окна — до позднего сброса",
+    "two windows — until the later reset",
   );
   assert.deepEqual(
     limitStop({ five_hour: { pct: 61, stop_pct: 60, resets_at: NOW + H } }, NOW),
     { reason: "five_hour", resets_at: NOW + H, stop_pct: 60 },
-    "расход достиг сохранённого порога — стоп",
+    "usage reached the saved threshold — stop",
   );
   assert.equal(
     limitStop({ five_hour: { pct: 60, stop_pct: 61, resets_at: NOW + H } }, NOW),
     null,
-    "расход ниже порога — работаем",
+    "usage below the threshold — we work",
   );
-  assert.equal(limitStop(st({ pct: 99, resets_at: NOW - 1 }, null), NOW), null, "окно сбросилось — работают сами");
+  assert.equal(
+    limitStop(st({ pct: 99, resets_at: NOW - 1 }, null), NOW),
+    null,
+    "the window reset — they work on their own",
+  );
   assert.deepEqual(limitStop(st(null, null, { stop_all: true }), NOW), { reason: "all", resets_at: null });
   assert.equal(limitStop(null, NOW), null);
-  assert.equal(limitStop("{битый", NOW), null, "битое состояние — как пустое");
+  assert.equal(limitStop("{битый", NOW), null, "broken state is treated as empty");
 });
 
-test("applyLimit: проверяет ввод, пустой процент убирает окно, не переданное остаётся", () => {
+test("applyLimit: checks the input, an empty percent removes the window, what is not passed stays", () => {
   const r = applyLimit(null, { five_hour: "80", five_hour_resets: new Date(NOW + 2 * H).toISOString() }, NOW, "Тёма");
   assert.deepEqual(
     r.state.five_hour,
     { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H, at: NOW, src: "manual" },
-    "когда и кем записано число",
+    "when and by whom the number was written",
   );
   assert.equal(r.state.by, "Тёма");
   assert.equal(
@@ -85,10 +89,10 @@ test("applyLimit: проверяет ввод, пустой процент уб�
   assert.deepEqual(
     kept.five_hour,
     { pct: 80, stop_pct: 75, resets_at: NOW + 2 * H, at: NOW, src: "manual" },
-    "флаг не стирает проценты",
+    "the flag does not erase the percents",
   );
   assert.equal(kept.stop_all, true);
-  assert.equal(applyLimit(kept, { five_hour: "" }, NOW).state.five_hour, null, "пусто — окно убрано");
+  assert.equal(applyLimit(kept, { five_hour: "" }, NOW).state.five_hour, null, "empty — window removed");
   assert.equal(applyLimit(kept, { stop_all: "0" }, NOW).state.stop_all, false);
   // a refusal is a code (shared/refusal.mjs); the site puts the phrase together
   assert.equal(
@@ -111,7 +115,7 @@ test("applyLimit: проверяет ввод, пустой процент уб�
   assert.deepEqual(parseLimit(JSON.stringify(r.state), NOW).five_hour, r.state.five_hour);
 });
 
-test("еженедельный сброс по Вене учитывает летнее время и обнуляет прошедший процент", () => {
+test("the weekly reset in Vienna time accounts for summer time and zeroes the past percent", () => {
   const beforeDst = Date.parse("2026-03-29T00:00:00Z");
   assert.equal(nextWeeklyReset(beforeDst, { weekday: 2, time: "04:00" }), Date.parse("2026-03-31T02:00:00Z"));
   const expired = parseLimit(
@@ -122,13 +126,13 @@ test("еженедельный сброс по Вене учитывает ле�
   assert.equal(expired.seven_day.resets_at, nextWeeklyReset(beforeDst, { weekday: 2, time: "04:00" }));
 });
 
-test("dispatch: при 80 % — ни одного запуска, даже срочного; при 50 % — работают; ручной пуск Тёмы проходит", async () => {
+test("dispatch: at 80 % — not a single run, even an urgent one; at 50 % — they work; Tyoma's manual run goes through", async () => {
   const stop80 = limitStop({ five_hour: { pct: 80, resets_at: NOW + H } }, NOW);
   const f = fetchOk();
   const r = await dispatch(env, [ev], { store: memoryStore(), fetchFn: f, byId: roles, now: NOW, stop: stop80 });
   assert.equal(r[0].state, "deferred");
   assert.equal(r[0].detail.error, "wake.launch_stop");
-  assert.equal(f.n, 0, "80 % → 0 запусков");
+  assert.equal(f.n, 0, "80 % → 0 runs");
   const g = fetchOk();
   const ok = await dispatch(env, [ev], {
     store: memoryStore(),
@@ -138,7 +142,7 @@ test("dispatch: при 80 % — ни одного запуска, даже ср�
     stop: limitStop({ five_hour: { pct: 50, resets_at: NOW + H } }, NOW),
   });
   assert.equal(ok[0].state, "sent");
-  assert.equal(g.n, 1, "50 % → работают");
+  assert.equal(g.n, 1, "50 % → they work");
   const m = fetchOk();
   const man = await dispatch(env, [{ role: "dev", event: "manual", note: null, from: "admin", urgent: true }], {
     store: memoryStore(),
@@ -148,10 +152,10 @@ test("dispatch: при 80 % — ни одного запуска, даже ср�
     stop: stop80,
     manual: true,
   });
-  assert.equal(man[0].state, "sent", "кнопка проверки подключения — решение Тёмы, не стоп");
+  assert.equal(man[0].state, "sent", "the connection check button is Tyoma's decision, not a stop");
 });
 
-test("sweep при стопе событий не ищет и не будит", async () => {
+test("sweep does not look for events or wake anyone while stopped", async () => {
   const f = fetchOk();
   const tasks = [
     {
@@ -179,51 +183,51 @@ test("sweep при стопе событий не ищет и не будит", 
   assert.equal(f.n, 0);
 });
 
-test("агент о лимите не знает: отказ роли без процента и слова «лимит»; заметка для сведения (не задача Тёме) — одна на окно и сброс", () => {
+test('the agent does not know about the limit: the role\'s refusal has no percent and no word "limit"; an FYI note (not a task for Tyoma) — one per window and reset', () => {
   // the refusal of a role that comes during the stop is the code limit.stopped; its phrase is what the role reads
   const reply = refusalPhrase("limit.stopped");
   assert.ok(reply, "the catalog has the phrase");
   assert.doesNotMatch(reply, /лимит|%|процент|токен/i);
   const t = ownerStopTask({ reason: "five_hour", resets_at: NOW + H });
   assert.equal(t.kind, "note");
-  assert.ok(!t.assignee && !t.level && !t.expect, "информация: ни исполнителя, ни уровня, ни «готово, когда»");
+  assert.ok(!t.assignee && !t.level && !t.expect, 'FYI: no assignee, no level, no "done when"');
   assert.equal(t.ref, `limit-stop:five_hour:${NOW + H}`);
   assert.match(t.text, /сброс 01\.12\.2026, 12:00 по Вене/);
   assert.match(ownerStopTask({ reason: "all", resets_at: null }).text, /до снятия в админке/);
 });
 
-test("viennaIso: поле datetime-local — время по Вене (зима +1, лето +2), ISO с зоной — как есть", () => {
+test("viennaIso: a datetime-local field is Vienna time (winter +1, summer +2), ISO with a zone is taken as is", () => {
   assert.equal(viennaIso("2026-12-01T15:30"), "2026-12-01T14:30:00.000Z");
   assert.equal(viennaIso("2026-07-01T15:30"), "2026-07-01T13:30:00.000Z");
   assert.equal(viennaIso("2026-12-01T15:30:00Z"), "2026-12-01T15:30:00Z");
 });
 
-test("лимит живёт только в коде: в инструкции рутины, сигнале будильника, регламенте и скиллах его нет", async () => {
+test("the limit lives only in code: the routine instruction, the wake signal, the team rules and skills do not have it", async () => {
   const { readFileSync, readdirSync, existsSync } = await import("node:fs");
   const { tokenPrompt } = await import("../functions/_lib/team.mjs");
   const { wakeText } = await import("../shared/wake.mjs");
   const LIM = /лимит[а-я]* (плана|токен)|75 ?%|стоп запусков|rate_limits/i;
-  assert.doesNotMatch(tokenPrompt(), LIM, "инструкция рутины");
-  assert.doesNotMatch(wakeText([{ event: "task_assigned", note: 1, no: 1, from: "lead" }]), LIM, "сигнал будильника");
-  assert.doesNotMatch(readFileSync(new URL("../docs/TEAM.md", import.meta.url), "utf8"), LIM, "регламент");
+  assert.doesNotMatch(tokenPrompt(), LIM, "routine instruction");
+  assert.doesNotMatch(wakeText([{ event: "task_assigned", note: 1, no: 1, from: "lead" }]), LIM, "wake signal");
+  assert.doesNotMatch(readFileSync(new URL("../docs/TEAM.md", import.meta.url), "utf8"), LIM, "team rules");
   const skills = new URL("../skills/", import.meta.url);
   for (const d of readdirSync(skills)) {
     const f = new URL(`${d}/SKILL.md`, skills);
-    if (existsSync(f)) assert.doesNotMatch(readFileSync(f, "utf8"), LIM, `скилл ${d}`);
+    if (existsSync(f)) assert.doesNotMatch(readFileSync(f, "utf8"), LIM, `skill ${d}`);
   }
 });
 
-test("«Стоп запусков» — блок страницы «Расход» раздела «Команда»: формы пишут в /admin/limit, стилей и скриптов в разметке нет", async () => {
+test('"Run stop" is a block of the "Usage" page of the "Team" section: forms post to /admin/limit, no styles or scripts in the markup', async () => {
   const { limitPage, limitInput } = await import("../functions/_lib/limit.mjs");
   const { href, pageOf, moved } = await import("../functions/_lib/nav.mjs");
   const { block, bodyOf } = await import("../functions/_lib/components.mjs");
   assert.equal(href("team.spend"), "/admin/team/spend/");
   assert.deepEqual([pageOf("/admin/team/spend/").id, pageOf("/admin/team/spend/").section], ["team.spend", "team"]);
-  assert.equal(moved("/team/limit"), "/admin/team/spend/#limit", "прежний адрес страницы — на блок «Расхода»");
+  assert.equal(moved("/team/limit"), "/admin/team/spend/#limit", 'the old page address goes to the "Usage" block');
   assert.equal(
     moved("/team/limit", new URLSearchParams("saved=1")),
     "/admin/team/spend/?saved=1#limit",
-    "запрос при переезде сохраняется",
+    "the query is kept on the move",
   );
   const stopped = await limitPage({
     d: {
@@ -238,18 +242,22 @@ test("«Стоп запусков» — блок страницы «Расход
   }).text();
   assert.match(stopped, /Запуски стоят/);
   assert.match(stopped, /Окно 5 часов, до 01\.12\.2026, 12:00 по Вене/);
-  assert.equal(stopped.match(/<form method="post" action="\/admin\/limit"/g).length, 2, "проценты и «отключить всех»");
+  assert.equal(
+    stopped.match(/<form method="post" action="\/admin\/limit"/g).length,
+    2,
+    'percents and "switch off everyone"',
+  );
   assert.match(stopped, /type="range" name="five_hour_stop_pct"/);
   assert.match(stopped, /стоп: 75 %/);
   assert.match(stopped, /Сейчас использовано, %/);
   assert.match(stopped, /Разовое, до 01\.12\.2026, 12:00 по Вене/);
   assert.match(stopped, /Повторяется каждую неделю/);
   const main = stopped.slice(stopped.indexOf("<main"));
-  assert.doesNotMatch(main, /<style|<script(?![^>]*\ssrc=)|\sstyle=/, "стили — только admin.css (CSP)");
+  assert.doesNotMatch(main, /<style|<script(?![^>]*\ssrc=)|\sstyle=/, "styles only in admin.css (CSP)");
   assert.match(
     stopped,
     /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/,
-    "в меню подсвечен «Расход»",
+    '"Usage" is highlighted in the menu',
   );
   // on Usage the page is a block: a body without the shell, the heading goes into the block's row, the lead phrase — a caption, forms and the #limit anchor in place
   const d = {
@@ -269,7 +277,7 @@ test("«Стоп запусков» — блок страницы «Расход
     !/<h1|<!doctype|<header/.test(blk) &&
       blk.includes("<h3>Окно 5 часов</h3>") &&
       !blk.includes("<h2>Окно 5 часов</h2>"),
-    "без шапки страницы; заголовки окон — на уровень ниже",
+    "no page header; window titles one level lower",
   );
   assert.equal(blk.match(/<form method="post" action="\/admin\/limit"/g).length, 2);
   assert.match(blk, /Запуски стоят<\/b><p>Окно 5 часов, до 01\.12\.2026, 12:00 по Вене\.<\/p>/);
@@ -290,7 +298,7 @@ test("«Стоп запусков» — блок страницы «Расход
 });
 
 // ── the third row — Cloudflare AI Gateway usage ──
-test("шлюз AI: потолок 20 $ по умолчанию, стоп при 75 % (15 $), счётчик прошлого месяца не считается, нет числа — не стоим", async () => {
+test("AI gateway: a $20 cap by default, stop at 75 % ($15), last month's counter does not count, no number — no stop", async () => {
   const { monthKey, nextMonthStart } = await import("../workers/go/src/gateway.mjs");
   const spend = (usd, at = NOW) => ({
     usd,
@@ -302,22 +310,26 @@ test("шлюз AI: потолок 20 $ по умолчанию, стоп при 
   const g = (usd, extra = {}) => ({ gateway: extra.gateway, gateway_spend: spend(usd, extra.at ?? NOW) });
   const p = parseLimit(g(10), NOW).gateway;
   assert.deepEqual([p.cap_usd, p.stop_pct, p.spend_usd, p.pct], [20, 75, 10, 50]);
-  assert.equal(limitStop(g(14.99), NOW), null, "14,99 $ из 20 — работают");
+  assert.equal(limitStop(g(14.99), NOW), null, "$14.99 of 20 — they work");
   assert.deepEqual(
     limitStop(g(15), NOW),
     { reason: "gateway", resets_at: nextMonthStart(NOW), stop_pct: 75, spend_usd: 15, cap_usd: 20 },
-    "15 $ = 75 % — стоп до начала месяца",
+    "$15 = 75 % — stop until the start of the month",
   );
-  assert.equal(nextMonthStart(NOW), Date.parse("2026-12-31T00:00:00Z") + 24 * H, "сброс — 1 января 00:00 UTC");
-  assert.equal(limitStop(g(15, { gateway: { cap_usd: 40, stop_pct: 75 } }), NOW), null, "потолок 40 $ — 37,5 %");
+  assert.equal(nextMonthStart(NOW), Date.parse("2026-12-31T00:00:00Z") + 24 * H, "reset — January 1, 00:00 UTC");
+  assert.equal(limitStop(g(15, { gateway: { cap_usd: 40, stop_pct: 75 } }), NOW), null, "a $40 cap — 37.5 %");
   assert.equal(
     limitStop(g(15, { gateway: { cap_usd: 20, stop_pct: 50 } }), NOW)?.reason,
     "gateway",
-    "порог 50 % — стоп",
+    "a 50 % threshold — stop",
   );
-  assert.equal(limitStop(g(500, { at: Date.parse("2026-11-30T12:00:00Z") }), NOW), null, "расход ноября в декабре — 0");
+  assert.equal(
+    limitStop(g(500, { at: Date.parse("2026-11-30T12:00:00Z") }), NOW),
+    null,
+    "November usage in December — 0",
+  );
   assert.equal(parseLimit(g(500, { at: Date.parse("2026-11-30T12:00:00Z") }), NOW).gateway.spend_usd, 0);
-  assert.equal(limitStop({}, NOW), null, "расход не читался — стоп не включается");
+  assert.equal(limitStop({}, NOW), null, "usage not read — the stop does not turn on");
   assert.equal(parseLimit({}, NOW).gateway.pct, null);
   // read once: the parsed state (readLimit → limitStop) does not lose usage
   assert.equal(limitStop(parseLimit(g(18), NOW), NOW)?.reason, "gateway");
@@ -327,14 +339,14 @@ test("шлюз AI: потолок 20 $ по умолчанию, стоп при 
   assert.equal(limitStop({ gateway_spend: { ...spend(16), error: "x" } }, NOW)?.reason, "gateway");
 });
 
-test("шлюз AI: ввод потолка и порога проверяется, сохраняется без расхода; стоп по шлюзу — задача Тёме одна на месяц", () => {
+test("AI gateway: the cap and threshold input is checked, saved without usage; a gateway stop is one task for Tyoma per month", () => {
   const r = applyLimit(null, { gateway_cap_usd: "30,5", gateway_stop_pct: 60 }, NOW, "Тёма");
   assert.deepEqual(r.state.gateway, { cap_usd: 30.5, stop_pct: 60 });
-  assert.equal("gateway_spend" in r.state, false, "расход живёт в своей строке meta, не в вводе Тёмы");
+  assert.equal("gateway_spend" in r.state, false, "usage lives in its own meta row, not in Tyoma's input");
   assert.deepEqual(
     applyLimit(r.state, { stop_all: true }, NOW).state.gateway,
     { cap_usd: 30.5, stop_pct: 60 },
-    "другой ввод потолок не стирает",
+    "other input does not erase the cap",
   );
   assert.equal(applyLimit(null, { gateway_cap_usd: 0 }, NOW).error, "limit.gateway_cap_invalid");
   assert.equal(applyLimit(null, { gateway_cap_usd: "много" }, NOW).error, "limit.gateway_cap_invalid");
@@ -354,7 +366,7 @@ test("шлюз AI: ввод потолка и порога проверяетс�
   assert.match(t.text, /обнулится 01\.01\.2027, 01:00 по Вене/);
 });
 
-test("шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refreshGateway раз в час, ошибка не стирает число и не включает стоп", async () => {
+test("AI gateway: fetchGatewaySpend sums cost from GraphQL; refreshGateway once an hour, an error neither erases the number nor turns on the stop", async () => {
   const { fetchGatewaySpend, refreshGateway, readSpend, GATEWAY } = await import("../workers/go/src/gateway.mjs");
   const calls = [];
   const realFetch = globalThis.fetch;
@@ -378,7 +390,11 @@ test("шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refre
     const body = JSON.parse(calls[0].init.body).query;
     assert.match(body, /aiGatewayRequestsAdaptiveGroups/);
     assert.match(body, /accountTag: "acc"/);
-    assert.match(body, /datetime_geq: "2026-12-01T00:00:00\.000Z"/, "с начала месяца (окно меньше 32 дней)");
+    assert.match(
+      body,
+      /datetime_geq: "2026-12-01T00:00:00\.000Z"/,
+      "from the start of the month (window under 32 days)",
+    );
     await assert.rejects(fetchGatewaySpend({}, NOW), { name: "Refused", code: "gateway.not_configured" });
   } finally {
     globalThis.fetch = realFetch;
@@ -406,17 +422,21 @@ test("шлюз AI: fetchGatewaySpend суммирует cost из GraphQL; refre
   const first = await refreshGateway({ DB }, NOW, { fetchFn });
   assert.deepEqual([first.usd, first.error, first.month], [15.5, null, "2026-12"]);
   await refreshGateway({ DB }, NOW + 10 * 60_000, { fetchFn });
-  assert.equal(n, 1, "свежее число (меньше часа) не перечитывается");
+  assert.equal(n, 1, "a fresh number (under an hour) is not reread");
   mode = "fail";
   const failed = await refreshGateway({ DB }, NOW + GATEWAY.refreshMs + 60_000, { fetchFn });
   assert.equal(n, 2);
-  assert.deepEqual([failed.usd, failed.error], [15.5, "Cloudflare API 403"], "прежнее число остаётся, ошибка рядом");
+  assert.deepEqual(
+    [failed.usd, failed.error],
+    [15.5, "Cloudflare API 403"],
+    "the old number stays, the error next to it",
+  );
   assert.equal((await readSpend({ DB })).error, "Cloudflare API 403");
   const noCfg = await refreshGateway({ DB: { prepare: DB.prepare } }, NOW, { fetchFn: undefined });
-  assert.equal(noCfg.error, "gateway.not_configured", "без токена — ошибка на странице, а не стоп");
+  assert.equal(noCfg.error, "gateway.not_configured", "no token — an error on the page, not a stop");
 });
 
-test("страница «Стоп запусков»: третья строка шлюза — «шлюз: $X из $Y», время обновления, потолок и порог пишет та же форма", async () => {
+test('"Run stop" page: the third line is the gateway — "gateway: $X of $Y", update time, the same form writes cap and threshold', async () => {
   const { limitPage, limitInput } = await import("../functions/_lib/limit.mjs");
   const gateway = {
     cap_usd: 20,
@@ -478,15 +498,15 @@ test("страница «Стоп запусков»: третья строка 
 // ── unknown usage is not 0 %; a session hit the limit — a stop without input (it must work through code) ──
 const HIT_5H = "You've hit your 5-hour limit · resets 5pm (Europe/Vienna)"; // a Claude Code 2.1.339 line
 
-test("неизвестный расход — не 0 %: пустая неделя и неделя после сброса — known: false; введённый 0 — известен; отметка «когда» живёт с числом", () => {
-  assert.equal(parseLimit(null, NOW).seven_day.known, false, "ничего не вводили");
+test('unknown usage is not 0 %: an empty week and the week after a reset are known: false; an entered 0 is known; the "when" mark lives with the number', () => {
+  assert.equal(parseLimit(null, NOW).seven_day.known, false, "nothing entered");
   const empty = applyLimit(null, { seven_day: "", seven_day_stop_pct: 42 }, NOW).state;
-  assert.equal(parseLimit(empty, NOW).seven_day.known, false, "пустое поле — неизвестен");
-  assert.equal(parseLimit(empty, NOW).seven_day.stop_pct, 42, "порог при этом сохранён");
+  assert.equal(parseLimit(empty, NOW).seven_day.known, false, "empty field — unknown");
+  assert.equal(parseLimit(empty, NOW).seven_day.stop_pct, 42, "the threshold is saved anyway");
   const zero = applyLimit(null, { seven_day: 0 }, NOW).state,
     z = parseLimit(zero, NOW).seven_day;
-  assert.deepEqual([z.known, z.pct, z.src, z.at], [true, 0, "manual", NOW], "ноль, который ввели, — число");
-  assert.equal(parseLimit(zero, z.resets_at + 1).seven_day.known, false, "после сброса расход снова неизвестен");
+  assert.deepEqual([z.known, z.pct, z.src, z.at], [true, 0, "manual", NOW], "a zero that was entered is a number");
+  assert.equal(parseLimit(zero, z.resets_at + 1).seven_day.known, false, "after a reset usage is unknown again");
   // the form sends both windows when any field is edited: the same number — the previous mark, a different one — a new one
   const again = applyLimit(zero, { seven_day: 0, seven_day_stop_pct: 60 }, NOW + H).state;
   assert.equal(parseLimit(again, NOW + H).seven_day.at, NOW);
@@ -496,16 +516,16 @@ test("неизвестный расход — не 0 %: пустая недел�
   assert.equal(parseLimit(other, NOW).seven_day.known, false);
 });
 
-test("parseHit: окно и время сброса из строки ошибки; чего нет в строке — null, без догадок", () => {
+test("parseHit: window and reset time from the error line; what is not in the line is null, no guessing", () => {
   assert.deepEqual(
     parseHit(HIT_5H, NOW),
     { window: "five_hour", resets_at: Date.parse("2026-12-01T16:00:00Z") },
-    "5pm по Вене зимой — 16:00 UTC",
+    "5pm Vienna time in winter is 16:00 UTC",
   );
   assert.deepEqual(
     parseHit("You've hit your 5-hour limit · resets 9:30am (Europe/Vienna)", NOW),
     { window: "five_hour", resets_at: Date.parse("2026-12-02T08:30:00Z") },
-    "время сегодня прошло — завтра",
+    "the time has passed today — tomorrow",
   );
   assert.deepEqual(parseHit("You've hit your weekly limit · resets Dec 8, 4am (Europe/Vienna)", NOW), {
     window: "seven_day",
@@ -515,7 +535,7 @@ test("parseHit: окно и время сброса из строки ошибк
   assert.deepEqual(
     parseHit("You've hit your 5-hour limit · resets 5pm (Mars/Olympus)", NOW),
     { window: "five_hour", resets_at: null },
-    "незнакомая зона",
+    "unknown zone",
   );
   assert.deepEqual(parseHit("You've hit your 5-hour limit · resets 25pm (Europe/Vienna)", NOW), {
     window: "five_hour",
@@ -524,19 +544,19 @@ test("parseHit: окно и время сброса из строки ошибк
   assert.deepEqual(parseHit(undefined, NOW), { window: null, resets_at: null });
 });
 
-test("applyHit: сессия упёрлась — окно 100 % до сброса из строки; стоп ставится сам, порог и остальное не трогаются", () => {
+test("applyHit: the session hit the limit — the window is 100 % until the reset from the line; the stop sets itself, the threshold and the rest are untouched", () => {
   const prev = applyLimit(null, { seven_day: 30, seven_day_stop_pct: 42, gateway_cap_usd: 50 }, NOW - H, "Тёма").state;
   const r = applyHit(prev, { error: "rate_limit", message: HIT_5H.replace("5pm", "2pm") }, NOW, "dev"); // now 11:00 Vienna time
   const until = Date.parse("2026-12-01T13:00:00Z");
   assert.deepEqual(r.state.five_hour, { pct: 100, stop_pct: 75, resets_at: until, at: NOW, src: "session" });
   assert.deepEqual(r.state.hit, { at: new Date(NOW).toISOString(), by: "dev", window: "five_hour", exact: true });
   assert.deepEqual(limitStop(r.state, NOW), { reason: "five_hour", resets_at: until, stop_pct: 75, hit: true });
-  assert.equal(limitStop(r.state, until + 1), null, "сброс прошёл — работают сами");
+  assert.equal(limitStop(r.state, until + 1), null, "the reset passed — they work on their own");
   const back = parseLimit(JSON.stringify(r.state), NOW);
   assert.deepEqual(
     [back.seven_day.pct, back.seven_day.stop_pct, back.seven_day.known, back.gateway.cap_usd, back.by],
     [30, 42, true, 50, "Тёма"],
-    "ввод Тёмы цел",
+    "Tyoma's input is intact",
   );
   assert.match(
     ownerStopTask(limitStop(r.state, NOW)).text,
@@ -553,12 +573,12 @@ test("applyHit: сессия упёрлась — окно 100 % до сброс
   assert.deepEqual(
     hit.five_hour,
     { pct: 100, stop_pct: 60, resets_at: NOW + 2 * H, at: NOW, src: "session" },
-    "окно уже шло — стоим до его сброса, не дольше",
+    "the window was already running — we stop until its reset, no longer",
   );
   assert.equal(parseLimit(hit, NOW).seven_day.known, false);
 });
 
-test("applyHit: сброс не разобран — проба на час, задача Тёме одна на день; неделя — до сброса по правилу", () => {
+test("applyHit: reset not parsed — an hour's probe, one task for Tyoma per day; a week — until the reset by rule", () => {
   const r = applyHit(null, { error: "rate_limit", message: "API Error: Rate limit reached" }, NOW, "dev");
   assert.deepEqual(r.state.five_hour, {
     pct: 100,
@@ -570,13 +590,17 @@ test("applyHit: сброс не разобран — проба на час, з�
   });
   const stop = limitStop(r.state, NOW);
   assert.deepEqual(stop, { reason: "five_hour", resets_at: NOW + LIMIT.probeMs, stop_pct: 75, hit: true, probe: true });
-  assert.equal(limitStop(r.state, NOW + LIMIT.probeMs + 1), null, "через час одна роль пробует снова");
+  assert.equal(limitStop(r.state, NOW + LIMIT.probeMs + 1), null, "in an hour one role tries again");
   const next = applyHit(r.state, { error: "rate_limit", message: "" }, NOW + LIMIT.probeMs + 60_000, "dev");
-  assert.equal(next.state.five_hour.resets_at, NOW + 2 * LIMIT.probeMs + 60_000, "снова упёрлась — проба продлена");
+  assert.equal(
+    next.state.five_hour.resets_at,
+    NOW + 2 * LIMIT.probeMs + 60_000,
+    "hit it again — the probe is extended",
+  );
   assert.equal(
     ownerStopTask(stop).ref,
     ownerStopTask(limitStop(next.state, NOW + LIMIT.probeMs + 60_000)).ref,
-    "продление пробы не плодит задачи",
+    "extending the probe does not multiply tasks",
   );
   assert.match(
     ownerStopTask(stop).text,
@@ -604,7 +628,7 @@ test("applyHit: сброс не разобран — проба на час, з�
   assert.equal(limitStop(week, NOW).reason, "seven_day");
 });
 
-test("хук StopFailure: сигнал только при rate_limit, строка ошибки до 300 знаков; команда session_fail роли процент не отдаёт", async () => {
+test("StopFailure hook: a signal only on rate_limit, the error line up to 300 characters; the session_fail command does not give the role a percent", async () => {
   assert.equal(failFor({ hook_event_name: "Stop" }), null);
   assert.equal(failFor({ hook_event_name: "StopFailure", error: "server_error" }), null);
   assert.deepEqual(failFor({ hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: HIT_5H }), {
@@ -620,11 +644,11 @@ test("хук StopFailure: сигнал только при rate_limit, стро�
     name: "session_fail",
     arguments: { error: "rate_limit", message: "" },
   });
-  assert.equal(rpcBody({ turns: 1 }).params.name, "tokens_report", "без имени — прежний отчёт о токенах");
+  assert.equal(rpcBody({ turns: 1 }).params.name, "tokens_report", "no name — the old token report");
   const { COMMANDS } = await import("../functions/_lib/commands.mjs");
   const c = COMMANDS.find((x) => x.name === "session_fail");
   assert.equal(c.scope, "write");
-  assert.doesNotMatch(c.description, /лимит|%|процент/i, "в описании, которое видит роль, о лимите ни слова");
+  assert.doesNotMatch(c.description, /лимит|%|процент/i, "the description the role sees says nothing about the limit");
   const calls = [];
   const ctx = {
     role: { id: "dev", name: "dev", kind: "worker", state: "active" },
@@ -639,10 +663,14 @@ test("хук StopFailure: сигнал только при rate_limit, стро�
   const settings = JSON.parse(
     (await import("node:fs")).readFileSync(new URL("../.claude/settings.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(settings.hooks.StopFailure, settings.hooks.Stop, "в папке репозитория хук стоит на обоих событиях");
+  assert.deepEqual(
+    settings.hooks.StopFailure,
+    settings.hooks.Stop,
+    "in the repository folder the hook is on both events",
+  );
 });
 
-test("страница «Стоп запусков»: неизвестный расход — пустое поле и «расход неизвестен», известный — с источником", async () => {
+test('"Run stop" page: unknown usage is an empty field and "usage unknown", known usage comes with its source', async () => {
   const { limitPage, limitInput } = await import("../functions/_lib/limit.mjs");
   const base = { stop_all: false, stop: null, stop_pct: 75 };
   const idle = await limitPage({
@@ -650,10 +678,10 @@ test("страница «Стоп запусков»: неизвестный р�
     msg: "",
     now: NOW,
   }).text();
-  assert.equal(idle.match(/>расход неизвестен<\/strong>/g).length, 2, "оба окна без данных");
-  assert.doesNotMatch(idle, /использовано 0 %/, "ноль, которого никто не мерил, не показываем");
+  assert.equal(idle.match(/>расход неизвестен<\/strong>/g).length, 2, "both windows without data");
+  assert.doesNotMatch(idle, /использовано 0 %/, "a zero nobody measured is not shown");
   assert.match(idle, /name="seven_day" min="0" max="100" step="0\.1" value="" placeholder="нет данных"/);
-  assert.match(idle, /стоп: 42 %/, "порог недели на месте");
+  assert.match(idle, /стоп: 42 %/, "the week threshold is in place");
   const known = await limitPage({
     d: {
       ...base,
@@ -685,12 +713,12 @@ test("страница «Стоп запусков»: неизвестный р�
       ]),
     ).seven_day,
     "",
-    "пустое поле уходит пустым, а не нулём",
+    "an empty field goes out empty, not as zero",
   );
 });
 
 // ── the exact percentage from the Claude Code status line in the terminal (scripts/limit-status.mjs) ──
-test("строка состояния: rate_limits → поля формы только прочитанных окон; сброс недели — правилом по Вене; нет данных — null", async () => {
+test("status line: rate_limits → form fields only for windows that were read; the week reset by the Vienna rule; no data — null", async () => {
   const { formFor, statusText, weeklyRule } = await import("../scripts/limit-status.mjs");
   const sec = (ms) => Math.round(ms / 1000);
   const week = Date.parse("2026-12-08T03:00:00Z"); // Tuesday 04:00 Vienna time
@@ -709,19 +737,23 @@ test("строка состояния: rate_limits → поля формы то�
     seven_day_weekday: "2",
     seven_day_time: "04:00",
   });
-  assert.deepEqual(weeklyRule(Date.parse("2026-07-05T21:30:00Z")), { weekday: 0, time: "23:30" }, "летом Вена — UTC+2");
+  assert.deepEqual(
+    weeklyRule(Date.parse("2026-07-05T21:30:00Z")),
+    { weekday: 0, time: "23:30" },
+    "in summer Vienna is UTC+2",
+  );
   assert.deepEqual(
     formFor({ rate_limits: { five_hour: { used_percentage: 5, resets_at: sec(NOW + H) } } }, NOW),
     { src: "status", five_hour: "5", five_hour_resets: new Date(NOW + H).toISOString() },
-    "недели нет — её полей нет",
+    "no week — no week fields",
   );
   assert.equal(
     formFor({ rate_limits: { five_hour: { used_percentage: 99, resets_at: sec(NOW - H) } } }, NOW),
     null,
-    "окно с прошедшим сбросом не шлём",
+    "a window whose reset passed is not sent",
   );
   assert.equal(formFor({ rate_limits: { five_hour: { used_percentage: 140, resets_at: sec(NOW + H) } } }, NOW), null);
-  assert.equal(formFor({}, NOW), null, "до первого ответа модели rate_limits нет");
+  assert.equal(formFor({}, NOW), null, "before the model's first answer there is no rate_limits");
   assert.match(
     statusText(input, NOW, "Europe/Vienna"),
     /^\[Fable 5\.2\] 5 ч: 34\.6 % до 13:00 · неделя: 12 % до вт,? 04:00$/,
@@ -729,19 +761,15 @@ test("строка состояния: rate_limits → поля формы то�
   assert.equal(statusText({}, NOW), "лимит: данных пока нет");
 });
 
-test("строка состояния: то же чтение не шлётся, между отправками минута, отказ по паролю — пауза до правки .dev.vars", async () => {
+test("status line: the same reading is not sent again, a minute between sends, a password refusal pauses until .dev.vars is fixed", async () => {
   const { shouldSend, parseVars, GAP_MS, BLOCK_MS } = await import("../scripts/limit-status.mjs");
-  assert.equal(shouldSend({}, "a", NOW), true, "первое чтение");
-  assert.equal(
-    shouldSend({ key: "a", sent_at: NOW - 10 * H }, "a", NOW),
-    false,
-    "простаивающий терминал нового не знает",
-  );
+  assert.equal(shouldSend({}, "a", NOW), true, "first reading");
+  assert.equal(shouldSend({ key: "a", sent_at: NOW - 10 * H }, "a", NOW), false, "an idle terminal knows nothing new");
   assert.equal(shouldSend({ key: "a", sent_at: NOW - GAP_MS + 1 }, "b", NOW), false);
   assert.equal(shouldSend({ key: "a", sent_at: NOW - GAP_MS }, "b", NOW), true);
   const blocked = { key: "a", sent_at: NOW - H, blocked_until: NOW + BLOCK_MS, vars_mtime: 5 };
-  assert.equal(shouldSend(blocked, "b", NOW, 5), false, "пароль не принят — молчим");
-  assert.equal(shouldSend(blocked, "b", NOW, 6), true, ".dev.vars поправили — пробуем сразу");
+  assert.equal(shouldSend(blocked, "b", NOW, 5), false, "password not accepted — we stay silent");
+  assert.equal(shouldSend(blocked, "b", NOW, 6), true, ".dev.vars fixed — we try right away");
   assert.equal(shouldSend(blocked, "b", NOW + BLOCK_MS + 1, 5), true);
   assert.deepEqual(
     parseVars("# локально\nDASHBOARD_PASSWORD=\"p=1 2\"\r\nGO_URL=http://127.0.0.1:8787\n  X = 'y' \nкривая строка"),
@@ -762,7 +790,7 @@ test("строка состояния: то же чтение не шлётся,
   for (const p of [undefined, "", "/site/tests/limit.test.mjs"]) assert.equal(isDirect(p), false);
 });
 
-test("чтение строки состояния на сервере: пороги и непрочитанное окно целы, сброс недели — из чтения, в одном окне число не понижается", async () => {
+test("reading the status line on the server: thresholds and an unread window stay intact, the week reset comes from the reading, a number does not go down within one window", async () => {
   const { limitInput, limitPage } = await import("../functions/_lib/limit.mjs");
   const { formFor } = await import("../scripts/limit-status.mjs");
   const sec = (ms) => Math.round(ms / 1000);
@@ -788,7 +816,7 @@ test("чтение строки состояния на сервере: поро
   assert.deepEqual(
     parseLimit(st, NOW).five_hour,
     { pct: 0, stop_pct: 60, resets_at: 0 },
-    "порог окна 5 часов хранится и без окна",
+    "the 5-hour window threshold is kept even without the window",
   );
   const week = Date.parse("2026-12-03T20:30:00Z"); // Thursday 21:30 Vienna time
   const read = (five, at, weekPct) =>
@@ -810,13 +838,13 @@ test("чтение строки состояния на сервере: поро
   st = applyLimit(st, read(34.56, NOW + 2 * H, 12), NOW, "админ").state;
   assert.deepEqual(st.five_hour, { pct: 34.6, stop_pct: 60, resets_at: NOW + 2 * H, at: NOW, src: "status" });
   assert.deepEqual(st.seven_day, { pct: 12, stop_pct: 42, resets_at: week, at: NOW, src: "status" });
-  assert.deepEqual(st.weekly_rule, { weekday: 4, time: "21:30" }, "настоящий сброс недели вместо правила по умолчанию");
+  assert.deepEqual(st.weekly_rule, { weekday: 4, time: "21:30" }, "the real week reset instead of the default rule");
   assert.equal(limitStop(st, NOW), null);
   // a stale read of the same window (another terminal sat idle) does not lower the number; a new one raises it and turns the stop on
   assert.equal(applyLimit(st, read(20, NOW + 2 * H + 30_000), NOW + 60_000).state.five_hour.pct, 34.6);
   const up = applyLimit(st, read(61, NOW + 2 * H), NOW + 60_000).state;
   assert.deepEqual(limitStop(up, NOW + 60_000), { reason: "five_hour", resets_at: NOW + 2 * H, stop_pct: 60 });
-  assert.equal(up.seven_day.pct, 12, "недели в чтении не было — она прежняя");
+  assert.equal(up.seven_day.pct, 12, "the week was not in the reading — it stays as it was");
   // a new window (a different reset) starts from a small number — that is not "lowering"
   assert.equal(applyLimit(up, read(3, NOW + 7 * H), NOW + 2 * H + 1).state.five_hour.pct, 3);
   // the read is fresher than the "hit the limit" signal: 100 % in the same window stays

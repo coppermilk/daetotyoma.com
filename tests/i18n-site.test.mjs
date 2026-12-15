@@ -24,7 +24,7 @@ const load = (lang, area) => JSON.parse(fs.readFileSync(path.join(DIR, lang, `${
 const SOURCES = [DEFAULT_LOCALE, "en"];
 const sourceOf = (area) => SOURCES.find((lang) => areasOf(lang).includes(area));
 // A phrase with a count is one object with a form per plural category of the language (shared/i18n.mjs, `counted`):
-// { "one": "{n} ролик", "few": "{n} ролика", "many": "{n} роликов", "other": "{n} ролика" }. Languages differ in their
+// { "one": "{n} …", "few": "{n} …", "many": "{n} …", "other": "{n} …" }. Languages differ in their
 // categories (Russian has four, English and German two), so such an object is one leaf of the catalog, not four keys.
 const CATEGORIES = ["zero", "one", "two", "few", "many", "other"];
 const isPlural = (node) =>
@@ -47,15 +47,15 @@ const placeholdersOf = (leaf) =>
     ? placeholders(leaf)
     : [...new Set(Object.values(leaf).flatMap((form) => placeholders(form)))].filter((name) => name !== "n").sort();
 
-test("каталоги фраз сайта: у каждой области есть источник — русский файл, а у страниц только на других языках — английский", () => {
+test("site phrase catalogs: every area has a source — the Russian file, and for pages only in other languages the English one", () => {
   assert.equal(DEFAULT_LOCALE, "ru");
   const ru = areasOf("ru");
-  assert.ok(ru.includes("chrome") && ru.includes("home"), "есть каталоги шапки с подвалом и главной");
+  assert.ok(ru.includes("chrome") && ru.includes("home"), "the header/footer and home catalogs exist");
   const areas = new Set();
   for (const lang of fs.readdirSync(DIR).filter((d) => fs.statSync(path.join(DIR, d)).isDirectory())) {
-    assert.ok(LOCALES.includes(lang), `папка src/i18n/${lang}: язык есть в shared/i18n.mjs`);
+    assert.ok(LOCALES.includes(lang), `folder src/i18n/${lang}: the language is in shared/i18n.mjs`);
     for (const area of areasOf(lang)) {
-      assert.ok(sourceOf(area), `${lang}/${area}.json: у области есть источник (русский или английский файл)`);
+      assert.ok(sourceOf(area), `${lang}/${area}.json: the area has a source (a Russian or English file)`);
       areas.add(area);
     }
   }
@@ -63,7 +63,7 @@ test("каталоги фраз сайта: у каждой области ес�
   assert.deepEqual(
     [...areas].filter((area) => sourceOf(area) !== DEFAULT_LOCALE).sort(),
     ["foreign", "kit", "kitPage"],
-    "области без русского файла — только страницы для зарубежных брендов",
+    "areas without a Russian file are only pages for foreign brands",
   );
   // every area is typed from its source: src/i18n/index.ts lists it in Areas, so a mistyped key fails `astro check`
   const index = fs.readFileSync(path.join(DIR, "index.ts"), "utf8");
@@ -71,32 +71,36 @@ test("каталоги фраз сайта: у каждой области ес�
     assert.match(
       index,
       new RegExp(`import type \\w+ from "\\./${sourceOf(area)}/${area}\\.json";`),
-      `область ${area} есть в Areas`,
+      `area ${area} is in Areas`,
     );
 });
 
-test("каталоги фраз сайта: фразы не пустые, разметка — только под ключами с окончанием Html", () => {
+test("site phrase catalogs: phrases are not empty, markup only under keys ending in Html", () => {
   for (const lang of LOCALES)
     for (const area of areasOf(lang))
       for (const [key, leaf] of leaves(load(lang, area))) {
         const at = `${lang}/${area}.json → ${key}`;
         if (typeof leaf !== "string")
-          assert.deepEqual(Object.keys(leaf).sort(), categoriesOf(lang), `${at}: формы числа — по правилам языка`);
+          assert.deepEqual(
+            Object.keys(leaf).sort(),
+            categoriesOf(lang),
+            `${at}: plural forms follow the language's rules`,
+          );
         for (const phrase of textsOf(leaf)) {
           assert.equal(typeof phrase, "string", at);
-          assert.ok(phrase.trim(), `${at}: пустая фраза`);
-          assert.equal(phrase, phrase.trim(), `${at}: пробелы по краям — часть разметки страницы, не фразы`);
+          assert.ok(phrase.trim(), `${at}: empty phrase`);
+          assert.equal(phrase, phrase.trim(), `${at}: surrounding spaces belong to the page markup, not to the phrase`);
           // a key (or any part of its path) that ends in Html marks an HTML fragment; everything else is plain text
           if (!key.split(".").some((part) => part.endsWith("Html")))
             assert.ok(
               !/<[a-z/!]|&[a-z]+;|&#\d+;/i.test(phrase),
-              `${at}: разметка или сущность в обычной фразе — ключ должен кончаться на Html`,
+              `${at}: markup or an entity in a plain phrase — the key must end in Html`,
             );
         }
       }
 });
 
-test("каталоги фраз сайта: перевод области — те же ключи и те же подстановки, что в файле-источнике", () => {
+test("site phrase catalogs: an area's translation has the same keys and placeholders as the source file", () => {
   let checked = 0;
   for (const lang of LOCALES)
     for (const area of areasOf(lang)) {
@@ -107,20 +111,20 @@ test("каталоги фраз сайта: перевод области — т
       assert.deepEqual(
         [...tr.keys()].sort(),
         [...source.keys()].sort(),
-        `${lang}/${area}.json: ключи как в ${from}/${area}.json`,
+        `${lang}/${area}.json: keys as in ${from}/${area}.json`,
       );
       for (const [key, leaf] of tr) {
         const at = `${lang}/${area}.json → ${key}`;
-        assert.equal(typeof leaf, typeof source.get(key), `${at}: фраза с числом остаётся фразой с числом`);
-        assert.deepEqual(placeholdersOf(leaf), placeholdersOf(source.get(key)), `${at}: подстановки`);
+        assert.equal(typeof leaf, typeof source.get(key), `${at}: a phrase with a count stays a phrase with a count`);
+        assert.deepEqual(placeholdersOf(leaf), placeholdersOf(source.get(key)), `${at}: placeholders`);
       }
       checked++;
     }
   // brief and offer in English and German against Russian, the landing and the kit in German against English
-  assert.ok(checked >= 6, `сверено переводов: ${checked}`);
+  assert.ok(checked >= 6, `translations checked: ${checked}`);
 });
 
-test("fill: подставляет значения, незаполненная подстановка — ошибка, а не дыра на странице", () => {
+test("fill: fills in values, an unfilled placeholder is an error, not a hole on the page", () => {
   assert.equal(fill("Telegram-канал «{name}»", { name: "да это тёма" }), "Telegram-канал «да это тёма»");
   assert.equal(
     fill("{views} просмотров в {networks}", { views: "6,6 млн", networks: "TikTok" }),
@@ -133,7 +137,7 @@ test("fill: подставляет значения, незаполненная 
   assert.deepEqual(placeholders("{views} … {networks} … {views}"), ["networks", "views"]);
 });
 
-test("pieces: фраза с разметкой внутри режется по подстановкам в том порядке, в каком они стоят в языке", () => {
+test("pieces: a phrase with markup inside is cut at the placeholders in the order the language puts them", () => {
   assert.deepEqual(pieces("Подробнее в {link}."), ["Подробнее в ", { name: "link" }, "."]);
   assert.deepEqual(pieces("{a}{b} и {a}"), [{ name: "a" }, { name: "b" }, " и ", { name: "a" }]);
   assert.deepEqual(pieces("без подстановок"), ["без подстановок"]);
@@ -148,9 +152,9 @@ test("pieces: фраза с разметкой внутри режется по 
     );
 });
 
-test("каталоги фраз сайта: правила проверки ловят то, что должны", () => {
+test("site phrase catalogs: the check rules catch what they should", () => {
   assert.ok(isPlural({ one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" }));
-  assert.ok(!isPlural({ one: "первый", second: "второй" }), "обычная группа ключей — не формы числа");
+  assert.ok(!isPlural({ one: "первый", second: "второй" }), "a plain group of keys is not plural forms");
   assert.ok(!isPlural({}) && !isPlural(["a"]) && !isPlural("a"));
   assert.deepEqual(categoriesOf("ru"), ["few", "many", "one", "other"]);
   assert.deepEqual(categoriesOf("en"), ["one", "other"]);
@@ -205,7 +209,7 @@ const withoutComments = (src) =>
 const cyrillicLines = (src) =>
   withoutComments(src)
     .split("\n")
-    .filter((line) => /[А-Яа-яЁё]/.test(line)).length;
+    .filter((line) => /[\u0410-\u044F\u0401\u0451]/.test(line)).length;
 const walk = (dir) =>
   fs
     .readdirSync(path.join(SRC, dir), { withFileTypes: true })
@@ -219,7 +223,7 @@ const siteCode = () =>
     .map((f) => `src/${f}`)
     .sort();
 
-test("русский текст в коде сайта: только то, что записано, и число строк не растёт", () => {
+test("Russian text in the site code: only what is recorded, and the number of lines does not grow", () => {
   const found = Object.fromEntries(
     siteCode()
       .map((f) => [f, cyrillicLines(fs.readFileSync(path.join(SRC, "..", f), "utf8"))])
@@ -229,19 +233,19 @@ test("русский текст в коде сайта: только то, чт�
     const allowed = LEFT[file] ?? 0;
     assert.ok(
       n <= allowed,
-      `${file}: строк с русским текстом ${n}, записано ${allowed}. Фраза страницы — ключ в src/i18n/ru/<область>.json ` +
-        `(phrases, fill, <Phrase>); ключ данных или строка лога сборки — поправьте число в LEFT и подпишите, что это`,
+      `${file}: ${n} lines with Russian text, ${allowed} recorded. A page phrase is a key in src/i18n/ru/<area>.json ` +
+        `(phrases, fill, <Phrase>); for a data key or a build log line fix the number in LEFT and note what it is`,
     );
   }
   // the ratchet: when a file gets cleaner, its number here goes down with it
   for (const [file, allowed] of Object.entries(LEFT))
-    assert.equal(found[file] ?? 0, allowed, `${file}: русского текста стало меньше — уменьшите число в LEFT`);
+    assert.equal(found[file] ?? 0, allowed, `${file}: less Russian text now — lower the number in LEFT`);
 });
 
-test("русский текст в коде сайта: счётчик видит строку шаблона и не считает комментарии и стили", () => {
+test("Russian text in the site code: the counter sees a template line and skips comments and styles", () => {
   assert.equal(cyrillicLines('<h1>Привет</h1>\n<p class="x">{t.text}</p>'), 1);
   assert.equal(cyrillicLines("// комментарий\nconst a = 1; // ещё один\n/* и\n такой */\n<!-- и такой -->"), 0);
   assert.equal(cyrillicLines("<style>\n  .a::after { content: 'текст'; }\n</style>"), 0);
-  assert.equal(cyrillicLines('const url = "https://example.com/путь";'), 1, "адрес в строке — не комментарий");
+  assert.equal(cyrillicLines('const url = "https://example.com/путь";'), 1, "an address in a string is not a comment");
   assert.equal(cyrillicLines("const tag = 'снейп';\nconsole.log(`готово`);"), 2);
 });
