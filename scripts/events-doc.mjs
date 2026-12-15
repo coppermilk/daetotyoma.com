@@ -4,14 +4,14 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EVENT_RULES } from "../shared/event-rules.mjs";
 
-const yes = (v) => (v ? "да" : "нет");
+const yes = (v) => (v ? "yes" : "no");
 export function eventsTable(rules = EVENT_RULES) {
   const head =
-    "| Правило | Событие | Работает | Будит | Срочно | Срок реакции | Контроль | Потолок |\n| --- | --- | --- | --- | --- | --- | --- | --- |";
+    "| Rule | Event | Works | Wakes | Urgent | Reaction time | Follow-up | Cap |\n| --- | --- | --- | --- | --- | --- | --- | --- |";
   const rows = rules.map(
     (r) =>
-      `| \`${r.id}\` | \`${r.event}\` | ${yes(r.implemented)} | ${r.wake.join(", ")} | ${yes(r.urgent && !r.quiet)} | ${r.slaMin} мин | ` +
-      `${r.followup ? `через ${r.followup.afterMin} мин, пока не выполнено \`${r.followup.unless}\`: повтор ${r.followup.wake.join(", ")}, заметка ${r.followup.note_to}` : "нет"} | ${r.capHour}/ч, ${r.capDay}/сутки |`,
+      `| \`${r.id}\` | \`${r.event}\` | ${yes(r.implemented)} | ${r.wake.join(", ")} | ${yes(r.urgent && !r.quiet)} | ${r.slaMin} min | ` +
+      `${r.followup ? `after ${r.followup.afterMin} min, unless \`${r.followup.unless}\` holds: repeat ${r.followup.wake.join(", ")}, note to ${r.followup.note_to}` : "no"} | ${r.capHour}/h, ${r.capDay}/day |`,
   );
   return [head, ...rows].join("\n");
 }

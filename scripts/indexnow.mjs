@@ -2,7 +2,7 @@
 // the sitemap. .github/workflows/indexnow.yml runs it after a push to main: first it waits until the live site's
 // /version.json shows this commit (Cloudflare Pages built and published it), then one POST to api.indexnow.org. The
 // response code goes to the job log. The key is not a secret: by the protocol it lies open as public/<key>.txt.
-// Description — docs/DEPLOY.md, «Поиск: Search Console и Вебмастер».
+// Description — docs/DEPLOY.md, «Search: Search Console and Webmaster».
 // Manual run: node scripts/indexnow.mjs [--commit <sha>] [--dry-run]
 import { SITE_URL } from "../shared/site.mjs";
 
