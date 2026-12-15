@@ -362,6 +362,16 @@ const feedDown = (err, byStatus, byMessage) =>
     ? refuse(byStatus, { status: err.params.status })
     : refuse(byMessage, { message: String(err?.message || err) });
 
+/** The channel snapshot of the worker social for a caller that edits a post of it (workers/go/src/tgedits.mjs): { channel } or,
+ *  when it cannot be read, { down } — the refusal with its reason (a status of the feed or the message of the network). */
+export async function readChannel(fetchFn = fetch) {
+  try {
+    return { channel: await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED) };
+  } catch (err) {
+    return { down: feedDown(err, "tgedits.channel_down_status", "tgedits.channel_down") };
+  }
+}
+
 // The notes for the one who decides: the worker posts them on the board itself (the board speaks Russian), so it says them.
 const noteText = (p) => say("tgposts.note_new", { title: p.title, id: p.id });
 const archiveNoteText = (r) => say("tgposts.note_archive", { title: r.title, id: r.id });

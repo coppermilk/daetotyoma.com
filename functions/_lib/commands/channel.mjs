@@ -282,7 +282,7 @@ export const commands = [
     scope: "write",
     grant: "tgedit.edit",
     schema: z.object({
-      id: z.string().describe(t("fields.tgedit_edit.id")),
+      id: z.string().describe(t("fields.tgedit_edit.id")).optional(),
       post: z.int().describe(t("fields.tgedit_edit.post")).optional(),
       old: z.string().describe(t("fields.tgedit_edit.old")),
       new: z.string().describe(t("fields.tgedit_edit.new", { lt: "<", gt: ">" })),

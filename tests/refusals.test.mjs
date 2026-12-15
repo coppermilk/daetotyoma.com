@@ -306,6 +306,8 @@ const WORKER_EDGES = {
     "the task for Тёма when the model of a role changes: where to switch it, expectation and estimate",
   "workers/go/src/index.mjs":
     "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
+  "workers/go/src/tgedits.mjs":
+    "the line «why» of a package of a channel edit in /tgedit.json: whose edit it is and on what basis",
   "workers/go/src/tgposts.mjs":
     "the notes on the board for the one who decides on a post: built and waiting, stuck in the userbot, «yes» revoked",
   "workers/go/src/tgreact.mjs":
@@ -353,7 +355,6 @@ const RUSSIAN_LEFT = {
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
   "workers/go/src/team.mjs": 4,
-  "workers/go/src/tgedits.mjs": 1,
   "workers/go/src/tgposts.mjs": 9,
   "workers/go/src/tgreact.mjs": 3,
   "workers/go/src/wake.mjs": 2,
