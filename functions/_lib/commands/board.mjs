@@ -111,6 +111,7 @@ export const commands = [
       no: z.int().describe(t("fields.board_post.no")).optional(),
       status: z.enum(BOARD_STATUSES).optional(),
       ref: z.string().describe(t("fields.board_post.ref")).optional(),
+      dup_checked: z.boolean().describe(t("fields.board_post.dup_checked")).optional(),
     }),
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
@@ -147,6 +148,7 @@ export const commands = [
         "type",
         "parent_no",
         "related",
+        "dup_checked",
       ])
         if (input[k] !== undefined) body[k] = input[k];
       const voter = agentVoter(ctx);

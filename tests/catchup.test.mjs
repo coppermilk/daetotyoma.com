@@ -123,6 +123,7 @@ test(
       assignee: "astro-dev",
       ...PLAN,
     });
+    await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(t.id).run(); // как до правила замера: здесь проверяется будильник
     await post(env, "strateg", { kind: "note", text: "уточнение к задаче", parent: t.id });
     await post(env, "astro-dev", { kind: "note", text: "мой собственный ответ", parent: t.id });
     let c = (await api(env, "catchup?role=astro-dev&mark=1")).body;
