@@ -23,6 +23,7 @@ import clientDocs from "./ru/admin/clientDocs.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
+import clientVideos from "./ru/admin/clientVideos.mjs";
 import commands from "./ru/admin/commands.mjs";
 import commandsPage from "./ru/admin/commandsPage.mjs";
 import competitors from "./ru/admin/competitors.mjs";
@@ -67,6 +68,8 @@ import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
 import versions from "./ru/admin/versions.mjs";
 import video from "./ru/admin/video.mjs";
+import videoCharts from "./ru/admin/videoCharts.mjs";
+import videos from "./ru/admin/videos.mjs";
 import wake from "./ru/admin/wake.mjs";
 import worker from "./ru/admin/worker.mjs";
 
@@ -86,6 +89,7 @@ export const ADMIN = {
     clientLimit,
     clientMore,
     clientPlan,
+    clientVideos,
     commands,
     commandsPage,
     competitors,
@@ -130,6 +134,8 @@ export const ADMIN = {
     usage,
     versions,
     video,
+    videoCharts,
+    videos,
     wake,
     worker,
   },

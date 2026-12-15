@@ -22,13 +22,7 @@
   "public/admin/board.js": 139,
   "public/admin/docs.js": 1,
   "public/admin/staff.js": 26,
-  "src/components/admin/PinRows.astro": 1,
-  "src/components/admin/PostRows.astro": 3,
-  "src/components/admin/VideoRows.astro": 10,
-  "src/lib/admin-charts.ts": 10,
   "src/lib/admin.ts": 23,
-  "src/pages/admin/content/video/index.astro": 61,
-  "src/pages/admin/content/video/part/[part].astro": 26,
-  "src/pages/admin/content/video/posts.astro": 32,
+  "src/pages/admin/content/video/posts.astro": 1,
   "src/pages/admin/mcp-apps.json.ts": 1
 }
