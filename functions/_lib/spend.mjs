@@ -1,8 +1,7 @@
-// «Команда» → «Расход» (/admin/team/spend/; план упрощения админки 08.12.2026, шаг 8): три прежние страницы — «Стоп запусков»,
-// «Токены» и «Активность» — одной, блоками сверху вниз: лимиты и стоп, расход токенов по ролям (чип роли), активность по часам.
-// Переключатель периода один на страницу (сегодня · 7 · 30 · 90 дней); табель по часам копится 30 дней — на «90» он за 30.
-// Данные — команды реестра team_limit, tokens, team_time, usage (part: mcp) и team; отрисовщики блоков — прежние
-// (limit.mjs, tokens-page.mjs, timesheet.mjs), сюда они отдают тело без оболочки.
+// Team → Usage (/admin/team/spend/): three former pages — launch stop, tokens and activity — in one, blocks from top to bottom:
+// limits and stop, token usage by role (role chip), activity by hour. One period switch per page (today · 7 · 30 · 90 days); the
+// hourly timesheet keeps 30 days — at «90» it shows 30. Data — the registry commands team_limit, tokens, team_time, usage (part: mcp)
+// and team; the block renderers are limit.mjs, tokens-page.mjs, timesheet.mjs, they return a body without the shell here.
 import { page } from "./html.mjs";
 import { block, bodyOf, mergedBody, staleNote } from "./components.mjs";
 import { periods, periodList } from "./ui.mjs";
@@ -13,8 +12,8 @@ import { timeBody, timeModel, TIME_DAYS } from "./timesheet.mjs";
 import { callsByRole } from "./usage.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
-/** Периоды страницы — те же слова, что везде (ui.mjs, PERIODS): «сегодня» есть только здесь, года и «всё время» нет — табель и
- *  счётчик токенов столько не хранят. */
+/** Page periods — the same words as everywhere (ui.mjs, PERIODS): «today» exists only here, a year and «all time» do not — the
+ *  timesheet and the token counter do not keep that long. */
 export const SPEND_DAYS = periodList([1, 7, 30, 90]);
 export const spendDays = (asked, kept = 0) =>
   SPEND_DAYS.some(([n]) => n === Number(asked))
@@ -23,7 +22,7 @@ export const spendDays = (asked, kept = 0) =>
       ? Number(kept)
       : 7;
 
-/** Страница: ctx и cached — реестр команд с коротким кэшем (cache.mjs), url — адрес (days, saved, error, msg, fresh). */
+/** The page: ctx and cached — the command registry with the short cache (cache.mjs), url — the address (days, saved, error, msg, fresh). */
 export async function spendPage({ ctx, cached, url, request }) {
   const kept = Number((request?.headers.get("cookie") || "").match(/(?:^|;\s*)adm_time_days=(\d{1,2})/)?.[1]);
   const asked = Number(url.searchParams.get("days")),

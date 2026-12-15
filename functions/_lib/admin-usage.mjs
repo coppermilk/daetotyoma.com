@@ -1,13 +1,13 @@
-// Журнал использования админки (этап 0 плана рефакторинга, решения Тёмы 01.12.2026): какие страницы открывают, с телефона или с
-// компьютера, и сколько минут в день в админке — чтобы нижняя панель телефона и состав меню решались по факту, а «минут в день»
-// из метрик плана было чем мерить. Хранилище — KV проекта Pages (ADMIN_KV), ключ на день по Вене, запись живёт 120 дней; воркеры не
-// задействованы. Считаются только переходы на страницы (не фоновые запросы и не статика). Личных данных нет: в админку ходит Тёма.
-// Читает команда usage (поле admin), показывает «Настройки» → «Состояние» (счётчики) и «Команда» → «Команды» (вызовы).
-// Счётчик элементов (просьба Тёмы 08.12.2026: «счётчик в каждую кнопку и каждую ссылку»): скрипт оболочки (public/admin/assets/admin.js)
-// шлёт на POST /admin/usage/hit, какие кнопки и ссылки были на открытой странице (показы) и какую нажали. Элемент руками не
-// размечается: ключ выводится из вида (ссылка, кнопка, раскрытие), места (шапка, страницы раздела, нижняя панель, окно, страница),
-// цели (адрес ссылки или формы — приведён к маршруту, без номеров и имён) и подписи кнопки; атрибут data-u у элемента или его
-// контейнера даёт своё имя. Показы и нажатия лежат в двух своих ключах дня, чтобы записи не затирали друг друга и переходы.
+// Admin usage log: which pages are opened, from a phone or a computer, and how many minutes a day are spent in the admin — so the
+// phone bottom bar and the menu are decided by facts, and the plan's «minutes per day» metric has something to measure with. Store —
+// the Pages project KV (ADMIN_KV), a key per Vienna day, a record lives 120 days; no workers involved. Only page visits count (not
+// background requests or static files). No personal data: Tyoma is the one using the admin.
+// Read by the usage command (field admin), shown by Settings → Status (counters) and Team → Commands (calls).
+// Element counter: the shell script (public/admin/assets/admin.js) posts to POST /admin/usage/hit which buttons and links were on the
+// open page (impressions) and which one was pressed. Elements are not tagged by hand: the key is derived from the kind (link, button,
+// disclosure), the place (header, section pages, bottom bar, window, page), the target (a link or form address reduced to a route,
+// without numbers and names) and the button label; a data-u attribute on the element or its container gives a custom name.
+// Impressions and clicks live in two keys of their own per day, so the writes do not overwrite each other or the visits.
 import { pageOf, PAGES } from "./nav.mjs";
 import { TIME_ZONE } from "../../shared/i18n.mjs";
 
@@ -28,24 +28,24 @@ const parts = (ms) =>
       .formatToParts(new Date(ms))
       .map((p) => [p.type, p.value]),
   );
-/** День по Вене (ГГГГ-ММ-ДД) и минута суток 0…1439. */
+/** Vienna day (YYYY-MM-DD) and minute of the day 0…1439. */
 export const viennaDay = (ms) => {
   const p = parts(ms);
   return { day: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };
 };
-/** Телефон или компьютер — по User-Agent (планшет считается телефоном: у него та же нижняя панель). */
+/** Phone or computer — by User-Agent (a tablet counts as a phone: it has the same bottom bar). */
 export const deviceOf = (ua) => (/Mobi|Android|iPhone|iPad|iPod/i.test(String(ua || "")) ? "m" : "d");
-/** Ключ страницы для счётчика: id страницы карты разделов; задача, поиск и прочее вне карты — своим словом. */
+/** Page key for the counter: the page id of the section map; a task, search and the rest outside the map — a word of its own. */
 export function pageKey(path) {
   const p = String(path || "").replace(/\/+$/, "") || "/";
   if (/^\/admin\/(dashboard|team\/board)\/(task\/)?\d+/.test(p)) return "task";
   if (p === "/admin/search") return "search";
   const dir = `${p}/`;
   if (dir !== "/admin/" && !PAGES.some((x) => dir.startsWith(x.href)) && !dir.startsWith("/admin/dashboard/"))
-    return "other"; // адрес вне карты разделов
+    return "other"; // an address outside the section map
   return pageOf(dir)?.id || "other";
 }
-/** Добавить переход в запись дня: { pages: { id: { d, m } }, minutes: [минуты суток с активностью] }. */
+/** Add a visit to the day record: { pages: { id: { d, m } }, minutes: [minutes of the day with activity] }. */
 export function addVisit(rec, { key, device, minute }) {
   const next = { pages: { ...(rec?.pages || {}) }, minutes: [...(rec?.minutes || [])] };
   const row = { d: 0, m: 0, ...(next.pages[key] || {}) };
@@ -54,7 +54,7 @@ export function addVisit(rec, { key, device, minute }) {
   if (!next.minutes.includes(minute)) next.minutes.push(minute);
   return next;
 }
-/** Записать переход на страницу админки. Сбой хранилища страницу не трогает; без KV — тихо ничего. */
+/** Record a visit to an admin page. A store failure does not touch the page; without KV — silently nothing. */
 export async function noteVisit(env, request, path, now = Date.now()) {
   const kv = env?.ADMIN_KV;
   if (!kv || request.method !== "GET" || (request.headers.get("sec-fetch-dest") || "document") !== "document")
@@ -74,7 +74,7 @@ export async function noteVisit(env, request, path, now = Date.now()) {
     return false;
   }
 }
-/** Сводка за days дней: по дням (переходов, минут с активностью, доля телефона) и по страницам (с компьютера и с телефона). */
+/** Summary over days: per day (visits, active minutes, phone share) and per page (from a computer and from a phone). */
 export async function readUsage(env, days = 30, now = Date.now()) {
   const kv = env?.ADMIN_KV;
   if (!kv) return null;
@@ -122,20 +122,20 @@ export function summarize(recs, days) {
   };
 }
 
-// ---------- элементы: кнопки и ссылки ----------
+// ---------- elements: buttons and links ----------
 
 export const CLICKS_PREFIX = "usage:clicks:";
 export const SHOWN_PREFIX = "usage:shown:";
-/** Потолки: длина части ключа, сколько разных элементов помнит страница за день (остальное — в «прочее»), элементов в одном сообщении. */
+/** Ceilings: key part length, how many distinct elements a page remembers per day (the rest go to «other»), elements per message. */
 export const PART_MAX = 60,
   KEYS_PER_PAGE = 150,
   HIT_KEYS = 400,
   HIT_BYTES = 64_000;
 export const ELEMENTS_LIMIT = 200;
-export const KINDS = ["a", "b", "s"]; // ссылка, кнопка, раскрытие (<summary>)
-export const ZONES = ["top", "sub", "bar", "pop", "main"]; // шапка, страницы раздела, нижняя панель телефона, окно, сама страница
+export const KINDS = ["a", "b", "s"]; // link, button, disclosure (<summary>)
+export const ZONES = ["top", "sub", "bar", "pop", "main"]; // header, section pages, phone bottom bar, window, the page itself
 export const OTHER_KEY = "x|main||прочее";
-/** Маршруты с номером, именем или id внутри: счётчику нужен маршрут, а не тысяча адресов. Первое совпадение выигрывает.
+/** Routes with a number, name or id inside: the counter needs a route, not a thousand addresses. The first match wins.
  *  @type {Array<[RegExp, string]>} */
 const SHAPES = [
   [/^\/admin\/team\/board\/task\/[^/]+/, "/admin/team/board/task/*"],
@@ -157,8 +157,8 @@ const part = (v) =>
     .trim()
     .slice(0, PART_MAX);
 /**
- * Цель элемента → маршрут: «ext:хост» остаётся, у своего адреса номера и имена внутри заменяются на «*» (хвост маршрута — действие —
- * сохраняется: /admin/dashboard/2073/status/done → /admin/dashboard/*\/status/done), запрос и якорь — как прислал скрипт.
+ * Element target → route: «ext:host» stays, numbers and names inside own addresses are replaced by «*» (the route tail — the action —
+ * is kept: /admin/dashboard/2073/status/done → /admin/dashboard/*\/status/done), query and anchor as the script sent them.
  */
 export function shapeOf(target) {
   const t = part(target);
@@ -172,22 +172,22 @@ export function shapeOf(target) {
   }
   return `${path.replace(/\/\d+(?=\/|$)/g, "/*")}${tail}`.slice(0, PART_MAX);
 }
-/** Сообщение скрипта об элементе («вид|место|цель|подпись») → ключ счётчика; мусор — null. */
+/** The script's message about an element («kind|place|target|label») → the counter key; garbage — null. */
 export function elementKey(raw) {
   const [kind, zone, target = "", ...label] = String(raw ?? "")
     .slice(0, 400)
     .split("|");
   if (!KINDS.includes(kind) || !ZONES.includes(zone)) return null;
   const key = `${kind}|${zone}|${shapeOf(target)}|${part(label.join(" "))}`;
-  return key.endsWith("||") ? null : key; // ни цели, ни подписи — считать нечего
+  return key.endsWith("||") ? null : key; // neither target nor label — nothing to count
 }
 export const parseKey = (key) => {
   const [kind, zone, target = "", ...label] = String(key).split("|");
   return { kind, zone, target, label: label.join("|") };
 };
-/** Ключ в записи страницы: знакомый или новый, пока страница не набрала KEYS_PER_PAGE разных, дальше — «прочее». */
+/** Key in the page record: a known or new one while the page has fewer than KEYS_PER_PAGE distinct keys, then «other». */
 const slot = (row, key) => (key in row || Object.keys(row).length < KEYS_PER_PAGE ? key : OTHER_KEY);
-/** Нажатие в запись дня: { страница: { ключ: [с компьютера, с телефона] } }. */
+/** A click into the day record: { page: { key: [from a computer, from a phone] } }. */
 export function addClick(rec, { page, key, device }) {
   const next = { ...(rec || {}) },
     row = { ...(next[page] || {}) },
@@ -198,7 +198,7 @@ export function addClick(rec, { page, key, device }) {
   next[page] = row;
   return next;
 }
-/** Показы в запись дня: { страница: { ключ: сколько раз страница открылась с этим элементом } }; повтор ключа в одном сообщении — один показ. */
+/** Impressions into the day record: { page: { key: how many times the page opened with this element } }; a repeated key in one message is one impression. */
 export function addShown(rec, { page, keys }) {
   const next = { ...(rec || {}) },
     row = { ...(next[page] || {}) };
@@ -210,8 +210,8 @@ export function addShown(rec, { page, keys }) {
   return next;
 }
 /**
- * Принять сообщение скрипта оболочки: { t: "c", p: путь страницы, k: элемент } — нажатие, { t: "s", p, keys: [элементы] } — показы.
- * Возвращает, сколько элементов учтено; сбой хранилища и мусор — 0, страница этого не замечает.
+ * Accept a message of the shell script: { t: "c", p: page path, k: element } — a click, { t: "s", p, keys: [elements] } — impressions.
+ * Returns how many elements were counted; a store failure and garbage — 0, the page does not notice.
  */
 export async function noteHit(env, request, body, now = Date.now()) {
   const kv = env?.ADMIN_KV;
@@ -240,13 +240,13 @@ export async function noteHit(env, request, body, now = Date.now()) {
       return keys.length;
     }
   } catch {
-    /* счётчик не мешает работе */
+    /* the counter does not get in the way */
   }
   return 0;
 }
 /**
- * Сводка элементов из записей дней: clicks и shown — [{ day, rec }]. elements — нажатые, частые сверху: { page, kind, zone, target,
- * label, n, d, m, shown }; never — показанные за период, но не нажатые ни разу (shown — сколько раз были на открытой странице).
+ * Element summary from day records: clicks and shown — [{ day, rec }]. elements — clicked ones, frequent first: { page, kind, zone,
+ * target, label, n, d, m, shown }; never — shown during the period but never clicked (shown — how many times they were on an open page).
  */
 export function summarizeElements(clicks, shown, days) {
   const all = new Map(),
@@ -284,8 +284,8 @@ export function summarizeElements(clicks, shown, days) {
   };
 }
 /**
- * Кнопки и ссылки админки за days дней: что нажимают и что показывают, но не нажимают. Списки — не длиннее limit строк
- * (сколько всего — clicked и never_total). Без KV — null.
+ * Admin buttons and links over days: what is clicked and what is shown but not clicked. Lists are at most limit rows
+ * (the totals — clicked and never_total). Without KV — null.
  */
 export async function readElements(env, days = 30, now = Date.now(), limit = ELEMENTS_LIMIT) {
   const kv = env?.ADMIN_KV;
@@ -305,16 +305,16 @@ export async function readElements(env, days = 30, now = Date.now(), limit = ELE
   };
 }
 
-// ---------- команды реестра по поверхностям (этап 2 плана реорганизации, 08.12.2026) ----------
-// Откуда пришёл вызов команды: форма админки, JSON /admin/api/, страница (её отрисовка), машина (NAS, апплеты IFTTT, открытые фиды).
-// Вызовы MCP по-прежнему считает воркер go (mcpcalls.mjs: роли, ошибки, время) — здесь их второй раз не пишем, команда usage
-// складывает обе стороны в одну строку «MCP · админка · JSON». Считает run() реестра: он сообщает вызов запросу (note), роутер
-// после ответа одним чтением и одной записью сбрасывает всё, что набралось за запрос (flush) — страница, которая зовёт пять
-// команд, пишет в хранилище один раз. Запись дня — «прочитать, прибавить, записать»: два запроса в одно мгновение могут дать один.
+// ---------- registry commands by surface ----------
+// Where a command call came from: an admin form, JSON /admin/api/, a page (its rendering), a machine (NAS, IFTTT applets, open feeds).
+// MCP calls are still counted by the go worker (mcpcalls.mjs: roles, errors, time) — not written here a second time; the usage
+// command puts both sides into one line «MCP · admin · JSON». The registry's run() counts: it reports the call to the request (note),
+// the router after the response flushes everything collected during the request with one read and one write (flush) — a page that
+// calls five commands writes to the store once. The day record is read-add-write: two requests at the same instant may count as one.
 export const COMMANDS_PREFIX = "usage:cmd:";
-/** Поверхности, которые считаем здесь; mcp — в воркере go. Ключ в записи дня — первая буква: f, a, p, m; e — ошибки. */
+/** Surfaces counted here; mcp — in the go worker. The key in the day record is the first letter: f, a, p, m; e — errors. */
 export const SURFACES = { form: "f", api: "a", page: "p", machine: "m" };
-/** Поверхность вызова: mcp (токен роли), api (/admin/api/), form (POST со страницы админки), page (GET страницы), machine (ключи и открытые фиды). */
+/** Call surface: mcp (role token), api (/admin/api/), form (POST from an admin page), page (GET of a page), machine (keys and open feeds). */
 export function surfaceOf(request, actor = "admin") {
   if (actor === "mcp") return "mcp";
   if (actor !== "admin") return "machine";
@@ -322,7 +322,7 @@ export function surfaceOf(request, actor = "admin") {
   return request.method === "GET" || request.method === "HEAD" ? "page" : "form";
 }
 const TALLIES = new WeakMap();
-/** Запомнить вызов команды за этот запрос; mcp и сбой счёта — молча мимо. */
+/** Remember a command call for this request; mcp and counting failures pass silently. */
 export function noteCommand(request, name, surface, ok = true) {
   if (!SURFACES[surface] || !request || typeof request !== "object") return;
   const t = TALLIES.get(request) || new Map();
@@ -332,7 +332,7 @@ export function noteCommand(request, name, surface, ok = true) {
   t.set(name, row);
   TALLIES.set(request, t);
 }
-/** Прибавить набранное запросом к записи дня; возвращает, сколько вызовов учтено. Без KV и при сбое — 0. */
+/** Add what the request collected to the day record; returns how many calls were counted. Without KV and on failure — 0. */
 export async function flushCommands(env, request, now = Date.now()) {
   const t = TALLIES.get(request),
     kv = env?.ADMIN_KV;
@@ -356,7 +356,7 @@ export async function flushCommands(env, request, now = Date.now()) {
     return 0;
   }
 }
-/** Вызовы команд по поверхностям за days дней: { имя: { form, api, page, machine, errors } }. Без KV — null. */
+/** Command calls by surface over days: { name: { form, api, page, machine, errors } }. Without KV — null. */
 export async function readCommands(env, days = 30, now = Date.now()) {
   const kv = env?.ADMIN_KV;
   if (!kv) return null;

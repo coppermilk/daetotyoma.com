@@ -1,14 +1,12 @@
-// Штат как граф (решение Тёмы 23.11.2026: «конструктор в стиле артефакта — граф от админа сверху вниз, можно добавлять элементы,
-// открывать работников, менять токены, удалять, перенастраивать подчинение и структуру»; 24.11.2026: «бранчевать по отделам»,
-// схема команды с пометкой агент/человек, без спорных слов «контролёр», «директор», «исполнитель» в интерфейсе).
-// Вид «Штат» страницы «Команда»: от Тёмы вниз ветвится по отделам (они — данные базы, 24.11.2026: «полностью настраиваемые и
-// конструируемые с админки»: «+ Отдел», карточка отдела, пустые отделы тоже видны), внутри отдела — дерево
-// подчинения; у роли — состояние (в плане · пауза); чипы отделов и «в плане»
-// сверху (фаз в админке нет — решение Тёмы 30.11.2026, №280: «мы уже всех наняли»; поле phase в базе и team_hire остаётся).
-// Роль «в плане» приглушена и нанимается кнопкой в карточке (агенту — токен один раз). Разметка серверная и работает без
-// скриптов: «роль» — ссылка на её страницу (/admin/team/staff/<id>/, role.mjs), «+» — ссылка ?add=<id>: форма найма встаёт под графом; с /admin/staff.js
-// формы найма и отдела открываются окном, перетаскивание, токен и «отменить» идут без перезагрузки. Данные и правила — только команды реестра
-// (team, team_hire, team_state, team_update, team_dept); дерево и права — shared/org.mjs, решает воркер go.
+// Staff as a graph, the «Staff» view of the Team page: from Tyoma down it branches by department (departments are database data,
+// fully configurable from the admin: «+ Department», a department card, empty departments are visible too), inside a department — the
+// reporting tree; a role has a state (planned · paused); department and «planned» chips on top (the admin has no phases; the phase
+// field in the database and team_hire remain). No kind labels such as controller/director/assignee in the interface.
+// A planned role is dimmed and hired by a button in its card (an agent gets a token once). The markup is server-side and works without
+// scripts: a role is a link to its page (/admin/team/staff/<id>/, role.mjs), «+» is a link ?add=<id>: the hire form appears under the
+// graph; with /admin/staff.js the hire and department forms open as a window, drag and drop, token and «undo» work without reload.
+// Data and rules only through registry commands (team, team_hire, team_state, team_update, team_dept); the tree and rights are
+// shared/org.mjs, the go worker decides.
 import { viewHref, roleHref } from "./nav.mjs";
 import { esc, when } from "./html.mjs";
 import {
@@ -30,7 +28,7 @@ const alive = (r) => r.state !== "fired";
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";
 const modeOf = (r) => r.mode || (isHuman(r) ? "human" : "agent");
 const hasToken = (r) => !isHuman(r) && r.state !== "planned";
-/** id роли — заметным чипом: по нему роль находят на доске, в задачах, в тегах «для-…» и в настройке будильника. */
+/** A role id as a noticeable chip: the role is found by it on the board, in tasks, in «для-…» tags and in the wake setup. */
 const idChip = (r) => `<span class="og-id" title="${t("org.idTitle")}">${esc(r.id)}</span>`;
 
 const stateText = (r) =>
@@ -41,16 +39,16 @@ const stateText = (r) =>
       : r.state === "fired"
         ? t("org.stateFired")
         : t("org.stateActive");
-/** Кто делает: «А», «Ч», «А+Ч» — бейдж на узле и в карточке. */
-/** «Кто делает» — бейдж только у не-агентов: в команде все агенты (24.11.2026), «А» на каждом узле было бы шумом. */
+/** Who does the work: «А», «Ч», «А+Ч» — a badge on the node and in the card. */
+/** The «who does the work» badge only for non-agents: everyone on the team is an agent, «А» on every node would be noise. */
 const modeBadge = (r) =>
   modeOf(r) === "agent"
     ? ""
     : `<span class="og-st mode m-${esc(modeOf(r))}" title="${esc(MODE_NAMES[modeOf(r)] || "")}">${esc(MODE_SHORT[modeOf(r)] || "")}</span>`;
 
-// ---------- фильтры: отдел, «в плане» ----------
+// ---------- filters: department, planned ----------
 
-/** Фильтры вида «Штат» из адреса: dept (id отдела или пусто), planned ("0" — скрыть роли в плане). */
+/** Filters of the staff view from the address: dept (department id or empty), planned ("0" — hide planned roles). */
 export function staffFilters(params, departments = []) {
   const dept = String(params?.get?.("dept") || "");
   return {
@@ -62,7 +60,7 @@ const staffHref = (base, f, patch = {}) => {
   const v = { ...f, ...patch };
   return viewHref("staff", { dept: v.dept || "", planned: v.planned ? "" : "0" }).replace(/&/g, "&amp;");
 };
-/** Роль проходит фильтр «в плане»; владелец — всегда. */
+/** A role passes the planned filter; the owner always does. */
 const passes = (r, f) => r.kind === "owner" || f.planned || r.state !== "planned";
 
 function filterBar(roles, base, f, departments = []) {
@@ -79,7 +77,7 @@ function filterBar(roles, base, f, departments = []) {
   return `<div class="kb-bar og-bar"><div class="kb-people" role="group" aria-label="${t("org.deptsAria")}">${depts.join("")}</div><div class="kb-people" role="group" aria-label="${t("org.plannedAria")}">${plan}</div></div>`;
 }
 
-// ---------- граф ----------
+// ---------- graph ----------
 
 function nodeHtml(r, { base, parent }) {
   const flags = [
@@ -87,18 +85,18 @@ function nodeHtml(r, { base, parent }) {
     r.state === "planned" ? `<span class="og-st plan">${t("org.planned")}</span>` : "",
     r.state === "paused" ? `<span class="og-st bad">${t("org.paused")}</span>` : "",
     hasToken(r) && !r.has_token ? `<span class="og-st bad">${t("org.noKey")}</span>` : "",
-    // место в рейтинге (№346): число с доски за 30 дней, подробности — в карточке роли
+    // ranking place: a number from the board over 30 days, details in the role card
     r.rating
       ? `<span class="og-st og-rank${r.rating.place === 1 ? " top" : ""}" title="${t("org.rankTitle", { place: r.rating.place, of: r.rating.of, score: r.rating.score })}">${t("org.rank", { place: r.rating.place, of: r.rating.of })}</span>`
       : "",
-    // «очередь N» — ссылка на доску с фильтром по этому исполнителю (?who=, как у чипов «Загрузка агентов»)
+    // «queue N» — a link to the board filtered by this assignee (?who=, like the agent load chips)
     (r.stats?.queue || 0) > 0
       ? `<a class="og-st og-queue" href="${viewHref("board", { who: r.id })}" draggable="false" title="${t("org.queueTitle")}">${t("org.queue", { count: r.stats.queue })}</a>`
       : "",
   ].join("");
   const root = r.kind === "owner";
   const sub = "";
-  // рамка узла — цвет отдела (--dc, тот же, что у аватарки); «на связи» — зелёная точка на аватарке (одна на всех экранах): роль входила на сайт по токену за последние 5 минут (shared/org.mjs, isLive)
+  // node border — the department colour (--dc, the same as the avatar); «online» — a green dot on the avatar (one on all screens): the role signed in to the site by token in the last 5 minutes (shared/org.mjs, isLive)
   const l = look(r),
     live = l.live;
   const time = live ? esc(when(r.last_seen_at, { hour: "2-digit", minute: "2-digit" })) : "";
@@ -109,9 +107,9 @@ ${sub ? `<span class="og-who">${sub}</span>` : ""}<span class="og-sub">${idChip(
 ${r.kind === "human" ? "" : `<a class="og-add" href="${viewHref("staff")}?add=${encodeURIComponent(r.id)}#og-panel" draggable="false" title="${t("org.addUnder")}" aria-label="${t("org.addUnderAria", { name: esc(r.name) })}">+</a>`}</div>`;
 }
 
-/** Дерево от Тёмы вниз: под Тёмой ceo (.og-hub), под ним ветви — отделы: подчинённые собраны по отделам в блоки .og-dept (заголовок, нанято / в плане),
- *  внутри — обычное дерево подчинения. Группировка только здесь: buildTree и его правила не меняются. Фильтры режут роли до дерева;
- *  подчинённые скрытых ролей тогда поднимаются к корню (их отдел всё равно свой). */
+/** The tree from Tyoma down: ceo under Tyoma (.og-hub), under it branches by department: subordinates are grouped by department in
+ *  .og-dept blocks (title, hired / planned), inside — the ordinary reporting tree. Grouping only here: buildTree and its rules do not
+ *  change. Filters cut roles before the tree; subordinates of hidden roles then rise to the root (their department stays theirs). */
 function graphHtml(roles, base, f = { dept: "", planned: true }, departments = []) {
   const shown = roles.filter(
     (r) => passes(r, f) && (!f.dept || r.kind === "owner" || (f.dept === "none" ? !r.dept : r.dept === f.dept)),
@@ -124,7 +122,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
   };
   const top = tree.kids.get(tree.root.id) || [];
   const known = departments || [];
-  // отделы — все из базы, и пустые тоже (их только что завели — их видно, в них можно добавить роль); «Без отдела» — только если есть кто
+  // departments — all from the database, empty ones too (just created — they are visible and a role can be added); «No department» — only if someone is there
   const groupsOf = (items, withEmpty) =>
     [
       ...known.map((d) => ({ ...d, items: items.filter((r) => r.dept === d.id) })),
@@ -151,7 +149,7 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
     const groups = groupsOf(items, true);
     return groups.length ? `<ul class="og-depts">${groups.map(deptBlock).join("")}</ul>` : "";
   };
-  // правило 24.11.2026: Тёме подчиняется только ceo — отделы ветвятся под ним; что ещё висит на Тёме (почта, роли до переноса) — по отделам рядом
+  // rule: only ceo reports to Tyoma — departments branch under it; whatever else hangs on Tyoma (mail, roles not yet moved) goes by department next to it
   const hub = top.find((r) => r.kind === "ceo");
   const hubLi = hub
     ? `<li class="og-hub">${nodeHtml(hub, { base, parent: tree.root.id })}${depts(tree.kids.get(hub.id) || [])}</li>`
@@ -159,12 +157,12 @@ function graphHtml(roles, base, f = { dept: "", planned: true }, departments = [
   const rest = groupsOf(
     top.filter((r) => r !== hub),
     !hub,
-  ); // без ceo отделы ветвятся прямо от Тёмы
+  ); // without ceo departments branch right from Tyoma
   return `<div class="og-scroll"><ul class="og-tree" aria-label="${t("org.treeAria")}"><li>${nodeHtml(tree.root, { base, parent: null })}${hubLi || rest.length ? `<ul class="og-depts">${hubLi}${rest.map(deptBlock).join("")}</ul>` : ""}</li></ul></div>`;
 }
 
 function statusLine(roles) {
-  // размер команды — одно определение со «Расходом» (shared/org.mjs → teamSize): в команде Тёма и нанятые роли
+  // team size — one definition with «Usage» (shared/org.mjs → teamSize): the team is Tyoma and the hired roles
   const n = teamSize(roles),
     live = roles.filter(alive);
   const paused = live.filter((r) => r.state === "paused").length,
@@ -178,16 +176,16 @@ function firedList(roles) {
   return `<details class="og-fired"><summary>${t("org.firedList", { count: fired.length })}</summary><ul>${fired.map((r) => `<li><a href="${roleHref(r.id)}"><b>${esc(r.name)}</b></a> <span class="muted">· ${esc(MODE_NAMES[modeOf(r)] || "")}${r.dept ? ` · ${esc(r.dept_name || r.dept)}` : ""} · ${idChip(r)}${r.pause_note ? ` · ${esc(r.pause_note)}` : ""}</span></li>`).join("")}</ul></details>`;
 }
 
-/** Под кого встаёт новая роль отдела: его руководитель, иначе ceo, иначе Тёма (то же правило, что defaultBoss). */
+/** Under whom a new department role goes: its lead, otherwise ceo, otherwise Tyoma (the same rule as defaultBoss). */
 const addUnder = (roles, dept) => deptHead(roles, dept)?.id || defaultBoss(roles, { kind: "worker", dept });
 
-/** То, что скрипт подменяет при обновлении (#og): строка состояния, чипы, граф, подсказка, расставшиеся. */
+/** What the script replaces on refresh (#og): the state line, chips, graph, hint, fired roles. */
 export function orgInner(roles, base = "/admin/dashboard", f = { dept: "", planned: true }, departments = []) {
   return `${statusLine(roles)}${filterBar(roles, base, f, departments)}${graphHtml(roles, base, f, departments)}
 <p class="kb-hint">${t("org.hint")}</p>${firedList(roles)}`;
 }
 
-// ---------- карточка роли и найм ----------
+// ---------- role card and hiring ----------
 
 const fld = (label, inner, note = "") =>
   `<label class="kb-fld"><span>${label}</span>${inner}${note ? `<small>${note}</small>` : ""}</label>`;
@@ -205,10 +203,10 @@ const deptOptions = (departments = []) => [
 ];
 // built when a form is drawn: the names of the modes are read in the language of the request
 const modeOptions = () => MODES.map((m) => [m, `${MODE_NAMES[m]} (${MODE_SHORT[m]})`]);
-/** Права словами: кому можно ставить задачи и кто принимает — вместо ярлыков вида. */
+/** Rights in words: whom tasks may be given to and who accepts — instead of kind labels. */
 const rightsLine = (r) => esc(RIGHTS[r.kind] || "");
 
-/** Общие поля карточки: отдел, кто делает, права галочками. Зона, метрика, расписание и метод — в брифе роли (briefBlock; решение 28.11.2026). */
+/** Shared card fields: department, who does the work, rights as checkboxes. Zone, metric, schedule and method are in the role brief (briefBlock). */
 function roleFields(r = {}, { editing = false, departments = [] } = {}) {
   const mode = modeOf(r.kind ? r : { ...r, kind: "worker" });
   const fixedKind = r.kind === "ceo" || r.kind === "owner";
@@ -217,12 +215,12 @@ ${fixedKind ? `<p class="muted">${t("org.rights", { rights: rightsLine(r) })}</p
 }
 
 export function hirePanel({ roles, base, boss = "", dept = "", departments = [] }) {
-  const near = roles.find((r) => r.id === boss); // «+» нажали на этой роли: новая — в её отдел, под руководителя отдела
-  const into = (departments || []).some((d) => d.id === dept) ? dept : near?.dept || null; // «+ роль» в шапке отдела (&in=<id>) — в этот отдел
+  const near = roles.find((r) => r.id === boss); // «+» was pressed on this role: the new one goes to its department, under the department lead
+  const into = (departments || []).some((d) => d.id === dept) ? dept : near?.dept || null; // «+ role» in the department header (&in=<id>) — into this department
   const opts = bossOptions(roles, null, { kind: "worker", dept: into }).filter(
     (r) => r.kind === "owner" || r.kind === "ceo" || r.kind === "lead",
   );
-  const fallback = defaultBoss(roles, { kind: "worker", dept: into }); // руководитель отдела, ceo, Тёма
+  const fallback = defaultBoss(roles, { kind: "worker", dept: into }); // department lead, ceo, Tyoma
   const sel = opts.some((r) => r.id === boss)
     ? boss
     : opts.some((r) => r.id === fallback)
@@ -252,8 +250,8 @@ ${roleFields({ dept: into || head?.dept || "", kind: "worker", mode: "agent" }, 
   );
 }
 
-/** Карточка отдела (&deptcard=<id>) или новый отдел (&deptnew=1): название, пояснение, порядок, «+ роль в отдел», убрать пустой.
- *  Отдел — только данные базы (team_dept); id не меняется — по нему роли знают свой отдел. */
+/** Department card (&deptcard=<id>) or a new department (&deptnew=1): name, description, order, «+ role in department», remove an empty one.
+ *  A department is database data only (team_dept); the id does not change — roles know their department by it. */
 export function deptPanel({ roles, base, departments = [], id = "" }) {
   const close = `<a class="kb-btn" href="${viewHref("staff")}" data-close>${t("org.close")}</a>`;
   if (!id) {
@@ -304,14 +302,14 @@ ${remove}
   );
 }
 
-// ---------- как работает роль (#663): памятка, запуски, неделя, следующий catchup, найм ----------
+// ---------- how the role works: memo, runs, week, next catchup, hiring ----------
 
 const vt = (iso) => when(iso);
 const bytes = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
 const kb = (n) => t("org.kb", { size: (n / 1024).toFixed(1).replace(".", ",") });
 /**
- * Подключения OAuth карточки (команда oauth_grants для этой роли; у Тёмы — его владельческие): приложение (имя — со слов приложения),
- * хост возврата, когда подключено и последний вход, «отключить» (oauth_revoke). grants === null — список не получен.
+ * OAuth connections of the card (command oauth_grants for this role; for Tyoma — the owner's): the app (name as the app says it),
+ * return host, when connected and the last sign-in, «disconnect» (oauth_revoke). grants === null — the list was not received.
  */
 export function oauthBlock({ grants, id, base }) {
   const hint = id === "admin" ? t("org.oauthHintOwner") : t("org.oauthHintRole");
@@ -323,7 +321,7 @@ export function oauthBlock({ grants, id, base }) {
   return `<h3>${t("org.oauthTitle")}</h3>${live.length ? `<ul class="og-oal">${live.map(item).join("")}</ul>` : `<p class="muted">${t("org.oauthNone", { hint: esc(hint) })}</p>`}${old.length ? `<details class="og-next"><summary>${t("org.oauthOld", { count: old.length })}</summary><ul class="og-oal">${old.map(item).join("")}</ul></details>` : ""}`;
 }
 
-/** Секция «Штат» целиком: чипы и граф с подсказкой, карточка или форма найма под ним (когда выбрана ссылкой), окно и тост для скрипта. */
+/** The whole staff section: chips and the graph with a hint, the card or hire form under it (when chosen by a link), the window and toast for the script. */
 export function orgSection({
   t: team,
   base = "/admin/dashboard",
@@ -346,5 +344,5 @@ export function orgSection({
 <div id="kb-overlay" hidden></div><div id="kb-toast" role="status" aria-live="polite" hidden></div>`;
 }
 
-// Общие кусочки формы роли — для страницы роли (role.mjs)
+// Shared pieces of the role form — for the role page (role.mjs)
 export { fld, select, check, roleFields, idChip };

@@ -1,5 +1,5 @@
-// «Команда» → «Расход», блок «Лимиты и стоп запусков» (/admin/team/spend/#limit): процент лимита плана Claude и «отключить всех» — представление команды team_limit
-// реестра (commands.mjs, задача №345). Решает код воркера go (workers/go/src/limit.mjs); агентам страница и команда не видны.
+// Team → Usage, the «Limits and launch stop» block (/admin/team/spend/#limit): the Claude plan limit percentage and «disable all» —
+// a view of the registry command team_limit (commands.mjs). The go worker code decides (workers/go/src/limit.mjs); agents see neither the page nor the command.
 import { esc, when as whenVienna, page } from "./html.mjs";
 import { pageHead, alertBox } from "./components.mjs";
 import { href } from "./nav.mjs";
@@ -7,7 +7,7 @@ import { TIME_ZONE } from "../../shared/i18n.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const at = (ms) => (ms ? whenVienna(ms) : "");
-/** Значение для поля datetime-local по Вене: «ГГГГ-ММ-ДДTЧЧ:ММ». */
+/** A value for a datetime-local field in Vienna time: «YYYY-MM-DDTHH:MM». */
 const local = (ms) => {
   if (!ms) return "";
   const p = Object.fromEntries(
@@ -71,7 +71,7 @@ export function limitPage({ d, msg, error = "", now = Date.now(), wrap = page })
         : alertBox("ok", t("limit.going"));
   const five = d.five_hour,
     week = d.seven_day;
-  // known — число окна введено или пришло от сессии и окно ещё идёт; иначе расход неизвестен: поле пустое, 0 % не показываем
+  // known — the window number was entered or came from a session and the window is still running; otherwise usage is unknown: the field is empty, 0 % is not shown
   const knownOf = (key, value) => !!value && value.resets_at > now && (key !== "seven_day" || value.known !== false);
   const sourceOf = (value) => {
     const when = value.at ? ` ${t("limit.atVienna", { at: esc(at(value.at)) })}` : "";
@@ -123,10 +123,10 @@ export function limitPage({ d, msg, error = "", now = Date.now(), wrap = page })
   return wrap(t("limit.title"), `${intro}${state}${form}${all}${upd}`, { current, msg });
 }
 
-/** Форма → вход команды: кнопка «отключить всех» шлёт только флаг; форма процентов — оба окна (пустое поле — окно убрано). */
+/** Form → command input: the «disable all» button sends only the flag; the percentage form — both windows (an empty field — the window removed). */
 export function limitInput(f) {
   if (f?.get("only") === "stop_all") return { stop_all: f.get("stop_all") === "1" };
-  // строка состояния Claude Code (scripts/limit-status.mjs) шлёт только то, что прочла: чего в форме нет, то остаётся прежним
+  // the Claude Code status line (scripts/limit-status.mjs) sends only what it read: what the form lacks stays as it was
   if (f?.get("src") === "status") {
     const out = { src: "status" };
     for (const k of ["five_hour", "five_hour_resets", "seven_day", "seven_day_weekday", "seven_day_time"])

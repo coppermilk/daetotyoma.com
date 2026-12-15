@@ -1,5 +1,5 @@
-// Команды реестра — выдача и снятие прав роли по лесенке (решение Тёмы 15.12.2026, задача №697). Правила — shared/grants.mjs (ladderCheck),
-// запись, журнал и заметка начальнику — воркер go (workers/go/src/grants.mjs). Реестр и правила — ../commands.mjs.
+// Registry commands — granting and revoking a role's rights along the ladder. Rules — shared/grants.mjs (ladderCheck); the write,
+// the log and the note to the boss — the go worker (workers/go/src/grants.mjs). Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { GIVE_DAYS } from "../../../shared/grants.mjs";

@@ -1,16 +1,16 @@
-// Блок «Файлы» админки (задача №686): список файлов переписки, «Прикрепить файл» и мягкое удаление. Данные — только команды реестра
-// file_list, file_get, file_put, file_delete (functions/_lib/commands/files.mjs); блок стоит на доске и в треде заметки
-// (board-http.mjs). Загрузку делает public/admin/files.js, удаление и открытие — обычные формы и ссылки.
+// The admin «Files» block: the list of correspondence files, «Attach file» and soft delete. Data only through the registry commands
+// file_list, file_get, file_put, file_delete (functions/_lib/commands/files.mjs); the block is on the board and in a note thread
+// (board-http.mjs). public/admin/files.js uploads, deleting and opening are plain forms and links.
 import { esc, fmtN, when } from "./html.mjs";
 import { block, empty } from "./components.mjs";
 import { FILE_MIMES, MAX_FILE_BYTES } from "../../shared/filemeta.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
-/** Сколько файлов показывает блок; список просят на одну строку больше, чтобы знать, что есть ещё. */
+/** How many files the block shows; the list is requested one row longer to know there are more. */
 export const FILES_SHOWN = 50;
-/** Через сколько дней байты удалённого файла уходят насовсем (workers/go/src/files.mjs, RETENTION_DAYS). */
+/** After how many days the bytes of a deleted file are gone for good (workers/go/src/files.mjs, RETENTION_DAYS). */
 const RETENTION_DAYS = 90;
-/** Расширения, которые выбор файла принимает (jpeg — второе имя jpg). */
+/** Extensions the file picker accepts (jpeg is the second name of jpg). */
 const EXTENSIONS = [...Object.values(FILE_MIMES), "jpeg"];
 const TYPES = Object.values(FILE_MIMES).join(", ");
 const MB = MAX_FILE_BYTES / 1024 / 1024;
@@ -33,8 +33,8 @@ function row(f, { base, roles, back }) {
 }
 
 /**
- * Блок «Файлы»: { html, dev }. files — ответ file_list (null — не получен, error — почему), noteId — заметка, к которой прикрепляется
- * файл (в треде), иначе поле номера заметки свободное; base — адрес доски; back — куда вернуться после удаления.
+ * The «Files» block: { html, dev }. files — the file_list answer (null — not received, error — why), noteId — the note the file is
+ * attached to (in a thread), otherwise the note number field is free; base — the board address; back — where to return after deleting.
  */
 export function filesBlock({ files, error = "", noteId = 0, base, roles = [], back }) {
   const list = (files || []).slice(0, FILES_SHOWN);

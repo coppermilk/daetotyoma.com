@@ -1,18 +1,18 @@
-// Короткий кэш команд чтения для страниц админки (план упрощения админки 08.12.2026, шаги 1–3): «Сегодня» собирает десять команд,
-// «Очередь» — пять, и секунду ответа дают они, а не сеть. Здесь — три вещи на одном хранилище (Cache API Cloudflare, caches.default):
-//  1. свежая копия — ответ команды живёт ttl секунд (30–60): повторное открытие страницы не ходит в воркеры заново;
-//  2. последняя удачная копия — если команда не ответила (сервис доски отказал при частых запросах), страница показывает прежний
-//     ответ с пометкой «копия от ЧЧ:ММ», а не пустоту; копия хранится сутки (KEEP_S);
-//  3. замер — сколько заняла каждая команда и откуда ответ (live · cache · stale), для заголовка Server-Timing.
-// Свои записи видны сразу: после любого POST и PUT роутер ставит cookie WRITE_COOKIE со временем записи, и копия, снятая раньше
-// этого времени, свежей не считается — «Сделано» на «Сегодня» не покажет задачу ещё раз. Записи агентов (MCP) доходят за ttl.
-// Кэш — только представление страниц: MCP, /admin/api/ и формы записи зовут run() напрямую и кэша не видят (правило 11 не тронуто).
-// Хранилища нет (тесты, локальный запуск без Cloudflare) — команда просто выполняется.
+// A short cache of read commands for admin pages: Today gathers ten commands, Queue five, and they make up the second of response
+// time, not the network. Three things on one store (the Cloudflare Cache API, caches.default):
+//  1. a fresh copy — a command answer lives ttl seconds (30–60): reopening the page does not call the workers again;
+//  2. the last good copy — if a command did not answer (the board service refused under frequent requests), the page shows the
+//     previous answer marked «copy from HH:MM» instead of emptiness; the copy is kept a day (KEEP_S);
+//  3. timing — how long each command took and where the answer came from (live · cache · stale), for the Server-Timing header.
+// One's own writes are visible at once: after any POST and PUT the router sets the WRITE_COOKIE cookie with the write time, and a
+// copy taken before that time is not fresh — «Done» on Today will not show the task again. Agent writes (MCP) arrive within ttl.
+// The cache is only a page view: MCP, /admin/api/ and write forms call run() directly and do not see the cache (rule 11 untouched).
+// No store (tests, a local run without Cloudflare) — the command just runs.
 import { t } from "../../shared/phrases/admin.mjs";
 
-/** Сколько хранится последняя удачная копия, секунд. */
+/** How long the last good copy is kept, in seconds. */
 export const KEEP_S = 86_400;
-/** Cookie «когда я последний раз что-то записал» (миллисекунды): копии старше не показываются как свежие. */
+/** The «when did I last write something» cookie (milliseconds): older copies are not shown as fresh. */
 export const WRITE_COOKIE = "adm_w";
 const HOST = "https://admin-cache.invalid/v1/";
 const store = () => {
@@ -31,14 +31,14 @@ const sorted = (o) =>
 export const cacheKey = (name, input = {}) =>
   `${HOST}${encodeURIComponent(name)}?i=${encodeURIComponent(JSON.stringify(sorted(input)))}`;
 
-/** Время последней своей записи из cookie запроса; нет cookie — 0. */
+/** The time of one's last write from the request cookie; no cookie — 0. */
 export function writtenAt(request) {
   const m = String(request?.headers?.get?.("cookie") || "").match(
     new RegExp(`(?:^|;\\s*)${WRITE_COOKIE}=(\\d{10,16})`),
   );
   return m ? Number(m[1]) : 0;
 }
-/** Заголовок Set-Cookie после записи: живёт столько же, сколько самая долгая свежая копия (десять минут с запасом). */
+/** The Set-Cookie header after a write: lives as long as the longest fresh copy (ten minutes with a margin). */
 export const writeCookie = (now = Date.now()) =>
   `${WRITE_COOKIE}=${now}; Path=/admin; Max-Age=600; HttpOnly; Secure; SameSite=Lax`;
 
@@ -64,13 +64,14 @@ async function writeCopy(key, copy, keep) {
       }),
     );
   } catch {
-    /* кэш — ускорение, а не обязанность */
+    /* the cache is a speed-up, not a duty */
   }
 }
 /**
- * Команда чтения через кэш: run — исполнитель реестра (commands.mjs → run), ttl — сколько секунд копия свежая, fresh — не читать
- * копию (кнопка «Обновить сейчас»). Ответ — тот же { ok, data, error, summary } плюс cache: { from: "live" | "cache" | "stale", at }.
- * Команда не ответила, а копия есть — ответ ok с прежними данными и cache.from = "stale", cache.error — причина словами.
+ * A read command through the cache: run — the registry executor (commands.mjs → run), ttl — how many seconds the copy is fresh,
+ * fresh — do not read the copy (the «Refresh now» button). The answer is the same { ok, data, error, summary } plus cache:
+ * { from: "live" | "cache" | "stale", at }. The command did not answer but a copy exists — an ok answer with the previous data and
+ * cache.from = "stale", cache.error — the reason in words.
  */
 export async function cachedRun(
   run,
@@ -103,7 +104,7 @@ export async function cachedRun(
   return r;
 }
 
-/** Замерить часть страницы, которая не команда (снимок сборки, отметки KV): то же попадёт в Server-Timing. */
+/** Time a part of the page that is not a command (a build snapshot, KV marks): it goes into Server-Timing too. */
 export async function timed(ctx, name, promise) {
   const started = Date.now();
   try {
@@ -113,7 +114,7 @@ export async function timed(ctx, name, promise) {
   }
 }
 
-/** Значение заголовка Server-Timing из замеров контекста: «board;dur=12;desc="cache", team;dur=230;desc="live", total;dur=260». */
+/** The Server-Timing header value from the context's timings: «board;dur=12;desc="cache", team;dur=230;desc="live", total;dur=260». */
 export function serverTiming(ctx, started = 0) {
   const parts = (ctx?.timings || []).map(
     (t) => `${String(t.name).replace(/[^a-z0-9_-]/gi, "_")};dur=${Math.max(0, Math.round(t.ms))};desc="${t.from}"`,

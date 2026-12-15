@@ -1,8 +1,9 @@
-// Вход в админку через Google (задача №332, просьба Тёмы №277): кнопка на экране входа → Google → /admin/auth/google/callback →
-// cookie сессии (functions/_lib/session.mjs). Пускает только адреса из ADMIN_GOOGLE_EMAILS; пароль админки работает как раньше.
-// OAuth 2.0 с PKCE S256 и одноразовым state в подписанной cookie; адрес возврата — точная строка от SITE_URL, не из заголовка Host.
-// id_token приходит прямо с токен-сервера Google по TLS в обмен на код с секретом клиента (OpenID Connect Core 3.1.3.7: подпись
-// тогда можно не сверять), проверяем iss, aud, exp и email_verified. Настройка для Тёмы — docs/ADMIN.md, «Вход через Google».
+// Admin sign-in through Google: a button on the sign-in screen → Google → /admin/auth/google/callback → a session cookie
+// (functions/_lib/session.mjs). Only addresses from ADMIN_GOOGLE_EMAILS are let in; the admin password works as before.
+// OAuth 2.0 with PKCE S256 and a one-time state in a signed cookie; the return address is an exact string from SITE_URL, not from the
+// Host header. The id_token comes straight from Google's token server over TLS in exchange for the code with the client secret
+// (OpenID Connect Core 3.1.3.7: the signature need not be checked then); we check iss, aud, exp and email_verified. Setup for Tyoma —
+// docs/ADMIN.md, «Вход через Google».
 import { SITE_URL } from "../../shared/site.mjs";
 import { randomToken, s256 } from "../../shared/oauth.mjs";
 import { text, throttle, foreignForm, redirect } from "./html.mjs";
@@ -32,7 +33,7 @@ const withCookies = (res, ...cookies) => {
 };
 const clearState = () => setCookie(STATE_COOKIE, "", 0);
 
-/** Маршруты /admin/auth/*: google (начать вход), google/callback (ответ Google), logout (POST, выход). Иное — null. */
+/** /admin/auth/* routes: google (start sign-in), google/callback (Google's answer), logout (POST, sign out). Anything else — null. */
 export async function handleGoogleLogin(request, env, sub, deps = {}) {
   if (sub === "/auth/logout") {
     if (request.method !== "POST") return text("method", 405, { Allow: "POST" });
@@ -97,7 +98,7 @@ async function callback(request, env, fetcher) {
   return withCookies(redirect("/admin/"), clearState(), setCookie(SESSION_COOKIE, session, SESSION_SECONDS));
 }
 
-/** Код → утверждения id_token; Google не ответил как надо — undefined. */
+/** Code → id_token claims; Google did not answer properly — undefined. */
 async function exchange(env, code, verifier, fetcher) {
   const body = new URLSearchParams({
     code,
@@ -123,7 +124,7 @@ async function exchange(env, code, verifier, fetcher) {
   }
 }
 
-/** Адрес из id_token, если его пускают: выдал Google, нам, не просрочен, подтверждён и есть в списке Тёмы. */
+/** The address from the id_token if it is allowed: issued by Google, to us, not expired, verified and in Tyoma's list. */
 export function acceptedEmail(env, claims, now = Date.now()) {
   const email = String(claims?.email || "").toLowerCase();
   const ok =

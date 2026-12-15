@@ -1,11 +1,11 @@
-// «Сегодня» (/admin/today/) — первый экран админки (план рефакторинга, этап 3; решение Тёмы 01.12.2026): за десять секунд ответить,
-// что требует Тёму, что сломано и движутся ли цели. Четыре блока: «Ждёт Тёму» (его задачи, приёмка, согласования), «Сломалось или
-// скоро сломается» (сети, сроки входа, деплой, публикации), «Цели за 30 дней» (письма и переходы в Telegram — крупно; подписчики и
-// просмотры — мелко, это «дорога»), «Что вышло и что выйдет» (пять последних скетчей против медианы года и ближайшие публикации).
-// Новых команд нет: страница собирает существующие (board, team, connections, feeds, versions, autopost_queue, post_drafts, site,
-// links_stats, growth) и снимок сборки /admin/videos.json. Каждый блок получает своё сам: сбой или долгий ответ одного не роняет
-// страницу — блок говорит причину и предлагает «Повторить». «Принять к сведению» у тревоги — отметка вида на сутки в KV сайта
-// (ADMIN_KV, ключ today:acks): причина осталась — тревога загорается снова.
+// Today (/admin/today/) is the first screen of the admin: answer in ten seconds what needs Tyoma, what is broken and whether the goals
+// move. Four blocks: «Waits for Tyoma» (his tasks, acceptance, approvals), «Broken or about to break» (networks, sign-in expiry,
+// deploy, publications), «Goals over 30 days» (mail and clicks to Telegram — large; followers and views — small, that is «the road»),
+// «Out and coming» (the last five sketches against the year median and the nearest publications).
+// No new commands: the page gathers existing ones (board, team, connections, feeds, versions, autopost_queue, post_drafts, site,
+// links_stats, growth) and the build snapshot /admin/videos.json. Each block fetches its own: a failure or slow answer of one does not
+// bring down the page — the block says the reason and offers «Retry». «Acknowledge» on an alert is a kind mark for a day
+// in the site KV (ADMIN_KV, key today:acks): if the cause remains, the alert lights up again.
 import { esc, plain, fmtN, when, page, ARROW } from "./html.mjs";
 import { href, viewHref, taskPage } from "./nav.mjs";
 import { yearMedian } from "../../shared/metrics.mjs";
@@ -21,21 +21,21 @@ import { ACKS_KEY, isHidden, readAcks, setMark } from "./acks.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export { ACKS_KEY, ACK_MS, pruneAcks, readAcks } from "./acks.mjs";
-/** Сколько тревог видно сразу; остальные — за «ещё N». */
+/** How many alerts are visible at once; the rest behind «N more». */
 export const ALERTS_SHOWN = 3;
-/** Сколько сданных работ на приёмке видно сразу. */
+/** How many handed-in works awaiting acceptance are visible at once. */
 export const REVIEW_SHOWN = 3;
 const SOFT_MS = 9_000;
 const HM = { hour: "2-digit", minute: "2-digit" },
   DM = { day: "2-digit", month: "2-digit", year: "numeric" },
-  DMHM = { ...DM, ...HM }; // один формат даты: html.mjs
+  DMHM = { ...DM, ...HM }; // one date format: html.mjs
 const fmtMin = (m) =>
   m < 60
     ? t("today.minutes", { m })
     : m % 60
       ? t("today.hoursMinutes", { h: Math.floor(m / 60), m: m % 60 })
       : t("today.hours", { h: Math.floor(m / 60) });
-/** Число для человека: 25 400 → «25,4 тыс.», 1 200 000 → «1,2 млн»; мелкие — как есть. */
+/** A number for a human: 25 400 → «25,4 тыс.», 1 200 000 → «1,2 млн»; small ones as is. */
 export const short = (n) =>
   n == null
     ? "—"
@@ -53,9 +53,9 @@ export const median = (list) => {
     : null;
 };
 
-// ---------- модель ----------
+// ---------- model ----------
 
-/** «Ждёт Тёму»: его задачи к действию (срочные сверху), работа на приёмке (сдали те, кого принимает только он), согласования постов. */
+/** «Waits for Tyoma»: his tasks to act on (urgent first), work awaiting acceptance (handed in by those only he accepts), post approvals. */
 export function waitingModel({ tasks = [], roles = [], drafts = null, now = Date.now() } = {}) {
   const k = kanban(tasks, { roles, scope: "me", now, doneLimit: Infinity });
   const mineCards = k.columns.filter((c) => c.id === "backlog" || c.id === "doing").flatMap((c) => c.cards);
@@ -69,7 +69,7 @@ export function waitingModel({ tasks = [], roles = [], drafts = null, now = Date
         a.id - b.id,
     );
   const snoozed = mineCards.filter((c) => c.waits);
-  // приёмка: сданная задача (done) роли, которая подчиняется прямо владельцу, — принять или вернуть может только он
+  // acceptance: a handed-in task (done) of a role that reports directly to the owner — only he can accept or return it
   const review = awaitingOwner(tasks, roles)
     .map((n) => ({
       id: n.id,
@@ -98,7 +98,7 @@ export function waitingModel({ tasks = [], roles = [], drafts = null, now = Date
   };
 }
 
-/** Тревоги: то, что сломано или скоро сломается. key — постоянное имя причины: по нему тревогу принимают к сведению. */
+/** Alerts: what is broken or will break soon. key — the permanent name of the cause: an alert is acknowledged by it. */
 export function alertsModel({
   connections = null,
   feeds = null,
@@ -196,7 +196,7 @@ export function alertsModel({
 }
 // what a sync of the build's own feeds is called: phrase keys, read when the alert is drawn
 const FEED_WHO = { fresh: "today.feedFresh", deploy: "today.feedDeploy", traffic: "today.feedTraffic" };
-/** Разложить тревоги по отметкам Тёмы: live — горят, acked — закрыты (пока причина та же) или приняты на сутки. */
+/** Split alerts by Tyoma's marks: live — burning, acked — closed (while the cause is the same) or acknowledged for a day. */
 export function splitAcks(alerts, acks = {}, now = Date.now()) {
   const live = [],
     acked = [];
@@ -209,7 +209,7 @@ export function splitAcks(alerts, acks = {}, now = Date.now()) {
   return { live, acked };
 }
 
-/** Цели за 30 дней: письма с сайта и переходы в Telegram (результат по регламенту), рядом — короткие ссылки; подписчики и просмотры — «дорога». */
+/** Goals over 30 days: mail from the site and clicks to Telegram (the result per the team rules), next to them short links; followers and views are «the road». */
 export function goalsModel({ site = null, links = null, growth = null } = {}) {
   const goals = site?.behavior?.goals || [];
   const tg = goals.find((g) => g.key === "telegram") || null,
@@ -232,7 +232,7 @@ export function goalsModel({ site = null, links = null, growth = null } = {}) {
   };
 }
 
-/** Что вышло: пять последних скетчей с просмотрами и отношением к медиане скетчей за год. Что выйдет: три ближайшие публикации очереди. */
+/** What came out: the last five sketches with views and their ratio to the median of sketches over the year. What will come out: the three nearest queue publications. */
 export function shippedModel({
   videos = [],
   autopost = null,
@@ -246,7 +246,7 @@ export function shippedModel({
   const dated = (videos || [])
     .filter((v) => v.published)
     .sort((a, b) => String(b.published).localeCompare(String(a.published)));
-  // медиана за год — то же определение и тот же момент отсчёта (сборка данных), что на странице «Видео»: shared/metrics.mjs
+  // the year median — the same definition and the same reference moment (data build) as on the «Videos» page: shared/metrics.mjs
   const year = yearMedian(videos, asOf),
     med = year.median;
   const recent = dated.slice(0, 5).map((v) => ({
@@ -269,13 +269,13 @@ export function shippedModel({
       networks: x.networks || [],
       status: x.status,
     }));
-  // счётчики очереди — те же строки и тот же подсчёт, что на странице «Очередь» (publications + countByStatus): ролики, посты
-  // в Telegram, автокомментарии и правки канала. Раньше здесь считались только ролики: «Сегодня» писало «пусто», «Очередь» — «2»
+  // queue counters — the same rows and the same counting as on the Queue page (publications + countByStatus): videos, Telegram posts,
+  // auto-comments and channel edits, so Today and Queue never disagree
   const queue = countByStatus(applyClosed(publications({ autopost, drafts, autocomment, tgedit, now }), acks, now));
   return { median: med, year_count: year.count, recent, upcoming, queue };
 }
 
-// ---------- разметка ----------
+// ---------- markup ----------
 
 const section = (id, title, note, inner) =>
   `<section class="td-block" id="${id}" aria-labelledby="h-${id}"><div class="td-h"><h2 id="h-${id}">${title}</h2>${note ? `<span class="muted">${note}</span>` : ""}</div>${inner}</section>`;
@@ -323,7 +323,7 @@ export function waitingBlock(w, { roles = [], error = "" } = {}) {
   const tasks = w.todo.length
     ? `<ul class="td-list">${w.todo.map((c) => taskRow(c, { roles, today: w.today })).join("")}</ul>`
     : "";
-  // приёмка: первые REVIEW_SHOWN (самые давние), остальные — за «ещё N»: длинный хвост не должен отодвигать тревоги и цели
+  // acceptance: the first REVIEW_SHOWN (the oldest), the rest behind «N more»: a long tail must not push away alerts and goals
   const rv = w.review.slice(0, REVIEW_SHOWN),
     rvRest = w.review.slice(REVIEW_SHOWN);
   const review = w.review.length
@@ -455,7 +455,7 @@ export function shippedBlock(s, { error = "" } = {}) {
         href("settings.connections.sources"),
         t("today.toSources"),
       ]);
-  // очередь одной строкой — числа вкладок страницы «Очередь», каждое ведёт на свой фильтр
+  // the queue in one line — the numbers of the Queue page tabs, each leads to its filter
   const q = s.queue || {},
     qHref = (status) => `${href("content.queue")}?status=${status}`;
   const qParts = [
@@ -482,7 +482,7 @@ export function shippedBlock(s, { error = "" } = {}) {
   );
 }
 
-/** «Отменить» после действия со страницы: undo=<id>:status:<куда> или <id>:start. Чужие значения не принимаются. */
+/** «Undo» after an action from the page: undo=<id>:status:<to> or <id>:start. Other values are not accepted. */
 export function undoForm(undo) {
   const m = String(undo || "").match(/^(\d{1,9}):(?:status:(open|doing|done)|(start))$/);
   if (!m) return "";
@@ -512,23 +512,23 @@ export function todayBody({
     lead: t("today.lead", { weekday: when(now, { weekday: "long" }), date: when(now, DMHM) }),
     dev: t("today.devHtml", { key: ACKS_KEY }),
   });
-  // на широком экране три ответа видны сразу: слева — что ждёт, справа — что сломано и цели; на телефоне — один столбец, «Ждёт Тёму» первым
+  // on a wide screen three answers are visible at once: left — what waits, right — what is broken and the goals; on a phone — one column, «Waits for Tyoma» first
   return `${said}${head}<div class="td"><div class="td-a">${waitingBlock(waiting, { roles, error: errors.waiting })}</div><div class="td-b">${alertsBlock(alerts, { now, errors: errors.alerts || [] })}${goalsBlock(goals, { errors: errors.goals || [] })}</div><div class="td-c">${shippedBlock(shipped, { error: errors.shipped })}</div></div>`;
 }
 
-// ---------- страница ----------
+// ---------- page ----------
 
-/** Ответ команды не позже срока: долгий блок не держит страницу — он честно говорит «не успел ответить». */
+/** A command answer within a deadline: a slow block does not hold the page — it honestly says «did not answer in time». */
 const soft = (promise, ms = SOFT_MS) =>
   Promise.race([
     promise,
     new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t("today.timeout") }), ms)),
   ]).catch((e) => ({ ok: false, error: String(e?.message || e) }));
-/** Принять тревогу на сутки (on === true), закрыть до смены причины (on === "close") или вернуть её. Итог — фраза для сообщения. */
+/** Acknowledge an alert for a day (on === true), close it until the cause changes (on === "close") or bring it back. The result is a phrase for the message. */
 export const setAck = (env, key, on, now = Date.now(), sig = "") =>
   setMark(env, key, on === "close" ? "close" : on ? "ack" : "open", { sig, now });
 
-/** Сколько секунд свежа копия каждой команды страницы (cache.mjs): задачи и очередь — 30, версии — 5 минут (их опрос — самый долгий), остальное — минута. */
+/** How many seconds the copy of each page command stays fresh (cache.mjs): tasks and queue — 30, versions — 5 minutes (their poll is the longest), the rest — a minute. */
 export const TODAY_TTL = {
   board: 30,
   team: 60,
@@ -593,7 +593,7 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
       .map(([r, name]) => `${t(name)}: ${r.error}`),
     shipped: videos.ok ? "" : videos.error,
   };
-  // что пришло не живьём, а последней удачной копией (сервис не ответил): страница честно говорит, от какого времени копия
+  // what came not live but as the last good copy (the service did not answer): the page honestly says how old the copy is
   const stale = [
     [board, "today.srcTasks"],
     [team, "today.srcTeam"],
@@ -647,8 +647,8 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
         })
       : null,
   };
-  // сервис доски не ответил ни живьём, ни копией (нет ни задач, ни команды) — это отказ главного блока, а не страница: причины
-  // на месте, но код ответа — ошибка, а не 200 (шаг 2 плана: так отказ видят и проверки, и журнал)
+  // the board service answered neither live nor from a copy (no tasks and no team) — that is a failure of the main block, not of the
+  // page: the reasons are in place, but the response code is an error, not 200 (so checks and the log see the failure)
   const status = !board.ok && !team.ok ? 503 : 200;
   return page(
     t("today.title"),

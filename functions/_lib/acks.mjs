@@ -1,24 +1,23 @@
-// Отметки Тёмы «принято» и «закрыто» у тревог «Сегодня» и ошибок «Очереди» (KV сайта, один ключ). Отметка — число (принято до
-// этого времени: прежнее «принять к сведению на сутки») или { closed, sig } — закрыто: строка не показывается, пока причина та же
-// (sig — её отпечаток: время ошибки, коммит, состояние). Изменилась причина — тревога загорается снова сама. План упрощения
-// админки, шаг 7: «тревога и ошибка Очереди — кнопка „закрыть“»; раньше ошибка от 26.11 висела как «Ошибки 1» без единой кнопки.
+// Tyoma's «acknowledged» and «closed» marks on Today alerts and Queue errors (site KV, one key). A mark is a number (acknowledged until
+// that time: the former «acknowledge for a day») or { closed, sig } — closed: the row is not shown while the cause is the same (sig —
+// its fingerprint: error time, commit, state). The cause changed — the alert lights up again by itself.
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const ACKS_KEY = "today:acks";
 export const ACK_MS = 24 * 3_600_000;
-/** Закрытое держится не дольше этого срока: забытая отметка не прячет поломку навсегда. */
+/** A closed mark lasts no longer than this: a forgotten mark does not hide a breakage forever. */
 export const CLOSE_MS = 90 * 86_400_000;
 const KEY_RE = /^[a-z]+:[\w.:-]{1,120}$/i;
 const sigOf = (sig) => String(sig ?? "").slice(0, 160);
 
-/** Спрятана ли строка с такой отметкой и таким отпечатком причины. */
+/** Whether a row with this mark and this cause fingerprint is hidden. */
 export function isHidden(mark, sig = "", now = Date.now()) {
   if (typeof mark === "number") return mark > now;
   return (
     !!mark && typeof mark === "object" && Number(mark.closed) + CLOSE_MS > now && String(mark.sig ?? "") === sigOf(sig)
   );
 }
-/** Отметки без просроченных: хранилище не копит хвост. */
+/** Marks without expired ones: the store does not accumulate a tail. */
 export const pruneAcks = (acks = {}, now = Date.now()) =>
   Object.fromEntries(
     Object.entries(acks || {}).filter(
@@ -35,8 +34,8 @@ export async function readAcks(env) {
   }
 }
 /**
- * Поставить или снять отметку: mode — "ack" (принять на сутки) · "close" (закрыть, пока причина sig та же) · "open" (вернуть).
- * Итог — фраза для сообщения.
+ * Set or remove a mark: mode — "ack" (acknowledge for a day) · "close" (close while the cause sig is the same) · "open" (bring back).
+ * The result is a phrase for the message.
  */
 export async function setMark(env, key, mode, { sig = "", now = Date.now() } = {}) {
   if (!env?.ADMIN_KV) return t("today.ackNoStorage");

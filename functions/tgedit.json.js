@@ -1,10 +1,10 @@
-// /tgedit.json — фид редактора канала, который читает движок minion2. Сборка кладёт сюда все одобренные пакеты
-// (src/pages/tgedit.json.ts); эта функция убирает те, что движок уже прошёл (команда tgedit реестра: итог движка из отчётов
-// версий), и добавляет skipped — пропущенное с причиной. Итог не получен — отдаётся фид сборки как есть: движок всё равно не
-// применит пакет дважды (apply_once), а новый пакет не застрянет из-за сбоя отчётов.
+// /tgedit.json — the channel editor feed the minion2 engine reads. The build puts all approved packages here (src/pages/tgedit.json.ts);
+// this function removes those the engine has already passed (the registry command tgedit: the engine result from version reports)
+// and adds skipped — what was skipped with a reason. No result received — the build feed is returned as is: the engine will not
+// apply a package twice anyway (apply_once), and a new package will not get stuck because of a report failure.
 import { context, run } from "./_lib/commands.mjs";
 
-// 5 минут: движок опрашивает фид по таймеру, а новый пакет появляется только с деплоем — свежее не нужно
+// 5 minutes: the engine polls the feed on a timer, and a new package appears only with a deploy — nothing fresher is needed
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "X-Robots-Tag": "noindex",

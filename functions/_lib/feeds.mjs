@@ -1,9 +1,9 @@
-// Раздел «Фиды» админки: все фиды системы с адресами и цепочками «откуда берётся» (просьба Тёмы: чтобы сразу было понятно,
-// что откуда). Три блока: сети (живое состояние из воркера social, первоисточник, что лежит в сборке, приросты, кнопки),
-// что идёт по расписанию (свежие ролики, ночная синхронизация, архив посещаемости Cloudflare) и что сборка отдаёт наружу
-// (посты для постера, бэкап ссылок, ролики, медиакит, llms.txt, карта сайта…). Данные — команда feeds реестра
-// (functions/_lib/commands.mjs); подраздел «Посты» — статическая страница сборки с деталями фида постов; подраздел «Журнал» —
-// журнал синхронизаций воркера (команда feeds_log): ошибки не глотаются молча, а видны (просьба Тёмы 23.11.2026).
+// The admin feeds page: all system feeds with addresses and «where it comes from» chains, so it is clear at once what comes from
+// where. Three blocks: networks (live state from the social worker, the original source, what is in the build, growth, buttons),
+// what runs on schedule (fresh videos, nightly sync, the Cloudflare traffic archive) and what the build gives out (posts for the
+// poster, links backup, videos, media kit, llms.txt, sitemap…). Data — the registry command feeds (functions/_lib/commands.mjs);
+// the «Posts» subsection is a static build page with feed details; the «Log» subsection is the worker's sync log (command
+// feeds_log): errors are not swallowed silently but visible.
 import { plain, esc, fmtN, when, page, phraseMap, ARROW } from "./html.mjs";
 import { delta, NET_NAMES } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
@@ -14,7 +14,7 @@ const ext = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopen
 /** Who may read an output: the key of its word. */
 const AUTH = { password: "feeds.authPassword", public: "feeds.authPublic" };
 
-/** Сети: состояние, цепочка «первоисточник → воркер → файл сборки → сайт», что в сборке, подписчики, просмотры, история, кнопки. */
+/** Networks: state, the chain «original source → worker → build file → site», what is in the build, followers, views, history, buttons. */
 function networkRows(f) {
   return (f.networks || [])
     .map((x) => {
@@ -46,7 +46,7 @@ function networkRows(f) {
 
 /** What took the place of the nightly sync: the key of its word by the source of the last sync. */
 const NIGHTLY_BY = { manual: "feeds.byHand", login: "feeds.atLogin", fresh: "feeds.byFresh" };
-/** По расписанию: свежие ролики, ночная синхронизация, архив посещаемости — когда было в последний раз и что вышло. */
+/** On schedule: fresh videos, nightly sync, traffic archive — when it last happened and what came out. */
 function sourceRows(f) {
   return (f.sources || [])
     .map((s) => {
@@ -90,7 +90,7 @@ function sourceRows(f) {
     .join("");
 }
 
-/** Что отдаём: исходящие фиды сборки — адрес, из чего, для кого, сколько в нём, когда собран, доступ. */
+/** What we give out: outgoing build feeds — address, made from what, for whom, how much is in it, when built, access. */
 function outputRows(f) {
   return (f.outputs || [])
     .map((o) => {
@@ -125,7 +125,7 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
   const log = f.log_summary
     ? `<p class="muted">${t("feeds.syncLog")}${logLine(f.log_summary)} · <a href="/admin/settings/status/#log">${t("feeds.log")}</a></p>`
     : "";
-  // последнее ручное обновление кнопкой: когда, что вышло (пока идёт — «ещё идёт»)
+  // the last manual refresh by button: when, what came out (while running — «still running»)
   const r = f.refresh;
   const manual = r
     ? `<p class="muted">${t("feeds.lastManual", { at: when(r.at), targets: esc((r.targets || []).join(", ")), result: r.results ? esc(r.message || r.results.join("; ")) : t("feeds.stillRunning") })}</p>`
@@ -145,7 +145,7 @@ export function feedsPage({ f, msg, socialUrl, error = "" }) {
   );
 }
 
-// ---------- журнал синхронизаций: «Фиды → Журнал» ----------
+// ---------- sync log: «Feeds → Log» ----------
 
 export const WHO = phraseMap(
   { fresh: "feeds.whoFresh", deploy: "feeds.whoDeploy", traffic: "feeds.whoTraffic" },
@@ -163,12 +163,12 @@ export const SOURCE = phraseMap({
 export const sourceOf = (e) =>
   SOURCE[e.source] || (e.platform === "deploy" ? esc(e.source || "") : esc(e.source || "—"));
 
-/** Строка-сводка для «Обзора» и «Фидов»: «; за 7 дней без ошибок» или «; за 7 дней 2 ошибки, последняя: Instagram 23.11.2026, 04:01 — …». */
+/** A summary line for the overview and feeds: «; за 7 дней без ошибок» or «; за 7 дней 2 ошибки, последняя: Instagram 23.11.2026, 04:01 — …». */
 export function logLine(ls) {
   if (!ls) return "";
   if (!ls.errors)
     return `; ${ls.warnings ? t("feeds.cleanWarnings", { days: ls.days, warnings: t("feeds.warnings", { n: ls.warnings }) }) : t("feeds.clean", { days: ls.days })}`;
-  // красным — только то, что сломано сейчас; ошибка, после которой источник снова синхронизировался, — уже история
+  // red only for what is broken now; an error after which the source synced again is already history
   const e = ls.open || ls.last_error,
     live = ls.open_errors ?? (ls.last_error && !ls.last_error.resolved ? 1 : 0);
   const what = e ? `${esc(WHO[e.platform] || e.platform)} ${when(e.at)} — ${esc(plain(e.error || ""))}` : "";

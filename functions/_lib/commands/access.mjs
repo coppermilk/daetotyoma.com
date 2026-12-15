@@ -1,4 +1,4 @@
-// Команды реестра — подключения OAuth к MCP. Реестр и правила — ../commands.mjs.
+// Registry commands — OAuth connections to MCP. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { isFull } from "../../../shared/org.mjs";
 import { ok } from "./core.mjs";
