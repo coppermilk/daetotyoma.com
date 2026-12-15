@@ -11,7 +11,8 @@ export default {
   rev_mismatch: "текст поста {id} изменился или rev не передан: перечитай post_drafts и передай его rev",
   changed_while_deciding: "пост {id} изменился, пока шло решение: перечитай post_drafts",
   text_denied: "текст поста правит только {first} или {second} (или роль с выданным «post_text»)",
-  text_required: "text: текст поста, не пустой",
+  text_required:
+    "text: текст поста, не пустой; без текста правка идёт только с publish_at (перенос времени) или draft_msg_id (фото)",
   text_too_long: "text: не длиннее {max} знаков, сейчас {now}",
   text_too_many_lines: "text: не больше {max} строк вместе с пустыми",
   text_head_required: "text: первая строка — заголовок поста, она не пустая",
