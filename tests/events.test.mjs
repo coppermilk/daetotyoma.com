@@ -75,16 +75,14 @@ const publish = (env, links, at, id = "p1") =>
     )
     .run(id, JSON.stringify(links), at, at);
 
-test("схема реестра верна, у каждой проверки followup есть реализация, а два события только в схеме", () => {
+test("схема реестра верна, у каждой проверки followup есть реализация, а правил только в схеме нет", () => {
   assert.deepEqual(validateRules(), []);
   for (const r of EVENT_RULES)
     if (r.followup) assert.ok(CHECKS[r.followup.unless], `нет реализации проверки ${r.followup.unless}`);
   assert.deepEqual(Object.keys(CHECKS).sort(), [...DONE_CHECKS].sort());
   assert.deepEqual(
-    EVENT_RULES.filter((r) => !r.implemented)
-      .map((r) => r.event)
-      .sort(),
-    ["network_sync_error", "urgent_task_overdue"],
+    EVENT_RULES.filter((r) => !r.implemented).map((r) => r.event),
+    [],
   );
   const first = EVENT_RULES.find((r) => r.event === "video_fresh");
   assert.deepEqual([first.wake, first.urgent, first.followup.afterMin], [["audience-head"], true, 10]);
@@ -315,28 +313,18 @@ test(
   },
 );
 
-test(
-  "события только в схеме не срабатывают и ничего не пишут; чужие события и кривая нагрузка отвергаются",
-  { skip },
-  async () => {
-    const s = await stack();
-    assert.equal((await s.emit("network_sync_error", { network: "tiktok" })).results[0].state, "skipped");
-    assert.equal((await s.emit("urgent_task_overdue", { no: "12" })).results[0].state, "skipped");
-    assert.equal(s.fires.length, 0);
-    assert.equal(rows(s.env).length, 0);
-    const unknown = await s.emit("nope", {});
-    assert.deepEqual([unknown.error, unknown.params], ["events.unknown_event", { event: "nope" }]);
-    assert.equal(spoken(unknown).error, "неизвестное событие nope");
-    const rejected = (await s.emit("video_fresh", { network: "tiktok" })).results[0];
-    assert.equal(rejected.state, "rejected");
-    assert.equal(
-      rejected.detail.error,
-      "event_rules.field_not_string",
-      "the detail of a rejected payload is a refusal",
-    );
-    assert.equal(rows(s.env).length, 0);
-  },
-);
+test("чужие события и кривая нагрузка отвергаются и ничего не пишут", { skip }, async () => {
+  const s = await stack();
+  assert.equal(s.fires.length, 0);
+  assert.equal(rows(s.env).length, 0);
+  const unknown = await s.emit("nope", {});
+  assert.deepEqual([unknown.error, unknown.params], ["events.unknown_event", { event: "nope" }]);
+  assert.equal(spoken(unknown).error, "неизвестное событие nope");
+  const rejected = (await s.emit("video_fresh", { network: "tiktok" })).results[0];
+  assert.equal(rejected.state, "rejected");
+  assert.equal(rejected.detail.error, "event_rules.field_not_string", "the detail of a rejected payload is a refusal");
+  assert.equal(rows(s.env).length, 0);
+});
 
 test("вход POST /api/signals и /api/signals/tick: только POST, битое тело — 400", { skip }, async () => {
   const s = await stack({ WAKE_DRY_RUN: "1" });
@@ -400,7 +388,7 @@ test("GET /api/signals: последние строки журнала новы�
   const body = await res.json();
   assert.equal(body.log.length, 50);
   assert.equal(body.log[0].key, "tiktok:51");
-  assert.equal(body.rules, 4);
+  assert.equal(body.rules, 2);
   assert.ok(!JSON.stringify(body).includes("секрет"));
 });
 
