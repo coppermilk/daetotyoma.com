@@ -7,7 +7,7 @@ import { COMMANDS } from "../functions/_lib/commands.mjs";
 
 import { withAdmin, PASSWORD, auth, NOTE } from "./setup/admin.mjs";
 
-test("не ломать: /admin/api/ — оглавление команд чтения, /admin/api/<команда> отвечает JSON без редиректа", async () => {
+test("do not break: /admin/api/ is the table of contents of read commands, /admin/api/<command> answers JSON without a redirect", async () => {
   await withAdmin(async ({ hit }) => {
     const index = await hit("/admin/api/");
     assert.equal(index.status, 200);
@@ -16,19 +16,19 @@ test("не ломать: /admin/api/ — оглавление команд чт�
     assert.deepEqual(
       j.commands.map((c) => c.name),
       read,
-      "все команды чтения, в порядке реестра",
+      "all read commands, in registry order",
     );
     assert.ok(j.commands.every((c) => c.url === `https://daetotyoma.com/admin/api/${c.name}`));
     for (const name of ["feeds", "growth", "board", "team", "links", "usage"]) {
       const r = await hit(`/admin/api/${name}`);
-      assert.ok(![301, 302, 303, 307, 308].includes(r.status), `${name}: без редиректа`);
+      assert.ok(![301, 302, 303, 307, 308].includes(r.status), `${name}: no redirect`);
       assert.match(r.headers.get("content-type"), /application\/json/, name);
     }
     assert.equal((await hit("/admin/api/nope")).status, 404);
   });
 });
 
-test("не ломать: имена команд реестра, на которые ссылаются промпты ролей и страницы", () => {
+test("do not break: registry command names referenced by role prompts and pages", () => {
   const names = new Set(COMMANDS.map((c) => c.name));
   for (const n of [
     "start",
@@ -72,40 +72,40 @@ test("не ломать: имена команд реестра, на котор
     "site_pages",
     "refresh",
   ])
-    assert.ok(names.has(n), `команда ${n}`);
+    assert.ok(names.has(n), `command ${n}`);
 });
 
-test("не ломать: ссылки будильника /admin/dashboard/task/N и /admin/dashboard/N открывают тред, а не уводят на другой раздел", async () => {
+test("do not break: wake links /admin/dashboard/task/N and /admin/dashboard/N open the thread instead of leading to another section", async () => {
   await withAdmin(async ({ hit }) => {
     const old = await hit("/admin/dashboard/task/390");
     assert.deepEqual(
       [old.status, old.headers.get("location")],
       [302, "/admin/team/board/task/390"],
-      "ссылка будильника на задачу — под доску (шаг 8 плана 08.12.2026)",
+      "the wake link to a task goes under the board (step 8 of the 08.12.2026 plan)",
     );
     const byNo = await hit("/admin/team/board/task/390");
-    assert.equal(byNo.status, 200, "задача по номеру — страница треда под доской");
+    assert.equal(byNo.status, 200, "a task by number is the thread page under the board");
     assert.ok((await byNo.text()).includes("№390"));
     const byId = await hit("/admin/dashboard/1255");
-    assert.equal(byId.status, 302, "старый адрес задачи по id — на её номер");
+    assert.equal(byId.status, 302, "the old task address by id goes to its number");
     assert.equal(byId.headers.get("location"), "/admin/team/board/task/390");
     const json = await hit("/admin/dashboard/task/390.json", { headers: { accept: "application/json" } });
     assert.equal(json.status, 200);
-    assert.equal((await json.json()).note.task_no, 390, "форматы для машин — на том же адресе");
+    assert.equal((await json.json()).note.task_no, 390, "machine formats are at the same address");
   });
 });
 
-test("не ломать: запись на доску и отчёты версий не перенаправляются (редирект получает только GET страницы)", async () => {
+test("do not break: board writes and version reports are not redirected (only a page GET gets a redirect)", async () => {
   await withAdmin(async ({ hit, calls, env }) => {
     const post = await hit("/admin/dashboard/1255/status/doing", {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json" },
       body: "{}",
     });
-    assert.ok(![301, 302, 307, 308].includes(post.status), "POST статуса обрабатывается на месте");
+    assert.ok(![301, 302, 307, 308].includes(post.status), "a status POST is handled in place");
     assert.ok(
       calls.some((c) => c.method !== "GET" && c.path.startsWith("/api/board")),
-      "запрос дошёл до воркера",
+      "the request reached the worker",
     );
     const put = await hit("/admin/versions/minion2-nas", {
       method: "PUT",
@@ -114,7 +114,7 @@ test("не ломать: запись на доску и отчёты верси
     });
     assert.ok(
       ![301, 302, 303, 307, 308, 401].includes(put.status),
-      `PUT отчёта принят ключом без пароля и без редиректа (статус ${put.status})`,
+      `the report PUT was accepted with a token, without a password and without a redirect (status ${put.status})`,
     );
     assert.match(put.headers.get("content-type"), /application\/json/);
     const inbox = await hit("/admin/versions/minion2-nas/note", {
@@ -122,22 +122,22 @@ test("не ломать: запись на доску и отчёты верси
       headers: { authorization: "", "x-board-key": env.VERSIONS_KEY, "content-type": "application/json" },
       body: '{"body":"x"}',
     });
-    assert.ok(![301, 302, 303, 307, 308, 401].includes(inbox.status), "сообщение во входящие — тоже");
+    assert.ok(![301, 302, 303, 307, 308, 401].includes(inbox.status), "a message to the inbox too");
   });
 });
 
-test("не ломать: вход — пароль и адреса Google до пароля; JSON-выдачи и скрипты страниц — после пароля", async () => {
+test("do not break: sign-in — the password and Google addresses before the password; JSON outputs and page scripts after it", async () => {
   await withAdmin(async ({ hit }) => {
-    assert.equal((await hit("/admin/", { headers: { authorization: "" } })).status, 401, "без пароля — 401");
-    assert.equal((await hit("/admin/")).status, 302, "с паролем — на первый экран");
+    assert.equal((await hit("/admin/", { headers: { authorization: "" } })).status, 401, "no password — 401");
+    assert.equal((await hit("/admin/")).status, 302, "with the password — to the first screen");
     const google = await hit("/admin/auth/google", { headers: { authorization: "" } });
     assert.notEqual(
       google.status,
       401,
-      "адрес входа Google отвечает до пароля (не настроен — своя страница, а не запрос пароля)",
+      "the Google sign-in address answers before the password (not configured — its own page, not a password prompt)",
     );
     const logout = await hit("/admin/auth/logout", { method: "POST", headers: { authorization: "" } });
-    assert.notEqual(logout.status, 404, "выход на своём адресе");
+    assert.notEqual(logout.status, 404, "sign-out at its own address");
     for (const f of [
       "data.json",
       "videos.json",
@@ -155,11 +155,11 @@ test("не ломать: вход — пароль и адреса Google до �
       "access.js",
       "docs.js",
     ]) {
-      assert.equal((await hit(`/admin/${f}`)).status, 200, `${f}: после пароля`);
+      assert.equal((await hit(`/admin/${f}`)).status, 200, `${f}: after the password`);
       assert.equal(
         (await hit(`/admin/${f}`, { headers: { authorization: "" } })).status,
         401,
-        `${f}: без пароля — 401`,
+        `${f}: no password — 401`,
       );
     }
   });
@@ -231,23 +231,23 @@ const OLD = [
   ["/admin/dashboard/task/390", "/admin/team/board/task/390"],
 ];
 
-test("переезд: каждый прежний адрес страницы отвечает редиректом на новый, запрос сохраняется; редирект временный до приёмки", async () => {
+test("move: every old page address answers with a redirect to the new one, the query is kept; the redirect is temporary until acceptance", async () => {
   assert.equal(
     MOVED_PERMANENT,
     false,
-    "до приёмки этапа 2 — 302: браузеры запоминают 301 надолго, откат стал бы невозможен",
+    "302 until stage 2 is accepted: browsers remember 301 for a long time, a rollback would become impossible",
   );
   await withAdmin(async ({ hit }) => {
     for (const [from, to] of OLD) {
       const r = await hit(from);
-      assert.equal(r.status, 302, `${from}: редирект`);
+      assert.equal(r.status, 302, `${from}: redirect`);
       assert.equal(r.headers.get("location"), to, from);
-      assert.equal(r.headers.get("cache-control"), "no-store", `${from}: редирект не кэшируется`);
+      assert.equal(r.headers.get("cache-control"), "no-store", `${from}: the redirect is not cached`);
     }
     assert.equal(
       (await hit("/admin/feeds/log/?days=30&platform=tiktok")).headers.get("location"),
       "/admin/settings/status/?days=30&platform=tiktok#log",
-      "запрос сохраняется, якорь блока — в конце",
+      "the query is kept, the block anchor goes at the end",
     );
     assert.equal(
       (await hit("/admin/dashboard?who=analyst&msg=ok")).headers.get("location"),
@@ -256,12 +256,12 @@ test("переезд: каждый прежний адрес страницы о
     assert.equal(
       (await hit("/admin/dashboard?archived=1&kind=task")).headers.get("location"),
       "/admin/team/board/?view=archive&kind=task",
-      "старый адрес архива ленты",
+      "the old feed archive address",
     );
   });
 });
 
-test("переезд: записи (POST, PUT) и форматы для машин не перенаправляются; адреса вне карты переезда не трогаются", async () => {
+test("move: writes (POST, PUT) and machine formats are not redirected; addresses outside the move map are left alone", async () => {
   await withAdmin(async ({ hit, env }) => {
     for (const [path, body] of [
       ["/admin/refresh", "platform=all"],
@@ -275,10 +275,10 @@ test("переезд: записи (POST, PUT) и форматы для маши
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body,
       });
-      assert.ok(![301, 302, 307, 308].includes(r.status), `POST ${path}: обрабатывается на месте (статус ${r.status})`);
+      assert.ok(![301, 302, 307, 308].includes(r.status), `POST ${path}: handled in place (status ${r.status})`);
     }
     const json = await hit("/admin/dashboard", { headers: { accept: "application/json" } });
-    assert.notEqual(json.status, 302, "список заметок для машин — на прежнем адресе");
+    assert.notEqual(json.status, 302, "the note list for machines is at the old address");
     assert.match(json.headers.get("content-type"), /application\/json/);
     assert.notEqual((await hit("/admin/dashboard.json")).status, 302);
     const put = await hit("/admin/versions/minion2-nas", {
@@ -286,33 +286,33 @@ test("переезд: записи (POST, PUT) и форматы для маши
       headers: { authorization: "", "x-board-key": env.VERSIONS_KEY, "content-type": "application/json" },
       body: '{"event":"heartbeat","ok":true}',
     });
-    assert.ok(![301, 302, 303, 307, 308].includes(put.status), "PUT отчёта версии — без редиректа");
+    assert.ok(![301, 302, 303, 307, 308].includes(put.status), "a version report PUT — no redirect");
     assert.equal(moved("/analytics/site"), null);
     assert.equal(moved("/analytics/links/tg"), null);
     assert.equal(moved("/api/feeds"), null);
-    assert.equal(moved("/dashboard/390"), null, "тред заметки по id остаётся на своём адресе");
+    assert.equal(moved("/dashboard/390"), null, "a note thread by id stays at its address");
     assert.equal(
       (await hit("/admin/dashboard/task/390.json", { headers: { accept: "application/json" } })).status,
       200,
-      "форматы для машин у задачи — на прежнем адресе",
+      "machine formats of a task are at the old address",
     );
   });
 });
 
-test("новые адреса: каждая страница меню открывается (200), вида /admin/<раздел>/…, без вида в запросе", async () => {
+test("new addresses: every menu page opens (200), of the form /admin/<section>/…, with no view in the query", async () => {
   for (const p of PAGES)
     assert.match(p.href, /^\/admin\/(today|team|content|analytics|settings)\/([a-z-]+\/){0,1}$/, p.id);
   assert.deepEqual(
     [SECTIONS.length, PAGES.length],
     [5, 15],
-    "пять разделов и 15 страниц (план упрощения 08.12.2026; «Контент-план» — 11.12.2026)",
+    'five sections and 15 pages (simplification plan 08.12.2026; "Content plan" — 11.12.2026)',
   );
   for (const spec of Object.values(MOVED_PAGES)) assert.ok(href(spec.split(/[?#]/)[0]), spec);
   for (const id of Object.values(MOVED_VIEWS)) assert.ok(href(id), id);
   for (const [id, to] of Object.entries(SUBPAGES))
     assert.ok(
       PAGES.some((p) => to.startsWith(p.href) && to !== p.href),
-      `${id}: страница внутри пункта меню`,
+      `${id}: a page inside a menu item`,
     );
   assert.equal(viewHref("staff", { role: "ceo" }), "/admin/team/staff/?role=ceo");
   assert.equal(viewHref("archive"), "/admin/team/board/?view=archive");
@@ -323,16 +323,19 @@ test("новые адреса: каждая страница меню откры
       if (/text\/html/.test(r.headers.get("content-type") || "")) {
         const html = await r.text();
         if (html.includes('<header class="top">'))
-          assert.ok(new RegExp(`aria-current="page">${p.name}</a>`).test(html), `${p.id}: страница отмечена в меню`);
+          assert.ok(
+            new RegExp(`aria-current="page">${p.name}</a>`).test(html),
+            `${p.id}: the page is marked in the menu`,
+          );
       }
     }
-    assert.equal((await hit("/admin/settings/status/minion2-nas/")).status, 200, "история проекта");
+    assert.equal((await hit("/admin/settings/status/minion2-nas/")).status, 200, "project history");
     assert.equal((await hit("/admin/team/board/?view=archive")).status, 200);
     assert.equal((await hit("/admin/nope/")).status, 404);
   });
 });
 
-test("ссылки в разметке страниц ведут сразу на новые адреса, а не через редирект", async () => {
+test("links in page markup go straight to the new addresses, not through a redirect", async () => {
   const fs = await import("node:fs");
   const dir = new URL("../functions/_lib/", import.meta.url);
   const OLD_HREF =
@@ -341,10 +344,10 @@ test("ссылки в разметке страниц ведут сразу на
     .readdirSync(dir)
     .filter((f) => f.endsWith(".mjs") && f !== "nav.mjs")
     .filter((f) => OLD_HREF.test(fs.readFileSync(new URL(f, dir), "utf8")));
-  assert.deepEqual(bad, [], "старые адреса страниц в ссылках: берите href(id) или viewHref() из nav.mjs");
+  assert.deepEqual(bad, [], "old page addresses in links: use href(id) or viewHref() from nav.mjs");
 });
 
-test("страница роли: /admin/team/staff/<id>/ — своя страница с вкладками; старый адрес карточки (?role=) ведёт на неё; роли нет — 404", async () => {
+test("role page: /admin/team/staff/<id>/ is its own page with tabs; the old card address (?role=) leads to it; no such role — 404", async () => {
   const { roleHref } = await import("../functions/_lib/nav.mjs");
   assert.equal(roleHref("ceo"), "/admin/team/staff/ceo/");
   assert.equal(roleHref("ceo", { tab: "launch" }), "/admin/team/staff/ceo/?tab=launch");
@@ -388,21 +391,21 @@ test("страница роли: /admin/team/staff/<id>/ — своя стран
     const html = await page.text();
     assert.ok(
       (html.includes("Стратег") && html.includes('role="tablist"')) || html.includes('class="tabs"'),
-      "страница роли с вкладками",
+      "role page with tabs",
     );
     for (const tab of ["Сейчас", "Инструкции", "Запуск", "Отдел и права"]) assert.ok(html.includes(tab), tab);
-    assert.ok(/aria-current="page">Штат<\/a>/.test(html), "в меню отмечен «Штат»");
+    assert.ok(/aria-current="page">Штат<\/a>/.test(html), '"Staff" is marked in the menu');
     for (const tab of ["instructions", "launch", "org"])
       assert.equal((await hit(`/admin/team/staff/ceo/?tab=${tab}`)).status, 200, tab);
     const old = await hit("/admin/team/staff/?role=ceo");
     assert.deepEqual([old.status, old.headers.get("location")], [303, "/admin/team/staff/ceo/"]);
-    assert.equal((await hit("/admin/team/staff/nobody/")).status, 404, "роли нет — 404, а не пустая страница");
+    assert.equal((await hit("/admin/team/staff/nobody/")).status, 404, "no such role — 404, not an empty page");
   } finally {
     globalThis.fetch = real;
   }
 });
 
-test("прежние названия страниц: в меню их нет (неоновый редизайн 01.12.2026), в поиске остаются подсказками", async () => {
+test("old page names: not in the menu (neon redesign 01.12.2026), kept as hints in search", async () => {
   const { header, bottomNav } = await import("../functions/_lib/html.mjs");
   const { PAGES: pages } = await import("../functions/_lib/nav.mjs");
   const { findPages } = await import("../functions/_lib/search.mjs");
@@ -418,22 +421,22 @@ test("прежние названия страниц: в меню их нет (�
   };
   for (const [id, old] of Object.entries(renamed)) {
     const p = pages.find((x) => x.id === id);
-    assert.ok(p && p.was.includes(old) && p.name !== old, `${id}: прежнее название есть в подсказках поиска`);
+    assert.ok(p && p.was.includes(old) && p.name !== old, `${id}: the old name is in the search hints`);
   }
   const menus =
     header("team.spend") + header("today") + header("settings.connections.sources") + bottomNav("team.docs.start");
   assert.ok(
     !menus.includes("data-was") && !/раньше:|\((Табель|Регламент|Обзор|Ролики|Фиды)\)/.test(menus),
-    "приписок в шапке и нижней панели нет",
+    "no extra captions in the header and the bottom bar",
   );
   assert.ok(
     menus.includes('class="cur" aria-current="page">Расход</a>') &&
       menus.includes('data-i="today" class="cur" aria-current="page">Сегодня</a>'),
-    "разделы — со значком, текущая страница отмечена",
+    "sections have an icon, the current page is marked",
   );
   assert.ok(
     findPages("табель").some((p) => p.id === "team.spend") && findPages("регламент").some((p) => p.id === "team.docs"),
-    "поиск по прежнему названию работает",
+    "search by the old name works",
   );
   const { ADMIN_CSS } = await import("./setup/admin-css.mjs");
   assert.ok(
@@ -441,6 +444,6 @@ test("прежние названия страниц: в меню их нет (�
       /\[data-i\]::before\{[^}]*mask:var\(--i\)/.test(ADMIN_CSS) &&
       ADMIN_CSS.includes('[data-i=today]{--i:url("data:image/svg+xml,') &&
       !/^html\{--i-/m.test(ADMIN_CSS),
-    "значки разделов рисует общий файл стилей",
+    "section icons are drawn by the shared stylesheet",
   );
 });

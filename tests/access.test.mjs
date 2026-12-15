@@ -12,6 +12,7 @@ import { header, sectionOf, href } from "../functions/_lib/html.mjs";
 import { viewHref } from "../functions/_lib/nav.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
 import { RIGHTS } from "../functions/_lib/labels.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
 
 const DEPTS = [
   { id: "hq", name: "Штаб" },
@@ -37,12 +38,12 @@ async function serverWho(role) {
   return resolveRole({}, async () => ({ ok: true, status: 200, data: { role } }), `Bearer dt_${role.id}`);
 }
 
-test("доступы: каждая клетка таблицы совпадает с отказом сервера MCP для этой роли", async () => {
+test("access: every cell of the table matches the MCP server's refusal for that role", async () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   assert.equal(
     m.groups.reduce((n, g) => n + g.tools.length, 0),
     COMMANDS.length,
-    "в таблице все инструменты реестра",
+    "the table has every tool of the registry",
   );
   for (const [j, col] of m.cols.entries()) {
     const who = await serverWho(col);
@@ -50,7 +51,7 @@ test("доступы: каждая клетка таблицы совпадае�
     assert.deepEqual(
       [mine.right, !!mine.admin, mine.kind],
       [who.right, !!who.admin, who.kind],
-      `${col.id}: таблица видит роль так же, как вход MCP`,
+      `${col.id}: the table sees the role the same way as the MCP entry`,
     );
     for (const g of m.groups)
       for (const t of g.tools) {
@@ -63,16 +64,16 @@ test("доступы: каждая клетка таблицы совпадае�
       }
   }
   const at = (id) => m.cols.findIndex((c) => c.id === id);
-  assert.equal(m.counts[at("admin")], COMMANDS.length, "Тёма может всё");
+  assert.equal(m.counts[at("admin")], COMMANDS.length, "Tyoma can do everything");
   assert.equal(
     m.counts[at("dev")],
     COMMANDS.filter((c) => c.scope !== "admin").length,
-    "роль — всё, кроме «только Тёма»",
+    'a role — everything except "Tyoma only"',
   );
-  assert.equal(m.counts[at("design")], COMMANDS.filter((c) => c.scope === "read").length, "пауза — только чтение");
+  assert.equal(m.counts[at("design")], COMMANDS.filter((c) => c.scope === "read").length, "pause — read only");
 });
 
-test("доступы: колонки — Тёма и нанятые агенты по отделам из базы, руководитель первым; люди, план и уволенные — нет", () => {
+test("access: columns are Tyoma and hired agents by department from the database, the lead first; humans, planned and fired roles are not", () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   assert.deepEqual(
     m.cols.map((c) => c.id),
@@ -85,37 +86,37 @@ test("доступы: колонки — Тёма и нанятые агенты
   assert.deepEqual(
     accessModel({}).cols.map((c) => c.kind),
     ["owner"],
-    "штат не получен — остаётся Тёма",
+    "staff not received — Tyoma stays",
   );
 });
 
-test("доступы: разметка — таблица в .scroll.wide, клетки-флажки с подписью «роль · команда», отделы шапкой, права словами из RIGHTS", () => {
+test('access: markup is a table in .scroll.wide, checkbox cells labeled "role · command", departments as a header, rights in words from RIGHTS', () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   const html = accessBody({ m });
-  // no edits means no differences, no role chosen, nothing expanded: an empty matrix is not drawn — a quiet block and a «Показать матрицу» link
+  // no edits means no differences, no role chosen, nothing expanded: an empty matrix is not drawn — a quiet block and a "Show matrix" link
   assert.ok(
     html.includes(
       '<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a></div>',
     ),
-    "тихий блок вместо матрицы",
+    "a quiet block instead of the matrix",
   );
   assert.ok(
     !html.includes("<table") &&
       !html.includes('name="c"') &&
       !html.includes('action="/admin/dashboard/access/save"') &&
       !html.includes('class="savebar"'),
-    "ни таблицы, ни флажков, ни формы сохранения",
+    "no table, no checkboxes, no save form",
   );
-  assert.ok(html.includes("(сейчас: Дизайнер)"), "кто на паузе — в подводке");
+  assert.ok(html.includes("(сейчас: Дизайнер)"), "who is paused is in the lead-in");
   for (const text of Object.values(RIGHTS)) assert.ok(html.includes(text), text);
-  assert.ok(!/<script|on[a-z]+=/i.test(html), "без скриптов и обработчиков в атрибутах");
-  assert.ok(/\.ac-[a-z ]+[^{]*\{[^}]*position:sticky/.test(ADMIN_CSS), "имя инструмента не уезжает при прокрутке вбок");
+  assert.ok(!/<script|on[a-z]+=/i.test(html), "no scripts and no handlers in attributes");
+  assert.ok(/\.ac-[a-z ]+[^{]*\{[^}]*position:sticky/.test(ADMIN_CSS), "the tool name does not scroll away sideways");
   const open = accessBody({ m, open: ["same"] });
   assert.ok(
     open.includes(
       '<div class="scroll wide ac-wrap" tabindex="0" role="region" aria-label="Матрица доступов"><table class="ac-table" data-ac-grid>',
-    ) && !open.includes("Показать матрицу"),
-    "раскрыли — матрица в .scroll.wide вместо тихого блока",
+    ) && !open.includes(phrase("access.showMatrix")),
+    "expanded — the matrix in .scroll.wide instead of the quiet block",
   );
   assert.ok(
     open.includes('<th colspan="4">Сайт</th>') &&
@@ -125,34 +126,34 @@ test("доступы: разметка — таблица в .scroll.wide, кл�
   assert.ok(
     open.includes('<label class="fld ac-find"><span>Фильтр команд</span><input type="search" data-ac-find') &&
       !/Поиск|Найти/.test(open),
-    "местный поиск по таблице называется «Фильтр»",
+    'the local table search is called "Filter"',
   );
-  assert.ok(!/<script|on[a-z]+=/i.test(open), "и в матрице — без скриптов и обработчиков в атрибутах");
+  assert.ok(!/<script|on[a-z]+=/i.test(open), "the matrix too — no scripts and no handlers in attributes");
   const locked = accessBody({ m: { ...m, locked: true } });
   assert.ok(
-    locked.includes("Правки прав не прочитаны") &&
+    locked.includes(phrase("access.lockedTitle")) &&
       locked.includes('<table class="ac-table" data-ac-grid>') &&
-      !locked.includes("Показать матрицу"),
-    "правки не прочитаны — матрица показана, тихого блока нет",
+      !locked.includes(phrase("access.showMatrix")),
+    "edits not read — the matrix is shown, no quiet block",
   );
   assert.ok(
     open.includes(
       '<input type="checkbox" name="c" value="r:dev:board_post" checked aria-label="Разработчик · board_post"',
     ),
-    "клетка — флажок с подписью",
+    "a cell is a labeled checkbox",
   );
   assert.ok(
     open.includes('<td class="ac-pause" title="Дизайнер · board_post: роль на паузе') &&
       !open.includes('value="r:design:board_post"'),
-    "запись у роли на паузе — не переключатель",
+    "a write for a paused role is not a switch",
   );
-  assert.ok(open.includes('value="r:design:board"'), "чтение у роли на паузе переключается");
-  assert.ok(!open.includes('value="r:admin:'), "у Тёмы переключателей нет");
+  assert.ok(open.includes('value="r:design:board"'), "a read for a paused role switches");
+  assert.ok(!open.includes('value="r:admin:'), "Tyoma has no switches");
   assert.ok(
     open.includes(
       '<input type="checkbox" name="c" value="k:worker:board_post" checked aria-label="исполнители · board_post"',
     ),
-    "у вида ролей свой переключатель",
+    "a role kind has its own switch",
   );
   const tema = accessBody({ m, open: ["owner"] });
   // the matrix is open but "Every role has it" is collapsed: no differences — said in one line, "yes for all" rows and checkboxes are not drawn
@@ -161,25 +162,25 @@ test("доступы: разметка — таблица в .scroll.wide, кл�
       tema.includes("Есть у всех ролей · ") &&
       tema.includes('<a href="/admin/team/commands/access/?open=owner%2Csame#ac-same">показать</a>') &&
       !tema.includes('name="c"'),
-    "открыты только различия и команды Тёмы",
+    "only differences and Tyoma's commands are open",
   );
   assert.ok(
     tema.includes("<code>team_hire</code>") && tema.includes('class="ac-lock"') && !tema.includes(':team_hire"'),
-    "команды Тёмы показаны замком, без флажков",
+    "Tyoma's commands are shown with a lock, without checkboxes",
   );
   const kindHeads = open.match(/<th scope="col" class="ac-kind"[^]*?<\/th>/g) || [];
   assert.ok(
     kindHeads.length === 4 && !/контрол[её]р|тимлид|работник/i.test(kindHeads.join(" ")),
-    "виды ролей названы без ярлыков",
+    "role kinds are named without labels",
   );
   assert.ok(
     /\.ac-table input\[type=checkbox\]\{[^}]*width:18px/.test(ADMIN_CSS) &&
       /\.ac-table\.one td\{[^}]*min-width:var\(--tap\)/.test(ADMIN_CSS),
-    "на телефоне клетка списка по роли — не меньше 44 px",
+    "on a phone a cell of the per-role list is at least 44 px",
   );
 });
 
-test("доступы: одна колонка (?col=) — список по роли или виду с чипом в заголовке; на телефоне без выбора — чипы ролей вместо матрицы", () => {
+test("access: one column (?col=) — a list per role or kind with a chip in the title; on a phone with nothing chosen — role chips instead of the matrix", () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   const all = accessBody({ m });
   assert.ok(
@@ -187,7 +188,7 @@ test("доступы: одна колонка (?col=) — список по ро
       all.includes('href="/admin/team/commands/access/?col=r%3Adev"') &&
       all.includes('href="/admin/team/commands/access/?col=k%3Aworker"'),
   );
-  assert.ok(all.includes('<section class="card ac-card m-hide"'), "матрица целиком на телефоне не показывается");
+  assert.ok(all.includes('<section class="card ac-card m-hide"'), "the whole matrix is not shown on a phone");
   const one = accessBody({ m, open: ["same"], only: "r:dev" });
   assert.ok(
     one.includes('class="ac-table one"') &&
@@ -198,11 +199,11 @@ test("доступы: одна колонка (?col=) — список по ро
     one.includes('name="c" value="r:dev:board_post"') &&
       !one.includes('name="c" value="r:lead:') &&
       !one.includes('name="c" value="k:'),
-    "только клетки выбранной роли",
+    "only the chosen role's cells",
   );
   assert.ok(
     one.includes('<input type="hidden" name="col" value="r:dev">') && one.includes('<section class="card ac-card"'),
-    "форма помнит колонку; на телефоне список виден",
+    "the form remembers the column; on a phone the list is visible",
   );
   const kind = accessBody({ m, open: ["same"], only: "k:worker" });
   assert.ok(
@@ -215,45 +216,41 @@ test("доступы: одна колонка (?col=) — список по ро
     !unknown.includes('class="ac-table one"') &&
       unknown.includes('<table class="ac-table" data-ac-grid>') &&
       unknown.includes('<input type="hidden" name="col" value="">'),
-    "незнакомая колонка — обычная матрица",
+    "an unknown column — the usual matrix",
   );
   assert.ok(
     !accessBody({ m, only: "r:nobody" }).includes("<table") &&
-      accessBody({ m, only: "r:nobody" }).includes("Показать матрицу"),
-    "незнакомая колонка без раскрытого — как без выбора: тихий блок",
+      accessBody({ m, only: "r:nobody" }).includes(phrase("access.showMatrix")),
+    "an unknown column with nothing expanded — as with no choice: the quiet block",
   );
   assert.ok(
     accessBody({ m, only: "r:dev" }).includes('class="ac-table one"') &&
-      !accessBody({ m, only: "r:dev" }).includes("Показать матрицу"),
-    "выбрана роль — её список, а не тихий блок",
+      !accessBody({ m, only: "r:dev" }).includes(phrase("access.showMatrix")),
+    "a role is chosen — its list, not the quiet block",
   );
 });
 
-test("«Доступы» — матрица прав внутри «Команд» раздела «Команда» (бывш. «Табель» → «Доступы»): своего пункта меню и вкладок внутри нет; страница из команды team", async () => {
+test('"Access" is the rights matrix inside "Commands" of the "Team" section (formerly "Timesheet" → "Access"): no menu item or tabs of its own; the page comes from the team command', async () => {
   assert.equal(sectionOf("team.commands.access").section.name, "Команда");
-  assert.equal(
-    sectionOf("team.commands.access").page.id,
-    "team.commands",
-    "страница внутри пункта подсвечивает свой пункт",
-  );
+  assert.equal(sectionOf("team.commands.access").page.id, "team.commands", "a page inside an item highlights its item");
   assert.equal(href("team.commands.access"), "/admin/team/commands/access/");
   assert.ok(
     /<a href="\/admin\/team\/commands\/" class="cur" aria-current="page">Команды<\/a>/.test(
       header("team.commands.access"),
     ) && /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/.test(header("team.spend")),
-    "страницы раздела — в шапке админки",
+    "section pages are in the admin header",
   );
   assert.ok(
     !/>Доступы<\/a>|>Активность<\/a>|>Токены<\/a>/.test(header("team.commands.access")),
-    "отдельных пунктов «Доступы», «Активность», «Токены» в меню нет",
+    'no separate "Access", "Activity", "Tokens" items in the menu',
   );
   for (const v of ["time", "access", "board"])
-    assert.ok(!headBar("/admin/dashboard", v).includes('class="views'), `${v}: третьего уровня вкладок нет`);
+    assert.ok(!headBar("/admin/dashboard", v).includes('class="views'), `${v}: no third level of tabs`);
   assert.ok(headBar("/admin/dashboard", "access").includes("<h1>Матрица прав</h1>"));
   assert.deepEqual(
     [viewHref("access", { col: "r:dev" }), viewHref("time", { days: 7 })],
     ["/admin/team/commands/access/?col=r%3Adev", "/admin/team/spend/?days=7"],
-    "вид «Доступы» — страница внутри «Команд», «Активность» — блок «Расхода»",
+    'the "Access" view is a page inside "Commands", "Activity" is a block of "Usage"',
   );
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => {
@@ -276,7 +273,7 @@ test("«Доступы» — матрица прав внутри «Команд
     assert.equal(res.status, 200);
     assert.ok(res.headers.get("content-security-policy").includes("script-src 'self'"));
     assert.ok(html.includes("<title>Матрица прав — админка daetotyoma.com</title>"));
-    // no edits — the page opens with a quiet block: the matrix behind «Показать матрицу», the log and the script in place
+    // no edits — the page opens with a quiet block: the matrix behind "Show matrix", the log and the script in place
     assert.ok(
       html.includes(
         '<a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a>',
@@ -284,7 +281,7 @@ test("«Доступы» — матрица прав внутри «Команд
         !html.includes('<table class="ac-table"') &&
         !html.includes('action="/admin/dashboard/access/save"'),
     );
-    assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes("Журнал правок"));
+    assert.ok(html.includes('<script src="/admin/access.js" defer></script>') && html.includes(phrase("access.log")));
     const openUrl = new URL("https://daetotyoma.com/admin/team/commands/access/?open=same");
     const full = await (
       await boardAdmin(new Request(openUrl, { headers: { accept: "text/html" } }), env, openUrl, "", { view: "access" })
@@ -294,19 +291,19 @@ test("«Доступы» — матрица прав внутри «Команд
     assert.ok(
       full.includes('<script src="/admin/access.js" defer></script>') &&
         full.includes('action="/admin/dashboard/access/save"') &&
-        full.includes("Журнал правок"),
+        full.includes(phrase("access.log")),
     );
     globalThis.fetch = async () => new Response("x", { status: 503 });
     const down = await (
       await boardAdmin(new Request(url, { headers: { accept: "text/html" } }), env, url, "", { view: "access" })
     ).text();
-    assert.ok(down.includes("Штат не получен"), "воркер не ответил — сказано на самой странице");
+    assert.ok(down.includes("Штат не получен"), "the worker did not answer — it says so on the page itself");
   } finally {
     globalThis.fetch = real;
   }
 });
 
-test("ceo видит все команды реестра, как Тёма, даже при выключенной команде в правках; инструкция сервера говорит ему об этом", async () => {
+test("ceo sees every command of the registry, like Tyoma, even with a command switched off in the edits; the server instruction tells it so", async () => {
   const { visible } = await import("../functions/_lib/access.mjs");
   const { instructionsFor } = await import("../functions/_lib/mcp-server.mjs");
   const ceo = {
@@ -317,7 +314,7 @@ test("ceo видит все команды реестра, как Тёма, да
     right: "write",
     access: { roles: { ceo: { team_brief: false } }, kinds: {} },
   };
-  assert.equal(visible(ceo).length, COMMANDS.length, "ceo — права Тёмы (решение 06.12.2026)");
+  assert.equal(visible(ceo).length, COMMANDS.length, "ceo has Tyoma's rights (decision 06.12.2026)");
   assert.ok(visible(ceo).some((c) => c.name === "team_brief"));
   assert.match(instructionsFor({ role: ceo }, ceo), /Права ceo такие же, как у Тёмы/);
   const dev = { id: "dev", name: "Разработчик", kind: "worker", state: "active", right: "write" };

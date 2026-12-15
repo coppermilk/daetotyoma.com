@@ -61,7 +61,7 @@ const wakes = async (role) =>
       .all()
   ).results;
 
-test("вопрос на лету: заметка с тегами заявка, для-<id>, на-лету; адресат будится сигналом ask; ждать есть смысл", async () => {
+test("ask: a note tagged request, for-<id>, ask; the addressee is woken by the ask signal; waiting makes sense", async () => {
   const r = await ask("analyst", "site-lead", "Какой срок у №12 — 01.12 или 03.12?");
   assert.equal(r.status, 201);
   assert.equal(r.body.live, true);
@@ -76,7 +76,7 @@ test("вопрос на лету: заметка с тегами заявка, �
   assert.equal(w[0].state, "dry");
 });
 
-test("на лету — без паузы между запусками (у тимлида 30 минут), но два сигнала за полторы минуты — один запуск", async () => {
+test("ask — no pause between runs (a lead has 30 minutes), but two signals within a minute and a half are one run", async () => {
   const now = Date.now();
   await env.DB.prepare(
     "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES ('site-lead', 'request', NULL, ?, 'sent', 202, 'x')",
@@ -93,7 +93,7 @@ test("на лету — без паузы между запусками (у ти
   });
   assert.equal(plain.status, 201); // a normal request wakes through waitUntil — no ctx here, no signal
   const live = await ask("analyst", "site-lead", "вопрос на лету через 5 минут после прошлого запуска");
-  assert.equal(live.body.waitable, true, "пауза 30 минут вопрос на лету не держит");
+  assert.equal(live.body.waitable, true, "the 30-minute pause does not hold an ask");
   await env.DB.prepare(
     "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES ('strateg', 'request', NULL, ?, 'sent', 202, 'x')",
   )
@@ -102,11 +102,11 @@ test("на лету — без паузы между запусками (у ти
   const dup = await ask("analyst", "strateg", "вопрос, пока ceo только что разбудили");
   assert.equal(dup.body.wake.state, "deferred");
   assert.equal(dup.body.wake.detail.error, "wake.parallel_signal");
-  assert.equal(dup.body.waitable, true, "его сессия только стартует — вопрос она увидит в catchup");
+  assert.equal(dup.body.waitable, true, "its session is only starting — it will see the question in catchup");
   assert.ok(POLICY.liveDedupMs <= 120_000);
 });
 
-test("ответ: первая заметка адресата в треде после вопроса; чужой ответ не считается; «кого ждут» и catchup", async () => {
+test("answer: the addressee's first note in the thread after the question; someone else's answer does not count; \"who is awaited\" and catchup", async () => {
   const q = (await ask("analyst", "site-lead", "Чей это PR?")).body.note;
   assert.equal((await call("GET", `/api/board/ask/${q.id}`)).body.answered, false);
   assert.deepEqual(
@@ -119,7 +119,7 @@ test("ответ: первая заметка адресата в треде п�
     [q.id],
   );
   await reply("strateg", q.id, "не мой вопрос, но отвечу");
-  assert.equal((await askAnswer(env, q.id)).answered, false, "ответ другой роли — не ответ адресата");
+  assert.equal((await askAnswer(env, q.id)).answered, false, "another role's answer is not the addressee's answer");
   const a = await reply("site-lead", q.id, "Мой, PR #170");
   const got = (await call("GET", `/api/board/ask/${q.id}`)).body;
   assert.equal(got.answered, true);
@@ -136,13 +136,13 @@ test("ответ: первая заметка адресата в треде п�
   assert.equal((await call("GET", "/api/board/ask/pending?role=site-lead")).body.asks.length, 0);
 });
 
-test("петли и расходы: кого ждут — сам на лету не спрашивает; не больше ASK.perHour в час; Тёму, себя, паузу и чужих — нельзя", async () => {
+test("loops and usage: one who is awaited does not ask itself; no more than ASK.perHour an hour; Tyoma, oneself, a paused role and strangers — not allowed", async () => {
   await ask("analyst", "site-lead", "вопрос тимлиду");
   const back = await ask("site-lead", "analyst", "встречный вопрос, пока меня ждут");
   assert.equal(back.status, 201);
   assert.equal(back.body.live, false);
   assert.equal(back.body.reason.error, "ask.waiting_on_you");
-  assert.ok(!back.body.note.tags.includes(ASK_TAG), "ушёл обычной заявкой");
+  assert.ok(!back.body.note.tags.includes(ASK_TAG), "went as a plain request");
   for (let i = 1; i < ASK.perHour; i++) assert.equal((await ask("analyst", "strateg", `вопрос ${i}`)).body.live, true);
   const over = await ask("analyst", "strateg", "ещё один");
   assert.equal(over.body.live, false);
@@ -158,7 +158,7 @@ test("петли и расходы: кого ждут — сам на лету �
   assert.equal((await ask("", "analyst", "без роли")).status, 403);
 });
 
-test("тихие часы держат и вопрос на лету: ждать нечего, причина словами", async () => {
+test("quiet hours hold an ask too: nothing to wait for, the reason in words", async () => {
   const h = Number(
     new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Europe/Vienna" }).format(
       Date.now(),
@@ -174,7 +174,7 @@ test("тихие часы держат и вопрос на лету: ждать
   assert.match(spoken(r.body).reason.error, /сейчас не разбудить \(тихие часы\)/);
 });
 
-test("будильник: «вопрос на лету» — первым в тексте запуска, с адресом ответа", () => {
+test('wake: "ask" comes first in the run text, with the reply address', () => {
   const text = wakeText([
     { event: "reply", note: 5 },
     { event: "ask", note: 9, from: "analyst" },
@@ -236,24 +236,24 @@ const fakeCtx = ({
   return { ctx, said, polls: () => polls, clock: () => t };
 };
 
-test("команда ask: ждёт ответа в том же вызове, шлёт прогресс; ответ — answered и answer", async () => {
+test("ask command: waits for the answer in the same call, sends progress; the answer is answered and answer", async () => {
   const f = fakeCtx({ answerAfterPolls: 3 });
   const r = await run("ask", f.ctx, { to: "site-lead", question: "Чей PR?" });
   assert.equal(r.ok, true);
   assert.equal(r.data.answered, true);
   assert.equal(r.data.answer.id, 78);
-  assert.equal(f.polls(), 4, "первый опрос — сразу, потом раз в 10 с");
+  assert.equal(f.polls(), 4, "the first poll is immediate, then every 10 s");
   assert.equal(r.data.waited_s, 30);
-  assert.ok(f.said.length >= 2 && f.said[0][0] === 0, "прогресс: «задан» и «жду»");
+  assert.ok(f.said.length >= 2 && f.said[0][0] === 0, 'progress: "asked" and "waiting"');
   assert.match(r.summary, /site-lead ответил\(а\) за 30 с/);
 });
 
-test("команда ask: не дождался — answered=false и «ответ придёт в catchup»; wait=0 и недоступный адресат — без ожидания", async () => {
+test('ask command: did not get it in time — answered=false and "the answer will come in catchup"; wait=0 and an unreachable addressee — no waiting', async () => {
   const f = fakeCtx();
   const r = await run("ask", f.ctx, { to: "site-lead", question: "Чей PR?", wait: 60 });
   assert.equal(r.data.answered, false);
   assert.equal(r.data.waited_s, 60);
-  assert.equal(f.clock(), 60_000, "не дольше wait");
+  assert.equal(f.clock(), 60_000, "no longer than wait");
   assert.match(r.data.reason, /придёт в catchup/);
   const none = fakeCtx();
   assert.equal((await run("ask", none.ctx, { to: "site-lead", question: "x", wait: 0 })).data.waited_s, 0);
@@ -276,10 +276,10 @@ test("команда ask: не дождался — answered=false и «отве
   assert.match(c.summary, /ответа нет \(Тимлид сайта сейчас не разбудить \(тихие часы\) — ответ придёт в catchup\)/);
   const capped = fakeCtx({ waitMax: 120 });
   await run("ask", capped.ctx, { to: "site-lead", question: "x", wait: 540 });
-  assert.equal(capped.clock(), 120_000, "предел воркера главнее");
+  assert.equal(capped.clock(), 120_000, "the worker's limit wins");
 });
 
-test("ask в реестре и в инструкции сервера; catchup говорит «тебя ждут на лету»", async () => {
+test('ask in the registry and in the server instruction; catchup says "you are awaited by an ask"', async () => {
   const c = COMMANDS.find((x) => x.name === "ask");
   assert.equal(c.scope, "write");
   assert.deepEqual(c.input.required, ["to", "question"]);
@@ -297,7 +297,7 @@ test("ask в реестре и в инструкции сервера; catchup �
   );
 });
 
-test("MCP: ask с progressToken отвечает потоком — прогресс, затем ответ адресата", async () => {
+test("MCP: ask with progressToken answers as a stream — progress, then the addressee's answer", async () => {
   forgetRoles();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -371,7 +371,7 @@ test("MCP: ask с progressToken отвечает потоком — прогре
 const onAir = async (id) =>
   env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
 
-test("адресат на связи: второй сессией не будится (inflight), вопрос показывают его сессии и помечают «показан»", async () => {
+test('the addressee is online: not woken for a second session (inflight), its session is shown the question and marks it "shown"', async () => {
   await onAir("site-lead");
   const r = await ask("analyst", "site-lead", "Срок №12 какой?");
   assert.equal(r.body.wake.state, "inflight");
@@ -379,12 +379,12 @@ test("адресат на связи: второй сессией не буди�
   assert.deepEqual(
     (await wakes("site-lead")).map((w) => w.state),
     ["inflight"],
-    "ни одного запуска",
+    "not a single run",
   );
   const q = r.body.note.id;
   let a = (await call("GET", `/api/board/ask/${q}`)).body;
   assert.equal(a.delivery, "inflight");
-  assert.equal(a.nudge_due, false, "минута ещё не прошла");
+  assert.equal(a.nudge_due, false, "a minute has not passed yet");
   const seen = await call("POST", "/api/board/ask/seen", { actor_id: "site-lead" });
   assert.deepEqual(
     seen.body.asks.map((x) => [x.id, x.from]),
@@ -392,17 +392,17 @@ test("адресат на связи: второй сессией не буди�
   );
   assert.match(seen.body.asks[0].text, /Срок №12/);
   await call("POST", "/api/board/ask/seen", { actor_id: "site-lead" });
-  assert.equal((await wakes("site-lead")).filter((w) => w.state === "shown").length, 1, "«показан» — один раз");
+  assert.equal((await wakes("site-lead")).filter((w) => w.state === "shown").length, 1, '"shown" — once');
   a = (await call("GET", `/api/board/ask/${q}`)).body;
   assert.equal(a.delivery, "shown");
   assert.equal(
     (await call("POST", `/api/board/ask/${q}/nudge`, { actor_id: "analyst" })).body.nudged,
     false,
-    "показанный вопрос заново не будит",
+    "a shown question does not wake again",
   );
 });
 
-test("идущая сессия не откликнулась за минуту — спросивший будит адресата новой (nudge, force); чужой — нельзя", async () => {
+test("a running session did not respond within a minute — the asker wakes the addressee with a new one (nudge, force); someone else's — not allowed", async () => {
   await onAir("site-lead");
   const q = (await ask("analyst", "site-lead", "Чей PR?")).body.note.id;
   await env.DB.prepare("UPDATE board_wakes SET at = ? WHERE role = 'site-lead' AND state = 'inflight'")
@@ -412,13 +412,13 @@ test("идущая сессия не откликнулась за минуту 
   assert.equal((await call("POST", `/api/board/ask/${q}/nudge`, { actor_id: "strateg" })).status, 403);
   const n = await call("POST", `/api/board/ask/${q}/nudge`, { actor_id: "analyst" });
   assert.equal(n.body.nudged, true);
-  assert.equal(n.body.wake.state, "dry", "на связи, но force — разбужен");
+  assert.equal(n.body.wake.state, "dry", "online, but force — woken");
   const a = (await call("GET", `/api/board/ask/${q}`)).body;
   assert.equal(a.delivery, "woken");
   assert.equal(a.nudge_due, false);
 });
 
-test("команда ask: идущая сессия не увидела вопрос — один nudge, потом ждёт ответа новой сессии", async () => {
+test("ask command: the running session did not see the question — one nudge, then it waits for the new session's answer", async () => {
   let t = 0,
     polls = 0,
     nudges = 0;
@@ -462,7 +462,7 @@ test("команда ask: идущая сессия не увидела вопр
   assert.equal(r.data.wake.state, "sent");
 });
 
-test("MCP: роль, которую ждут, видит вопрос в ответе на любой свой вызов — отдельной строкой; без вопросов строки нет", async () => {
+test("MCP: the awaited role sees the question in the answer to any of its calls — on a separate line; no questions — no line", async () => {
   forgetRoles();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -514,7 +514,7 @@ test("MCP: роль, которую ждут, видит вопрос в отв�
     assert.equal(
       (await tool("dt_site-lead", "board", { limit: 1 })).content.length,
       1,
-      "никто не ждёт — ответ как был",
+      "nobody awaits — the answer as it was",
     );
     await onAir("site-lead");
     const q = (await ask("analyst", "site-lead", "Когда релиз?")).body.note.id;
@@ -526,8 +526,8 @@ test("MCP: роль, которую ждут, видит вопрос в отв�
     );
     assert.equal((await call("GET", `/api/board/ask/${q}`)).body.delivery, "shown");
     const answer = await tool("dt_site-lead", "board_post", { text: "в понедельник", parent: q });
-    assert.equal(answer.content.length, 1, "ответил — строки больше нет");
-    assert.equal((await tool("dt_analyst", "board", { limit: 1 })).content.length, 1, "спросившего никто не ждёт");
+    assert.equal(answer.content.length, 1, "answered — the line is gone");
+    assert.equal((await tool("dt_analyst", "board", { limit: 1 })).content.length, 1, "nobody awaits the asker");
   } finally {
     globalThis.fetch = realFetch;
   }

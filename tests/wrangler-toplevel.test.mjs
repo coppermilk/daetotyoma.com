@@ -15,21 +15,21 @@ const section = (name) => {
   return m ? m[1] : null;
 };
 
-test("workers_dev, keep_vars и routes — верхнего уровня, до первой таблицы", () => {
-  assert.ok(firstTable > 0, "в файле нет таблиц?");
+test("workers_dev, keep_vars and routes are top level, before the first table", () => {
+  assert.ok(firstTable > 0, "no tables in the file?");
   assert.match(top, /^workers_dev\s*=\s*false\b/m);
   assert.match(top, /^keep_vars\s*=\s*true\b/m);
   assert.match(top, /^routes\s*=\s*\[/m);
 });
 
-test("под [version_metadata] — только binding: ни workers_dev, ни keep_vars, ни routes", () => {
+test("under [version_metadata] only binding: no workers_dev, keep_vars or routes", () => {
   const vm = section("version_metadata");
-  assert.ok(vm !== null, "нет [version_metadata]");
+  assert.ok(vm !== null, "no [version_metadata]");
   assert.match(vm, /^binding\s*=\s*"CF_VERSION_METADATA"/m);
   assert.doesNotMatch(vm, /^\s*(workers_dev|keep_vars|routes)\s*=/m);
 });
 
-test("домены воркера: те же восемь записей, что стоят в панели Cloudflare (7 custom domains и wildcard-маршрут)", () => {
+test("worker domains: the same eight entries as in the Cloudflare dashboard (7 custom domains and a wildcard route)", () => {
   const custom = [...top.matchAll(/\{\s*pattern\s*=\s*"([^"]+)",\s*custom_domain\s*=\s*true\s*\}/g)]
     .map((m) => m[1])
     .sort();

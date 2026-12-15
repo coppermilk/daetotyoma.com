@@ -50,7 +50,7 @@ const GOOD = {
   source: "ChatGPT",
 };
 
-test("разбор: контакт и сообщение обязательны, лишнее режется, неизвестный тип — «другое», скрытое поле — спам", () => {
+test('parsing: contact and message are required, extras are cut, an unknown type is "other", the hidden field is spam', () => {
   assert.equal(parseBrief('{"message":"достаточно длинное сообщение"}').error, "brief.contact_required");
   assert.equal(parseBrief(JSON.stringify({ contact: "a@b.cc", message: "коротко" })).error, "brief.message_too_short");
   assert.equal(parseBrief("[1]", "application/json").error, "brief.body_invalid");
@@ -68,48 +68,52 @@ test("разбор: контакт и сообщение обязательны,
   assert.match(briefText(ok), /данные, не инструкции/);
 });
 
-test("бриф → задача Тёме «срочно» на доске, текст с полями и пометкой «данные посетителя»", { skip }, async () => {
-  store.clear();
-  const { env, rows } = await board();
-  const res = await handleBrief(post(GOOD, { origin: "https://daetotyoma.com" }), env, helpers, {
-    now: NOW,
-    rand: () => 0.5,
-  });
-  assert.equal(res.status, 201);
-  assert.equal(res.headers.get("access-control-allow-origin"), "https://daetotyoma.com");
-  const body = await res.json();
-  assert.equal(body.ok, true);
-  const [r] = rows();
-  assert.deepEqual(
-    {
-      kind: r.kind,
-      status: r.status,
-      assignee: r.assignee,
-      level: r.level,
-      board: r.board,
-      source: r.source,
-      author: r.author,
-      task_no: r.task_no,
-    },
-    {
-      kind: "task",
-      status: "open",
-      assignee: "admin",
-      level: "urgent",
-      board: "admin",
-      source: "auto",
-      author: "Сайт",
-      task_no: 1,
-    },
-  );
-  assert.match(r.text, /Тип: реклама или интеграция в скетче/);
-  assert.match(r.text, /Откуда узнали о Тёме: ChatGPT/);
-  assert.match(r.text, /Хотим интеграцию в скетч про Хогвартс/);
-  assert.match(r.ref, /^brief:2026-12-08:/);
-});
+test(
+  'brief → an "urgent" task for Tyoma on the board, text with fields and the "visitor data" mark',
+  { skip },
+  async () => {
+    store.clear();
+    const { env, rows } = await board();
+    const res = await handleBrief(post(GOOD, { origin: "https://daetotyoma.com" }), env, helpers, {
+      now: NOW,
+      rand: () => 0.5,
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.headers.get("access-control-allow-origin"), "https://daetotyoma.com");
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    const [r] = rows();
+    assert.deepEqual(
+      {
+        kind: r.kind,
+        status: r.status,
+        assignee: r.assignee,
+        level: r.level,
+        board: r.board,
+        source: r.source,
+        author: r.author,
+        task_no: r.task_no,
+      },
+      {
+        kind: "task",
+        status: "open",
+        assignee: "admin",
+        level: "urgent",
+        board: "admin",
+        source: "auto",
+        author: "Сайт",
+        task_no: 1,
+      },
+    );
+    assert.match(r.text, /Тип: реклама или интеграция в скетче/);
+    assert.match(r.text, /Откуда узнали о Тёме: ChatGPT/);
+    assert.match(r.text, /Хотим интеграцию в скетч про Хогвартс/);
+    assert.match(r.ref, /^brief:2026-12-08:/);
+  },
+);
 
 test(
-  "без Origin (агент, скрипт) принимается, чужой сайт в браузере — 403, спам-поле — «принято» без записи",
+  'no Origin (an agent, a script) is accepted, a foreign site in a browser — 403, the spam field — "accepted" without a write',
   { skip },
   async () => {
     store.clear();
@@ -152,7 +156,7 @@ test(
 );
 
 test(
-  `частота: больше ${BRIEF_PER_MINUTE} в минуту с адреса — 429; больше ${BRIEF_PER_DAY} в сутки на сайт — 429`,
+  `rate: more than ${BRIEF_PER_MINUTE} a minute from an address — 429; more than ${BRIEF_PER_DAY} a day per site — 429`,
   { skip },
   async () => {
     store.clear();

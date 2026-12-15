@@ -79,7 +79,7 @@ const api = (env, path, init) => {
   return handleFiles(new Request(url, init), env, url, url.pathname.split("/").filter(Boolean));
 };
 
-test("текст: кладётся и читается целиком, sha256 и размер — от сохранённых байтов", async () => {
+test("text: stored and read whole, sha256 and size of the stored bytes", async () => {
   const env = await fixture();
   const r = await put(env, { name: "plan.md", text: "# план\nпривет" });
   assert.equal(r.status, 201);
@@ -88,14 +88,14 @@ test("текст: кладётся и читается целиком, sha256 и
     [r.file.mime, r.file.size, r.file.author_role],
     ["text/markdown", enc.encode("# план\nпривет").length, "senior-dev"],
   );
-  assert.equal(r.file.r2_key, undefined, "ключ бакета наружу не идёт");
+  assert.equal(r.file.r2_key, undefined, "the bucket key does not go out");
   const got = await (await api(env, `/api/files/${r.file.id}`)).json();
   assert.equal(got.text, "# план\nпривет");
   assert.equal(got.file.sha256, r.file.sha256);
   assert.match(got.url, new RegExp(`^${ORIGIN}/f/${r.file.id}\\?e=\\d+&s=[0-9a-f]{32}$`));
 });
 
-test("отказы кодами: нет хранилища, роли, имени, содержимого, типа; тип должен совпасть с байтами", async () => {
+test("refusals as codes: no storage, role, name, content, type; the type must match the bytes", async () => {
   const env = await fixture();
   const code = async (input, e = env) => (await put(e, input)).error;
   assert.equal(await code({ name: "a.txt", text: "x" }, { ...env, FILES: undefined }), "files.storage_missing");
@@ -114,18 +114,18 @@ test("отказы кодами: нет хранилища, роли, имени
   assert.equal(
     await code({ name: "a.png", content_base64: b64(PNG_SIG) }),
     "files.mime_mismatch",
-    "заголовок без чанков — не PNG",
+    "a header without chunks is not a PNG",
   );
 });
 
-test("размер: ровно 10 МБ проходит, на байт больше — 413", async () => {
+test("size: exactly 10 MB passes, one byte more — 413", async () => {
   const env = await fixture();
   assert.equal((await put(env, { name: "big.txt", text: "a".repeat(10 * 1024 * 1024) })).status, 201);
   const over = await put(env, { name: "big2.txt", text: "a".repeat(10 * 1024 * 1024 + 1) });
   assert.deepEqual([over.status, over.error, over.params], [413, "files.too_big", { max_mb: 10 }]);
 });
 
-test("картинка: EXIF и текстовые чанки убираются, пиксели не трогаются; тип по расширению и по заголовку", async () => {
+test("image: EXIF and text chunks are removed, pixels untouched; type by extension and by header", async () => {
   const env = await fixture();
   const exif = seg(0xe1, enc.encode("Exif\0\0GPS"));
   const jpeg = JPEG(exif, seg(0xfe, enc.encode("комментарий")));
@@ -134,14 +134,14 @@ test("картинка: EXIF и текстовые чанки убираются
   assert.equal(j.stripped, true);
   assert.equal(j.file.mime, "image/jpeg");
   const stored = env.FILES.store.get(`files/${j.file.id}`);
-  assert.deepEqual([...stored], [...JPEG()], "остались JFIF, скан и конец");
+  assert.deepEqual([...stored], [...JPEG()], "JFIF, the scan and the end remain");
   const png = PNG(chunk("tEXt", enc.encode("GPS=48,16")), chunk("eXIf", [1, 2]));
   assert.deepEqual([...stripPng(png)], [...PNG()]);
   const clean = await put(env, { name: "plain.png", content_base64: b64(PNG()) });
-  assert.equal(clean.stripped, false, "нечего убирать — байты те же");
+  assert.equal(clean.stripped, false, "nothing to remove — the same bytes");
 });
 
-test("WebP с EXIF или XMP отклоняется, чистый принимается", async () => {
+test("WebP with EXIF or XMP is rejected, a clean one accepted", async () => {
   const env = await fixture();
   const dirty = riff(webpChunk("VP8 ", 10), webpChunk("EXIF", 5));
   assert.equal(hasWebpMeta(dirty), true);
@@ -150,7 +150,7 @@ test("WebP с EXIF или XMP отклоняется, чистый приним�
   assert.equal((await put(env, { name: "b.webp", content_base64: b64(riff(webpChunk("VP8 ", 10))) })).status, 201);
 });
 
-test("битый JPEG — отказ «файл повреждён», в бакете и базе ничего", async () => {
+test('a broken JPEG — refused as "file damaged", nothing in the bucket or the database', async () => {
   const env = await fixture();
   const broken = cat(Uint8Array.of(0xff, 0xd8), Uint8Array.of(0xff, 0xe1, 0xff, 0xff, 1, 2));
   assert.equal(sniffMime(broken), "image/jpeg");
@@ -161,7 +161,7 @@ test("битый JPEG — отказ «файл повреждён», в бак�
   assert.deepEqual(cleanForStorage(enc.encode("x"), "text/plain").bytes, enc.encode("x"));
 });
 
-test("заметка и прежняя версия: должны существовать; новая версия не стирает старую", async () => {
+test("note and previous version: must exist; a new version does not erase the old one", async () => {
   const env = await fixture();
   await env.DB.prepare(
     "INSERT INTO board_notes (id, board, kind, author, text, voter, created_at, updated_at) VALUES (7, 'admin', 'note', 'x', 't', 'v', 'a', 'a')",
@@ -176,7 +176,7 @@ test("заметка и прежняя версия: должны существ
   assert.equal((await (await api(env, `/api/files/${v1.file.id}`)).json()).text, "v1");
 });
 
-test("список: по роли и по заметке, удалённые не видны", async () => {
+test("list: by role and by note, deleted ones are not visible", async () => {
   const env = await fixture();
   const a = await put(env, { name: "a.txt", text: "a" });
   await putFile(env, { actor_id: "marketer", name: "b.txt", text: "b" });
@@ -192,7 +192,7 @@ test("список: по роли и по заметке, удалённые н�
   );
 });
 
-test("удаление: автор или admin; чужой — 403; потом файла нет ни в get, ни по ссылке; байты уходят через 90 дней", async () => {
+test("deletion: the author or admin; someone else — 403; then the file is in neither get nor the link; the bytes go after 90 days", async () => {
   const env = await fixture();
   const f = await put(env, { name: "a.txt", text: "a" }, Date.parse("2026-01-01T00:00:00Z"));
   const del = (actor) =>
@@ -200,18 +200,18 @@ test("удаление: автор или admin; чужой — 403; потом 
   const link = (await (await api(env, `/api/files/${f.file.id}`)).json()).url;
   assert.equal((await del("marketer")).status, 403);
   assert.equal((await del("admin")).status, 200);
-  assert.equal((await del("admin")).status, 404, "второй раз — файла уже нет");
+  assert.equal((await del("admin")).status, 404, "the second time — the file is already gone");
   assert.equal((await api(env, `/api/files/${f.file.id}`)).status, 404);
   const url = new URL(link);
-  assert.equal((await handleFileLink(new Request(url), env, url)).status, 404, "ссылка погасла");
-  assert.equal(env.FILES.store.size, 1, "байты ещё лежат");
+  assert.equal((await handleFileLink(new Request(url), env, url)).status, 404, "the link is dead");
+  assert.equal(env.FILES.store.size, 1, "the bytes are still there");
   assert.equal(await purgeFiles(env, Date.now() + (RETENTION_DAYS - 1) * 86_400_000), 0);
   assert.equal(await purgeFiles(env, Date.now() + (RETENTION_DAYS + 1) * 86_400_000), 1);
   assert.equal(env.FILES.store.size, 0);
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM files").first()).n, 0);
 });
 
-test("ссылка: открывает байты с запретами исполнения; чужая подпись, срок и чужой id — один и тот же 404", async () => {
+test("link: opens the bytes with execution bans; a foreign signature, expiry and a foreign id — the same 404", async () => {
   const env = await fixture();
   const f = await put(env, { name: "cover.png", content_base64: b64(PNG()) });
   const { url } = await (await api(env, `/api/files/${f.file.id}`)).json();
@@ -235,11 +235,11 @@ test("ссылка: открывает байты с запретами испо
   assert.equal(
     (await handleFileLink(new Request(url), { ...env, VISITOR_SALT: "" }, u)).status,
     404,
-    "без соли ссылок нет",
+    "no salt — no links",
   );
 });
 
-test("файл больше 200 КБ текста приходит ссылкой, без text; без соли — url null", async () => {
+test("a file over 200 KB of text comes as a link, without text; without salt — url null", async () => {
   const env = await fixture();
   const f = await put(env, { name: "long.txt", text: "a".repeat(200 * 1024 + 1) });
   const got = await (await api(env, `/api/files/${f.file.id}`)).json();
@@ -256,7 +256,7 @@ test("файл больше 200 КБ текста приходит ссылко�
   assert.equal(nosalt.url, null);
 });
 
-test("не больше 50 файлов в сутки на роль; другая роль и новые сутки считаются заново", async () => {
+test("no more than 50 files a day per role; another role and a new day count afresh", async () => {
   const env = await fixture();
   const t0 = Date.parse("2026-02-01T00:00:00Z");
   for (let i = 0; i < PER_ROLE_PER_DAY; i++)
@@ -267,7 +267,7 @@ test("не больше 50 файлов в сутки на роль; друга�
   assert.equal((await put(env, { name: "z.txt", text: "x" }, t0 + 25 * 3_600_000)).status, 201);
 });
 
-test("сбой записи в базу не оставляет байты в бакете", async () => {
+test("a database write failure leaves no bytes in the bucket", async () => {
   const env = await fixture();
   const real = env.DB.prepare.bind(env.DB);
   env.DB = {
@@ -301,7 +301,7 @@ function ctxOf(env, role = { id: "senior-dev" }) {
   };
 }
 
-test("команды: file_put → file_get → file_list → file_delete, подпись роли ставит сервер", async () => {
+test("commands: file_put → file_get → file_list → file_delete, the server sets the role signature", async () => {
   const env = await fixture();
   const ctx = ctxOf(env);
   const put1 = await run("file_put", ctx, { name: "note.json", text: '{"a":1}' });
@@ -322,7 +322,7 @@ test("команды: file_put → file_get → file_list → file_delete, по�
   assert.match(gone.error, /файла .* нет или он удалён/);
 });
 
-test("команды: без роли запись не идёт; отказ воркера доходит кодом и фразой", async () => {
+test("commands: no role — no write; the worker's refusal arrives as a code and a phrase", async () => {
   const env = await fixture();
   assert.equal((await run("file_put", ctxOf(env, null), { name: "a.txt", text: "x" })).code, "no_role");
   assert.equal((await run("file_delete", ctxOf(env, null), { id: "fxxxxxxxxxx" })).code, "no_role");
@@ -331,7 +331,7 @@ test("команды: без роли запись не идёт; отказ в�
   assert.match(refused.error, /png, jpg, webp, pdf, txt, json, md/);
 });
 
-test("команды: схема и права — запись у file_put и file_delete, чтение у file_get и file_list", async () => {
+test("commands: schema and rights — write for file_put and file_delete, read for file_get and file_list", async () => {
   const { COMMANDS } = await import("../functions/_lib/commands.mjs");
   const by = Object.fromEntries(COMMANDS.filter((c) => c.name.startsWith("file_")).map((c) => [c.name, c]));
   assert.deepEqual(Object.keys(by).sort(), ["file_delete", "file_get", "file_list", "file_put"]);

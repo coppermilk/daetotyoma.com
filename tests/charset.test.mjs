@@ -34,7 +34,7 @@ const SAMPLE = {
   "og.jpg": Buffer.from([0xff, 0xd8]),
 };
 
-test("шаблон пути как у Pages: «*» в середине и в конце, «:имя» — один сегмент", () => {
+test('path pattern as in Pages: "*" in the middle and at the end, ":name" is one segment', () => {
   assert.ok(patternRe("/*.json").test("/media-kit.json"));
   assert.ok(patternRe("/*.json").test("/admin/data.json"));
   assert.ok(!patternRe("/*.json").test("/media-kit.json5"));
@@ -42,7 +42,7 @@ test("шаблон пути как у Pages: «*» в середине и в к�
   assert.ok(patternRe("/a/:x/b").test("/a/1/b") && !patternRe("/a/:x/b").test("/a/1/2/b"));
 });
 
-test("public/_headers: у каждого текстового типа ровно одно Content-Type с charset=utf-8", () => {
+test("public/_headers: every text type has exactly one Content-Type with charset=utf-8", () => {
   const rules = parseHeaders(HEADERS);
   for (const ext of Object.keys(TEXT_TYPES))
     assert.deepEqual(headerValues(rules, `/feed.${ext}`, "content-type"), [contentTypeOf(ext)], ext);
@@ -61,11 +61,11 @@ test("public/_headers: у каждого текстового типа ровн�
     assert.match(headerValues(rules, p, "content-type")[0] ?? "", /; charset=utf-8$/, p);
 });
 
-test("сборка с правилом — ни одной проблемы", () => {
+test("a build with the rule — not a single problem", () => {
   assert.deepEqual(checkDist(fakeDist(SAMPLE)), []);
 });
 
-test("без правила сборка красная: и само правило, и каждый текстовый файл", () => {
+test("without the rule the build is red: both the rule itself and every text file", () => {
   const noRule = HEADERS.split(/\r?\n(?=\S)/)
     .filter((block) => !/^\/\*\.\w+\r?\n\s+Content-Type:/.test(block))
     .join("\n");
@@ -78,11 +78,11 @@ test("без правила сборка красная: и само прави�
   assert.ok(problems.some((p) => p.startsWith("/sitemap.xml:")));
   assert.ok(
     !problems.some((p) => p.startsWith("/og.jpg") || p.startsWith("/index.html")),
-    "двоичные и HTML правило не требуют",
+    "binary and HTML do not need the rule",
   );
 });
 
-test("второй Content-Type на тот же путь — ошибка: Pages склеит значения через запятую", () => {
+test("a second Content-Type for the same path is an error: Pages joins the values with a comma", () => {
   const problems = checkDist(fakeDist(SAMPLE, `${HEADERS}\n/media-kit.json\n  Content-Type: application/json\n`));
   assert.ok(
     problems.some((p) => p.startsWith("/media-kit.json: Content-Type из _headers")),
@@ -90,7 +90,7 @@ test("второй Content-Type на тот же путь — ошибка: Page
   );
 });
 
-test("новое расширение без класса — ошибка, а не тихий пропуск", () => {
+test("a new extension without a class is an error, not a quiet skip", () => {
   const problems = checkDist(fakeDist({ ...SAMPLE, "feed.rss": "<rss/>" }));
   assert.ok(
     problems.some((p) => p.startsWith("/feed.rss: расширение «rss» не описано")),
@@ -98,7 +98,7 @@ test("новое расширение без класса — ошибка, а �
   );
 });
 
-test("тело: битый UTF-8 и кракозябры внутри файла ловятся, обычная кириллица — нет", () => {
+test("body: broken UTF-8 and mojibake inside a file are caught, ordinary Cyrillic is not", () => {
   assert.deepEqual(decodeUtf8(Buffer.from("Да это Тёма — Wien, café")), { text: "Да это Тёма — Wien, café" });
   assert.equal(decodeUtf8(Buffer.from([0x7b, 0xd0])).error, "не UTF-8");
   const mojibake = Buffer.from(Buffer.from("Сайт", "utf8").toString("latin1"), "utf8"); // what the phone saw: «Ð¡Ð°Ð¹Ñ‚»
@@ -108,7 +108,7 @@ test("тело: битый UTF-8 и кракозябры внутри файла
   );
 });
 
-test("сборка проверяется после build: charset-check стоит в postbuild", () => {
+test("the build is checked after build: charset-check is in postbuild", () => {
   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
   assert.match(pkg.scripts.postbuild, /scripts\/charset-check\.mjs/);
 });
