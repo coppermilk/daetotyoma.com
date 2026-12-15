@@ -5,13 +5,13 @@
 // Тёма через OAuth), право роли по токену (rightOf, mcp-tokens.mjs) и правки Тёмы (shared/access.mjs: вид ролей и исключение роли).
 // Правки лежат в хранилище админки и пишутся только отсюда, из сессии Тёмы под паролем: команды реестра для этого нет нарочно —
 // роль не должна уметь выдать права себе. Внутри команды есть и правила по виду роли (принять задачу — руководитель, нанять — Тёма):
-// их словами даёт RIGHTS (shared/org.mjs), страница показывает их легендой.
+// их словами даёт RIGHTS (functions/_lib/labels.mjs), страница показывает их легендой.
 import { COMMANDS } from "./commands.mjs";
 import { OWNER, rightOf } from "./mcp-tokens.mjs";
-import { RIGHTS, hired, isFull } from "../../shared/org.mjs";
+import { hired, isFull } from "../../shared/org.mjs";
+import { RIGHTS, KIND_WORDS } from "./labels.mjs";
 import {
   ACCESS_KINDS,
-  KIND_WORDS,
   cleanRules,
   allows,
   kindAllows,

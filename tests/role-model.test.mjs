@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { migratedEnv } from "./setup/d1.mjs";
 import { render as renderAgentsGen, TARGET as AGENTS_GEN } from "../scripts/agents-gen.mjs";
 import { agentForRole, modelOptions, modelAllowed } from "../shared/agent-registry.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 import { parseModel } from "../shared/wake.mjs";
 import { command } from "../functions/_lib/commands.mjs";
 import { roleBody } from "../functions/_lib/role.mjs";
@@ -25,8 +26,11 @@ test("agentForRole и modelOptions: агент Actions находится по �
     modelOptions(AGENT).map(([v]) => v),
     ["", "cloudflare/dynamic/sonnet", "cloudflare/dynamic/haiku"],
   );
-  assert.equal(modelOptions(AGENT)[0][1], "default — по подписке Anthropic");
-  const odd = modelOptions(AGENT, "openrouter/old/model");
+  // the words are the admin's page (phrases of its catalog); without them — the ids as they are
+  assert.equal(modelOptions(AGENT)[0][1], "default");
+  const words = { byDefault: () => t("role.modelDefault"), outside: (model) => t("role.modelOutside", { model }) };
+  assert.equal(modelOptions(AGENT, "", words)[0][1], "default — по подписке Anthropic");
+  const odd = modelOptions(AGENT, "openrouter/old/model", words);
   assert.deepEqual(odd.at(-1), ["openrouter/old/model", "openrouter/old/model (вне списка)"]);
   assert.deepEqual(modelOptions(null), []);
   assert.equal(modelAllowed(AGENT, ""), true, "пусто — default");

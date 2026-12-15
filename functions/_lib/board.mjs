@@ -11,6 +11,7 @@ import { MENTION_SRC } from "../../shared/wake.mjs";
 import { LEVELS, LEVEL_NAMES, KIND_NAMES as ROLE_KIND_NAMES } from "./team.mjs";
 import { av, chip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
+import { phraseNames } from "./labels.mjs";
 
 // Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
 export const LIMITS = { admin: { text: 4000, author: 60, tags: 8, perHour: 60, perDay: 300, votesPerDay: 500 } };
@@ -324,8 +325,12 @@ export function helpText(boardId = "admin", origin = SITE) {
 
 const kindLabel = (n) =>
   `${KIND_NAMES[n.kind] || n.kind}${n.status ? ` · ${STATUS_NAMES[n.status] || n.status}` : ""}${n.archived ? ` · ${t("board.inArchive", { note: n.archive_note || t("board.noReason") })}` : ""}`;
-/** Причины, с которыми заметку убирают в архив (к ним можно дописать пояснение: «заменена → #73»). */
-export const ARCHIVE_REASONS = ["сделано", "не нужна", "заменена", "дубль"];
+/** Причины, с которыми заметку убирают в архив (к ним можно дописать пояснение: «заменена → #73»): фразы каталога на языке запроса;
+ *  выбранная уходит в заметку текстом, как всё, что пишет человек. */
+export const ARCHIVE_REASONS = phraseNames(
+  ["board.reasonDone", "board.reasonUnneeded", "board.reasonReplaced", "board.reasonDuplicate"],
+  /** @type {string[]} */ ([]),
+);
 /** Адрес заметки (#341, решение Тёмы в #331: номер — у треда и задачи, у ответа — нет). Заметка верхнего уровня и любая задача (в том
  *  числе поставленная ответом в треде) — своя страница /<id> и видимый номер #<id>; ответ, который не задача, — якорь в треде
  *  /<корень>#r<id>. Номера в базе общие и не меняются: старый адрес ответа /<id> отдаёт 302 сюда же (board-http.mjs). */

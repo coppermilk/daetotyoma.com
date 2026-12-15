@@ -5,7 +5,7 @@ import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { MCP_INSTRUCTIONS } from '../../../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../../../functions/_lib/team.mjs';
 import { wakeText } from '../../../../../shared/wake.mjs';
-import { RIGHTS } from '../../../../../shared/org.mjs';
+import { RIGHTS } from '../../../../../functions/_lib/labels.mjs';
 import { mirrorDocs, codeDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
 
@@ -22,7 +22,7 @@ const docs = fromData([
   codeDoc('prompt', t('docs.promptTitle'), 'functions/_lib/team.mjs', t('docs.promptVia'), tokenPrompt()),
   codeDoc('wake', t('docs.wakeTitle'), 'shared/wake.mjs', t('docs.wakeVia'), wakeText([{ role, event: 'task_assigned', note: 'N', from: role, urgent: false }])),
   codeDoc('mcp', t('docs.mcpTitle'), 'functions/_lib/commands/resources.mjs', t('docs.mcpVia'), MCP_INSTRUCTIONS),
-  codeDoc('rights', t('docs.rightsTitle'), 'shared/org.mjs', t('docs.rightsVia'), Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
+  codeDoc('rights', t('docs.rightsTitle'), 'functions/_lib/labels.mjs', t('docs.rightsVia'), Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
   ...(await mirrorDocs('rules', '/admin/team/docs/start/')),
 ]);
 ---

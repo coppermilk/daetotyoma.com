@@ -3,7 +3,7 @@
 // Заявка — корневая заметка доски с тегом TOOL_TAG; своей таблицы нет: список — та же выборка доски по тегу (команда tool_requests),
 // поля заявки — строки текста «НЕТ: …» и «ТЁМЕ: …» (docs/BOARD.md, «Заявки на инструменты»). Страница без скриптов: всё рисует сервер.
 import { esc, whenDay } from "./html.mjs";
-import { t } from "../../shared/phrases/admin.mjs";
+import { t, asContent } from "../../shared/phrases/admin.mjs";
 
 export const TOOL_TAG = "нужен-инструмент";
 /** A kind of lack: [id, its name — a phrase read in the language of the request each time it is asked for, the words it is
@@ -112,7 +112,7 @@ const day = (iso) => (iso ? whenDay(iso) : ""); // один формат дат�
 
 /** Разметка подраздела «Инструменты»: строка-итог, как подать заявку, таблица (на телефоне — карточки строк). */
 export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = "" }) {
-  const head = `<p class="muted tl-intro">${t("tools.introHtml", { tag: esc(TOOL_TAG) })}</p>`;
+  const head = `<p class="muted tl-intro">${t("tools.introHtml", { tag: esc(asContent(TOOL_TAG)) })}</p>`;
   if (!m) return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${head}`;
   const kpi = [
     [t("tools.kpiWaiting"), m.waiting, m.waiting ? " tl-bad" : ""],

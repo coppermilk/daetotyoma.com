@@ -28,7 +28,8 @@ import {
 } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
-import { MODE_NAMES, ceoOf } from "../../shared/org.mjs";
+import { ceoOf } from "../../shared/org.mjs";
+import { MODE_NAMES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
@@ -917,8 +918,18 @@ export const TASK_HINTS = {
   expect: 300,
   metric: 160,
   estimate: 20,
-  estimatePattern: "\\d{1,2}([.,]\\d)? ?(прогон|прогона|прогонов|ч|мин)",
+  /** A number and a unit of the language («2 прогона», «3 ч», «30 мин»): the units are a phrase of the catalog, read when asked
+   *  for; the worker takes them (estimateOf in workers/go/src/board.mjs). */
+  get estimatePattern() {
+    return estimatePattern();
+  },
 };
+/** The units of an estimate (kanban.estimateUnits: words split by «|»), each as a literal of the pattern. */
+const estimatePattern = () =>
+  `\\d{1,2}([.,]\\d)? ?(${t("kanban.estimateUnits")
+    .split("|")
+    .map((u) => u.replace(/[\\^$.*+?()[\]{}|\/-]/g, "\\$&"))
+    .join("|")})`;
 /** Исполнители по отделам для выпадающего списка: [[отдел, [роли]]]; без отдела — первой группой. */
 export function assigneeGroups(roles) {
   const groups = new Map();

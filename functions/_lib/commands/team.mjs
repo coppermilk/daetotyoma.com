@@ -2,7 +2,8 @@
 import * as z from "zod";
 import { workerProblem, GO_NAME } from "../html.mjs";
 import { bucketize, forOwner } from "../team.mjs";
-import { RIGHTS, isFull } from "../../../shared/org.mjs";
+import { isFull } from "../../../shared/org.mjs";
+import { RIGHTS } from "../labels.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "../timesheet.mjs";
 import { PAGES } from "../../../shared/pages.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "../tools.mjs";
@@ -59,7 +60,7 @@ export const commands = [
         generated_at: new Date().toISOString(),
         departments,
         roles,
-        rights: RIGHTS,
+        rights: { ...RIGHTS }, // read now, in the language of the request
         skill_pool: roleSkillPool(),
         timeline: bucketize(tasks),
         owner: forOwner(tasks),
