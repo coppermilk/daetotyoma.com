@@ -1,5 +1,7 @@
 ---
+import '../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang } from '../../../../../shared/phrases/admin.mjs';
 import { MCP_INSTRUCTIONS } from '../../../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../../../functions/_lib/team.mjs';
 import { wakeText } from '../../../../../shared/wake.mjs';
@@ -23,7 +25,7 @@ const docs = [
   ...(await mirrorDocs('rules', '/admin/team/docs/start/')),
 ];
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />

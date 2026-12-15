@@ -71,7 +71,7 @@ test("каталоги админки: только фразы — строка 
 });
 
 /** Files of the admin that read its catalogs: they import shared/phrases/admin.mjs. */
-const ADMIN_CODE_DIRS = ["functions", "shared", "src/pages/admin", "src/lib", "public/admin"];
+const ADMIN_CODE_DIRS = ["functions", "shared", "src/pages/admin", "src/components/admin", "src/lib", "public/admin"];
 const codeFiles = () =>
   ADMIN_CODE_DIRS.flatMap(walk)
     .filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.startsWith("shared/phrases/"))
@@ -84,9 +84,10 @@ test("каждый t() в коде админки — ключ каталога,
   let calls = 0;
   for (const file of files) {
     const src = read(file);
-    for (const m of src.matchAll(/\bt\(\s*"([a-z]\w*)\.([\w.-]+)"\s*(,\s*\{)?/g)) {
+    // the build's pages (Astro) write keys in single quotes, the functions in double
+    for (const m of src.matchAll(/\bt\(\s*(["'])([a-z]\w*)\.([\w.-]+)\1\s*(,\s*\{)?/g)) {
       calls++;
-      const [, area, name, withValues] = m;
+      const [, , area, name, withValues] = m;
       const key = `${area}.${name}`;
       assert.ok(ADMIN.ru[area] && Object.hasOwn(ADMIN.ru[area], name), `${file}: t("${key}") — такого ключа нет`);
       const p = ADMIN.ru[area][name];
@@ -109,7 +110,7 @@ test("каждая фраза каталога кому-то нужна: клю�
     const area = key.slice(0, key.indexOf("."));
     if (Object.hasOwn(BY_ID, area)) continue;
     if (isClientArea(area)) continue; // the client scripts ask for these: tests/admin-i18n-client.test.mjs
-    assert.ok(code.includes(`"${key}"`), `${key}: в коде админки нет ни одного "${key}"`);
+    assert.ok(code.includes(`"${key}"`) || code.includes(`'${key}'`), `${key}: в коде админки нет ни одного "${key}"`);
   }
   assert.deepEqual(
     Object.keys(ADMIN.ru.nav).sort(),
@@ -251,6 +252,23 @@ test("inLocale возвращает прежний язык: после отри
 });
 
 // ---------- what is left to move ----------
+
+test("страницы админки из сборки: язык ставит src/lib/admin-build.ts — первым импортом, и только он", () => {
+  const pages = walk("src/pages/admin").filter((f) => f.endsWith(".astro"));
+  assert.ok(pages.length >= 7, `страниц сборки: ${pages.length}`);
+  for (const file of pages) {
+    const first = read(file).match(/^---\n\s*import\s+(?:\{[^}]*\}\s+from\s+)?'([^']+)'/);
+    assert.ok(
+      first && first[1].endsWith("/lib/admin-build"),
+      `${file}: первый импорт — admin-build (язык до отрисовки)`,
+    );
+    // a part a page loads later (part/[part].astro) is a fragment, without <html>
+    if (read(file).includes("<html"))
+      assert.match(read(file), /<html lang=\{htmlLang\(\)\}>/, `${file}: <html lang> — язык сборки, не "ru"`);
+  }
+  const setters = codeFiles().filter((f) => /\bsetBuildLocale\(/.test(read(f)));
+  assert.deepEqual(setters, ["src/lib/admin-build.ts"], "язык на всю сборку ставит только admin-build.ts");
+});
 
 // Lines of the admin's code with Cyrillic letters outside comments, per file: words of pages, menus, scripts and commands
 // still written into the code. Step M5 moves them to the catalogs; a number may only go down — lower it here when lines

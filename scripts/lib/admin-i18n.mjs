@@ -13,7 +13,7 @@ const walk = (root, dir) =>
 /** The admin's code: Pages functions, its client scripts (the shell script too), the pages and modules of its build.
  *  Catalogs are not code. */
 export const adminFiles = (root) =>
-  ["functions", "public/admin", "src/pages/admin"]
+  ["functions", "public/admin", "src/pages/admin", "src/components/admin"]
     .flatMap((d) => walk(root, d))
     .concat(walk(root, "src/lib").filter((f) => /\/admin[^/]*\.ts$/.test(f)))
     .filter((f) => /\.(m?js|ts|astro)$/.test(f))

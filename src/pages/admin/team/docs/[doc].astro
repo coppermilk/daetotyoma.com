@@ -1,5 +1,7 @@
 ---
+import '../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang } from '../../../../../shared/phrases/admin.mjs';
 import { mirrorAll, docHref } from '../../../../lib/docs';
 import type { MirrorDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
@@ -15,7 +17,7 @@ export async function getStaticPaths() {
 interface Props { doc: MirrorDoc; prev: MirrorDoc | null; next: MirrorDoc | null }
 const { doc, prev, next } = Astro.props;
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />

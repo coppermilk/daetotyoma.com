@@ -24,6 +24,7 @@ import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
 import competitors from "./ru/admin/competitors.mjs";
 import components from "./ru/admin/components.mjs";
+import docs from "./ru/admin/docs.mjs";
 import connections from "./ru/admin/connections.mjs";
 import feeds from "./ru/admin/feeds.mjs";
 import grants from "./ru/admin/grants.mjs";
@@ -79,6 +80,7 @@ export const ADMIN = {
     clientPlan,
     competitors,
     components,
+    docs,
     connections,
     feeds,
     grants,
@@ -155,6 +157,16 @@ export function inLocale(locale, fn) {
     });
   current = before;
   return result;
+}
+
+/**
+ * The language of a whole build: the admin pages Astro renders once (src/pages/admin/**) speak the language the build was
+ * started in — Russian, the pseudo-locale for the pseudo build (scripts/admin-pseudo-build.mjs). Only src/lib/admin-build.ts
+ * calls it (tests/admin-i18n.test.mjs); a request chooses its language with inLocale.
+ * @param {string} locale
+ */
+export function setBuildLocale(locale) {
+  current = locale === PSEUDO || Object.hasOwn(ADMIN, locale) ? locale : DEFAULT_LOCALE;
 }
 
 /**
