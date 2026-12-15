@@ -1,7 +1,7 @@
 // Charset check of the build (postbuild, so on Cloudflare Pages too: without the rule the site does not deploy; on its
 // own — npm run charset). Every file in dist: a text one gets exactly one "Content-Type: …; charset=utf-8" from
 // dist/_headers and reads as UTF-8 without mojibake; a new extension without a class in scripts/lib/charset.mjs is an
-// error. The rule and why — docs/DEPLOY.md, «Кодировка ответов».
+// error. The rule and why — docs/DEPLOY.md, «Response charset».
 import fs from "node:fs";
 import path from "node:path";
 import {
