@@ -1,4 +1,4 @@
-// brief_propose: роль не пишет бриф, а кладёт готовый текст тому, кто применит (решение ceo по №652, п.2). Запуск: npm test.
+// brief_propose: роль правит свой бриф и бриф прямого подчинённого сразу, руководству — заметка-уведомление (решение Тёмы 15.12.2026, №676). Запуск: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -43,33 +43,51 @@ const as = (id) => {
 const propose = (id, input) => run("brief_propose", as(id), input);
 const NEW = "Ты — Старший разработчик. Новая зона.";
 
-test("роль → себе: вопрос с тегами заявка, бриф и для-strateg, готовый текст внутри", async () => {
+const brief = async (id) => (await callGo(`/api/team/${id}/brief`)).data;
+const notes = async () => (await callGo("/api/board?board=admin&limit=50")).data.notes ?? [];
+
+test("роль → себе: бриф применён сразу, прежний — в истории, начальнику и ceo — заметка без тега заявка", async () => {
+  await callGo("/api/team/senior-dev/brief", {
+    method: "POST",
+    body: JSON.stringify({ text: "Старый бриф.", actor_id: "admin" }),
+  });
   const r = await propose("senior-dev", { role_id: "senior-dev", text: NEW, reason: "returns 2 → 0" });
   assert.ok(r.ok, r.error);
-  assert.equal(r.data.applier, "strateg");
-  for (const tag of ["заявка", "бриф", "для-strateg"]) assert.ok(r.data.note.tags.includes(tag), tag);
-  assert.equal(r.data.note.kind, "question");
-  assert.match(r.data.note.text, /Новая зона/);
-  assert.match(r.data.note.text, /returns 2 → 0/);
-  assert.match(r.summary, /senior-dev.*strateg/);
-  assert.equal((await callGo("/api/team/senior-dev/brief")).data.brief, null, "бриф не записан");
+  assert.equal(r.data.brief.text, NEW);
+  assert.deepEqual(r.data.notified.sort(), ["site-lead", "strateg"]);
+  const b = await brief("senior-dev");
+  assert.equal(b.brief.text, NEW);
+  assert.equal(b.history[0].text, "Старый бриф.");
+  const got = (await notes()).filter((n) => n.tags?.includes("бриф"));
+  assert.equal(got.length, 2);
+  for (const n of got) {
+    assert.equal(n.kind, "note");
+    assert.ok(!n.tags.includes("заявка"));
+    assert.match(n.text, /returns 2 → 0/);
+    assert.match(n.text, /\+ Ты — Старший разработчик\. Новая зона\./);
+    assert.match(n.text, /− Старый бриф\./);
+  }
 });
 
-test("начальник → подчинённому: применяет ceo, а не сам начальник", async () => {
+test("начальник → подчинённому: применено сразу, уведомлён только ceo (себя не уведомляют)", async () => {
   const r = await propose("site-lead", { role_id: "other-dev", text: NEW, reason: "метрика" });
   assert.ok(r.ok, r.error);
-  assert.equal(r.data.applier, "strateg");
-  assert.ok(r.data.note.tags.includes("для-strateg"));
-  assert.equal(r.data.note.author, "Тимлид сайта");
+  assert.deepEqual(r.data.notified, ["strateg"]);
+  assert.equal((await brief("other-dev")).brief.text, NEW);
 });
 
-test("бриф ceo — отказ кодом; чужой бриф, пустое и длинное — отказ; повтор текста не плодит заметку", async () => {
-  const ceo = await propose("site-lead", { role_id: "strateg", text: NEW, reason: "x" });
-  assert.equal(ceo.code, "brief_propose_ceo");
-  assert.equal(
-    (await propose("senior-dev", { role_id: "other-dev", text: NEW, reason: "x" })).code,
-    "brief_propose_not_yours",
-  );
+test("отказы кодом: бриф ceo, чужой бриф, не подчинённый, пустое и длинное; бриф не пишется", async () => {
+  assert.equal((await propose("site-lead", { role_id: "strateg", text: NEW, reason: "x" })).code, "brief_propose_ceo");
+  for (const [from, to] of [
+    ["senior-dev", "other-dev"],
+    ["senior-dev", "site-lead"],
+    ["other-dev", "senior-dev"],
+  ])
+    assert.equal(
+      (await propose(from, { role_id: to, text: NEW, reason: "x" })).code,
+      "brief_propose_not_yours",
+      `${from}→${to}`,
+    );
   assert.equal(
     (await propose("senior-dev", { role_id: "senior-dev", text: " ", reason: "x" })).code,
     "brief_propose_text_required",
@@ -85,12 +103,18 @@ test("бриф ceo — отказ кодом; чужой бриф, пустое 
   });
   assert.equal(long.code, "brief_propose_text_long");
   assert.equal((await propose("senior-dev", { role_id: "nobody", text: NEW, reason: "x" })).ok, false);
-  const a = await propose("senior-dev", { role_id: "senior-dev", text: NEW, reason: "x" });
-  const b = await propose("senior-dev", { role_id: "senior-dev", text: NEW, reason: "x" });
-  assert.equal(a.data.note.id, b.data.note.id, "тот же ref — та же заметка");
+  for (const id of ["senior-dev", "other-dev", "site-lead", "strateg"]) assert.equal((await brief(id)).brief, null, id);
 });
 
-test("ceo и Тёма предлагать не должны: у них team_brief; текст, равный текущему, — отказ", async () => {
+test("воркер go сам не пускает чужого: роль не пишет бриф не подчинённому и начальнику", async () => {
+  const post = (id, actor) =>
+    callGo(`/api/team/${id}/brief`, { method: "POST", body: JSON.stringify({ text: NEW, actor_id: actor }) });
+  assert.equal((await post("other-dev", "senior-dev")).status, 403);
+  assert.equal((await post("site-lead", "senior-dev")).status, 403);
+  assert.equal((await post("senior-dev", "senior-dev")).status, 200);
+});
+
+test("ceo и Тёма пользуются team_brief; ceo правит свой бриф; текст, равный текущему, — отказ", async () => {
   assert.equal(
     (await propose("strateg", { role_id: "senior-dev", text: NEW, reason: "x" })).code,
     "brief_propose_use_team_brief",
@@ -99,17 +123,17 @@ test("ceo и Тёма предлагать не должны: у них team_bri
     (await propose("admin", { role_id: "senior-dev", text: NEW, reason: "x" })).code,
     "brief_propose_use_team_brief",
   );
-  await callGo("/api/team/senior-dev/brief", {
-    method: "POST",
-    body: JSON.stringify({ text: NEW, actor_id: "admin" }),
-  });
+  const own = await run("team_brief", as("strateg"), { id: "strateg", text: "Бриф ceo." });
+  assert.ok(own.ok, own.error);
+  assert.equal((await brief("strateg")).brief.text, "Бриф ceo.");
+  assert.ok((await propose("senior-dev", { role_id: "senior-dev", text: NEW, reason: "x" })).ok);
   assert.equal(
     (await propose("senior-dev", { role_id: "senior-dev", text: NEW, reason: "x" })).code,
     "brief_propose_same",
   );
 });
 
-test("команда в реестре: запись, не admin; role_brief и FORBIDDEN не тронуты", () => {
+test("команда в реестре: запись, не admin; team_brief — admin", () => {
   assert.equal(COMMANDS.find((c) => c.name === "brief_propose").scope, "write");
   assert.equal(COMMANDS.find((c) => c.name === "team_brief").scope, "admin");
 });

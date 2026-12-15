@@ -240,15 +240,15 @@ export async function briefHistory(env, id, limit = 10) {
   ).results;
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
-/** Кто правит бриф: Тёма и ceo (решение Тёмы 06.12.2026 — права ceo как у Тёмы; свой бриф ceo не правит); не владельцу и не людям. */
+/** Кто правит бриф: Тёма и ceo — любой роли, ceo и свой (решение Тёмы 15.12.2026); действующая роль — свой и прямого подчинённого; не владельцу и не людям. */
 export const mayEditBrief = (actor, target) =>
-  isFull(actor) &&
-  (actor.kind === "owner" || actor.id !== target?.id) &&
   !!target &&
   target.state !== "fired" &&
   target.kind !== "owner" &&
   target.kind !== "human" &&
-  !isService(target);
+  !isService(target) &&
+  (isFull(actor) ||
+    (actor?.state === "active" && !!actor.id && (actor.id === target.id || target.reports_to === actor.id)));
 /** Записать бриф роли целиком; прежний — в историю (последние BRIEF_HISTORY). Пустой текст снимает бриф. Права — mayEditBrief у вызывающего. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
@@ -1155,7 +1155,7 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json(refuse("team.role_not_found"), 404);
-  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правят Тёма и ceo, не себе (mayEditBrief)
+  // Бриф роли: POST /api/team/<id>/brief { text, actor_id } — текст целиком, пустой снимает; правят Тёма и ceo, роль — свой и подчинённого (mayEditBrief)
   if (action === "brief") {
     if (!mayEditBrief(actor, target))
       return json(

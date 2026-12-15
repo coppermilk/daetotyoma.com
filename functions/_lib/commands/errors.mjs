@@ -71,7 +71,6 @@ export const ERRORS = {
   brief_propose_no_brief: ({ role }) => t("errors.brief_propose_no_brief", { role }),
   brief_propose_ceo: ({ role }) => t("errors.brief_propose_ceo", { role }),
   brief_propose_not_yours: ({ role }) => t("errors.brief_propose_not_yours", { role }),
-  brief_propose_no_applier: ({ role }) => t("errors.brief_propose_no_applier", { role }),
   brief_propose_same: ({ role }) => t("errors.brief_propose_same", { role }),
   brief_id_required: () => t("errors.brief_id_required"),
   skills_id_required: () => t("errors.skills_id_required"),
