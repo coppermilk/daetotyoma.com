@@ -336,12 +336,15 @@ test("inLocale возвращает прежний язык: после отри
 // ---------- what is left to move ----------
 
 test("страницы админки из сборки: язык ставит src/lib/admin-build.ts — первым импортом, и только он", () => {
-  const pages = walk("src/pages/admin").filter((f) => f.endsWith(".astro"));
+  // every page of the build, and every file of the build that writes words (data.json.ts: what the feeds held)
+  const pages = walk("src/pages/admin").filter(
+    (f) => f.endsWith(".astro") || (f.endsWith(".ts") && read(f).includes("shared/phrases/admin.mjs")),
+  );
   assert.ok(pages.length >= 7, `страниц сборки: ${pages.length}`);
   for (const file of pages) {
-    const first = read(file).match(/^---\n\s*import\s+(?:\{[^}]*\}\s+from\s+)?'([^']+)'/);
+    const first = read(file).match(/^(?:---\n)?\s*import\s+(?:\{[^}]*\}\s+from\s+)?(["'])([^"']+)\1/);
     assert.ok(
-      first && first[1].endsWith("/lib/admin-build"),
+      first && first[2].endsWith("/lib/admin-build"),
       `${file}: первый импорт — admin-build (язык до отрисовки)`,
     );
     // a part a page loads later (part/[part].astro) is a fragment, without <html>

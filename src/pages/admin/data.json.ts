@@ -1,3 +1,4 @@
+import "../../lib/admin-build"; // first: the language of the build's admin pages and files
 import type { APIRoute } from "astro";
 import { loadTikTok, loadInstagram, loadPinterest, loadTelegram, type HistoryPoint } from "../../lib/feeds";
 import { fetchLongAll, fetchShorts, workerFeed, cachedYouTube, youtubeSource, youtubeUrl } from "../../lib/youtube";
@@ -11,7 +12,7 @@ import { rankShorts } from "../../lib/shorts";
 import { computeTruth } from "../../lib/truth";
 import projectsJson from "../../../data/projects.json";
 import { formatDate } from "../../lib/format";
-import { plural } from "../../../functions/_lib/html.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
 import { TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import { fmtNumber } from "../../../shared/i18n.mjs";
 
@@ -20,7 +21,6 @@ import { fmtNumber } from "../../../shared/i18n.mjs";
  * по каждой сети — что лежало в фиде, подписчики и суммарные просмотры из единого источника истины (truth), история точек
  * { d, n, v } из воркера, что попало в топ «Контента», и сам объект truth — те же цифры, что на страницах. Живое состояние фидов команды берут у воркера сами.
  */
-const n = (k: number, one: string, few: string, many: string) => `${fmtNumber(k)} ${plural(k, one, few, many)}`;
 const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
 const hist = (f: { history?: HistoryPoint[] } | null | undefined): HistoryPoint[] => (f?.history ?? []).slice(-730);
 
@@ -44,10 +44,10 @@ export const GET: APIRoute = async () => {
   const tgLinks = (tg?.posts ?? []).flatMap((p) => p.links ?? []); // ссылки постов канала: сколько всего и сколько не трекабельных
   const acc = ig?.account ?? null; // инсайты аккаунта Instagram за 30 дней (охват, просмотры профиля, клики по ссылке в био)
   // Первоисточник каждого фида — для цепочки «откуда берётся» в «Фидах» (у YouTube — какой из путей сработал в этой сборке)
-  const YT_SOURCE: Record<string, string> = {
-    worker: "YouTube Data API через воркер social (вход Тёмы)",
-    rss: "RSS канала YouTube (запасной путь)",
-    cache: "кэш data/youtube.json (запасной путь)",
+  const YT_SOURCE: Record<string, () => string> = {
+    worker: () => t("buildData.youtube.originWorker"),
+    rss: () => t("buildData.youtube.originRss"),
+    cache: () => t("buildData.youtube.originCache"),
   };
   const ytSrc = youtubeSource();
 
@@ -56,36 +56,42 @@ export const GET: APIRoute = async () => {
       id: "tiktok",
       name: "TikTok",
       at: tt?.fetched_at ?? null,
-      summary: tt ? n(tt.videos.length, "ролик", "ролика", "роликов") : null,
+      summary: tt ? t("buildData.tiktok.summary", { n: tt.videos.length }) : null,
       followers: truth.followers.by.tiktok ?? null,
       views_total: truth.views.by.tiktok ?? null,
       history: hist(tt),
-      origin: { name: "TikTok Display API (вход Тёмы в воркере social)", url: links.tiktok || null },
+      origin: { name: t("buildData.tiktok.origin"), url: links.tiktok || null },
     },
     {
       id: "youtube",
       name: "YouTube",
       at: ytFeed?.fetched_at ?? null,
       summary: ytKnown
-        ? `${n(ytShorts, "короткое", "коротких", "коротких")} и ${n(ytLong, "длинное видео", "длинных видео", "длинных видео")}`
+        ? t("buildData.youtube.summary", {
+            shorts: t("buildData.youtube.shorts", { n: ytShorts }),
+            long: t("buildData.youtube.long", { n: ytLong }),
+          })
         : null,
       followers: truth.followers.by.youtube ?? null,
       views_total: truth.views.by.youtube ?? null,
       history: hist(ytFeed),
-      origin: { name: ytSrc ? YT_SOURCE[ytSrc] : "данных нет", url: youtubeUrl || null },
+      origin: { name: ytSrc ? YT_SOURCE[ytSrc]() : t("buildData.youtube.originNone"), url: youtubeUrl || null },
     },
     {
       id: "instagram",
       name: "Instagram",
       at: ig?.fetched_at ?? null,
       summary: ig?.items.length
-        ? `${n(ig.items.length, "публикация", "публикации", "публикаций")}, из них ${n(igReels, "рилс", "рилса", "рилсов")}`
+        ? t("buildData.instagram.summary", {
+            items: t("buildData.instagram.items", { n: ig.items.length }),
+            reels: t("buildData.instagram.reels", { n: igReels }),
+          })
         : null,
       followers: truth.followers.by.instagram ?? null,
       views_total: truth.views.by.instagram ?? null,
       history: hist(ig),
       origin: {
-        name: "Instagram Graph API (вход Тёмы в воркере social)",
+        name: t("buildData.instagram.origin"),
         url: ig?.user?.username ? `https://www.instagram.com/${ig.user.username}/` : null,
       },
       insights: acc
@@ -102,7 +108,10 @@ export const GET: APIRoute = async () => {
       name: "Pinterest",
       at: pin?.fetched_at ?? null,
       summary: pin?.boards.length
-        ? `${n(pin.boards.length, "доска", "доски", "досок")}, ${n(pins, "пин", "пина", "пинов")}`
+        ? t("buildData.pinterest.summary", {
+            boards: t("buildData.pinterest.boards", { n: pin.boards.length }),
+            pins: t("buildData.pinterest.pins", { n: pins }),
+          })
         : null,
       followers: truth.followers.by.pinterest ?? null,
       views_total: truth.views.by.pinterest ?? null,
@@ -110,7 +119,7 @@ export const GET: APIRoute = async () => {
       monthly_views: pin?.user?.monthly_views ?? null, // показы профиля за 30 дней по данным Pinterest — другая величина, не просмотры роликов
       analytics: pin?.analytics ?? null,
       origin: {
-        name: "Pinterest API v5 (вход Тёмы в воркере social; показы за 30 дней — отдельная метрика, не просмотры роликов)",
+        name: t("buildData.pinterest.origin"),
         url: pin?.user?.username ? `https://www.pinterest.com/${pin.user.username}/` : null,
       },
     },
@@ -119,7 +128,10 @@ export const GET: APIRoute = async () => {
       name: "Telegram",
       at: tg?.fetched_at ?? null,
       summary: tg?.posts?.length
-        ? `${n(tg.posts.length, "последний пост", "последних поста", "последних постов")} в фиде, просмотров у последних 30: ${fmtNumber(tgViews)}`
+        ? t("buildData.telegram.summary", {
+            posts: t("buildData.telegram.posts", { n: tg.posts.length }),
+            views: fmtNumber(tgViews),
+          })
         : null,
       followers: truth.followers.by.telegram ?? null,
       views_total: null,
@@ -128,7 +140,7 @@ export const GET: APIRoute = async () => {
         ? { total: tgLinks.length, untracked: new Set(tgLinks.filter((l) => !l.short).map((l) => l.href)).size }
         : null,
       origin: {
-        name: "публичная страница канала t.me/s (без входа)",
+        name: t("buildData.telegram.origin"),
         url: TELEGRAM_CHANNEL ? `https://t.me/s/${TELEGRAM_CHANNEL}` : null,
       },
     },
@@ -143,87 +155,88 @@ export const GET: APIRoute = async () => {
   const outputs = [
     {
       id: "posts",
-      name: "Посты для постера",
+      name: t("buildData.posts.name"),
       path: "/admin/posts.json",
       page: "/admin/content/video/posts/",
-      made_from: "фиды сетей, склеенные в скетчи, плюс короткие ссылки (src/lib/announce.ts)",
-      for: "бот-постер в Telegram; команда posts_feed",
+      made_from: t("buildData.posts.madeFrom"),
+      for: t("buildData.posts.for"),
       count: feedPosts.posts.length,
-      unit: "готовых постов",
+      unit: t("buildData.posts.unit"),
       built_at: feedPosts.generated_at,
       auth: "password",
       note: null,
     },
     {
       id: "posts-open",
-      name: "Посты для юзербота",
+      name: t("buildData.posts-open.name"),
       path: "/posts.json",
       page: "/admin/content/video/posts/",
-      made_from: "тот же ответ, что /admin/posts.json",
-      for: "движок grid юзербота minion2: дописывает в пост сети, вышедшие позже",
+      made_from: t("buildData.posts-open.madeFrom"),
+      for: t("buildData.posts-open.for"),
       count: feedPosts.posts.length,
-      unit: "готовых постов",
+      unit: t("buildData.posts-open.unit"),
       built_at: feedPosts.generated_at,
       auth: "public",
       note: "noindex",
     },
     {
       id: "links",
-      name: "Короткие ссылки (бэкап)",
+      name: t("buildData.links.name"),
       path: "/admin/links.json",
-      made_from: "база сокращателя go на момент сборки",
-      for: "восстановление базы (POST /api/import); команда links_backup",
+      made_from: t("buildData.links.madeFrom"),
+      for: t("buildData.links.for"),
       count: shortLinks.length,
-      unit: "ссылок",
+      unit: t("buildData.links.unit"),
       built_at: at,
       auth: "password",
-      note: shortLinks.length ? null : "пусто: при сборке не было пароля сокращателя",
+      note: shortLinks.length ? null : t("buildData.links.empty"),
     },
     {
       id: "videos",
-      name: "Ролики",
+      name: t("buildData.videos.name"),
       path: "/admin/videos.json",
       alt: "/admin/videos.csv",
-      made_from: "фиды TikTok, YouTube и Instagram, склеенные в скетчи",
-      for: "Excel и скрипты; команда videos",
+      made_from: t("buildData.videos.madeFrom"),
+      for: t("buildData.videos.for"),
       count: rows.length,
-      unit: "скетчей",
+      unit: t("buildData.videos.unit"),
       built_at: at,
       auth: "password",
       note: null,
     },
     {
       id: "subtitles",
-      name: "Текст роликов",
+      name: t("buildData.subtitles.name"),
       path: "/admin/subtitles.json",
       alt: "/admin/subtitles/<id>.ru.vtt",
-      made_from:
-        "data/subtitles/ — расшифровки из папок FilmCraft (scripts/subtitles.mjs), подшитые к скетчам по id ролика",
-      for: "аналитика тем и слов; команды subtitles и video",
+      made_from: t("buildData.subtitles.madeFrom"),
+      for: t("buildData.subtitles.for"),
       count: subtitleEntries.filter((e) => e.subtitles).length,
-      unit: "роликов с текстом",
+      unit: t("buildData.subtitles.unit"),
       built_at: at,
       auth: "password",
-      note: subtitlesIndex.generated ? `индекс от ${subtitlesIndex.generated.slice(0, 10)}` : null,
+      note: subtitlesIndex.generated
+        ? t("buildData.subtitles.index", { day: subtitlesIndex.generated.slice(0, 10) })
+        : null,
     },
     {
       id: "data",
-      name: "Данные сборки",
+      name: t("buildData.data.name"),
       path: "/admin/data.json",
-      made_from: "фиды сетей, история подписчиков, этот список",
-      for: "команды overview, feeds, growth",
+      made_from: t("buildData.data.madeFrom"),
+      for: t("buildData.data.for"),
       count: nets.length,
-      unit: "сетей",
+      unit: t("buildData.data.unit"),
       built_at: at,
       auth: "password",
       note: null,
     },
     {
       id: "audience",
-      name: "Снимок TikTok Studio",
+      name: t("buildData.audience.name"),
       path: "/admin/audience.json",
-      made_from: "data/audience.json — руками из TikTok Studio",
-      for: "«Аудитория»; команда audience_snapshot",
+      made_from: t("buildData.audience.madeFrom"),
+      for: t("buildData.audience.for"),
       count: null,
       unit: null,
       built_at: at,
@@ -232,46 +245,48 @@ export const GET: APIRoute = async () => {
     },
     {
       id: "docs",
-      name: "Документы для MCP",
+      name: t("buildData.docs.name"),
       path: "/admin/docs.json",
-      made_from: "docs/*.md по списку RESOURCES реестра",
-      for: "ресурсы MCP (resources/read)",
+      made_from: t("buildData.docs.madeFrom"),
+      for: t("buildData.docs.for"),
       count: (RESOURCES as unknown[]).length,
-      unit: "документов",
+      unit: t("buildData.docs.unit"),
       built_at: at,
       auth: "password",
       note: null,
     },
     {
       id: "api",
-      name: "Оглавление команд",
+      name: t("buildData.api.name"),
       path: "/admin/api/",
-      made_from: "реестр команд functions/_lib/commands.mjs",
-      for: "ИИ-агенты без MCP: каждая команда чтения как JSON",
+      made_from: t("buildData.api.madeFrom"),
+      for: t("buildData.api.for"),
       count: readCommands,
-      unit: "команд",
+      unit: t("buildData.api.unit"),
       built_at: null,
       auth: "password",
       note: null,
     },
     {
       id: "truth",
-      name: "Источник истины",
+      name: t("buildData.truth.name"),
       path: "/truth.json",
-      made_from: "фиды сетей по формулам shared/metrics.mjs (src/lib/truth.ts), один расчёт за сборку",
-      for: "главная, «Коллаборации», llms.txt, медиакит, JSON-LD, админка; проверка truth-check после сборки",
+      made_from: t("buildData.truth.madeFrom"),
+      for: t("buildData.truth.for"),
       count: truth.sources.length,
-      unit: "сетей",
+      unit: t("buildData.truth.unit"),
       built_at: at,
       auth: "public",
-      note: truth.stale ? `снимок data/truth.json (stale), фиды на ${truth.as_of}` : `фиды на ${truth.as_of}`,
+      note: truth.stale
+        ? t("buildData.truth.stale", { at: truth.as_of })
+        : t("buildData.truth.fresh", { at: truth.as_of }),
     },
     {
       id: "media-kit",
-      name: "Медиакит",
+      name: t("buildData.media-kit.name"),
       path: "/media-kit.json",
-      made_from: "те же цифры, что в /truth.json",
-      for: "ИИ-агенты брендов, студий и кастингов",
+      made_from: t("buildData.media-kit.madeFrom"),
+      for: t("buildData.media-kit.for"),
       count: null,
       unit: null,
       built_at: at,
@@ -282,8 +297,8 @@ export const GET: APIRoute = async () => {
       id: "llms",
       name: "llms.txt",
       path: "/llms.txt",
-      made_from: "те же данные текстом: кто такой Тёма, цифры из /truth.json, страницы",
-      for: "ИИ-агенты и поисковые боты",
+      made_from: t("buildData.llms.madeFrom"),
+      for: t("buildData.llms.for"),
       count: null,
       unit: null,
       built_at: at,
@@ -292,12 +307,12 @@ export const GET: APIRoute = async () => {
     },
     {
       id: "sitemap",
-      name: "Карта сайта",
+      name: t("buildData.sitemap.name"),
       path: "/sitemap.xml",
-      made_from: "страницы сайта без админки и документации",
-      for: "поисковики",
+      made_from: t("buildData.sitemap.madeFrom"),
+      for: t("buildData.sitemap.for"),
       count: sitePages.length,
-      unit: "страниц",
+      unit: t("buildData.sitemap.unit"),
       built_at: at,
       auth: "public",
       note: null,

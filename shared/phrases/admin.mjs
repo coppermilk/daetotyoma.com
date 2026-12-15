@@ -14,6 +14,7 @@ import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
 import audience from "./ru/admin/audience.mjs";
 import board from "./ru/admin/board.mjs";
+import buildData from "./ru/admin/buildData.mjs";
 import channel from "./ru/admin/channel.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
@@ -76,6 +77,7 @@ export const ADMIN = {
     access,
     audience,
     board,
+    buildData,
     channel,
     client,
     clientAccess,
