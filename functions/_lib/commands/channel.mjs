@@ -315,4 +315,56 @@ export const commands = [
     },
     summary: (d) => t("registry.tgedit_edit.summary", { id: d.edit.id, post: d.edit.post }),
   },
+  {
+    name: "tg_pin",
+    scope: "write",
+    grant: "tg.pin",
+    schema: z.object({
+      post: z.int().describe(t("fields.tg_pin.post")),
+      state: z.enum(["on", "off"]).describe(t("fields.tg_pin.state")),
+      basis: z.string().describe(t("fields.tg_pin.basis")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "pin",
+          post: input.post,
+          state: input.state == null ? "" : String(input.state),
+          basis: input.basis == null ? "" : String(input.basis),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.edit ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_pin.summary", { id: d.edit.id, post: d.edit.post, state: d.edit.new }),
+  },
+  {
+    name: "tg_about",
+    scope: "write",
+    grant: "tg.about",
+    schema: z.object({
+      old: z.string().describe(t("fields.tg_about.old")),
+      new: z.string().describe(t("fields.tg_about.new")),
+      basis: z.string().describe(t("fields.tg_about.basis")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "about",
+          old: input.old == null ? "" : String(input.old),
+          new: input.new == null ? "" : String(input.new),
+          basis: input.basis == null ? "" : String(input.basis),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.edit ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_about.summary", { id: d.edit.id }),
+  },
 ];

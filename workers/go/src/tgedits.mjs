@@ -7,7 +7,7 @@
 // снимка канала, право — grant tgedit.edit в области all.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
-import { LINK_TO, LINK_TO_LIMIT } from "../../../shared/tgedit.mjs";
+import { LINK_TO, LINK_TO_LIMIT, ABOUT_LIMIT, PIN_STATES } from "../../../shared/tgedit.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
@@ -31,7 +31,9 @@ export const TG_EDITS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS tg_edits_post ON tg_edits (post, created_at)",
 ];
 /** Колонка, появившаяся позже таблицы (schema.mjs, LATE_COLUMNS): адрес, на который правка ставит ссылку (link_to), пусто — обычная правка текста. */
-export const TG_EDITS_EXTRA = ["link_to TEXT"];
+export const TG_EDITS_EXTRA = ["link_to TEXT", "action TEXT"];
+/** Действия, поставленные не правкой текста: закреп существующего поста (pin, new — on|off) и замена описания канала (about, post 0). У прежних строк action пуст — это edit. */
+export const OTHER_ACTIONS = ["pin", "about"];
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
@@ -172,16 +174,16 @@ export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}
 /** Кто правит: Тёма (admin) всегда; остальным нужен grant tgedit.edit — own для постов, вышедших по их «да» (tg_posts.by), all для любых
  *  (и для любого поста канала по номеру: у него нет автора-роли). Права по виду роли не дают ничего: без grant — отказ кодом с причиной
  *  и готовой заявкой (shared/grants.mjs, refusal). */
-async function tgEditDenied(env, by, scope) {
+async function tgEditDenied(env, by, scope, action = "tgedit.edit") {
   if (by === "admin") return null;
-  const verdict = await mayAct(env, by, "tgedit.edit", { scope });
+  const verdict = await mayAct(env, by, action, { scope });
   if (verdict.ok) return null;
   const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
   return {
     status: 403,
     ...refusal({
       role: role || { id: by },
-      action: "tgedit.edit",
+      action,
       scope,
       why: verdict.why,
       boss: role?.reports_to || null,
@@ -200,7 +202,9 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
     // ссылка на слова без замены текста: new не передан — слова остаются теми же
     next = String(input?.new ?? "") || (link ? old : "");
   const earlier = (
-    await env.DB.prepare("SELECT old, new, created_at FROM tg_edits WHERE post = ?1 ORDER BY created_at, id")
+    await env.DB.prepare(
+      "SELECT old, new, created_at FROM tg_edits WHERE post = ?1 AND action IS NULL ORDER BY created_at, id",
+    )
       .bind(post)
       .all()
   ).results;
@@ -212,14 +216,19 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
   for (const e of earlier) if (since === null || e.created_at > since) cells = apply(cells, e.old, e.new);
   const checked = checkEdit(cells, old, next, { anywhere, link });
   if (checked.error) return { status: 400, ...checked };
+  return insertEdit(env, { draft, post, old, next, basis: why.basis, by, now, link });
+}
+
+/** Записать строку в tg_edits под свободным id «секунды-self»: { status: 201, edit } или 409, если id заняты. action — pin/about; у правки текста пуст. */
+async function insertEdit(env, { draft, post, old, next, basis, by, now, link = "", action = null }) {
   const at = new Date(now).toISOString();
   const sec = Math.floor(now / 1000);
   for (let n = 0; n < 5; n++) {
     const id = `${sec}-self${n ? `-${n + 1}` : ""}`;
     const saved = await env.DB.prepare(
-      "INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at, link_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT (id) DO NOTHING RETURNING id",
+      "INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at, link_to, action) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (id) DO NOTHING RETURNING id",
     )
-      .bind(id, draft, post, old, next, why.basis, by, at, link || null)
+      .bind(id, draft, post, old, next, basis, by, at, link || null, action)
       .first();
     if (saved)
       return {
@@ -230,14 +239,72 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
           post,
           old,
           new: next,
-          basis: why.basis,
+          basis,
           by,
           at,
           ...(link ? { link_to: link } : {}),
+          ...(action ? { action } : {}),
         },
       };
   }
   return { status: 409, ...refuse("tgedits.id_taken") };
+}
+
+/** Закрепить существующий пост канала или снять закреп (задача №692): input.post — номер поста канала, input.state — on | off. Право — grant tg.pin (область all);
+ *  пост должен быть в снимке канала. Встаёт пакетом action=pin; движок minion2 применяет его один раз, откат — то же с противоположным state. */
+async function addPin(env, input, by, now, o) {
+  const denied = await tgEditDenied(env, by, "all", "tg.pin");
+  if (denied) return denied;
+  const why = checkBasis(input?.basis);
+  if (why.error) return { status: 400, ...why };
+  const post = Number(input?.post);
+  if (input?.post == null || input.post === "" || !Number.isInteger(post) || post <= 0)
+    return { status: 400, ...refuse("tgedits.channel_post_required") };
+  const state = String(input?.state ?? "");
+  if (!PIN_STATES.includes(state))
+    return { status: 400, ...refuse("tgedits.pin_state", { states: PIN_STATES.join(", ") }) };
+  const { channel, down } = await readChannel(o.fetchFn ?? fetch);
+  if (down) return { status: 502, ...down };
+  if (!(channel?.posts || []).some((p) => p?.id === post))
+    return { status: 404, ...refuse("tgedits.channel_post_missing", { post }) };
+  const earlier = await env.DB.prepare("SELECT COUNT(*) AS n FROM tg_edits WHERE post = ?1 AND action = 'pin'")
+    .bind(post)
+    .first();
+  if ((earlier?.n ?? 0) >= EDITS_PER_POST)
+    return { status: 429, ...refuse("tgedits.too_many_edits", { max: EDITS_PER_POST }) };
+  return insertEdit(env, {
+    draft: CHANNEL_DRAFT,
+    post,
+    old: "",
+    next: state,
+    basis: why.basis,
+    by,
+    now,
+    action: "pin",
+  });
+}
+
+/** Заменить описание канала целиком (задача №692): input.old — текущее описание точно (сверяет движок по живому описанию; в снимке канала описания нет), input.new — новое, до ABOUT_LIMIT знаков
+ *  обычным текстом (Telegram не принимает премиум-эмодзи в описании, поэтому правило канала про них здесь не действует). Право — grant tg.about (область all). Откат — пакет с old и new наоборот. */
+async function addAbout(env, input, by, now) {
+  const denied = await tgEditDenied(env, by, "all", "tg.about");
+  if (denied) return denied;
+  const why = checkBasis(input?.basis);
+  if (why.error) return { status: 400, ...why };
+  const old = String(input?.old ?? ""),
+    next = String(input?.new ?? "");
+  if (!old) return { status: 400, ...refuse("tgedits.about_old_required") };
+  if (!next) return { status: 400, ...refuse("tgedits.new_required") };
+  if (next.length > ABOUT_LIMIT) return { status: 400, ...refuse("tgedits.about_too_long", { max: ABOUT_LIMIT }) };
+  if (old.length > ABOUT_LIMIT) return { status: 400, ...refuse("tgedits.about_old_too_long", { max: ABOUT_LIMIT }) };
+  if (next === old) return { status: 400, ...refuse("tgedits.new_same") };
+  if (/<\/?tg-emoji|emoji-id=/.test(next)) return { status: 400, ...refuse("tgedits.about_markup") };
+  const earlier = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM tg_edits WHERE post = 0 AND action = 'about'",
+  ).first();
+  if ((earlier?.n ?? 0) >= EDITS_PER_POST)
+    return { status: 429, ...refuse("tgedits.too_many_edits", { max: EDITS_PER_POST }) };
+  return insertEdit(env, { draft: CHANNEL_DRAFT, post: 0, old, next, basis: why.basis, by, now, action: "about" });
 }
 
 /** Правка поста канала по номеру (задача №667): поста нет среди согласованных (пост Тёмы, чужой анонс), текст — из снимка канала воркера social.
@@ -273,6 +340,8 @@ async function addChannelEdit(env, input, by, now, o) {
  *  кодом; у отказа по правам (tgEditDenied) — ещё готовая заявка (request), как их собирает shared/grants.mjs. Без id — пост канала по номеру (addChannelEdit). */
 export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
+  if (input?.action === "pin") return addPin(env, input, by, now, o);
+  if (input?.action === "about") return addAbout(env, input, by, now);
   const draft = String(input?.id ?? "");
   if (!draft) return addChannelEdit(env, input, by, now, o);
   let row = await env.DB.prepare(
@@ -309,7 +378,24 @@ const rowOut = (r) => ({
   by: r.by,
   at: r.created_at,
   ...(r.link_to ? { link_to: r.link_to } : {}),
+  ...(r.action ? { action: r.action } : {}),
 });
+
+/** Правка пакета по строке tg_edits: pin и about — как их читает движок (у pin old нет), прежние строки — edit. */
+function feedItem(r) {
+  if (r.action === "pin") return { post: r.post, action: "pin", new: r.new };
+  if (r.action === "about") return { post: 0, action: "about", old: r.old, new: r.new };
+  return { post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) };
+}
+
+/** Строка «зачем» пакета: у закрепа и описания — своя фраза, у правки поста канала по номеру — своя, у правки своего анонса — своя. */
+function whyOf(r) {
+  const basis = oneLine(r.basis, 160);
+  if (r.action === "pin") return say("tgedits.why_pin", { post: r.post, basis });
+  if (r.action === "about") return say("tgedits.why_about", { basis });
+  if (r.draft_id === CHANNEL_DRAFT) return say("tgedits.why_channel", { post: r.post, basis });
+  return say("tgedits.why_own", { draft: r.draft_id, post: r.post, basis });
+}
 
 /** Пакеты для /tgedit.json: по пакету на правку, за последние FEED_DAYS дней (выполненное движок не повторит — apply_once). */
 export async function editsFeed(env, now = Date.now()) {
@@ -322,11 +408,8 @@ export async function editsFeed(env, now = Date.now()) {
   return rows.map((r) => ({
     id: r.id,
     author: r.by,
-    why:
-      r.draft_id === CHANNEL_DRAFT
-        ? say("tgedits.why_channel", { post: r.post, basis: oneLine(r.basis, 160) })
-        : say("tgedits.why_own", { draft: r.draft_id, post: r.post, basis: oneLine(r.basis, 160) }),
-    edits: [{ post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) }],
+    why: whyOf(r),
+    edits: [feedItem(r)],
   }));
 }
 
