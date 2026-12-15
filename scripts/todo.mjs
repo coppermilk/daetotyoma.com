@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Собирает docs/TODO.md из собранного сайта (dist/): все [скобки] и пустые фото-слоты по страницам.
+ * Builds docs/TODO.md from the built site (dist/): every [bracket] and empty photo slot, by page.
  *
  *   npm run build && npm run todo
  */

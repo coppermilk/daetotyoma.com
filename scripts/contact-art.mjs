@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Картинка для «Контактов» (конверт «Нажмите здесь…» и записка на скотче, нарисована Тёмой):
- *   scripts/lib/contact-art-source.webp (или .jpg/.png) → assets/photos/contact-art.webp      (вся композиция)
- *                                                           assets/photos/contact-envelope.webp (только конверт — ссылка на почту)
- *                                                           assets/photos/contact-note.webp     (только записка)
- * Прозрачный исходник берётся как есть; у исходника на белом фоне фон убирается заливкой от краёв (светлая бумага
- * записки не страдает). Граница конверта и записки и место, где скотч записки заходит на конверт, находятся сами.
- * Запуск: npm run contact-art (после замены исходника).
+ * Image for the contacts page (the "Нажмите здесь…" envelope and the taped note, drawn by Tyoma):
+ *   scripts/lib/contact-art-source.webp (or .jpg/.png) → assets/photos/contact-art.webp      (the whole composition)
+ *                                                         assets/photos/contact-envelope.webp (only the envelope — the mail link)
+ *                                                         assets/photos/contact-note.webp     (only the note)
+ * A transparent source is taken as is; a source on a white background has the background removed by a flood fill from
+ * the edges (the note's light paper is not harmed). The border between envelope and note and the place where the note's
+ * tape overlaps the envelope are found automatically.
+ * Run: npm run contact-art (after replacing the source).
  */
 import fs from "node:fs";
 import sharp from "sharp";
@@ -16,17 +17,17 @@ const SRC = ["webp", "jpg", "jpeg", "png"]
   .find((f) => fs.existsSync(f));
 if (!SRC) throw new Error("Нет исходника scripts/lib/contact-art-source.{webp,jpg,png}");
 const OUT = "assets/photos";
-const WHITE = 240; // светлее по всем каналам — кандидат в фон (для исходника на белом)
-const TAPE_MIN = 200; // в зоне наложения: скотч светлее этого, конверт темнее
+const WHITE = 240; // lighter in every channel — background candidate (for a source on white)
+const TAPE_MIN = 200; // in the overlap zone: tape is lighter than this, envelope darker
 
 const { data, info } = await sharp(SRC).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const { width: W, height: H } = info;
 const C = 4;
 const corner = [0, W - 1, (H - 1) * W, H * W - 1].every((i) => data[i * C + 3] < 20);
 
-let mask; // 0..255, непрозрачность
+let mask; // 0..255, opacity
 if (corner) {
-  // Исходник уже с прозрачным фоном — берём его альфу
+  // The source already has a transparent background — take its alpha
   mask = Buffer.alloc(W * H);
   for (let i = 0; i < W * H; i++) mask[i] = data[i * C + 3];
   console.log(`${SRC}: ${W}×${H}, прозрачный фон — берём как есть`);
@@ -49,7 +50,7 @@ if (corner) {
   }
   const hard = Buffer.alloc(W * H);
   for (let i = 0; i < W * H; i++) hard[i] = bg[i] ? 0 : 255;
-  // чуть размыть край маски, чтобы не было зубцов (toColourspace — чтобы остался один канал)
+  // blur the mask edge slightly to avoid jaggies (toColourspace so that one channel stays)
   mask = await sharp(hard, { raw: { width: W, height: H, channels: 1 } })
     .blur(0.6)
     .toColourspace("b-w")
@@ -58,7 +59,7 @@ if (corner) {
   console.log(`${SRC}: ${W}×${H}, белый фон убран`);
 }
 
-// Граница конверта и записки: самая «пустая» колонка в средней части; скотч записки — то, что в ней всё же есть
+// Border between envelope and note: the "emptiest" column in the middle part; the note's tape is whatever is still in it
 const col = new Array(W).fill(0);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x] > 20) col[x]++;
 let SPLIT_X = Math.floor(W * 0.5);
@@ -75,7 +76,7 @@ const TAPE = ys.length
   : null;
 console.log(`граница x=${SPLIT_X}${TAPE ? `, скотч y=${TAPE.y0}…${TAPE.y1}` : ", наложения нет"}`);
 
-// RGBA собираем сами: joinChannel в sharp плохо дружит с extract
+// Assemble RGBA ourselves: joinChannel in sharp does not get along with extract
 const withAlpha = (a) => {
   const rgba = Buffer.alloc(W * H * 4);
   for (let i = 0; i < W * H; i++) {
@@ -86,7 +87,7 @@ const withAlpha = (a) => {
   }
   return sharp(rgba, { raw: { width: W, height: H, channels: 4 } });
 };
-// Обрезать прозрачные поля по маске (с запасом 6px)
+// Trim transparent margins by the mask (6px of slack)
 const bbox = (a) => {
   let x0 = W,
     x1 = -1,
@@ -112,13 +113,13 @@ const save = async (a, name) => {
 
 await save(mask, "contact-art.webp");
 
-// Конверт: всё левее границы (кусочек скотча на его краю остаётся — так и в оригинале)
+// Envelope: everything left of the border (the bit of tape at its edge stays — as in the original)
 const envAlpha = Buffer.from(mask);
 for (let y = 0; y < H; y++) for (let x = SPLIT_X; x < W; x++) envAlpha[y * W + x] = 0;
 await save(envAlpha, "contact-envelope.webp");
 
-// Записка: всё правее границы плюс скотч; левее границы оставляем только светлые пиксели скотча,
-// край конверта под ним делаем прозрачным
+// Note: everything right of the border plus the tape; left of the border keep only the tape's light pixels,
+// make the envelope edge under it transparent
 const noteAlpha = Buffer.from(mask);
 for (let y = 0; y < H; y++)
   for (let x = 0; x < SPLIT_X; x++) {

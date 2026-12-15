@@ -1,4 +1,5 @@
-// Таблица правил docs/EVENTS.md строится из shared/event-rules.mjs: npm run events:doc переписывает блок между метками, тест сверяет.
+// The rules table of docs/EVENTS.md is built from shared/event-rules.mjs: npm run events:doc rewrites the block between
+// the markers, a test compares it.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EVENT_RULES } from "../shared/event-rules.mjs";

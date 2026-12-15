@@ -1,7 +1,8 @@
-// Вход Threads для автопостинга (№427, PR B): у Threads свой OAuth и свои токены, вход Meta от Instagram к нему не подходит.
-// Короткий токен (час) сразу меняется на долгий (60 дней); долгий продлевается ещё на 60 дней, пока не истёк и ему больше суток, —
-// продлевает каждая публикация и ночной запуск воркера. Ленту Threads воркер не читает: вход нужен только публикации.
-// Чистые функции: сеть — через fetchImpl, запись токена — через save (index.mjs кладёт его в KV THREADS_KEY).
+// Threads sign-in for autoposting: Threads has its own OAuth and tokens, the Meta sign-in from Instagram does not fit it.
+// A short token (an hour) is exchanged at once for a long one (60 days); the long one is extended for another 60 days
+// while it has not expired and is over a day old — every publication and the worker's nightly run extend it. The worker
+// does not read the Threads feed: the sign-in is needed only for publishing.
+// Pure functions: network via fetchImpl, saving the token via save (index.mjs puts it in KV THREADS_KEY).
 // A refusal is a code with parameters (shared/refusal.mjs): Refused; the phrase is in the catalog of refusals, area threads.
 import { Refused } from "../../../shared/refusal.mjs";
 
@@ -10,10 +11,10 @@ export const THREADS_SCOPES = ["threads_basic", "threads_content_publish"];
 export const THREADS_GRAPH = "https://graph.threads.net";
 const AUTHORIZE = "https://threads.net/oauth/authorize";
 const DAY = 86_400_000;
-const REFRESH_LEFT = 30 * DAY; // продлеваем, когда до конца меньше
-const REFRESH_AGE = DAY; // Threads продлевает только токен старше суток
+const REFRESH_LEFT = 30 * DAY; // extend when less than this is left
+const REFRESH_AGE = DAY; // Threads extends only a token older than a day
 
-/** Заведены ли в воркере ключи приложения Threads (оба): без них вход не начать. */
+/** Whether both Threads app keys are set in the worker: without them the sign-in cannot start. */
 export const threadsConfigured = (env) => !!(env.THREADS_APP_ID && env.THREADS_APP_SECRET);
 
 export function threadsAuthorizeUrl(env, redirect, state) {
@@ -42,8 +43,9 @@ async function ask(fetchImpl, step, url, init) {
 const expiry = (r, now) => now + (Number(r.expires_in) || 60 * 86_400) * 1000;
 
 /**
- * Код входа → долгий токен и аккаунт: { access_token, user_id, username, expires_at, obtained_at, updated_at }.
- * id аккаунта берём строкой из /me: в ответе обмена кода он числом длиннее, чем JSON держит без потери цифр.
+ * Sign-in code → long token and account: { access_token, user_id, username, expires_at, obtained_at, updated_at }.
+ * The account id is taken as a string from /me: in the code exchange response it is a number longer than JSON holds
+ * without losing digits.
  */
 export async function threadsExchange(env, redirect, code, { fetchImpl = fetch, now = Date.now() } = {}) {
   const short = await ask(fetchImpl, STEP.exchange, `${THREADS_GRAPH}/oauth/access_token`, {
@@ -80,8 +82,8 @@ export async function threadsExchange(env, redirect, code, { fetchImpl = fetch, 
 }
 
 /**
- * Токен, годный для запроса: продлённый, если пора. Истёк — отказ кодом (войти заново). Сбой продления не мешает работе,
- * пока токен жив: попробуем в следующий раз.
+ * A token fit for a request: extended if it is time. Expired — a coded refusal (sign in again). A failed extension does
+ * not stop the work while the token is alive: we try again next time.
  */
 export async function threadsRefreshIfNeeded(
   tokens,

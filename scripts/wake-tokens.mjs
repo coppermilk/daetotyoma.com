@@ -1,6 +1,7 @@
-// Проверка файла токенов запуска ролей перед загрузкой в Cloudflare: npm run wake:tokens [путь] (по умолчанию wake-tokens.json в корне).
-// Файл — JSON-объект {"id роли": "токен"}, образец — wake-tokens.example.json. Печатает по ролям только состояние (есть · странный · пусто ·
-// нет рутины), САМИ ТОКЕНЫ НЕ ПЕЧАТАЕТ. Код возврата 1 — файл не разобрался или есть ошибки; тогда загружать его не надо.
+// Checks the role run token file before uploading it to Cloudflare: npm run wake:tokens [path] (default: wake-tokens.json
+// in the root). The file is a JSON object {"role id": "token"}, sample — wake-tokens.example.json. Prints only the state
+// per role (present · odd · empty · no routine) and NEVER PRINTS THE TOKENS. Exit code 1 — the file did not parse or has
+// errors; then do not upload it.
 import fs from "node:fs";
 import { ROUTINES, FIRE_TOKEN_PREFIX, TOKENS_VAR, parseTokens } from "../shared/wake.mjs";
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
@@ -22,7 +23,7 @@ let data = {};
 try {
   data = JSON.parse(raw);
 } catch {
-  /* уже разобран выше */
+  /* already parsed above */
 }
 const state = (role) => {
   const v = data[role];
@@ -40,7 +41,7 @@ let ok = 0,
 for (const role of roles) {
   const st = state(role);
   if (st === "ок") ok++;
-  else if (!/^(пусто|пропущена|нет стартового)/.test(st)) problems++; // роль вне стартового списка — не ошибка: адрес мог быть задан в админке
+  else if (!/^(пусто|пропущена|нет стартового)/.test(st)) problems++; // a role outside the starting list is not an error: its address may be set in the admin
   if (Object.hasOwn(data, role) || st !== "пропущена") console.log(`${role.padEnd(18)} ${st}`);
 }
 for (const b of p.bad) {

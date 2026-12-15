@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-/** Playwright берём откуда есть: из проекта, из глобальных модулей (NODE_PATH) или через import. */
+/** Take Playwright from wherever it is: the project, the global modules (NODE_PATH) or via import. */
 export async function loadPlaywright() {
   for (const from of [import.meta.url, path.join(process.cwd(), "x.js")]) {
     try {

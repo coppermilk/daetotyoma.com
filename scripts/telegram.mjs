@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Выгрузка постов публичного Telegram-канала через веб-версию t.me/s/<канал> (без ключей и входа).
+ * Export of the public Telegram channel's posts via the web version t.me/s/<channel> (no keys or sign-in).
  *
- *   npm run telegram                 все посты → data/telegram.json и docs/TELEGRAM.md (сводка по месяцам, события помечены)
- *   npm run telegram -- --photos     ещё и фото постов → .telegram/photos/<id>-<n>.jpg (папка в .gitignore)
- *   npm run telegram -- --limit 100  не глубже 100 постов
+ *   npm run telegram                 all posts → data/telegram.json and docs/TELEGRAM.md (summary by month, events marked)
+ *   npm run telegram -- --photos     also the posts' photos → .telegram/photos/<id>-<n>.jpg (folder in .gitignore)
+ *   npm run telegram -- --limit 100  no deeper than 100 posts
  *
- * Канал берётся из data/links.json (поле telegram). Веб-версия отдаёт по ~20 постов на страницу, старые
- * запрашиваются адресом ?before=<id самого раннего поста на странице>, скрипт идёт назад до первого поста.
- * Нужен доступ к t.me (для фото ещё к cdn*.telesco.pe). В облачной сессии Claude запускать с NODE_USE_ENV_PROXY=1.
+ * The channel comes from data/links.json (the telegram field). The web version gives ~20 posts per page, older ones are
+ * requested with ?before=<id of the earliest post on the page>, the script walks back to the first post.
+ * Needs access to t.me (for photos also cdn*.telesco.pe). In a Claude cloud session run with NODE_USE_ENV_PROXY=1.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -29,7 +29,7 @@ const wantPhotos = args.includes("--photos");
 const limit = Number(args[args.indexOf("--limit") + 1]) || Infinity;
 const BASE = process.env.TELEGRAM_BASE || "https://t.me";
 
-// Разбор страницы — общий с воркером social (workers/social/src/lib.mjs), чтобы правило жило в одном месте
+// Page parsing is shared with the social worker (workers/social/src/lib.mjs) so that the rule lives in one place
 export function parsePage(html) {
   const { posts, more } = parseTelegramPage(html, channel);
   return { posts, more };
@@ -86,7 +86,7 @@ if (wantPhotos) {
   console.log(`Фото скачано: ${n} → .telegram/photos/`);
 }
 
-// Сводка: по месяцам, посты про события помечены
+// Summary: by month, posts about events marked
 const EVENT =
   /показ|премьер|фест|косплей|конвент|встреч|хеллоуин|хэллоуин|выступ|кинотеатр|кинозал|билет|сцен|ярмарк|вечеринк|афиш|мероприят|comic ?con|фестивал/i;
 const MONTHS = [

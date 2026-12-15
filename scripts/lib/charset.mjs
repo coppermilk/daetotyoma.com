@@ -1,10 +1,14 @@
-// Кодировка ответов сайта (docs/DEPLOY.md, «Кодировка ответов»). Pages отдаёт файл из dist со своим типом: text/* — с
-// charset=utf-8, а application/json, application/xml, manifest+json, image/svg+xml и JS — без него, и телефон читает кириллицу как
-// latin-1 («Ð¡Ð°Ð¹Ñ‚»). Заголовок из Response эндпоинта Astro в статическую сборку не попадает, поэтому правило одно — блоки
-// «/*.<расширение>» в public/_headers на каждый текстовый тип ниже. Этот модуль — его единственное описание: проверка сборки
-// (scripts/charset-check.mjs), проверка живьём (scripts/charset-live.mjs) и локальный сервер (scripts/lib/server.mjs).
+// Charset of the site's responses (docs/DEPLOY.md, «Кодировка ответов»). Pages serves a file from dist with its own type:
+// text/* with charset=utf-8, but application/json, application/xml, manifest+json, image/svg+xml and JS without it, and a
+// phone reads Cyrillic as latin-1 ("Ð¡Ð°Ð¹Ñ‚"). A header from an Astro endpoint's Response does not reach the static
+// build, so there is one rule — "/*.<extension>" blocks in public/_headers for each text type below. This module is its
+// only description: the build check (scripts/charset-check.mjs), the live check (scripts/charset-live.mjs) and the local
+// server (scripts/lib/server.mjs).
 
-/** Текстовые расширения → тип без параметров. У каждого — блок «/*.<ext>» в public/_headers с «Content-Type: <тип>; charset=utf-8». */
+/**
+ * Text extensions → type without parameters. Each has a "/*.<ext>" block in public/_headers with
+ * "Content-Type: <type>; charset=utf-8".
+ */
 export const TEXT_TYPES = {
   json: "application/json",
   webmanifest: "application/manifest+json",
@@ -19,9 +23,9 @@ export const TEXT_TYPES = {
   vtt: "text/vtt",
   srt: "text/plain",
 };
-/** HTML правилом по расширению не накрыть (страницы живут по адресам «/папка/»); Pages отдаёт его как text/html; charset=utf-8 сам. */
+/** HTML cannot be covered by an extension rule (pages live at "/folder/" addresses); Pages serves it as text/html; charset=utf-8 itself. */
 export const HTML_TYPE = "text/html; charset=utf-8";
-/** Двоичные файлы: кодировки у них нет. Расширения нет ни здесь, ни в TEXT_TYPES — сборка падает, пока его не впишут. */
+/** Binary files: they have no charset. An extension in neither this list nor TEXT_TYPES fails the build until it is added. */
 export const BINARY = new Set([
   "png",
   "jpg",
@@ -40,14 +44,17 @@ export const BINARY = new Set([
   "m4a",
   "pdf",
 ]);
-/** Служебные файлы Pages в корне dist: их не отдают, их читает сам Pages. */
+/** Pages service files in the dist root: they are not served, Pages reads them itself. */
 export const PAGES_CONFIG = new Set(["_headers", "_redirects", "_routes.json", "_worker.js"]);
 
 export const UTF8 = "; charset=utf-8";
 export const contentTypeOf = (ext) => (ext === "html" ? HTML_TYPE : TEXT_TYPES[ext] ? TEXT_TYPES[ext] + UTF8 : null);
 export const extOf = (p) => (p.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
 
-/** public/_headers → [{ pattern, headers: [[имя в нижнем регистре, значение]] }] в формате Cloudflare Pages: путь с начала строки, заголовки с отступом. */
+/**
+ * public/_headers → [{ pattern, headers: [[lowercase name, value]] }] in the Cloudflare Pages format: the path from the
+ * start of the line, headers indented.
+ */
 export function parseHeaders(text) {
   const rules = [];
   for (const line of text.split(/\r?\n/)) {
@@ -62,7 +69,7 @@ export function parseHeaders(text) {
   return rules;
 }
 
-/** Шаблон пути как у Pages: «*» — любой хвост (и в середине, и в конце), «:имя» — один сегмент пути; остальное — буквально. */
+/** Path pattern as in Pages: "*" is any tail (in the middle or at the end), ":name" is one path segment; the rest is literal. */
 export function patternRe(pattern) {
   const src = pattern
     .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
@@ -71,17 +78,17 @@ export function patternRe(pattern) {
   return new RegExp(`^${src}$`);
 }
 
-/** Значения заголовка name для пути: по всем подошедшим правилам по порядку (Pages второе значение дописывает через запятую). */
+/** Values of header name for a path: over all matching rules in order (Pages appends a second value after a comma). */
 export function headerValues(rules, urlPath, name) {
   return rules
     .filter((r) => patternRe(r.pattern).test(urlPath))
     .flatMap((r) => r.headers.filter(([n]) => n === name).map(([, v]) => v));
 }
 
-/** Текст похож на UTF-8, прочитанный как latin-1: «Ð»/«Ñ»/«Ã» и следом символ U+0080–U+00BF (второй байт UTF-8). */
+/** The text looks like UTF-8 read as latin-1: "Ð"/"Ñ"/"Ã" followed by a character U+0080–U+00BF (a second UTF-8 byte). */
 export const MOJIBAKE = /[ÃÐÑ][\u0080-¿]/;
 
-/** Тело как UTF-8: { text } или { error } (битые байты или кракозябры внутри файла). */
+/** The body as UTF-8: { text } or { error } (broken bytes or mojibake inside the file). */
 export function decodeUtf8(bytes) {
   let text;
   try {
