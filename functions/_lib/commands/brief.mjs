@@ -2,6 +2,8 @@
 // A command carries two texts: `brief` — one or two sentences for the list, and `description` — the full prompt with the rules,
 // the response fields and the examples. In short mode tools/list shows `brief`; the full text is one call away (command
 // tool_help, resource docs://tools/<name>). Who gets the short list is decided here and nowhere else.
+import { DEFAULT_LOCALE } from "../../../shared/i18n.mjs";
+import { inLocale, t } from "../../../shared/phrases/admin.mjs";
 
 /**
  * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is everyone. Changing the list is a PR.
@@ -45,11 +47,10 @@ export const toolDocUri = (name) => `docs://tools/${name}`;
 
 /** Full description of a command as a document: what the short list leaves out. */
 export const toolDoc = (c) =>
-  `# ${c.name} — ${c.title}\n\n${c.description}\n\n## Схема входа\n\n\`\`\`json\n${JSON.stringify(c.input, null, 2)}\n\`\`\`\n`;
+  `# ${c.name} — ${c.title}\n\n${c.description}\n\n## ${t("registry.brief.schema")}\n\n\`\`\`json\n${JSON.stringify(c.input, null, 2)}\n\`\`\`\n`;
 
-/** Added to the server instructions for a caller in short mode. */
-export const BRIEF_HINT =
-  "Описания инструментов в списке — короткие. Полное описание с правилами, полями ответа и примерами — инструмент tool_help (name — имя инструмента) или ресурс docs://tools/<имя>: прочтите его перед первым вызовом незнакомого инструмента записи и после отказа.";
+/** Added to the server instructions for a caller in short mode: words for MCP only, read once in its default language. */
+export const BRIEF_HINT = inLocale(DEFAULT_LOCALE, () => t("registry.brief.hint", { lt: "<", gt: ">" }));
 
 /** Added to a failed call in short mode: where the rules of this tool are. */
-export const briefPointer = (name) => `Полное описание инструмента с правилами: tool_help, name=${name}.`;
+export const briefPointer = (name) => t("registry.brief.pointer", { name });
