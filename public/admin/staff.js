@@ -5,6 +5,8 @@
 // начальник, владелец наверху): здесь только отправка на те же адреса, что у форм (/hire, /team/<id>/<update|pause|…>), с ответом JSON.
 (() => {
   "use strict";
+  // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const root = document.getElementById("og");
   if (!root) return;
   document.documentElement.classList.add("js");
@@ -54,7 +56,7 @@
       /* не JSON — ниже ошибка по коду */
     }
     if (!res.ok || !data || data.ok === false)
-      throw new Error((data && data.error) || `Не получилось (код ${res.status})`);
+      throw new Error((data && data.error) || phrase("clientStaff.failed", { status: res.status }));
     return data;
   }
   const nameOf = (id) => root.querySelector(`.og-node[data-id="${CSS.escape(id)}"] .og-name`)?.textContent || id;
@@ -79,7 +81,7 @@
               undo();
             },
           },
-          "Отменить",
+          phrase("clientStaff.undo"),
         ),
       );
     toastEl.hidden = false;
@@ -104,11 +106,11 @@
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const next = doc.getElementById("og");
-      if (!next) throw new Error("нет графа в ответе");
+      if (!next) throw new Error("no graph in the answer");
       root.innerHTML = next.innerHTML;
       last = Date.now();
     } catch {
-      if (!quiet) toast("Граф не обновить — перезагрузи страницу.", null, true);
+      if (!quiet) toast(phrase("clientStaff.refreshFailed"), null, true);
     }
   }
 
@@ -123,7 +125,7 @@
     opener?.focus?.({ preventScroll: true });
     opener = null;
   }
-  function openModal(content, { lock = false, label = "Окно" } = {}) {
+  function openModal(content, { lock = false, label = phrase("clientStaff.window") } = {}) {
     if (!opener && document.activeElement instanceof HTMLElement) opener = document.activeElement;
     const box = h(
       "div",
@@ -132,7 +134,12 @@
         ? null
         : h(
             "button",
-            { class: "og-modal-x", type: "button", "aria-label": "Закрыть", onclick: () => closeModal() },
+            {
+              class: "og-modal-x",
+              type: "button",
+              "aria-label": phrase("clientStaff.close"),
+              onclick: () => closeModal(),
+            },
             "×",
           ),
       // .kb-modal — правая панель с overflow:hidden (PR #75): отступы и прокрутку даёт только обёртка .kb-mb, как в board.js
@@ -152,7 +159,7 @@
 
   function adopt(panel) {
     panel.removeAttribute("id");
-    openModal(panel, { label: panel.querySelector(".og-ph")?.textContent || "Карточка роли" });
+    openModal(panel, { label: panel.querySelector(".og-ph")?.textContent || phrase("clientStaff.roleCard") });
   }
   // Карточка роли, найм или карточка отдела — та же серверная разметка (#og-panel страницы ?view=staff&role=…, &add=…, &deptcard=… или &deptnew=1), в окне
   async function showFrom(href) {
@@ -161,10 +168,10 @@
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const panel = doc.getElementById("og-panel");
-      if (!panel) throw new Error("нет карточки в ответе");
+      if (!panel) throw new Error(phrase("clientStaff.noCard"));
       adopt(document.importNode(panel, true));
     } catch (err) {
-      toast(`Не открыть: ${err.message}`, null, true);
+      toast(phrase("clientStaff.openFailed", { error: err.message }), null, true);
     }
   }
   document.addEventListener("click", (e) => {
@@ -197,9 +204,9 @@
     const role = data.role || {};
     const copy = (el, btn) => {
       const done = () => {
-        btn.textContent = "скопировано";
+        btn.textContent = phrase("clientStaff.copied");
         setTimeout(() => {
-          btn.textContent = "скопировать";
+          btn.textContent = phrase("clientStaff.copy");
         }, 1500);
       };
       const sel = () => {
@@ -215,51 +222,47 @@
     const tokenEl = h("pre", { class: "og-tok" }, data.token);
     const promptEl = h("pre", { class: "og-tok" }, data.prompt || "");
     const copyBtn = (el) =>
-      h("button", { class: "kb-btn", type: "button", onclick: (e) => copy(el, e.currentTarget) }, "скопировать");
+      h(
+        "button",
+        { class: "kb-btn", type: "button", onclick: (e) => copy(el, e.currentTarget) },
+        phrase("clientStaff.copy"),
+      );
     openModal(
       h(
         "div",
         { class: "og-panel" },
-        h("h2", { class: "og-ph" }, `Роль «${role.name}»: ключ`),
+        h("h2", { class: "og-ph" }, phrase("clientStaff.keyTitle", { name: role.name })),
         h(
           "p",
           { class: "muted" },
-          "id роли: ",
+          phrase("clientStaff.keyRoleId"),
           h("span", { class: "og-id" }, role.id),
-          " — по нему её находят на доске и в тегах «для-…».",
+          phrase("clientStaff.keyRoleIdHint"),
         ),
-        h(
-          "p",
-          { class: "muted" },
-          "Ключ показывается один раз — больше его никто не увидит, в базе только хэш. Потерян — «новый ключ» в карточке роли.",
-        ),
+        h("p", { class: "muted" }, phrase("clientStaff.keyOnce")),
         tokenEl,
         copyBtn(tokenEl),
-        h("h3", null, "Куда его положить"),
+        h("h3", null, phrase("clientStaff.keyWhere")),
         h(
           "ol",
           { class: "muted" },
-          h(
-            "li",
-            null,
-            "Создать запланированную задачу для этой роли (cron — её расписание); зона, метрика и расписание словами — в брифе роли в её карточке.",
-          ),
-          h(
-            "li",
-            null,
-            "В окружении задачи — секрет для хоста daetotyoma.com: заголовок Authorization, Bearer, значение — ключ выше.",
-          ),
-          h("li", null, "Промпт задачи — ниже, можно как есть."),
+          h("li", null, phrase("clientStaff.keyStepRoutine")),
+          h("li", null, phrase("clientStaff.keyStepSecret")),
+          h("li", null, phrase("clientStaff.keyStepPrompt")),
         ),
         promptEl,
         copyBtn(promptEl),
         h(
           "div",
           { class: "kb-mbtns" },
-          h("button", { class: "kb-save", type: "button", onclick: () => closeModal(true) }, "Сохранил, закрыть"),
+          h(
+            "button",
+            { class: "kb-save", type: "button", onclick: () => closeModal(true) },
+            phrase("clientStaff.keySaved"),
+          ),
         ),
       ),
-      { lock: true, label: "Ключ роли" },
+      { lock: true, label: phrase("clientStaff.keyLabel") },
     );
   }
 
@@ -280,7 +283,7 @@
     const b = f.querySelector('button[type="submit"]');
     if (b) {
       b.dataset.was = b.textContent;
-      b.textContent = "Да, точно";
+      b.textContent = phrase("clientStaff.sure");
     }
     f.append(h("p", { class: "og-sure" }, f.dataset.confirm));
     sureText.set(
@@ -303,7 +306,10 @@
         return;
       }
       closeModal(true);
-      toast(data.summary || (data.role ? `«${data.role.name}»: готово` : "Готово"));
+      toast(
+        data.summary ||
+          (data.role ? phrase("clientStaff.roleDone", { name: data.role.name }) : phrase("clientStaff.done")),
+      );
       refresh();
     } catch (e) {
       resetSure(f);
@@ -347,8 +353,8 @@
       await send(`${base}/team/${encodeURIComponent(id)}/update`, form({ reports_to: boss }));
       toast(
         quiet
-          ? `«${nameOf(id)}» вернулась к «${nameOf(boss)}»`
-          : `«${nameOf(id)}» теперь подчиняется «${nameOf(boss)}»`,
+          ? phrase("clientStaff.movedBack", { role: nameOf(id), boss: nameOf(boss) })
+          : phrase("clientStaff.movedTo", { role: nameOf(id), boss: nameOf(boss) }),
         quiet || !prev ? null : () => move(id, prev, true),
       );
     } catch (e) {

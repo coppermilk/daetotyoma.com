@@ -19,10 +19,12 @@ import channel from "./ru/admin/channel.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
+import clientBoard from "./ru/admin/clientBoard.mjs";
 import clientDocs from "./ru/admin/clientDocs.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
+import clientStaff from "./ru/admin/clientStaff.mjs";
 import clientVideos from "./ru/admin/clientVideos.mjs";
 import commands from "./ru/admin/commands.mjs";
 import commandsPage from "./ru/admin/commandsPage.mjs";
@@ -85,10 +87,12 @@ export const ADMIN = {
     client,
     clientAccess,
     clientAutopost,
+    clientBoard,
     clientDocs,
     clientLimit,
     clientMore,
     clientPlan,
+    clientStaff,
     clientVideos,
     commands,
     commandsPage,
