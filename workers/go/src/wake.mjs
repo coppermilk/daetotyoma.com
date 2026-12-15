@@ -27,6 +27,7 @@ import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
 import { stopNow, postStopTask } from "./limit.mjs";
+import { urgentWindowMin } from "../../../shared/event-rules.mjs";
 import { agentActions, agentRunUrl, githubToken, AGENT_RUN } from "../../../shared/agent-registry.mjs";
 import {
   ROLE_ID_RE,
@@ -607,15 +608,21 @@ async function wakeRole(env, role, evs, o) {
   if (!due.length) return { role, state: "held", detail: refuse("wake.held_until_next", { count: hold.length }) };
   const held = hold.length ? await store.heldSince(role, heldFrom) : heldRows; // с только что положенным в копилку
   const nos = await store.taskNos(held.map((x) => x.note_id));
-  const kept = held.map((x) => ({
-    role,
-    event: x.event,
-    note: x.note_id,
-    ...(nos.get(x.note_id) ? { no: nos.get(x.note_id) } : {}),
-    at: x.at,
-    from: null,
-    urgent: false,
-  }));
+  // Срочное событие в копилке остаётся срочным, пока не вышло окно его правила: иначе после сброса стопа или потолка оно теряет
+  // urgent и fresh, упирается в тихие часы и паузу и уходит утром (14.12: ролик 17:00 UTC → запуск 06:00 UTC)
+  const kept = held.map((x) => {
+    const urgent = now - x.at < urgentWindowMin(x.event) * 60_000;
+    return {
+      role,
+      event: x.event,
+      note: x.note_id,
+      ...(nos.get(x.note_id) ? { no: nos.get(x.note_id) } : {}),
+      at: x.at,
+      from: null,
+      urgent,
+      ...(urgent ? { fresh: true } : {}),
+    };
+  });
   // свежие события важнее строк копилки (у них есть from и urgent); «отложено» без адреса не нужно, когда есть сами события
   const fresh = due.map((e) => ({ ...e, at: e.at ?? now }));
   let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}|${e.key ?? ""}`, e])).values()];
@@ -660,13 +667,13 @@ async function wakeRole(env, role, evs, o) {
   // Свежий ролик (events.mjs, №597): срочный сигнал по событию, а не по циклу — пауза между запусками, «сигнал не взят», «роль на связи»
   // и потолки роли и общий в час/сутки его не глушат (иначе пост снова ждал бы час); потолок платформы, стоп по лимиту и dedup
   // за liveDedupMs остаются: от них сайт не защитить, а повторы режет потолок самого правила (event_log).
-  const urgentNow = due.some((e) => e.fresh),
+  const urgentNow = all.some((e) => e.fresh),
     quick = live || afterRun || urgentNow;
   // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
   // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
   if (stop && (!manual || entry.kind === "actions")) return defer("launch_stop");
   if (!manual) {
-    if (!open && !due.some((e) => e.urgent) && quietNow(env, now)) return defer("quiet_hours");
+    if (!open && !all.some((e) => e.urgent) && quietNow(env, now)) return defer("quiet_hours");
     if (!quick && last && now - last < pause) return defer("cooldown");
     const seen = r.last_seen_at ? Date.parse(r.last_seen_at) : 0;
     if (!quick && last && seen < last && now - last < POLICY.pickupMs) return defer("not_picked_up");
