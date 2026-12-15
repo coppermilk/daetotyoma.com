@@ -15,6 +15,8 @@ import { RESOURCES, roleSkillsOf } from "./resources.mjs";
 import { problem, workerError, workerFailed, workerRefused, ERRORS } from "./errors.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
+import { EVENT_RULES } from "../../../shared/event-rules.mjs";
 
 /** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
 export const COMMANDS = [];
@@ -487,6 +489,32 @@ async function eventThread(ctx, id) {
 }
 
 /** start: catchup + треды событий будильника + компактная очередь; бриф и скиллы — только при смене хеша (№376). */
+/** Роли, которых будит новый черновик Тёмы (правило tg-draft-new): им start показывает строку про черновики. */
+const DRAFT_WATCHERS = EVENT_RULES.find((r) => r.id === "tg-draft-new")?.wake ?? [];
+
+/** Черновики Тёмы для start (№645): «черновиков Тёмы: N, новых: M» — N сообщений в последнем файле @draft_tg, M из них ещё не стали постом
+ *  (их msg_id нет в draft.msg_id у постов post_drafts: ждущих и решённых). Файла с NAS нет или воркер не ответил — «нет данных: …», без чисел. */
+export async function draftsDigest(ctx) {
+  const last = await lastDrafts(ctx);
+  if (last.failed)
+    return {
+      total: null,
+      new: null,
+      line: last.failed.code === "tg_drafts_missing" ? t("start.draftsNoFile") : t("start.draftsNoInbox"),
+    };
+  const model = (await ctx.callGo("/api/tg-posts")).data;
+  if (!model || model.error) return { total: null, new: null, line: t("start.draftsNoPosts") };
+  const used = new Set([...(model.drafts || []), ...(model.decided || [])].map((p) => p.draft?.msg_id).filter(Boolean));
+  const fresh = last.messages.filter((m) => !used.has(m.msg_id)).length;
+  return {
+    total: last.messages.length,
+    new: fresh,
+    generated_at: last.generated_at,
+    received_at: last.received_at,
+    line: t("start.draftsLine", { total: last.messages.length, fresh }),
+  };
+}
+
 export async function startRun(ctx, input = {}) {
   const no = roleOk(ctx);
   if (no) return no;
@@ -505,6 +533,7 @@ export async function startRun(ctx, input = {}) {
   const ids = [];
   for (const e of [...(d.events?.items || [])].reverse()) if (e.id && !ids.includes(e.id)) ids.push(e.id);
   const threads = await Promise.all(ids.slice(0, START_LIMITS.threads).map((id) => eventThread(ctx, id)));
+  const drafts = DRAFT_WATCHERS.includes(ctx.role.id) ? await draftsDigest(ctx) : null;
   const short = (t) =>
     [`№${t.no}`, t.title ? `«${clip(t.title.replace(/^[^·]*·\s*/, ""), 60)}»` : "", t.from ? `от ${t.from}` : ""]
       .filter(Boolean)
@@ -526,6 +555,7 @@ export async function startRun(ctx, input = {}) {
     memo: d.memo ? d.memo.text : null,
     ...(d.grants?.length ? { grants: d.grants } : {}),
     counts: d.counts,
+    ...(drafts ? { drafts } : {}),
     queue: (d.queue?.items || []).map(queueLine).join("; "),
     ...(d.queue?.more ? { queue_more: d.queue.more } : {}),
     ...(d.review?.items?.length ? { review: d.review.items.map(short) } : {}),
