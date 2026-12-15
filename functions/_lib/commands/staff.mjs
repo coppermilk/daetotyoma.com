@@ -1,13 +1,16 @@
 // Команды реестра — штат: найм, отделы, состояние и карточка роли, конкуренты, скиллы, будильник. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { isFull } from "../../../shared/org.mjs";
+import { isFull, isService } from "../../../shared/org.mjs";
 import { wakeRows } from "../wake.mjs";
 import { agentForRole, modelAllowed } from "../../../shared/agent-registry.mjs";
 import { COMPETITORS_NOTE } from "../competitors.mjs";
-import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk } from "./core.mjs";
+import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
+
+/** Предложение правки брифа лежит в заметке доски (до 4000 знаков на заметку): текст брифа и основание делят этот запас. */
+export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
 
 export const commands = [
   {
@@ -354,6 +357,80 @@ export const commands = [
     },
     summary: (d) =>
       `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
+  },
+  {
+    // Предложение правки брифа: роль свой бриф не пишет (его правят Тёма и ceo, team_brief), она кладёт готовый текст заметкой тому,
+    // кто может применить. Работник задач вышестоящим не ставит (mayAssign в воркере go) — поэтому заметка-вопрос с тегами
+    // «заявка» и «для-<id>», как любой зов роли, которой задач не ставят. Принимает ближайший начальник цели с правом team_brief (ceo).
+    name: "brief_propose",
+    scope: "write",
+    ui: { caller: "agent" },
+    schema: z.object({
+      role_id: z.string().describe(t("fields.brief_propose.role_id")),
+      text: z.string().describe(t("fields.brief_propose.text")),
+      reason: z.string().describe(t("fields.brief_propose.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx);
+      if (no) return no;
+      if (isFull(ctx.role)) return problem("brief_propose_use_team_brief");
+      const id = lower(input.role_id) || ctx.role.id;
+      const body = text(input.text);
+      const reason = text(input.reason);
+      if (!body) return problem("brief_propose_text_required");
+      if ([...body].length > BRIEF_PROPOSE.textMax)
+        return problem("brief_propose_text_long", { max: BRIEF_PROPOSE.textMax, got: [...body].length });
+      if (!reason) return problem("brief_propose_reason_required");
+      if ([...reason].length > BRIEF_PROPOSE.reasonMax)
+        return problem("brief_propose_reason_long", { max: BRIEF_PROPOSE.reasonMax, got: [...reason].length });
+      const target = await ctx.callGo(`/api/team/${encodeURIComponent(id)}`);
+      if (!target.data?.role) return workerError("go", target);
+      const role = target.data.role;
+      if (["owner", "human"].includes(role.kind) || isService(role) || role.state === "fired")
+        return problem("brief_propose_no_brief", { role: role.name });
+      if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
+      if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
+        return problem("brief_propose_not_yours", { role: role.name });
+      // кто применит: ближайший начальник цели с правом на бриф (ceo); предложивший начальник сам применить не может
+      let applier = role.reports_to;
+      for (let step = 0; step < 5 && applier; step++) {
+        const r = await ctx.callGo(`/api/team/${encodeURIComponent(applier)}`);
+        const up = r.data?.role;
+        if (!up) return workerError("go", r);
+        if (isFull(up) && up.kind !== "owner") break;
+        applier = up.kind === "owner" ? null : up.reports_to;
+      }
+      if (!applier) return problem("brief_propose_no_applier", { role: role.name });
+      const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
+      if (cur.data?.brief?.text === body) return problem("brief_propose_same", { role: role.name });
+      const note = await ctx.callGo("/api/board", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+        body: JSON.stringify({
+          board: "admin",
+          kind: "question",
+          tags: [
+            t("registry.brief_propose.tagRequest"),
+            t("registry.brief_propose.tagFor", { id: applier }),
+            t("registry.brief_propose.tagBrief"),
+          ],
+          ref: `brief_propose:${id}:${await linkCode(body)}`,
+          text: t("registry.brief_propose.note", {
+            from: ctx.role.name,
+            role: role.id,
+            reason,
+            chars: [...body].length,
+            body,
+          }),
+          ...actorBody(ctx),
+          ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+        }),
+      });
+      return note.data?.note
+        ? ok({ ...note.data, role: role.id, applier, code: note.status })
+        : workerError("go", note);
+    },
+    summary: (d) => t("registry.brief_propose.summary", { role: d.role, applier: d.applier }),
   },
   {
     name: "team_skills",
