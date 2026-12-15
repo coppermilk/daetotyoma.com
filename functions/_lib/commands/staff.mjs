@@ -12,6 +12,44 @@ import { t } from "../../../shared/phrases/admin.mjs";
 /** Предложение правки брифа лежит в заметке доски (до 4000 знаков на заметку): текст брифа и основание делят этот запас. */
 export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
 
+/** Кого уведомить о правке брифа: начальник цели и ближайший ceo над ней (без повторов; Тёма читает историю брифа сам). */
+async function briefWatchers(ctx, role) {
+  const found = [];
+  let up = role.reports_to;
+  for (let step = 0; step < 5 && up; step++) {
+    const r = (await ctx.callGo(`/api/team/${encodeURIComponent(up)}`)).data?.role;
+    if (!r || r.kind === "owner" || r.kind === "human") break;
+    if (!found.includes(r.id) && (step === 0 || r.kind === "ceo")) found.push(r.id);
+    if (r.kind === "ceo") break;
+    up = r.reports_to;
+  }
+  return found;
+}
+
+/** Дифф брифа кратко: сколько знаков и какие строки убраны и добавлены (до 6 каждых, по 160 знаков). */
+export function briefDiff(before, after) {
+  const lines = (s) =>
+    s
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+  const cut = (l) => ([...l].length > 160 ? `${[...l].slice(0, 160).join("")}…` : l);
+  const old = lines(before);
+  const now = lines(after);
+  const gone = old.filter((l) => !now.includes(l));
+  const added = now.filter((l) => !old.includes(l));
+  const part = (sign, rows) =>
+    rows
+      .slice(0, 6)
+      .map((l) => `${sign} ${cut(l)}`)
+      .concat(rows.length > 6 ? [`${sign} ${t("registry.brief_propose.diffMore", { n: rows.length - 6 })}`] : []);
+  return [
+    t("registry.brief_propose.diffHead", { from: [...before].length, to: [...after].length }),
+    ...part("−", gone),
+    ...part("+", added),
+  ].join("\n");
+}
+
 export const commands = [
   {
     name: "team_hire",
@@ -245,7 +283,11 @@ export const commands = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return workerError("go", r);
-      return ok({ role: id, brief: r.data.brief, ...(isFull(ctx.role) ? { history: r.data.history || [] } : {}) });
+      return ok({
+        role: id,
+        brief: r.data.brief,
+        ...(isFull(ctx.role) || id === ctx.role.id ? { history: r.data.history || [] } : {}),
+      });
     },
     summary: (d) =>
       d.brief?.text
@@ -359,9 +401,9 @@ export const commands = [
       `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
   },
   {
-    // Предложение правки брифа: роль свой бриф не пишет (его правят Тёма и ceo, team_brief), она кладёт готовый текст заметкой тому,
-    // кто может применить. Работник задач вышестоящим не ставит (mayAssign в воркере go) — поэтому заметка-вопрос с тегами
-    // «заявка» и «для-<id>», как любой зов роли, которой задач не ставят. Принимает ближайший начальник цели с правом team_brief (ceo).
+    // Правка брифа без ожидания (решение Тёмы 15.12.2026): роль пишет свой бриф и бриф прямого подчинённого сама (воркер go проверяет
+    // то же правило — mayEditBrief), прежняя версия уходит в историю. Начальнику цели и ceo — заметка-уведомление (kind=note, без тега
+    // «заявка»): кто, что изменилось, основание. Бриф ceo правит он сам через team_brief.
     name: "brief_propose",
     scope: "write",
     ui: { caller: "agent" },
@@ -391,46 +433,48 @@ export const commands = [
       if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
       if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
         return problem("brief_propose_not_yours", { role: role.name });
-      // кто применит: ближайший начальник цели с правом на бриф (ceo); предложивший начальник сам применить не может
-      let applier = role.reports_to;
-      for (let step = 0; step < 5 && applier; step++) {
-        const r = await ctx.callGo(`/api/team/${encodeURIComponent(applier)}`);
-        const up = r.data?.role;
-        if (!up) return workerError("go", r);
-        if (isFull(up) && up.kind !== "owner") break;
-        applier = up.kind === "owner" ? null : up.reports_to;
-      }
-      if (!applier) return problem("brief_propose_no_applier", { role: role.name });
       const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
-      if (cur.data?.brief?.text === body) return problem("brief_propose_same", { role: role.name });
-      const note = await ctx.callGo("/api/board", {
+      if (!cur.ok) return workerError("go", cur);
+      const before = cur.data?.brief?.text ?? "";
+      if (before === body) return problem("brief_propose_same", { role: role.name });
+      const saved = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
-        body: JSON.stringify({
-          board: "admin",
-          kind: "question",
-          tags: [
-            t("registry.brief_propose.tagRequest"),
-            t("registry.brief_propose.tagFor", { id: applier }),
-            t("registry.brief_propose.tagBrief"),
-          ],
-          ref: `brief_propose:${id}:${await linkCode(body)}`,
-          text: t("registry.brief_propose.note", {
-            from: ctx.role.name,
-            role: role.id,
-            reason,
-            chars: [...body].length,
-            body,
-          }),
-          ...actorBody(ctx),
-          ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: body, ...actorBody(ctx) }),
       });
-      return note.data?.note
-        ? ok({ ...note.data, role: role.id, applier, code: note.status })
-        : workerError("go", note);
+      if (!saved.data?.role || !saved.data?.brief) return workerError("go", saved);
+      const notified = [];
+      for (const to of await briefWatchers(ctx, role)) {
+        if (to === ctx.role.id) continue;
+        const note = await ctx.callGo("/api/board", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+          body: JSON.stringify({
+            board: "admin",
+            kind: "note",
+            tags: [t("registry.brief_propose.tagBrief"), t("registry.brief_propose.tagFor", { id: to })],
+            ref: `brief_applied:${id}:${to}:${await linkCode(body)}`,
+            text: t("registry.brief_propose.applied", {
+              to,
+              from: ctx.role.name,
+              role: role.id,
+              reason,
+              diff: briefDiff(before, body),
+            }),
+            ...actorBody(ctx),
+            ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+          }),
+        });
+        if (note.data?.note) notified.push(to);
+      }
+      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200 });
     },
-    summary: (d) => t("registry.brief_propose.summary", { role: d.role, applier: d.applier }),
+    summary: (d) =>
+      t("registry.brief_propose.summary", {
+        role: d.role,
+        chars: [...d.brief.text].length,
+        notified: d.notified.length ? d.notified.join(", ") : "—",
+      }),
   },
   {
     name: "team_skills",

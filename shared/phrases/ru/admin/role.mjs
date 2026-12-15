@@ -66,7 +66,7 @@ export default {
   nextRun: "Что роль увидит в следующем запуске",
   briefFailed: "Бриф не получен",
   brief: "Бриф роли",
-  briefEditor: "правит только Тёма",
+  briefEditor: "правят Тёма, ceo, сама роль и её начальник",
   briefChars: "{chars} знаков · {by}, {at}",
   noBrief: "брифа пока нет",
   briefLabel: "бриф",
