@@ -12,6 +12,8 @@
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
 import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import client from "./ru/admin/client.mjs";
+import clientBoard from "./ru/admin/clientBoard.mjs";
+import clientStaff from "./ru/admin/clientStaff.mjs";
 import nav from "./ru/admin/nav.mjs";
 import shell from "./ru/admin/shell.mjs";
 
@@ -20,6 +22,8 @@ import shell from "./ru/admin/shell.mjs";
 export const ADMIN = {
   ru: {
     client,
+    clientBoard,
+    clientStaff,
     nav,
     shell,
   },

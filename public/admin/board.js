@@ -5,6 +5,8 @@
 // доски с сервера. Перетаскивание в колонку — цепочка допустимых переходов (например, из «Бэклога» в «Сделано» — через ревью и приёмку).
 (() => {
   "use strict";
+  // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const root = document.getElementById("kb");
   if (!root) return;
   document.documentElement.classList.add("js");
@@ -150,9 +152,14 @@
   // Теги чипами: ввод + Enter, пробел или запятая закрывают тег, Backspace в пустом поле убирает последний; частые теги доски — подсказкой
   function tagInput({ max = 8, suggest = [] }) {
     const tags = [];
-    const input = h("input", { class: "kb-taginp", maxlength: "30", placeholder: "тег и Enter", "aria-label": "Теги" });
+    const input = h("input", {
+      class: "kb-taginp",
+      maxlength: "30",
+      placeholder: phrase("clientBoard.tagPlaceholder"),
+      "aria-label": phrase("clientBoard.tags"),
+    });
     const box = h("div", { class: "kb-tagbox" }, input);
-    const sug = h("div", { class: "kb-chips kb-sug", role: "group", "aria-label": "Частые теги" });
+    const sug = h("div", { class: "kb-chips kb-sug", role: "group", "aria-label": phrase("clientBoard.tagsFrequent") });
     const tagEl = (t) =>
       h(
         "span",
@@ -162,7 +169,7 @@
           "button",
           {
             type: "button",
-            "aria-label": `Убрать тег ${t}`,
+            "aria-label": phrase("clientBoard.tagRemove", { tag: t }),
             onclick: () => {
               tags.splice(tags.indexOf(t), 1);
               render();
@@ -254,7 +261,7 @@
       /* не JSON — ниже ошибка по коду */
     }
     if (!res.ok || !data || data.ok === false)
-      throw new Error((data && data.error) || `Не получилось (код ${res.status})`);
+      throw new Error((data && data.error) || phrase("clientBoard.failed", { status: res.status }));
     return data;
   }
 
@@ -291,7 +298,7 @@
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const next = doc.getElementById("kb");
-      if (!next) throw new Error("нет доски в ответе");
+      if (!next) throw new Error("no board in the answer");
       root.innerHTML = next.innerHTML;
       const tab = doc.querySelector(".kb-arch-btn");
       const mine = document.querySelector(".kb-arch-btn");
@@ -299,7 +306,7 @@
       last = Date.now();
       if (focusId) document.getElementById(`t${focusId}`)?.focus({ preventScroll: true });
     } catch {
-      toast("Доску не обновить — перезагрузи страницу.", null, true);
+      toast(phrase("clientBoard.refreshFailed"), null, true);
     }
   }
 
@@ -324,7 +331,7 @@
               undo();
             },
           },
-          "Отменить",
+          phrase("clientBoard.undo"),
         ),
       );
     toastEl.hidden = false;
@@ -428,7 +435,7 @@
     if (!task || !col || task.column === col.id) return Promise.resolve();
     const steps = route(task.status, col.drop);
     if (!steps) {
-      toast(`Так нельзя: из «${colName(task.column)}» в «${col.name}» по правилам не перевести.`, null, true);
+      toast(phrase("clientBoard.moveForbidden", { from: colName(task.column), to: col.name }), null, true);
       return Promise.resolve();
     }
     if (!quiet) showHere(task.id, col.id);
@@ -461,7 +468,11 @@
       })),
       (n) => {
         if (cfg.prio[n].level === task.level) return;
-        quickPlan(task, { level: cfg.prio[n].level }, `${lbl(task)}: приоритет P${n} · ${cfg.prio[n].label}`);
+        quickPlan(
+          task,
+          { level: cfg.prio[n].level },
+          phrase("clientBoard.priorityChanged", { task: lbl(task), priority: `P${n} · ${cfg.prio[n].label}` }),
+        );
       },
     );
   }
@@ -477,17 +488,21 @@
       })),
       (id) => {
         if (id === task.assignee) return;
-        quickPlan(task, { assignee: id }, `${lbl(task)}: кому — ${roles.get(id)?.name || id}`);
+        quickPlan(
+          task,
+          { assignee: id },
+          phrase("clientBoard.assigneeChanged", { task: lbl(task), name: roles.get(id)?.name || id }),
+        );
       },
     );
   }
   function archiveTask(task, reason) {
     go(async () => {
       await send(urls.archive(task.id), form({ reason }));
-      toast(`${lbl(task)} в архиве (${reason})`, () =>
+      toast(phrase("clientBoard.archived", { task: lbl(task), reason }), () =>
         go(async () => {
           await send(urls.unarchive(task.id));
-          toast(`${lbl(task)} вернулась на доску`);
+          toast(phrase("clientBoard.unarchived", { task: lbl(task) }));
         }, task.id),
       );
     });
@@ -495,7 +510,12 @@
   function pickArchive(task, anchor) {
     openMenu(
       anchor,
-      (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })),
+      (cfg.reasons || []).map((r) => ({
+        label: phrase("clientBoard.archiveReason", { reason: r }),
+        color: "#8b949e",
+        on: false,
+        value: r,
+      })),
       (r) => archiveTask(task, r),
     );
   }
@@ -577,7 +597,7 @@
           class: "tc",
           style: `--dc:${r.color || "#8b949e"}`,
           href: `/admin/team/staff/${encodeURIComponent(k.v)}/`,
-          title: `@${k.v} · карточка роли в «Штате»`,
+          title: phrase("clientBoard.roleCardTitle", { id: k.v }),
         },
         av(r),
         h("span", { class: "tc-n" }, r.name || k.v),
@@ -677,21 +697,21 @@
     const kinds = cfg.replyKinds || ["note", "report", "question"],
       names = cfg.kindNames || {};
     const list = h("ol", { class: "kb-replies", "aria-live": "polite" });
-    const count = h("span", null, d.replies ? `· ответов ${d.replies}` : "");
+    const count = h("span", null, d.replies ? phrase("clientBoard.repliesCount", { count: d.replies }) : "");
     const text = h("textarea", {
       rows: "3",
       maxlength: "4000",
-      placeholder: "Ответ в тред: решение, уточнение, вопрос; «@» — позвать роль",
-      "aria-label": "Ответ в тред",
+      placeholder: phrase("clientBoard.replyPlaceholder"),
+      "aria-label": phrase("clientBoard.replyLabel"),
     });
     window.tyomaMention?.attach(text, () => cfg.mentions || []);
     const kind = chipPick({
-      label: "Вид ответа",
+      label: phrase("clientBoard.replyKind"),
       cls: "kb-kinds",
       value: kinds[0],
       options: kinds.map((k) => ({ value: k, text: names[k] || k })),
     });
-    const btn = h("button", { class: "kb-save", type: "button" }, "Ответить");
+    const btn = h("button", { class: "kb-save", type: "button" }, phrase("clientBoard.replySend"));
     const note = h("p", { class: "kb-err", role: "alert" });
     const showAll = h("button", { class: "linkbtn kb-showall", type: "button", hidden: true });
     let all = [],
@@ -727,8 +747,8 @@
                 { href: n.task_no ? urls.task(n.task_no) : urls.thread(n.id) },
                 n.task_no ? `№${n.task_no}` : `#${n.id}`,
               )
-            : h("a", { href: `${threadUrl}#r${n.id}` }, "ответ"),
-          ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? " (человек)" : ""} · ${when(n.created_at)}`,
+            : h("a", { href: `${threadUrl}#r${n.id}` }, phrase("clientBoard.replyLink")),
+          ` · ${names[n.kind] || n.kind} · ${n.author || "—"}${n.human ? ` ${phrase("clientBoard.human")}` : ""} · ${when(n.created_at)}`,
         ),
         body,
         long
@@ -739,10 +759,10 @@
                 type: "button",
                 onclick: (e) => {
                   const open = body.classList.toggle("clamp");
-                  e.currentTarget.textContent = open ? "показать полностью" : "свернуть";
+                  e.currentTarget.textContent = open ? phrase("clientBoard.showFull") : phrase("clientBoard.collapse");
                 },
               },
-              "показать полностью",
+              phrase("clientBoard.showFull"),
             )
           : null,
       );
@@ -751,8 +771,12 @@
       const items = expanded || all.length <= PREVIEW ? all : all.slice(-PREVIEW);
       list.replaceChildren(...items.map(item));
       showAll.hidden = all.length <= PREVIEW;
-      showAll.textContent = expanded ? "Показать только последние" : `Показать все ${all.length}`;
-      count.textContent = all.length ? `· ответов ${all.length}` : "· ответов пока нет";
+      showAll.textContent = expanded
+        ? phrase("clientBoard.showLatest")
+        : phrase("clientBoard.showAll", { count: all.length });
+      count.textContent = all.length
+        ? phrase("clientBoard.repliesCount", { count: all.length })
+        : phrase("clientBoard.repliesNone");
       if (focusId) list.querySelector(`#kb-r${focusId}`)?.scrollIntoView?.({ block: "nearest" });
     }
     showAll.addEventListener("click", () => {
@@ -769,14 +793,14 @@
         all = Array.isArray(data?.replies) ? data.replies : [];
         paint(focusId);
       } catch {
-        count.textContent = "· ответы не загрузились — открой тред";
+        count.textContent = phrase("clientBoard.repliesFailed");
       }
     }
     btn.addEventListener("click", async () => {
       note.textContent = "";
       const t = text.value.trim();
       if (t.length < 3) {
-        note.textContent = "Ответ — от трёх символов.";
+        note.textContent = phrase("clientBoard.replyShort");
         text.focus();
         return;
       }
@@ -784,11 +808,11 @@
       try {
         const r = await send(urls.reply(id), form({ text: t, kind: kind.value }));
         text.value = "";
-        toast(`Ответ записан в тред ${threadName}`);
+        toast(phrase("clientBoard.replySaved", { thread: threadName }));
         await load(r.id);
         refresh(d.id); // число ответов на карточке; окно и набранное в нём остаются
       } catch (ex) {
-        note.textContent = ex.message || "Не записалось";
+        note.textContent = ex.message || phrase("clientBoard.replyFailed");
       } finally {
         btn.disabled = false;
       }
@@ -796,13 +820,13 @@
     load();
     const sec = h(
       "section",
-      { class: "kb-thread", "aria-label": `Тред ${threadName}` },
+      { class: "kb-thread", "aria-label": phrase("clientBoard.threadOf", { thread: threadName }) },
       h(
         "h3",
         null,
-        id === d.id ? "Тред" : `Тред ${threadName}`,
+        id === d.id ? phrase("clientBoard.thread") : phrase("clientBoard.threadOf", { thread: threadName }),
         count,
-        h("a", { href: threadUrl }, "открыть страницей"),
+        h("a", { href: threadUrl }, phrase("clientBoard.threadPage")),
       ),
       list,
       showAll,
@@ -818,11 +842,11 @@
   // под раскрывашкой — правка плана. Закрывается крестиком, Esc и щелчком по затемнению; всегда открывается сверху.
   let opener = null;
   const NOW_LABELS = cfg.stepLabels || {
-    doing: "В процесс",
-    done: "На ревью",
-    approved: "Принять",
-    rejected: "Вернуть",
-    open: "В бэклог",
+    doing: phrase("clientBoard.stepDoing"),
+    done: phrase("clientBoard.stepDone"),
+    approved: phrase("clientBoard.stepApproved"),
+    rejected: phrase("clientBoard.stepRejected"),
+    open: phrase("clientBoard.stepOpen"),
   }; // один словарь с сервером (board.mjs → STEP_LABELS)
   const NOW_MAIN = { open: "done", doing: "done", done: "approved", rejected: "open", approved: "open" };
   function closeEditor() {
@@ -887,13 +911,13 @@
     };
 
     const fTitle = isNew
-      ? h("input", { maxlength: "140", minlength: "3", placeholder: "Одно действие: что нужно сделать" })
+      ? h("input", { maxlength: "140", minlength: "3", placeholder: phrase("clientBoard.titlePlaceholder") })
       : null;
     const fDetails = isNew
-      ? h("textarea", { rows: "3", maxlength: "3800", placeholder: "Зачем, метрика, как проверить (необязательно)" })
+      ? h("textarea", { rows: "3", maxlength: "3800", placeholder: phrase("clientBoard.detailsPlaceholder") })
       : null;
     if (fDetails) window.tyomaMention?.attach(fDetails, () => cfg.mentions || []);
-    const fExpect = h("input", { maxlength: "300", placeholder: "Что увидит тот, кто проверяет" });
+    const fExpect = h("input", { maxlength: "300", placeholder: phrase("clientBoard.expectPlaceholder") });
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;
     // Кому — чипы агентов по отделам: цвет и буква роли те же, что на карточках доски
@@ -904,7 +928,12 @@
       byDept.get(k).push(r);
     }
     const whoOptions = [
-      ...(!known ? [{ group: "не в штате" }, { value: d.assignee, text: `${d.assignee} (нет в штате)` }] : []),
+      ...(!known
+        ? [
+            { group: phrase("clientBoard.notOnStaff") },
+            { value: d.assignee, text: phrase("clientBoard.notOnStaffWho", { id: d.assignee }) },
+          ]
+        : []),
       ...[...byDept].flatMap(([dept, list]) =>
         [
           dept ? { group: dept } : null,
@@ -919,7 +948,7 @@
       ),
     ];
     const fWho = chipPick({
-      label: "Кому",
+      label: phrase("clientBoard.who"),
       options: whoOptions,
       value: patch.assignee ?? d.assignee,
       onchange: () => {
@@ -934,12 +963,12 @@
     }));
     const baseLevel = d.level || (isNew ? "" : cfg.prio[d.priority].level);
     const fPrio = chipPick({
-      label: "Приоритет",
+      label: phrase("clientBoard.priority"),
       value: patch.level ?? baseLevel,
-      options: [...(isNew ? [{ value: "", text: "по умолчанию" }] : []), ...levels],
+      options: [...(isNew ? [{ value: "", text: phrase("clientBoard.priorityDefault") }] : []), ...levels],
     });
     const fCol = chipPick({
-      label: "Колонка",
+      label: phrase("clientBoard.column"),
       value: d.column,
       options: cols.map((c) => ({ value: c.id, text: c.name })),
     });
@@ -958,17 +987,29 @@
         .join("."); // один формат даты админки: 08.12.2026
     const daysFrom = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
     const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today);
-    const fDue = h("input", { type: "date", class: "kb-date", "aria-label": "Своя дата срока" });
+    const fDue = h("input", { type: "date", class: "kb-date", "aria-label": phrase("clientBoard.dueOwnDate") });
     fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
     const dueChips = () => {
       const from = dueFrom(),
         later = from !== today;
       const names = later
-        ? ["в день начала", "через день", "через 3 дня", "через неделю", "через 2 недели"]
-        : ["сегодня", "завтра", "через 3 дня", "через неделю", "через 2 недели"];
+        ? [
+            phrase("clientBoard.dueAtStart"),
+            phrase("clientBoard.dueDayAfter"),
+            phrase("clientBoard.due3Days"),
+            phrase("clientBoard.dueWeek"),
+            phrase("clientBoard.due2Weeks"),
+          ]
+        : [
+            phrase("clientBoard.dueToday"),
+            phrase("clientBoard.dueTomorrow"),
+            phrase("clientBoard.due3Days"),
+            phrase("clientBoard.dueWeek"),
+            phrase("clientBoard.due2Weeks"),
+          ];
       const options = DUE_STEPS.map((n, i) => ({ value: shiftDay(from, n), text: names[i] })).filter((o) => o.value);
       return chipPick({
-        label: "Срок проверки",
+        label: phrase("clientBoard.due"),
         toggle: true,
         value: fDue.value,
         options,
@@ -999,10 +1040,10 @@
     // «Что создаём»: задача — кому-то и со сроком; заметка, идея и вопрос — без плана (их принимает та же команда board_post)
     const fKind = isNew
       ? chipPick({
-          label: "Что создаём",
+          label: phrase("clientBoard.kind"),
           value: "task",
           options: [
-            { value: "task", text: "задача" },
+            { value: "task", text: phrase("clientBoard.kindTask") },
             ...(cfg.replyKinds || ["note", "idea", "question"])
               .filter((k) => k !== "report")
               .map((k) => ({ value: k, text: cfg.kindNames?.[k] || k })),
@@ -1012,12 +1053,12 @@
       : null;
     // Структура: тип, родитель (эпик → задачи) и связи; подсказка — номера и названия задач, которые сейчас на доске
     const fType = chipPick({
-      label: "Тип",
+      label: phrase("clientBoard.type"),
       value: d.type || "",
       options: cfg.types || [
-        { value: "", text: "задача" },
-        { value: "epic", text: "эпик" },
-        { value: "defect", text: "дефект" },
+        { value: "", text: phrase("clientBoard.typeTask") },
+        { value: "epic", text: phrase("clientBoard.typeEpic") },
+        { value: "defect", text: phrase("clientBoard.typeDefect") },
       ],
     });
     const known_tasks = [...root.querySelectorAll(".kb-card[data-task]")]
@@ -1035,16 +1076,21 @@
       { id: "kb-tasks" },
       known_tasks.map((t) => h("option", { value: String(t.no) }, `№${t.no} ${t.title}`)),
     );
-    const fParent = h("input", { inputmode: "numeric", maxlength: "9", list: "kb-tasks", placeholder: "номер эпика" });
+    const fParent = h("input", {
+      inputmode: "numeric",
+      maxlength: "9",
+      list: "kb-tasks",
+      placeholder: phrase("clientBoard.parentPlaceholder"),
+    });
     fParent.value = d.parent_no ? String(d.parent_no) : "";
     const fRelated = h("input", { maxlength: "120", list: "kb-tasks", placeholder: "310, 338" });
     fRelated.value = (d.related || []).join(", ");
-    const fMetric = h("input", { maxlength: "160", placeholder: "метрика · база · цель" });
+    const fMetric = h("input", { maxlength: "160", placeholder: phrase("clientBoard.metricPlaceholder") });
     fMetric.value = patch.metric ?? d.metric;
-    const fEst = h("input", { maxlength: "20", placeholder: "2 прогона · 3 ч" });
+    const fEst = h("input", { maxlength: "20", placeholder: phrase("clientBoard.estimatePlaceholder") });
     fEst.value = patch.estimate ?? d.estimate;
     const estChips = chipPick({
-      label: "Оценка",
+      label: phrase("clientBoard.estimate"),
       toggle: true,
       value: fEst.value,
       options: ["5 мин", "15 мин", "30 мин", "1 ч", "2 ч", "3 ч"].map((v) => ({ value: v, text: v })),
@@ -1057,9 +1103,13 @@
     });
     const err = h("p", { class: "kb-err", role: "alert" }, hint?.error || "");
     const thread = isNew ? null : threadBlock(d);
-    const save = h("button", { class: "kb-save", type: "submit" }, isNew ? "Создать" : "Сохранить");
+    const save = h(
+      "button",
+      { class: "kb-save", type: "submit" },
+      isNew ? phrase("clientBoard.create") : phrase("clientBoard.save"),
+    );
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
-    const req = (text) => [text, " ", h("b", { class: "req", title: "обязательно" }, "*")];
+    const req = (text) => [text, " ", h("b", { class: "req", title: phrase("clientBoard.required") }, "*")];
     // ошибка — словами рядом с полем, до отправки: поле помечается, прежняя ошибка убирается
     const clearErrors = () => {
       for (const x of frm.querySelectorAll(".kb-ferr")) x.remove();
@@ -1083,70 +1133,66 @@
     // поля плана: у новой задачи — прямо в окне, у существующей — под раскрывашкой «Изменить»
     let wExpect, wWho, wPrio, wCol, wStart, wDue, wMetric, wEst, wOwner, wStruct;
     const planFields = [
-      isNew ? fldGroup("Что создаём", fKind.el) : null,
-      isNew ? fld(req("Коротко — заголовок карточки"), fTitle) : null,
-      isNew ? fld("Подробно (необязательно)", fDetails) : null,
-      (wExpect = fld(req("Готово, когда"), fExpect, h("small", { class: "kb-hint-n" }, `до ${H.expect} знаков`))),
-      (wWho = fldGroup(
-        req("Кому"),
-        fWho.el,
-        !d.assignee && !isNew ? h("small", null, "Задача пока никому не поставлена — выбери, кому") : null,
+      isNew ? fldGroup(phrase("clientBoard.kind"), fKind.el) : null,
+      isNew ? fld(req(phrase("clientBoard.titleLabel")), fTitle) : null,
+      isNew ? fld(phrase("clientBoard.detailsLabel"), fDetails) : null,
+      (wExpect = fld(
+        req(phrase("clientBoard.expect")),
+        fExpect,
+        h("small", { class: "kb-hint-n" }, phrase("clientBoard.expectMax", { max: H.expect })),
       )),
-      (wPrio = fldGroup("Приоритет", fPrio.el)),
-      (wCol = fldGroup("Колонка", fCol.el)),
+      (wWho = fldGroup(
+        req(phrase("clientBoard.who")),
+        fWho.el,
+        !d.assignee && !isNew ? h("small", null, phrase("clientBoard.whoUnset")) : null,
+      )),
+      (wPrio = fldGroup(phrase("clientBoard.priority"), fPrio.el)),
+      (wCol = fldGroup(phrase("clientBoard.column"), fCol.el)),
       (wStart = fld(
-        "Начало работы",
+        phrase("clientBoard.start"),
         fStart,
-        h(
-          "small",
-          { class: "kb-hint-n" },
-          "Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня.",
-        ),
+        h("small", { class: "kb-hint-n" }, phrase("clientBoard.startHint")),
       )),
       (wDue = fldGroup(
-        req("Срок проверки"),
+        req(phrase("clientBoard.due")),
         dueRow,
-        h("small", { class: "kb-hint-n" }, `не раньше сегодня и не дальше ${H.maxDueDays} дней`),
+        h("small", { class: "kb-hint-n" }, phrase("clientBoard.dueHint", { days: H.maxDueDays })),
       )),
       (wMetric = fld(
-        "Метрика · база · цель",
+        phrase("clientBoard.metric"),
         fMetric,
-        h("small", { class: "kb-hint-n" }, `работнику обязательна; до ${H.metric} знаков`),
+        h("small", { class: "kb-hint-n" }, phrase("clientBoard.metricHint", { max: H.metric })),
       )),
       (wEst = fldGroup(
-        "Оценка",
+        phrase("clientBoard.estimate"),
         h("div", { class: "kb-chiprow" }, estChips.el, fEst),
-        h("small", { class: "kb-hint-n" }, "работнику обязательна: «2 прогона» агенту, «3 ч» или «30 мин» человеку"),
+        h("small", { class: "kb-hint-n" }, phrase("clientBoard.estimateHint")),
       )),
-      (wOwner = h(
-        "small",
-        { class: "muted" },
-        "Задаче Тёме хватает одного «Готово, когда»: срок, метрика и оценка не нужны.",
-      )),
+      (wOwner = h("small", { class: "muted" }, phrase("clientBoard.ownerHint"))),
       (wStruct = h(
         "details",
         { class: "kb-struct", open: !!(d.type || d.parent_no || (d.related || []).length) },
-        h("summary", null, "Структура: тип, часть задачи, связи"),
-        fldGroup("Тип", fType.el),
+        h("summary", null, phrase("clientBoard.structure")),
+        fldGroup(phrase("clientBoard.type"), fType.el),
         fld(
-          "Часть задачи №",
+          phrase("clientBoard.parent"),
           fParent,
-          h("small", { class: "kb-hint-n" }, "иерархия: эпик → задачи; это не тред, в котором задачу поставили"),
+          h("small", { class: "kb-hint-n" }, phrase("clientBoard.parentHint")),
         ),
         fld(
-          "Связана с №",
+          phrase("clientBoard.related"),
           fRelated,
-          h("small", { class: "kb-hint-n" }, "номера через запятую; связь видна у обеих задач"),
+          h("small", { class: "kb-hint-n" }, phrase("clientBoard.relatedHint")),
         ),
         taskList,
       )),
       isNew
-        ? fldGroup("Теги", fTags.el)
+        ? fldGroup(phrase("clientBoard.tags"), fTags.el)
         : d.tags.length
           ? h(
               "div",
               { class: "kb-fld" },
-              h("span", null, "Теги"),
+              h("span", null, phrase("clientBoard.tags")),
               h(
                 "div",
                 { class: "kb-chips" },
@@ -1163,7 +1209,11 @@
       for (const w of [wExpect, wWho, wPrio, wCol, wStart, wDue, wStruct]) if (w) w.hidden = !isTask;
       for (const w of [wMetric, wEst]) if (w) w.hidden = !isTask || own;
       if (wOwner) wOwner.hidden = !own;
-      save.textContent = !isNew ? "Сохранить" : isTask ? "Создать" : "Записать";
+      save.textContent = !isNew
+        ? phrase("clientBoard.save")
+        : isTask
+          ? phrase("clientBoard.create")
+          : phrase("clientBoard.post");
     }
 
     // что делать дальше: кнопки переходов из машины воркера (cfg.moves), главный шаг — первым и цветным
@@ -1201,19 +1251,19 @@
                 av(role),
                 h("span", { class: "tc-n" }, role.name),
               )
-            : h("span", { class: "tc bad kb-chip" }, "кому?"),
+            : h("span", { class: "tc bad kb-chip" }, phrase("clientBoard.whoMissing")),
           h("span", { class: "kb-st mute" }, `P${d.priority} · ${cfg.prio[d.priority].label}`),
           d.start && d.start > today
             ? h(
                 "span",
                 {
                   class: "kb-st kb-sched",
-                  title: "Исполнитель получит сигнал взяться за задачу в этот день, не раньше",
+                  title: phrase("clientBoard.startTitle"),
                 },
-                `запланирована · ${dmy(d.start)}`,
+                phrase("clientBoard.scheduled", { date: dmy(d.start) }),
               )
             : null,
-          d.due ? h("span", { class: "kb-st mute" }, `срок ${dmy(d.due)}`) : null,
+          d.due ? h("span", { class: "kb-st mute" }, phrase("clientBoard.dueOn", { date: dmy(d.due) })) : null,
         );
     const longDetails = !isNew && d.details && d.details.length > 900;
     const detailsBox =
@@ -1226,15 +1276,17 @@
         : [
             h("p", { class: "kb-ttl" }, d.title),
             facts,
-            d.expect ? h("div", { class: "kb-expect" }, h("b", null, "Готово, когда"), inline(d.expect)) : null,
+            d.expect
+              ? h("div", { class: "kb-expect" }, h("b", null, phrase("clientBoard.expect")), inline(d.expect))
+              : null,
             nowBtns.length
-              ? h("div", { class: "kb-now", role: "group", "aria-label": "Следующий шаг" }, nowBtns)
+              ? h("div", { class: "kb-now", role: "group", "aria-label": phrase("clientBoard.nextStep") }, nowBtns)
               : null,
             detailsBox
               ? h(
                   "div",
                   { class: "kb-sec" },
-                  h("h3", null, "Подробности"),
+                  h("h3", null, phrase("clientBoard.details")),
                   detailsBox,
                   longDetails
                     ? h(
@@ -1244,10 +1296,12 @@
                           type: "button",
                           onclick: (e) => {
                             const open = detailsBox.classList.toggle("kb-clamp");
-                            e.currentTarget.textContent = open ? "показать полностью" : "свернуть";
+                            e.currentTarget.textContent = open
+                              ? phrase("clientBoard.showFull")
+                              : phrase("clientBoard.collapse");
                           },
                         },
-                        "показать полностью",
+                        phrase("clientBoard.showFull"),
                       )
                     : null,
                 )
@@ -1256,12 +1310,8 @@
             h(
               "details",
               { class: "kb-plan", open: !!hint?.error || !d.assignee || !known },
-              h("summary", null, "Изменить: кому, срок, приоритет, колонка, план"),
-              h(
-                "p",
-                { class: "muted" },
-                "Текст задачи записан в доску и не меняется — правятся план, адресат, срок и приоритет. Спор и уточнения — в треде.",
-              ),
+              h("summary", null, phrase("clientBoard.planEdit")),
+              h("p", { class: "muted" }, phrase("clientBoard.planNote")),
               planFields,
             ),
           ],
@@ -1283,22 +1333,37 @@
                 onclick: (e) =>
                   openMenu(
                     e.currentTarget,
-                    (cfg.reasons || []).map((r) => ({ label: `в архив: ${r}`, color: "#8b949e", on: false, value: r })),
+                    (cfg.reasons || []).map((r) => ({
+                      label: phrase("clientBoard.archiveReason", { reason: r }),
+                      color: "#8b949e",
+                      on: false,
+                      value: r,
+                    })),
                     (r) => {
                       closeEditor();
                       archiveTask(d, r);
                     },
                   ),
               },
-              "в архив",
+              phrase("clientBoard.archive"),
             ),
-        h("button", { class: "kb-btn", type: "button", onclick: closeEditor }, isNew ? "Отмена" : "Закрыть"),
+        h(
+          "button",
+          { class: "kb-btn", type: "button", onclick: closeEditor },
+          isNew ? phrase("clientBoard.cancel") : phrase("clientBoard.close"),
+        ),
         save,
       ),
     );
     const closeX = h(
       "button",
-      { class: "kb-x", type: "button", "aria-label": "Закрыть", title: "Закрыть (Esc)", onclick: closeEditor },
+      {
+        class: "kb-x",
+        type: "button",
+        "aria-label": phrase("clientBoard.close"),
+        title: phrase("clientBoard.closeEsc"),
+        onclick: closeEditor,
+      },
       "×",
     );
 
@@ -1308,7 +1373,7 @@
         class: "kb-modal",
         role: "dialog",
         "aria-modal": "true",
-        "aria-label": isNew ? "Новая задача" : `Задача ${lbl(d)}`,
+        "aria-label": isNew ? phrase("clientBoard.newTask") : phrase("clientBoard.taskOf", { task: lbl(d) }),
         novalidate: true,
       },
       h(
@@ -1317,15 +1382,15 @@
         h(
           "div",
           null,
-          h("h2", null, isNew ? "Новая задача" : `Задача ${lbl(d)}`),
+          h("h2", null, isNew ? phrase("clientBoard.newTask") : phrase("clientBoard.taskOf", { task: lbl(d) })),
           isNew
             ? null
             : h(
                 "p",
                 { class: "sub" },
                 [
-                  d.from ? `поставил: ${d.from}` : "",
-                  d.thread_no && d.thread_no !== d.no ? `в треде №${d.thread_no}` : "",
+                  d.from ? phrase("clientBoard.from", { name: d.from }) : "",
+                  d.thread_no && d.thread_no !== d.no ? phrase("clientBoard.inThread", { no: d.thread_no }) : "",
                 ]
                   .filter(Boolean)
                   .join(" · ") || null,
@@ -1357,8 +1422,7 @@
       const who = fWho.value;
       clearErrors();
       const isTask = !fKind || fKind.value === "task";
-      if (isNew && fTitle.value.trim().length < 3)
-        return fieldError(fTitle, "Напиши, что нужно сделать (не короче трёх букв).");
+      if (isNew && fTitle.value.trim().length < 3) return fieldError(fTitle, phrase("clientBoard.titleShort"));
       if (isNew && !isTask) {
         // заметка, идея или вопрос: текст и теги, без плана
         save.disabled = true;
@@ -1374,10 +1438,10 @@
               }),
             ),
           );
-          toast(`Записано: ${lblOf(data)}`);
+          toast(phrase("clientBoard.saved", { task: lblOf(data) }));
           closeEditor();
         } catch (ex) {
-          err.textContent = ex.message || "Не сохранилось";
+          err.textContent = ex.message || phrase("clientBoard.saveFailed");
           save.disabled = false;
         }
         return;
@@ -1386,26 +1450,26 @@
       const own = isOwner(who),
         maxDay = shiftDay(today, H.maxDueDays),
         touched = (k, v) => isNew || v !== (start[k] ?? "");
-      if (!who) return fieldError(fWho, "Выбери, кому: на этой доске у каждой задачи есть адресат");
-      if (!fExpect.value.trim()) return fieldError(fExpect, "Напиши «Готово, когда»: что увидит тот, кто проверяет");
+      if (!who) return fieldError(fWho, phrase("clientBoard.whoRequired"));
+      if (!fExpect.value.trim()) return fieldError(fExpect, phrase("clientBoard.expectRequired"));
       if (fStart.value && fDue.value && fStart.value > fDue.value)
-        return fieldError(fStart, "Начало работы позже срока проверки: сдвинь срок или начало");
-      if (!own && !fDue.value) return fieldError(fDue, "Работнику нужен срок проверки");
+        return fieldError(fStart, phrase("clientBoard.startAfterDue"));
+      if (!own && !fDue.value) return fieldError(fDue, phrase("clientBoard.dueRequired"));
       if (fDue.value && touched("due", fDue.value) && fDue.value < today)
-        return fieldError(fDue, "Срок проверки уже прошёл: не раньше сегодня");
+        return fieldError(fDue, phrase("clientBoard.duePast"));
       if (fDue.value && touched("due", fDue.value) && maxDay && fDue.value > maxDay)
         return fieldError(
           fDue,
-          `Срок дальше ${H.maxDueDays} дней: разбей задачу, не позже ${maxDay.slice(8, 10)}.${maxDay.slice(5, 7)}`,
+          phrase("clientBoard.dueTooFar", { days: H.maxDueDays, day: maxDay.slice(8, 10), month: maxDay.slice(5, 7) }),
         );
-      if (!own && !fMetric.value.trim()) return fieldError(fMetric, "Работнику нужна метрика: метрика · база · цель");
-      if (!own && !fEst.value.trim()) return fieldError(fEst, "Работнику нужна оценка: «2 прогона» или «3 ч»");
+      if (!own && !fMetric.value.trim()) return fieldError(fMetric, phrase("clientBoard.metricRequired"));
+      if (!own && !fEst.value.trim()) return fieldError(fEst, phrase("clientBoard.estimateRequired"));
       if (fEst.value.trim() && !new RegExp(`^${H.estimatePattern}$`).test(fEst.value.trim()))
-        return fieldError(fEst, "Оценка — «2 прогона» агенту или «3 ч» / «30 мин» человеку");
+        return fieldError(fEst, phrase("clientBoard.estimateFormat"));
       if (fParent.value.trim() && !/^\d{1,9}$/.test(fParent.value.trim()))
-        return fieldError(fParent, "«Часть задачи №» — номер задачи цифрами");
+        return fieldError(fParent, phrase("clientBoard.parentFormat"));
       if (fRelated.value.trim() && !/^\d{1,9}(\s*,\s*\d{1,9})*$/.test(fRelated.value.trim()))
-        return fieldError(fRelated, "«Связана с №» — номера задач через запятую");
+        return fieldError(fRelated, phrase("clientBoard.relatedFormat"));
       save.disabled = true;
       try {
         const col = cols.find((c) => c.id === fCol.value);
@@ -1434,7 +1498,7 @@
               await moveTo({ id: r.id, status: "open", column: "backlog" }, col.id, true);
             return r;
           });
-          toast(`Создана ${lblOf(data)}`);
+          toast(phrase("clientBoard.created", { task: lblOf(data) }));
         } else {
           const next = {
             assignee: who,
@@ -1459,11 +1523,11 @@
             if (Object.keys(body).length) await send(urls.plan(d.id), form(body));
             if (col && col.id !== d.column) await moveTo(d, col.id, true);
           }, d.id);
-          toast(`${lbl(d)} сохранена`);
+          toast(phrase("clientBoard.taskSaved", { task: lbl(d) }));
         }
         closeEditor();
       } catch (ex) {
-        err.textContent = ex.message || "Не сохранилось";
+        err.textContent = ex.message || phrase("clientBoard.saveFailed");
         save.disabled = false;
       }
     });
@@ -1528,10 +1592,10 @@
       openMenu(
         anchor,
         [
-          ["edit", "Открыть и править"],
-          ["prio", "Сменить приоритет…"],
-          ["who", "Сменить исполнителя…"],
-          ["arch", "В архив…"],
+          ["edit", phrase("clientBoard.menuEdit")],
+          ["prio", phrase("clientBoard.menuPriority")],
+          ["who", phrase("clientBoard.menuWho")],
+          ["arch", phrase("clientBoard.menuArchive")],
         ].map(([value, label]) => ({ label, color: "#8b949e", on: false, value })),
         (v) => {
           if (v === "edit") openEditor(task);
@@ -1668,20 +1732,20 @@
       if (/\/archive-done/.test(action)) {
         const ids = data.ids || [];
         toast(
-          `В архив: ${data.archived} из ${data.total}`,
+          phrase("clientBoard.archivedDone", { archived: data.archived, total: data.total }),
           ids.length
             ? () =>
                 go(async () => {
                   for (const id of ids) await send(urls.unarchive(id));
-                  toast(`Вернула на доску: ${ids.length}`);
+                  toast(phrase("clientBoard.restored", { count: ids.length }));
                 })
             : null,
         );
-      } else if (/\/status\//.test(action)) toast(`${lblOf(data)}: переведена`);
-      else if (/\/unarchive/.test(action)) toast(`${lblOf(data)}: вернулась из архива`);
-      else if (/\/archive/.test(action)) toast(`${lblOf(data)}: в архиве`);
-      else if (/\/plan/.test(action)) toast(`${lblOf(data)}: план обновлён`);
-      else toast(`Записано: ${lblOf(data)}`);
+      } else if (/\/status\//.test(action)) toast(phrase("clientBoard.moved", { task: lblOf(data) }));
+      else if (/\/unarchive/.test(action)) toast(phrase("clientBoard.unarchivedFrom", { task: lblOf(data) }));
+      else if (/\/archive/.test(action)) toast(phrase("clientBoard.inArchive", { task: lblOf(data) }));
+      else if (/\/plan/.test(action)) toast(phrase("clientBoard.planUpdated", { task: lblOf(data) }));
+      else toast(phrase("clientBoard.saved", { task: lblOf(data) }));
       if (f.hasAttribute("data-reset")) {
         f.reset();
         f.closest("details")?.removeAttribute("open");
