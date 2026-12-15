@@ -3,7 +3,6 @@
   "functions/_lib/admin-usage.mjs": 1,
   "functions/_lib/board-http.mjs": 2,
   "functions/_lib/board.mjs": 5,
-  "functions/_lib/commands/channel.mjs": 63,
   "functions/_lib/google-login.mjs": 1,
   "functions/_lib/kanban.mjs": 7,
   "functions/_lib/mcp-server.mjs": 1,
