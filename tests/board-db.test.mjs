@@ -1576,6 +1576,34 @@ test(
   },
 );
 
+test("замер: задача-ответ берёт отчёт из корневого треда, если в нём её номер «№N»", { skip }, async () => {
+  const env = await freshEnv();
+  const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
+  const root = (
+    await createNote(env, { board: "admin", actor_id: "director", kind: "note", text: "корень" }, by("director"))
+  ).body.note;
+  const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
+  const task = (
+    await createNote(
+      env,
+      { board: "admin", actor_id: "director", assignee: "marketer", parent: root.id, text: "ЧТО: ответ", ...PLAN },
+      by("director"),
+    )
+  ).body.note;
+  const move = (actor, status) => setStatus(env, task.id, { status, actor_id: actor }, by(actor));
+  const report = (text) =>
+    createNote(env, { board: "admin", actor_id: "marketer", parent: task.id, kind: "report", text }, by("marketer"));
+  await move("marketer", "doing");
+  // отчёт без номера задачи — чужой для этой задачи
+  await report("до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)");
+  assert.equal((await move("marketer", "done")).body.error, "board.measurement_required");
+  // другой номер (№N1 не равен №N) — тоже не считается
+  await report(`\u2116${task.task_no}0 · до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)`);
+  assert.equal((await move("marketer", "done")).body.error, "board.measurement_required");
+  await report(`\u2116${task.task_no} · до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)`);
+  assert.equal((await move("marketer", "done")).status, 200);
+});
+
 test("схожие задачи за 30 дней: создание — вторым вызовом с dup_checked", { skip }, async () => {
   const env = await freshEnv();
   const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });

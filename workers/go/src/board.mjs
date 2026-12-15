@@ -810,14 +810,24 @@ export async function thread(env, id, params) {
 const BEFORE_RE = /(?<![\p{L}\d])\u0434\u043e(?![\p{L}\d])[^\n]*\d/iu;
 const AFTER_RE = /(?<![\p{L}\d])\u043f\u043e\u0441\u043b\u0435(?![\p{L}\d])[^\n]*\d/iu;
 export const hasBeforeAfter = (text) => BEFORE_RE.test(text) && AFTER_RE.test(text);
-/** Whether the task thread holds a report (kind=report) with a before/after measurement. */
-async function hasMeasurement(env, taskId) {
+/** Whether the task thread holds a report (kind=report) with a before/after measurement.
+ *  A task that is itself a reply lives in its parent's thread: replies to it are filed under the root (thread()), so its
+ *  reports are the newer reports of that thread that name the task number (the number sign is written as an escape). */
+async function hasMeasurement(env, task) {
   const { results } = await env.DB.prepare(
     "SELECT text FROM board_notes WHERE parent_id = ? AND kind = 'report' AND hidden = 0",
   )
-    .bind(taskId)
+    .bind(task.id)
     .all();
-  return (results || []).some((r) => hasBeforeAfter(r.text));
+  if ((results || []).some((r) => hasBeforeAfter(r.text))) return true;
+  if (!task.parent_id || !task.task_no) return false;
+  const mark = `\u2116${task.task_no}`;
+  const sibs = await env.DB.prepare(
+    "SELECT text FROM board_notes WHERE parent_id = ? AND id > ? AND kind = 'report' AND hidden = 0",
+  )
+    .bind(task.parent_id, task.id)
+    .all();
+  return (sibs.results || []).some((r) => new RegExp(`${mark}(?!\\d)`).test(r.text) && hasBeforeAfter(r.text));
 }
 
 const SIMILAR_DAYS = 30;
@@ -1111,7 +1121,7 @@ export async function vote(env, id, body, client) {
 /** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
   const cur = await env.DB.prepare(
-    "SELECT id, board, kind, status, hidden, assignee, role, metric FROM board_notes WHERE id = ?",
+    "SELECT id, board, kind, status, hidden, assignee, role, metric, parent_id, task_no FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
@@ -1144,7 +1154,7 @@ export async function setStatus(env, id, body, client) {
     (to === "done" || to === "approved") &&
     cur.metric &&
     target?.kind !== "owner" &&
-    !(await hasMeasurement(env, id))
+    !(await hasMeasurement(env, cur))
   )
     return { status: 422, body: refuse("board.measurement_required", { metric: cur.metric }) };
   const by = actor.name;
