@@ -31,6 +31,10 @@ import { queueView, publications } from "../functions/_lib/publish.mjs";
 import { connectionsBody } from "../functions/_lib/connections.mjs";
 import { loginUrl } from "../shared/connections.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import { t } from "../shared/phrases/admin.mjs";
+
+/** A phrase of the Connections page's catalog (shared/phrases/ru/admin/connections.mjs). */
+const connWord = (key) => t(`connections.${key}`);
 
 const NOW = Date.parse("2026-12-03T16:00:30Z"); // Thursday, 17:00 Vienna time — the start of a slot
 const AT = "2026-12-03T16:00:00.000Z";
@@ -109,13 +113,13 @@ function run(ctx, routes, { now = NOW, access = {}, failPatchAt = 0 } = {}) {
     const hit = routes.find(([match]) =>
       typeof match === "string" ? String(url).includes(match) : match(String(url), init),
     );
-    if (!hit) throw new Error(`нет ответа для ${url}`);
+    if (!hit) throw new Error(`no answer for ${url}`);
     return hit[1](String(url), init);
   };
   const deps = {
     read: () => readQueue(ctx.env),
     patch: (id, patch) => {
-      if (failPatchAt && ++patches === failPatchAt) throw new Error("KV: сбой записи");
+      if (failPatchAt && ++patches === failPatchAt) throw new Error("KV: write failure");
       return patchItem(ctx.env, id, patch);
     },
     settings: () => readSettings(ctx.env),
@@ -148,7 +152,7 @@ const YT_OK = [
 ];
 const body = (init) => Object.fromEntries(new URLSearchParams(init.body));
 
-test("длина MP4: mvhd версии 0 и 1, moov после mdat; не MP4 и оборванный файл — null", async () => {
+test("MP4 duration: mvhd versions 0 and 1, moov after mdat; not an MP4 and a truncated file give null", async () => {
   assert.equal(await mp4Duration(reader(mp4(95.5)), mp4(95.5).length), 95.5);
   assert.equal(await mp4Duration(reader(mp4(61, { v1: true })), mp4(61, { v1: true }).length), 61);
   const webm = bytes([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
@@ -158,7 +162,7 @@ test("длина MP4: mvhd версии 0 и 1, moov после mdat; не MP4 �
   assert.equal(await mp4Duration(reader(new Uint8Array(0)), 0), null);
 });
 
-test("подпись и заголовок: своя подпись сети сильнее общей, предел сети; заголовок YouTube — первая строка, без <>, до 100 знаков", () => {
+test("caption and title: a network's own caption beats the common one, the network limit; the YouTube title is the first line, without <>, up to 100 characters", () => {
   const item = { caption: "Общая <b>подпись</b>\nвторая строка", captions: { instagram: "для инсты" }, name: "a.mp4" };
   assert.equal(captionFor(item, "instagram"), "для инсты");
   assert.equal(captionFor(item, "youtube"), item.caption);
@@ -168,15 +172,15 @@ test("подпись и заголовок: своя подпись сети с�
   assert.equal(youtubeTitle({ caption: "", name: "" }), "Видео");
 });
 
-test("публикация выключена — в сети ничего не уходит: слияние кода само не публикует", async () => {
+test("publishing off — nothing goes to the networks: merging code does not publish by itself", async () => {
   const ctx = fakeEnv({ settings: { publish: false }, items: [ready("aa", ["youtube"])] });
   const { out, calls } = await run(ctx, []);
   assert.ok(out.idle && !calls.length);
   assert.equal(ctx.queue()[0].status, "ready");
-  assert.equal(withDefaults({}).publish, false, "по умолчанию выключена");
+  assert.equal(withDefaults({}).publish, false, "off by default");
 });
 
-test("время не пришло, копия не готова, отменён — не публикуются", async () => {
+test("not due yet, copy not ready, cancelled — not published", async () => {
   const ctx = fakeEnv({
     items: [
       ready("la", ["youtube"], { at: "2026-12-07T16:00:00.000Z" }),
@@ -192,7 +196,7 @@ test("время не пришло, копия не готова, отменён
   );
 });
 
-test("YouTube: публично, категория Entertainment, подпись — в описание; пост «вышел» со ссылкой, файл из хранилища удалён", async () => {
+test("YouTube: public, Entertainment category, caption goes to the description; the post is «published» with a link, the file is deleted from storage", async () => {
   const ctx = fakeEnv({ items: [ready("yt", ["youtube"])] });
   const { out, calls, logs } = await run(ctx, YT_OK);
   const [start, upload] = calls;
@@ -200,11 +204,11 @@ test("YouTube: публично, категория Entertainment, подпис�
   assert.deepEqual(meta.status, { privacyStatus: "public" });
   assert.equal(meta.snippet.categoryId, "24");
   assert.equal(meta.snippet.description, "Продаю чёрный пиджак. Почти не ношенный #новости #скетч");
-  assert.equal(meta.snippet.title, meta.snippet.description, "короткая подпись — она же заголовок");
+  assert.equal(meta.snippet.title, meta.snippet.description, "a short caption is the title too");
   assert.equal(start[1].headers.Authorization, "Bearer ya29.yt");
   assert.equal(start[1].headers["X-Upload-Content-Length"], String(mp4(42).length));
   assert.equal(upload[1].method, "PUT");
-  assert.deepEqual(new Uint8Array(await new Response(upload[1].body).arrayBuffer()), mp4(42), "видео уходит как есть");
+  assert.deepEqual(new Uint8Array(await new Response(upload[1].body).arrayBuffer()), mp4(42), "the video goes as is");
   const [item] = ctx.queue();
   assert.equal(item.status, "published");
   assert.deepEqual(
@@ -214,10 +218,10 @@ test("YouTube: публично, категория Entertainment, подпис�
   assert.deepEqual([item.key, item.file_token, ctx.r2.size], [null, null, 0]);
   assert.deepEqual(out.published, [{ id: "yt", network: "youtube", url: "https://www.youtube.com/shorts/YT123" }]);
   assert.equal(logs.length, 1);
-  assert.equal(ctx.kv.has(LOCK_KEY), false, "замок снят");
+  assert.equal(ctx.kv.has(LOCK_KEY), false, "the lock is released");
 });
 
-test("YouTube без права загрузки: ошибка сразу и словами, в сеть не ходим, повтора нет", async () => {
+test("YouTube without the upload right: an error at once and in words, no network call, no retry", async () => {
   const ctx = fakeEnv({ items: [ready("yt", ["youtube"])] });
   const { calls, out } = await run(ctx, [], {
     access: { google: async () => ({ token: "t", scope: "youtube.readonly" }) },
@@ -232,7 +236,7 @@ test("YouTube без права загрузки: ошибка сразу и с�
   assert.equal(out.ok, false);
 });
 
-test("Instagram: обычный Reel в ленту (share_to_feed, без trial_params), файл по адресу воркера; ждём обработку и публикуем", async () => {
+test("Instagram: a regular Reel to the feed (share_to_feed, no trial_params), the file at the worker's address; wait for processing and publish", async () => {
   const ctx = fakeEnv({ items: [ready("ig", ["instagram"])] });
   let polls = 0;
   const { calls } = await run(ctx, [
@@ -244,20 +248,20 @@ test("Instagram: обычный Reel в ленту (share_to_feed, без trial_
   const container = body(calls[0][1]);
   assert.equal(container.media_type, "REELS");
   assert.equal(container.share_to_feed, "true");
-  assert.ok(!("trial_params" in container), "Trial Reel не шлём");
+  assert.ok(!("trial_params" in container), "no Trial Reel is sent");
   assert.match(container.video_url, /^https:\/\/social\.example\/autopost\/file\/ig\/[a-f0-9]{32}$/);
   assert.equal(container.caption, "Продаю чёрный пиджак. Почти не ношенный #новости #скетч");
   assert.equal(body(calls.find(([u]) => u.includes("media_publish"))[1]).creation_id, "CONT1");
   assert.equal(
     calls.filter(([u, i]) => u.endsWith("/1784/media") && i.method === "POST").length,
     1,
-    "контейнер создаётся один раз",
+    "the container is created once",
   );
   const [item] = ctx.queue();
   assert.deepEqual([item.status, item.posts.instagram.url], ["published", "https://www.instagram.com/reel/AbC/"]);
 });
 
-test("Instagram без права публикации — ошибка словами, без запросов", async () => {
+test("Instagram without the publishing right — an error in words, no requests", async () => {
   const ctx = fakeEnv({ items: [ready("ig", ["instagram"])] });
   const { calls } = await run(ctx, [], {
     access: { instagram: async () => ({ user_id: "1", auth: {}, scopes: ["instagram_basic"] }) },
@@ -266,7 +270,7 @@ test("Instagram без права публикации — ошибка слов
   assert.match(ctx.queue()[0].error, /instagram_content_publish/);
 });
 
-test("Facebook: Reel страницы — начало, файл по адресу, публикация с подписью; ссылка на пост после обработки", async () => {
+test("Facebook: a page Reel — start, file by address, publish with the caption; the post link after processing", async () => {
   const ctx = fakeEnv({ items: [ready("fb", ["facebook"])] });
   const { calls } = await run(ctx, [
     [
@@ -295,22 +299,26 @@ test("Facebook: Reel страницы — начало, файл по адрес
     ["V77", "PUBLISHED", "Продаю чёрный пиджак. Почти не ношенный #новости #скетч"],
   );
   const [item] = ctx.queue();
-  assert.equal(item.duration, 42, "длина измерена до публикации");
+  assert.equal(item.duration, 42, "the duration is measured before publishing");
   assert.deepEqual([item.status, item.posts.facebook.url], ["published", "https://www.facebook.com/reel/V77/"]);
 });
 
-test("Facebook: ролик длиннее 90 секунд — понятная ошибка в очереди, не тихий пропуск; остальные сети выходят", async () => {
+test("Facebook: a video longer than 90 seconds — a clear error in the queue, not a silent skip; the other networks go out", async () => {
   assert.equal(NETWORK.facebook.max_seconds, 90);
   const ctx = fakeEnv({ file: mp4(95.4), items: [ready("long", ["youtube", "facebook"])] });
   const { calls, out } = await run(ctx, YT_OK);
   assert.ok(
     calls.every(([u]) => !u.includes("graph.facebook.com")),
-    "в Facebook не ходим",
+    "no call to Facebook",
   );
   const [item] = ctx.queue();
   assert.equal(item.status, "error");
   assert.equal(item.error, "Facebook: Ролик длиннее 90 секунд (95 с): Facebook такой не берёт");
-  assert.equal(item.posts.youtube.url, "https://www.youtube.com/shorts/YT123", "ссылка вышедшей сети остаётся");
+  assert.equal(
+    item.posts.youtube.url,
+    "https://www.youtube.com/shorts/YT123",
+    "the link of the published network stays",
+  );
   assert.equal(out.errors.length, 1);
   const short = fakeEnv({ file: mp4(90), items: [ready("ok", ["facebook"])] });
   const edge = await run(short, [
@@ -329,11 +337,11 @@ test("Facebook: ролик длиннее 90 секунд — понятная �
   assert.equal(
     edge.out.published[0].url,
     "https://www.facebook.com/reel/V1",
-    "ровно 90 секунд — проходит; адрес по id, если сеть не дала свой",
+    "exactly 90 seconds passes; the address by id if the network gave none",
   );
 });
 
-test("Threads: видеопост аккаунта — контейнер VIDEO с файлом по адресу воркера и подписью, ждём обработку, публикуем, ссылка на пост", async () => {
+test("Threads: an account video post — a VIDEO container with the file at the worker's address and the caption, wait for processing, publish, the post link", async () => {
   const ctx = fakeEnv({ items: [ready("th", ["threads"])] });
   let polls = 0;
   const { calls } = await run(ctx, [
@@ -344,7 +352,7 @@ test("Threads: видеопост аккаунта — контейнер VIDEO 
   ]);
   assert.ok(
     calls.every(([u]) => u.startsWith("https://graph.threads.net/v1.0/")),
-    "у Threads свой адрес API",
+    "Threads has its own API address",
   );
   const container = body(calls[0][1]);
   assert.deepEqual(
@@ -356,7 +364,7 @@ test("Threads: видеопост аккаунта — контейнер VIDEO 
   assert.equal(
     calls.filter(([u, i]) => u.endsWith("/2468/threads") && i.method === "POST").length,
     1,
-    "контейнер создаётся один раз",
+    "the container is created once",
   );
   const [item] = ctx.queue();
   assert.deepEqual(
@@ -365,7 +373,7 @@ test("Threads: видеопост аккаунта — контейнер VIDEO 
   );
 });
 
-test("Threads: не подключён и ролик длиннее 5 минут — ошибка сразу и словами, без запросов; сеть забраковала ролик — её причина", async () => {
+test("Threads: not connected and a video longer than 5 minutes — an error at once and in words, no requests; the network rejected the video — its reason", async () => {
   assert.deepEqual(
     [NETWORK.threads.max_seconds, NETWORK.threads.publish_daily, NETWORK.threads.caption_limit],
     [300, 250, 500],
@@ -387,11 +395,11 @@ test("Threads: не подключён и ролик длиннее 5 минут
   assert.deepEqual(
     [post.status, post.ref, post.error, post.params],
     ["pending", null, "publish.processing_failed", { network: "Threads", reason: "FAILED_DOWNLOADING_VIDEO" }],
-    "забракованный ролик — с начала следующим запуском",
+    "a rejected video starts over on the next run",
   );
 });
 
-test("ошибка сети — повтор следующим запуском: файл на месте, после успеха пост выходит", async () => {
+test("a network error — retry on the next run: the file stays, after success the post goes out", async () => {
   const ctx = fakeEnv({ items: [ready("yt", ["youtube"])] });
   const first = await run(ctx, [
     ["uploadType=resumable", () => Response.json({ error: { message: "backendError" } }, { status: 503 })],
@@ -402,7 +410,7 @@ test("ошибка сети — повтор следующим запуском
     [item.posts.youtube.error, item.posts.youtube.params],
     ["publish.upload_start_failed", { network: "YouTube", message: "backendError" }],
   );
-  assert.equal(first.calls.length, 1, "в одном запуске после ошибки заново не бьёмся");
+  assert.equal(first.calls.length, 1, "no second attempt in the same run after an error");
   assert.equal(ctx.r2.size, 1);
   await run(ctx, YT_OK, { now: NOW + 3_600_000 });
   [item] = ctx.queue();
@@ -412,7 +420,7 @@ test("ошибка сети — повтор следующим запуском
   );
 });
 
-test(`после ${MAX_TRIES} неудач — ошибка с названием сети и причиной; 401 — ошибка сразу`, async () => {
+test(`after ${MAX_TRIES} failures — an error with the network name and the reason; 401 — an error at once`, async () => {
   const ctx = fakeEnv({ items: [ready("yt", ["youtube"])] });
   const down = [["uploadType=resumable", () => new Response("upstream down", { status: 502 })]];
   for (let i = 0; i < MAX_TRIES; i++) await run(ctx, down, { now: NOW + i * 3_600_000 });
@@ -426,7 +434,7 @@ test(`после ${MAX_TRIES} неудач — ошибка с название�
   assert.deepEqual([denied.queue()[0].status, denied.queue()[0].posts.youtube.tries], ["error", 1]);
 });
 
-test("сбой во время ожидания не выкладывает ролик второй раз; «сеть забраковала» — начинаем заново", async () => {
+test("a failure while waiting does not post the video twice; «network rejected» — start over", async () => {
   const ctx = fakeEnv({ items: [ready("fb", ["facebook"])] });
   let polls = 0,
     starts = 0;
@@ -447,7 +455,7 @@ test("сбой во время ожидания не выкладывает ро
         : Response.json({ status: { publishing_phase: { status: "complete" } } }),
     ),
   );
-  assert.equal(starts, 1, "одна загрузка: сбой опроса ролик не перезапускает");
+  assert.equal(starts, 1, "one upload: a polling failure does not restart the video");
   assert.equal(ctx.queue()[0].posts.facebook.url, "https://www.facebook.com/reel/V1");
   const bad = fakeEnv({ items: [ready("fb", ["facebook"])] });
   starts = 0;
@@ -468,7 +476,7 @@ test("сбой во время ожидания не выкладывает ро
   assert.match(post.params.reason, /Unsupported codec/);
 });
 
-test("обработка дольше одного запуска: ролик остаётся «публикуется», следующий запуск доводит без новой загрузки", async () => {
+test("processing longer than one run: the video stays «publishing», the next run finishes it without a new upload", async () => {
   const ctx = fakeEnv({ items: [ready("ig", ["instagram"])] });
   let done = false,
     containers = 0;
@@ -483,13 +491,13 @@ test("обработка дольше одного запуска: ролик о
     [ctx.queue()[0].status, ctx.queue()[0].posts.instagram.status, ctx.queue()[0].posts.instagram.ref],
     ["publishing", "processing", "C1"],
   );
-  assert.equal(ctx.r2.size, 1, "файл нужен, пока сеть его обрабатывает");
+  assert.equal(ctx.r2.size, 1, "the file is needed while the network processes it");
   done = true;
   await run(ctx, routes, { now: NOW + 3_600_000 });
   assert.deepEqual([ctx.queue()[0].status, containers], ["published", 1]);
 });
 
-test("Pinterest: регистрация загрузки → файл на выданный адрес → ждём обработку → пин на первой доске, ссылка на пин", async () => {
+test("Pinterest: register the upload → the file to the given address → wait for processing → a pin on the first board, the pin link", async () => {
   const ctx = fakeEnv({ items: [ready("pn", ["pinterest"])] });
   let polls = 0,
     uploaded = null;
@@ -520,19 +528,19 @@ test("Pinterest: регистрация загрузки → файл на вы�
   );
   assert.ok(
     calls.every(([u, i]) => u.includes("s3.example") || i.headers?.Authorization === "Bearer PINT"),
-    "токен — только в Pinterest, не на адрес загрузки",
+    "the token goes only to Pinterest, not to the upload address",
   );
   assert.ok(
     uploaded.indexOf('name="key"') < uploaded.indexOf('name="file"') && uploaded.includes('name="policy"'),
-    "поля формы — до файла",
+    "form fields come before the file",
   );
-  assert.ok(uploaded.includes("ftyp"), "в форме лежит сам ролик");
+  assert.ok(uploaded.includes("ftyp"), "the form carries the video itself");
   const pin = JSON.parse(calls.find(([u, i]) => u.endsWith("/v5/pins") && i.method === "POST")[1].body);
   assert.deepEqual(
     [pin.board_id, pin.media_source.source_type, pin.media_source.media_id, pin.title],
     ["B7", "video_id", "M1", "Продаю чёрный пиджак. Почти не ношенный #новости #скетч"],
   );
-  assert.equal(calls.filter(([u]) => u.endsWith("/v5/media")).length, 1, "загрузка регистрируется один раз");
+  assert.equal(calls.filter(([u]) => u.endsWith("/v5/media")).length, 1, "the upload is registered once");
   const [item] = ctx.queue();
   assert.deepEqual(
     [item.status, item.posts.pinterest.status, item.posts.pinterest.url],
@@ -540,7 +548,7 @@ test("Pinterest: регистрация загрузки → файл на вы�
   );
 });
 
-test("Pinterest: нет входа или права на запись — ошибка сразу и словами; сеть забраковала ролик — её причина", async () => {
+test("Pinterest: no sign-in or no write right — an error at once and in words; the network rejected the video — its reason", async () => {
   const off = fakeEnv({ items: [ready("pn", ["pinterest"])] });
   await run(off, [], { access: { pinterest: async () => null } });
   assert.equal(off.queue()[0].error, "Pinterest: Pinterest не подключён: войдите через /login/pinterest?publish=1");
@@ -549,7 +557,7 @@ test("Pinterest: нет входа или права на запись — ош�
     access: { pinterest: async () => ({ token: "T", scope: "boards:read,pins:read" }) },
   });
   assert.match(ro.queue()[0].error, /нет права создавать пины \(pins:write\)/);
-  assert.equal(calls.length, 0, "без права в сеть не ходим");
+  assert.equal(calls.length, 0, "no right — no network call");
   const bad = fakeEnv({ items: [ready("pn", ["pinterest"])] });
   await run(
     bad,
@@ -568,14 +576,14 @@ test("Pinterest: нет входа или права на запись — ош�
     [post.error, post.params],
     ["publish.processing_failed", { network: "Pinterest", reason: "VIDEO_TOO_SHORT" }],
   );
-  assert.equal(post.ref, null, "забракованный ролик — повтор с начала");
+  assert.equal(post.ref, null, "a rejected video is retried from the start");
 });
 
-test("сети, в которые сервис ещё не умеет, — «пропущено» словами; не умеет ни в одну — ошибка, а не тишина", async () => {
+test("networks the service cannot publish to yet are «skipped» in words; none at all is an error, not silence", async () => {
   assert.deepEqual(Object.keys(PUBLISHERS), ["youtube", "instagram", "facebook", "threads", "pinterest"]);
   assert.ok(
     Object.keys(PUBLISHERS).every((n) => PUBLISH_IDS.includes(n)),
-    "сети публикации — из справочника сетей",
+    "publishing networks come from the network registry",
   );
   const ctx = fakeEnv({ items: [ready("mix", ["youtube", "snapchat", "x"]), ready("none", ["x"])] });
   await run(ctx, YT_OK);
@@ -586,14 +594,14 @@ test("сети, в которые сервис ещё не умеет, — «п�
   assert.deepEqual(settle({ networks: ["youtube"], posts: {} }), { status: "publishing" });
 });
 
-test("два запуска разом: второй видит замок и ничего не трогает", async () => {
+test("two runs at once: the second sees the lock and touches nothing", async () => {
   const ctx = fakeEnv({ items: [ready("yt", ["youtube"])] });
   ctx.kv.set(LOCK_KEY, "x");
   const { out, calls } = await run(ctx, YT_OK);
   assert.ok(out.busy && !calls.length);
 });
 
-test("файл для сети: только по ключу записи и только пока она публикуется; Range — кусками", async () => {
+test("the file for a network: only by the record key and only while it is publishing; Range in chunks", async () => {
   const file = mp4(10);
   const ctx = fakeEnv({
     file,
@@ -619,15 +627,15 @@ test("файл для сети: только по ключу записи и т�
   assert.equal(
     (await fileResponse(ctx.env, closed, "ff", "a".repeat(32), new Request("https://s/x"))).status,
     404,
-    "после публикации адрес не работает",
+    "after publishing the address does not work",
   );
 });
 
-test("слоты: вышедший ролик держит свой слот — новый файл в тот же слот не встанет", () => {
+test("slots: a published video keeps its slot — a new file does not take the same slot", () => {
   const now = Date.parse("2026-12-03T16:30:00Z"); // Thursday 17:30 Vienna time: the slot is still going
   const fresh = { id: "n1", status: "ready", source: "drive", at: now, file_at: "2026-12-03T16:20:00Z" };
   const alone = planSlots([fresh], DEFAULT_SCHEDULE, now);
-  assert.equal(alone[0].at, "2026-12-03T16:00:00.000Z", "слот свободен — встаёт в идущий");
+  assert.equal(alone[0].at, "2026-12-03T16:00:00.000Z", "a free slot — takes the current one");
   for (const status of ["published", "publishing"]) {
     const planned = planSlots(
       [{ id: "p1", status, source: "drive", at: AT, file_at: "2026-12-01T10:00:00Z" }, fresh],
@@ -637,18 +645,18 @@ test("слоты: вышедший ролик держит свой слот —
     assert.deepEqual(
       planned.map((x) => x.at),
       [AT, "2026-12-07T16:00:00.000Z"],
-      `${status}: новый ролик — в понедельник`,
+      `${status}: the new video goes on Monday`,
     );
   }
 });
 
-test("настройки и очередь воркера: publish включается явно и не сбрасывается; права сетей и ключ файла; идущую публикацию не снять", async () => {
+test("worker settings and queue: publish is turned on explicitly and not reset; network rights and the file key; a running publication cannot be removed", async () => {
   const base = { folder: "", days: [1, 4], from: "17:00", to: "19:00", networks: ["youtube"] };
   assert.equal(parseSettings(base).value.publish, false);
   assert.equal(parseSettings({ ...base, publish: true }).value.publish, true);
-  assert.equal(parseSettings(base, withDefaults({ publish: true })).value.publish, true, "не передано — как было");
+  assert.equal(parseSettings(base, withDefaults({ publish: true })).value.publish, true, "not passed — unchanged");
   assert.equal(parseSettings({ ...base, publish: false }, withDefaults({ publish: true })).value.publish, false);
-  assert.equal(parseSettings({ ...base, publish: "true" }).value.publish, false, "только настоящее true");
+  assert.equal(parseSettings({ ...base, publish: "true" }).value.publish, false, "only a real true");
   const ctx = fakeEnv({
     items: [
       ready("go", ["youtube"], { status: "publishing", file_token: "f".repeat(32) }),
@@ -667,7 +675,7 @@ test("настройки и очередь воркера: publish включа�
     access: { youtube: true, instagram: false, facebook: null, threads: null, pinterest: null },
   });
   assert.deepEqual([q.counts.publishing, q.counts.published], [1, 1]);
-  assert.ok(!JSON.stringify(q).includes("f".repeat(32)), "ключ файла наружу не отдаётся");
+  assert.ok(!JSON.stringify(q).includes("f".repeat(32)), "the file key is not exposed");
   const post = (data) =>
     new Request("https://s/autopost/cancel", {
       method: "POST",
@@ -676,10 +684,10 @@ test("настройки и очередь воркера: publish включа�
     });
   for (const id of ["go", "ok"])
     assert.equal((await handleAutopost(ctx.env, post({ id }), "cancel", null, json)).status, 409, id);
-  assert.equal(ctx.r2.size, 2, "файл публикуемого ролика на месте");
+  assert.equal(ctx.r2.size, 2, "the file of the video being published stays");
 });
 
-test("админка: ссылки на посты и ход по сетям — в «Очереди»; права публикации по сетям и галочка включения — в «Подключениях»; всё экранировано", () => {
+test("admin: post links and per-network progress are on Queue; publishing rights per network and the switch checkbox are on Connections; everything escaped", () => {
   const posts = {
     youtube: { status: "published", url: "https://www.youtube.com/shorts/YT123" },
     facebook: { status: "error", error: "Ролик длиннее 90 секунд <b>" },
@@ -715,14 +723,14 @@ test("админка: ссылки на посты и ход по сетям —
       ["video:p1", "published"],
     ],
   );
-  assert.deepEqual(rows[0].links, [["youtube", "https://www.youtube.com/shorts/YT123"]], "ссылка — только https");
+  assert.deepEqual(rows[0].links, [["youtube", "https://www.youtube.com/shorts/YT123"]], "links are https only");
   assert.equal(rows[2].note, "YouTube — вышел; X — сервис ещё не умеет (публикация в эту сеть ещё не построена)");
   assert.equal(rows[1].note, "публикуется: Instagram — обрабатывается сетью");
-  assert.ok(!rows[1].actions && !rows[2].actions, "идущую и вышедшую публикацию снять нельзя");
+  assert.ok(!rows[1].actions && !rows[2].actions, "a running or published publication cannot be removed");
   assert.deepEqual(
     rows[0].actions,
     [["cancel", "e1"]],
-    "часть сетей вышла — «Повторить» нет: ролик ушёл бы туда второй раз",
+    "some networks published — no «Повторить»: the video would go there twice",
   );
   const q = {
     storage: true,
@@ -764,46 +772,54 @@ test("админка: ссылки на посты и ход по сетям —
     html.includes('href="https://www.youtube.com/shorts/YT123" target="_blank" rel="noopener">YouTube') &&
       !html.includes("javascript:"),
   );
-  // Queue no longer shows the "publishing to networks" block: the publishing right is the «Публикация» column in the network's row on Connections
+  // Queue no longer shows the "publishing to networks" block: the publishing right is a column in the network's row on Connections
   assert.ok(
     !html.includes('id="h-publish"') &&
       !html.includes('id="publish"') &&
       !html.includes('name="publish" value="1"') &&
       !html.includes("Публикация роликов в сети выключена"),
-    "на «Очереди» ни блока прав, ни галочки включения",
+    "Queue has neither the rights block nor the switch checkbox",
   );
   const page = connectionsBody({ c: conn, q });
-  const cell = (id) => page.split(`<tr id="net-${id}">`)[1].split("</tr>")[0].split("<td>")[2].split("</td>")[0]; // the «Публикация» column (visible on the phone too)
+  const cell = (id) => page.split(`<tr id="net-${id}">`)[1].split("</tr>")[0].split("<td>")[2].split("</td>")[0]; // the publishing column (visible on the phone too)
   assert.ok(page.includes("<th>Публикация</th>"));
-  assert.equal(cell("youtube"), '<span class="st ok">право есть</span>', "право есть — кнопки входа нет");
+  assert.equal(
+    cell("youtube"),
+    `<span class="st ok">${connWord("rightYes")}</span>`,
+    "right granted — no sign-in button",
+  );
   assert.equal(
     cell("instagram"),
-    '<span class="st warn">права публикации нет</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">Дать право публикации</a></div>',
+    `<span class="st warn">${connWord("noPublishRight")}</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">${connWord("grantPublish")}</a></div>`,
   );
   assert.equal(
     cell("facebook"),
-    '<span class="st off">не проверено</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">Дать право публикации</a></div>',
-    "Facebook входит общим входом Meta",
+    `<span class="st off">${connWord("unchecked")}</span><div class="conn-act"><a class="btn ghost" href="https://social.example/login/instagram">${connWord("grantPublish")}</a></div>`,
+    "Facebook signs in through the common Meta sign-in",
   );
   for (const id of ["pinterest", "telegram", "threads"])
     assert.equal(
       cell(id),
-      '<span class="muted">сервис не публикует</span>',
-      `${id}: сети нет в списке сервиса — кнопки нет`,
+      `<span class="muted">${connWord("noPublish")}</span>`,
+      `${id}: the network is not in the service list — no button`,
     );
-  assert.equal(page.split("Дать право публикации</a>").length - 1, 2, "кнопка — только там, где права нет");
-  assert.ok(!page.includes("Дать доступ"), "один словарь: «право публикации», а не «доступ»");
-  // sign-in is a separate word: «Войти» — never signed in, «Войти заново» — renew the sign-in
+  assert.equal(
+    page.split(`${connWord("grantPublish")}</a>`).length - 1,
+    2,
+    "the button only where the right is missing",
+  );
+  assert.ok(!page.includes("Дать доступ"), "one vocabulary: «право публикации», not «доступ»");
+  // sign-in is a separate word: login — never signed in, relogin — renew the sign-in
   assert.ok(
-    page.includes('<a class="btn ghost" href="https://social.example/login/youtube">Войти заново</a>') &&
-      page.includes('<a class="btn" href="https://social.example/login/instagram">Войти</a>') &&
+    page.includes(`<a class="btn ghost" href="https://social.example/login/youtube">${connWord("relogin")}</a>`) &&
+      page.includes(`<a class="btn" href="https://social.example/login/instagram">${connWord("login")}</a>`) &&
       !page.includes(">Подключить</a>"),
   );
   assert.ok(
     page.includes(
       '<p class="muted">Публикация роликов в сети включена: ролик выходит в начале своего слота, проверка — раз в час; не вышло — повтор через час, до трёх попыток. Подпись — как у ролика в очереди, видео — без изменений.',
     ) && page.includes('name="publish" value="1" checked'),
-    "включена — сказано; галочка — в настройках подхвата с Диска",
+    "on — said so; the checkbox is in the Drive pickup settings",
   );
   const off = connectionsBody({
     c: conn,
@@ -815,9 +831,9 @@ test("админка: ссылки на посты и ход по сетям —
     ) &&
       off.includes('name="publish" value="1">') &&
       off.includes(
-        '<a class="btn ghost" href="https://social.example/login/youtube?upload=1">Дать право публикации</a>',
+        `<a class="btn ghost" href="https://social.example/login/youtube?upload=1">${connWord("grantPublish")}</a>`,
       ),
-    "YouTube — вход с правом загрузки",
+    "YouTube — sign-in with the upload right",
   );
   const offQueue = queueView({
     q: { ...q, publishing: false, publish: { ...q.publish, enabled: false, access: { youtube: false } } },
@@ -830,7 +846,7 @@ test("админка: ссылки на посты и ход по сетям —
         'Включается галочкой в настройках подхвата с Диска — <a href="/admin/settings/connections/#drive">Подключения</a>; там же видно, у каких сетей есть право публикации.',
       ) &&
       !offQueue.includes('name="publish" value="1"'),
-    "«Очередь» говорит, что выключено и где включить",
+    "Queue says it is off and where to turn it on",
   );
   const old = connectionsBody({
     c: conn,
@@ -838,9 +854,9 @@ test("админка: ссылки на посты и ход по сетям —
   });
   assert.ok(
     !old.includes("Публикация роликов в сети") &&
-      !old.includes("Дать право публикации") &&
-      old.split('<span class="muted">очередь не ответила</span>').length - 1 === conn.rows.length,
-    "старый воркер без поля publish — прав не знаем: так и сказано в каждой строке",
+      !old.includes(connWord("grantPublish")) &&
+      old.split(`<span class="muted">${connWord("queueSilent")}</span>`).length - 1 === conn.rows.length,
+    "an old worker without the publish field — rights unknown: every row says so",
   );
   const th = connectionsBody({
     c: conn,
@@ -856,45 +872,45 @@ test("админка: ссылки на посты и ход по сетям —
   const thCell = th.split('<tr id="net-threads">')[1].split("</tr>")[0],
     pinCell = th.split('<tr id="net-pinterest">')[1].split("</tr>")[0];
   assert.ok(
-    thCell.includes(`<a class="btn ghost" href="${loginUrl("threads")}">Дать право публикации</a>`),
-    "у Threads свой вход: кнопка ведёт на него",
+    thCell.includes(`<a class="btn ghost" href="${loginUrl("threads")}">${connWord("grantPublish")}</a>`),
+    "Threads has its own sign-in: the button leads to it",
   );
   assert.ok(
     pinCell.includes(
-      '<a class="btn ghost" href="https://social.example/login/pinterest?publish=1">Дать право публикации</a>',
+      `<a class="btn ghost" href="https://social.example/login/pinterest?publish=1">${connWord("grantPublish")}</a>`,
     ),
-    "Pinterest — вход с правом записи",
+    "Pinterest — sign-in with the write right",
   );
-  assert.ok(!/\son[a-z]+="/.test(page) && !/<script/.test(page), "в теле «Подключений» скриптов и обработчиков нет");
-  assert.ok(!/\son[a-z]+="/.test(html), "обработчиков в атрибутах нет");
+  assert.ok(!/\son[a-z]+="/.test(page) && !/<script/.test(page), "no scripts or handlers in the Connections body");
+  assert.ok(!/\son[a-z]+="/.test(html), "no handlers in attributes");
 });
 
-test("сбой записи после первой сети: ролик на YouTube уже записан, второй раз в эту сеть не уходит (ревью #246, п. 1)", async () => {
+test("a write failure after the first network: the YouTube video is already recorded and does not go there twice (review #246, item 1)", async () => {
   const ctx = fakeEnv({ items: [ready("v1", ["youtube", "instagram"])] });
   const igFail = [["/media", () => new Response('{"error":{"message":"x"}}', { status: 500 })]];
   // record 1 — "publishing", record 2 — the YouTube result, record 3 (after Instagram) fails
-  await assert.rejects(run(ctx, [...YT_OK, ...igFail], { failPatchAt: 3 }), /сбой записи/);
-  assert.equal(ctx.queue()[0].posts.youtube.status, "published", "итог YouTube записан до шага Instagram");
+  await assert.rejects(run(ctx, [...YT_OK, ...igFail], { failPatchAt: 3 }), /write failure/);
+  assert.equal(
+    ctx.queue()[0].posts.youtube.status,
+    "published",
+    "the YouTube result is written before the Instagram step",
+  );
   ctx.kv.delete(LOCK_KEY);
   const { calls } = await run(ctx, [...YT_OK, ...igFail]);
-  assert.equal(
-    calls.filter(([url]) => url.includes("uploadType=resumable")).length,
-    0,
-    "второй загрузки на YouTube нет",
-  );
+  assert.equal(calls.filter(([url]) => url.includes("uploadType=resumable")).length, 0, "no second upload to YouTube");
 });
 
-test("Instagram: контейнер уже «опубликован» (ответ media_publish потерялся) — успех, второй контейнер не создаётся (ревью #246, п. 2)", async () => {
+test("Instagram: the container is already «published» (the media_publish answer was lost) — success, no second container (review #246, item 2)", async () => {
   const ctx = fakeEnv({
     items: [ready("v1", ["instagram"], { posts: { instagram: { status: "processing", ref: "C1", tries: 0 } } })],
   });
   const { out, calls } = await run(ctx, [["C1?", () => Response.json({ status_code: "PUBLISHED" })]]);
   assert.equal(ctx.queue()[0].posts.instagram.status, "published");
-  assert.equal(calls.length, 1, "только опрос статуса: ни нового контейнера, ни media_publish");
+  assert.equal(calls.length, 1, "only a status poll: neither a new container nor media_publish");
   assert.equal(out.published.length, 1);
 });
 
-test("включение publish: запись, созданная до включения, не публикуется и подписана в очереди; новая после — уходит; повторное включение двигает момент", async () => {
+test("turning publish on: a record created before it is not published and is labelled in the queue; a new one after goes out; turning it on again moves the moment", async () => {
   const base = { folder: "", days: [1, 4], from: "17:00", to: "19:00", networks: ["youtube"] };
   const T1 = Date.parse("2026-12-11T10:00:00Z"),
     T2 = T1 + 3600e3;
@@ -903,14 +919,14 @@ test("включение publish: запись, созданная до вклю
   assert.equal(
     parseSettings({ ...base }, on, T2).value.publish_since,
     on.publish_since,
-    "уже включена — момент прежний",
+    "already on — the moment stays",
   );
   const off = parseSettings({ ...base, publish: false }, on, T2).value;
   assert.equal(off.publish_since, null);
   assert.equal(
     parseSettings({ ...base, publish: true }, off, T2).value.publish_since,
     new Date(T2).toISOString(),
-    "повторное включение — заново",
+    "turning on again — a new moment",
   );
   const old = ready("old", ["youtube"], { created_at: "2026-12-10T08:00:00.000Z" });
   const fresh = ready("new", ["youtube"], { created_at: "2026-12-11T10:30:00.000Z" });
@@ -919,12 +935,16 @@ test("включение publish: запись, созданная до вклю
     [(u) => u.includes("youtube"), () => Response.json({ error: "stop" }, { status: 500 })],
   ]);
   assert.ok(calls.every(([u]) => !u.includes("old")));
-  assert.equal(ctx.queue().find((x) => x.id === "old").status, "ready", "старая остаётся ready, в сеть не ушла");
-  assert.notEqual(ctx.queue().find((x) => x.id === "new").status, "ready", "новая взята в работу");
+  assert.equal(
+    ctx.queue().find((x) => x.id === "old").status,
+    "ready",
+    "the old one stays ready and did not go to the network",
+  );
+  assert.notEqual(ctx.queue().find((x) => x.id === "new").status, "ready", "the new one is taken");
   const view = workerQueueView(ctx.env, await readQueue(ctx.env), { settings: await readSettings(ctx.env) });
   const hold = view.items.find((x) => x.id === "old").hold;
   assert.deepEqual(hold, { error: "publish.held_before_publish", params: {} });
-  assert.match(spoken(hold).error, /до включения/, "на краю — фраза");
+  assert.match(spoken(hold).error, /до включения/, "the edge gives a phrase");
   assert.equal(view.items.find((x) => x.id === "new").hold, undefined);
   assert.equal(out.idle, undefined);
 });

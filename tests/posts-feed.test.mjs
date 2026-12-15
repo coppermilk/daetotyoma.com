@@ -19,23 +19,23 @@ function headerRules(text) {
   return rules;
 }
 
-test("/posts.json отдаётся с noindex из public/_headers", () => {
+test("/posts.json is served with noindex from public/_headers", () => {
   const rules = headerRules(read("public/_headers"));
-  assert.ok(rules["/posts.json"], "нет блока /posts.json в public/_headers");
+  assert.ok(rules["/posts.json"], "no /posts.json block in public/_headers");
   assert.ok(
     rules["/posts.json"].some((h) => /^X-Robots-Tag:\s*noindex\b/i.test(h)),
-    "у /posts.json нет X-Robots-Tag: noindex",
+    "/posts.json has no X-Robots-Tag: noindex",
   );
 });
 
-test("posts.json.ts не ставит X-Robots-Tag в Response — в статике он теряется", () => {
+test("posts.json.ts does not set X-Robots-Tag in the Response — it is lost in static output", () => {
   assert.doesNotMatch(read("src/pages/posts.json.ts"), /X-Robots-Tag/i);
 });
 
 const dist = "dist";
 test(
-  "собранный /posts.json — те же посты, что /admin/posts.json (только после npm run build)",
-  { skip: fs.existsSync(path.join(dist, "posts.json")) ? false : "нет dist" },
+  "the built /posts.json has the same posts as /admin/posts.json (only after npm run build)",
+  { skip: fs.existsSync(path.join(dist, "posts.json")) ? false : "no dist" },
   () => {
     const open = JSON.parse(read(path.join(dist, "posts.json")));
     const closed = JSON.parse(read(path.join(dist, "admin/posts.json")));
