@@ -19,6 +19,7 @@ import competitors from "./ru/refusals/competitors.mjs";
 import connections from "./ru/refusals/connections.mjs";
 import event_rules from "./ru/refusals/event_rules.mjs";
 import events from "./ru/refusals/events.mjs";
+import files from "./ru/refusals/files.mjs";
 import gateway from "./ru/refusals/gateway.mjs";
 import go from "./ru/refusals/go.mjs";
 import grants from "./ru/refusals/grants.mjs";
@@ -63,6 +64,7 @@ export const REFUSALS = {
     connections,
     event_rules,
     events,
+    files,
     gateway,
     go,
     grants,

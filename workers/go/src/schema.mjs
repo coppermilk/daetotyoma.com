@@ -20,6 +20,7 @@ import { NAMES_SCHEMA } from "./names.mjs";
 import { TG_POSTS_SCHEMA, TG_POSTS_EXTRA, TG_POSTS_LATE_INDEXES } from "./tgposts.mjs";
 import { TG_EDITS_SCHEMA, TG_EDITS_EXTRA } from "./tgedits.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
+import { FILES_SCHEMA } from "./files.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
 import { COMPETITORS_SCHEMA } from "./competitors.mjs";
@@ -61,6 +62,7 @@ export const SCHEMA = [
   ...TG_POSTS_SCHEMA,
   ...TG_EDITS_SCHEMA,
   ...POST_REVIEW_SCHEMA,
+  ...FILES_SCHEMA,
   ...POST_LINKS_SCHEMA,
   ...TOKENS_SCHEMA,
   ...COMPETITORS_SCHEMA,

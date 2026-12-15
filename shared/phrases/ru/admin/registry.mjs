@@ -253,4 +253,10 @@ export default {
   "brief.hint":
     "Описания инструментов в списке — короткие. Полное описание с правилами, полями ответа и примерами — инструмент tool_help (name — имя инструмента) или ресурс docs://tools/{lt}имя{gt}: прочтите его перед первым вызовом незнакомого инструмента записи и после отказа.",
   "brief.pointer": "Полное описание инструмента с правилами: tool_help, name={name}.",
+  "file_put.summary": "{id}: {name}, {size} байт",
+  "file_put.stripped": ", метаданные убраны",
+  "file_get.summary": "{id}: {name} ({mime}, {size} байт)",
+  "file_get.inText": " — текст в ответе",
+  "file_list.summary": "Файлов: {n}",
+  "file_delete.summary": "{id}: удалён, байты уйдут {date}",
 };
