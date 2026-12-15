@@ -18,7 +18,7 @@ import { MCP_TASKS_SCHEMA } from "./tasks.mjs";
 import { MCP_CALLS_SCHEMA } from "./mcpcalls.mjs";
 import { NAMES_SCHEMA } from "./names.mjs";
 import { TG_POSTS_SCHEMA, TG_POSTS_EXTRA, TG_POSTS_LATE_INDEXES } from "./tgposts.mjs";
-import { TG_EDITS_SCHEMA } from "./tgedits.mjs";
+import { TG_EDITS_SCHEMA, TG_EDITS_EXTRA } from "./tgedits.mjs";
 import { POST_REVIEW_SCHEMA } from "./postreview.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
@@ -75,6 +75,7 @@ export const LATE_COLUMNS = {
   board_notes: BOARD_EXTRA,
   team_roles: TEAM_EXTRA,
   tg_posts: TG_POSTS_EXTRA,
+  tg_edits: TG_EDITS_EXTRA,
 };
 
 /** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */

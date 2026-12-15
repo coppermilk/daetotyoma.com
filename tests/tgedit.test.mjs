@@ -43,6 +43,19 @@ test("фид редактора: ломаное не проходит", () => {
   bad({ ...ok, edits: Array.from({ length: RULES.max_deletes + 1 }, (_, i) => ({ post: i + 1, action: "delete" })) });
 });
 
+test("фид редактора: link_to (№672) — один https-адрес у edit с непустым new, остальное не проходит", () => {
+  const one = (e) => checkPackage({ ...ok, edits: [{ post: 5, action: "edit", ...e }] });
+  const site = "https://tiktok.daetotyoma.com/devochke-tsvety";
+  assert.deepEqual(one({ old: "а", new: "а", link_to: site }), []);
+  for (const bad of ["x", "http://a.b/", "https://a.b/ <x>", 'https://a.b/"', "https://a.b/\n", 5, ""])
+    assert.match(one({ old: "а", new: "б", link_to: bad }).join(), /link_to — один https-адрес/, String(bad));
+  assert.match(one({ old: "а", link_to: site }).join(), /link_to — у edit с непустым new/);
+  assert.match(
+    checkPackage({ ...ok, edits: [{ post: 5, action: "link", old: "а", new: "б", link_to: site }] }).join(),
+    /link_to — у edit/,
+  );
+});
+
 test("фид редактора: повтор id роняет сборку", () => {
   assert.throws(() => buildFeed({ "1-test.json": ok, "1-test-copy.json": { ...ok } }));
 });
