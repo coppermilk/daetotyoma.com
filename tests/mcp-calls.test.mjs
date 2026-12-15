@@ -21,7 +21,7 @@ beforeEach(async () => {
   goEnv.DASHBOARD_PASSWORD = "pw";
 });
 
-test("parseCall: имя инструмента и роли — только из букв реестра; ok по умолчанию true", () => {
+test("parseCall: tool and role names only from registry characters; ok defaults to true", () => {
   assert.deepEqual(parseCall({ tool: "board_post", actor: "senior-dev" }), {
     tool: "board_post",
     actor: "senior-dev",
@@ -42,7 +42,7 @@ test("parseCall: имя инструмента и роли — только из
   }
 });
 
-test("recordCall: один день × инструмент × роль — одна строка; ошибки считаются отдельно, last_at — последний вызов", async () => {
+test("recordCall: one day × tool × role is one row; errors are counted separately, last_at is the last call", async () => {
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: true }, NOW);
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: false }, new Date(NOW.getTime() + 60_000));
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: true }, new Date(NOW.getTime() + DAY)); // another day — its own row
@@ -54,7 +54,7 @@ test("recordCall: один день × инструмент × роль — од
   );
 });
 
-test("callStats: суммы за период по инструментам и ролям, частые сверху; старше периода не входит; days в границах", async () => {
+test("callStats: period totals by tool and role, most frequent first; older than the period is left out; days within bounds", async () => {
   const at = (d) => new Date(NOW.getTime() - d * DAY);
   for (let i = 0; i < 3; i++) await recordCall(goEnv, { tool: "start", actor: "analyst", ok: true }, at(0));
   await recordCall(goEnv, { tool: "start", actor: "ceo", ok: true }, at(6));
@@ -92,11 +92,11 @@ test("callStats: суммы за период по инструментам и �
   assert.equal((await callStats(goEnv, -5, NOW)).days, 1);
 });
 
-test("воркер go: POST записывает, плохое тело — 400, GET отдаёт суммы, другой метод — 405", async () => {
+test("go worker: POST records, a bad body is 400, GET returns totals, another method is 405", async () => {
   const url = new URL(`${GO}/api/mcp-calls?days=7`);
   const post = (body) => handleMcpCalls(new Request(url, { method: "POST", body }), goEnv, url);
   assert.equal((await post(JSON.stringify({ tool: "team", actor: "ceo", ok: true }))).status, 201);
-  assert.equal((await post("не json")).status, 400);
+  assert.equal((await post("not json")).status, 400);
   assert.equal((await post(JSON.stringify({ tool: "../x", actor: "ceo" }))).status, 400);
   const got = await (await handleMcpCalls(new Request(url), goEnv, url)).json();
   assert.deepEqual(
@@ -106,7 +106,7 @@ test("воркер go: POST записывает, плохое тело — 400,
   assert.equal((await handleMcpCalls(new Request(url, { method: "DELETE" }), goEnv, url)).status, 405);
 });
 
-test("сайт: tools/call пишет вызов в счётчик в фоне — роль по токену, имя инструмента, ошибка команды → ok=false", async () => {
+test("site: tools/call writes the call to the counter in the background: role by token, tool name, a command error → ok=false", async () => {
   const at = new Date().toISOString();
   await goEnv.DB.prepare(
     "INSERT INTO team_roles (id, name, kind, state, token_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
@@ -121,7 +121,7 @@ test("сайт: tools/call пишет вызов в счётчик в фоне �
     const parts = url.pathname.split("/").filter(Boolean);
     const req = new Request(url, { method: init.method || "GET", headers: init.headers, body: init.body });
     if (parts[1] === "mcp-calls") return handleMcpCalls(req, goEnv, url);
-    if (parts[1] === "board") return new Response(JSON.stringify({ error: "нет такой заметки" }), { status: 404 });
+    if (parts[1] === "board") return new Response(JSON.stringify({ error: "no such note" }), { status: 404 });
     return handleTeam(req, goEnv, url, parts);
   };
   forgetRoles();
@@ -158,7 +158,7 @@ test("сайт: tools/call пишет вызов в счётчик в фоне �
     assert.ok(!ok.error && !ok.result.isError, JSON.stringify(ok).slice(0, 300));
     const failed = await rpc("board", { id: 999999 });
     assert.equal(failed.result.isError, true);
-    assert.equal(deferred.length, 2, "каждый вызов — одна фоновая запись через waitUntil");
+    assert.equal(deferred.length, 2, "each call is one background write via waitUntil");
     await Promise.all(deferred);
     const s = await callStats(goEnv, 1);
     assert.deepEqual(s.tools.map((t) => [t.tool, t.n, t.errors, t.actors[0].actor]).sort(), [
