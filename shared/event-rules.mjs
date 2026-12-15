@@ -122,6 +122,15 @@ export const EVENT_RULES = [
   },
 ];
 
+/** Сколько минут срочный сигнал остаётся срочным в копилке будильника. Окно maxAgeMin решает, будить ли о событии вообще (emit); если
+ *  роль не получила сигнал из-за стопа запусков или потолка платформы, то после сброса сигнал уходит так же, как свежий, — мимо тихих
+ *  часов и паузы, — в течение суток: стоп длится часами, а пост о вышедшем ролике нужен и через пять часов. 0 — сигнал не срочный. */
+export const URGENT_HELD_MIN = 1440;
+export function urgentWindowMin(signal, rules = EVENT_RULES) {
+  const r = rules.find((x) => x.signal === signal || x.followup?.signal === signal);
+  return r && r.urgent && !r.quiet ? URGENT_HELD_MIN : 0;
+}
+
 const NOTE_VARS = ["info", "late", "sla", "wake", "rule"];
 /** Шаблон — непустая строка, в которой каждый {имя} или {имя|time} — поле нагрузки или служебное имя. */
 const template = (t, fields = [], extra = [], max = 300) =>

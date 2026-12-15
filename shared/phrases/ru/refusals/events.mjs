@@ -8,6 +8,8 @@ export default {
   stale: "событие старше {minutes} минут",
   stale_row: "старше {minutes} минут",
   capped_row: "потолок правила: {hour}/{cap_hour} в час, {day}/{cap_day} в сутки",
+  waiting_reset: "ждёт сброса: {roles}",
+  handed: "передано: {roles}",
   rule_gone: "правила или проверки больше нет",
   note_capped:
     "Правило {rule}: потолок {hour}/{cap_hour} в час, {day}/{cap_day} в сутки — событие {key} записано как capped и никого не разбудило. Это первое за сутки; следующие такие же без заметки.\nПроверь, не поток ли это ошибок (docs/EVENTS.md, журнал event_log) и нужен ли другой потолок.",
