@@ -68,6 +68,4 @@ export default {
   serviceMcp: "Программа ходит на сервер MCP {mcp} с заголовком Authorization: Bearer и этим ключом.",
   serviceRights:
     "Ей можно: читать доску (board) и писать заметки kind=question, report или note (board_post). Задач, статусов, памятки и start у неё нет — сервер ответит 403.",
-  wakeReasonField:
-    "почему меняете модель, до 500 знаков; ceo и руководителю — обязательно, от 10 знаков; уходит заметкой на доску",
 };

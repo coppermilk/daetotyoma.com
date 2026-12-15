@@ -3,26 +3,21 @@ import * as z from "zod";
 import { isFull } from "../../../shared/org.mjs";
 import { ok } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
 
 /** Who stands behind an OAuth connection of the owner: the worker answers with the key (principal_name = "admin"), the site
  *  names him here. */
 const OWNER = "admin";
-const OWNER_NAME = "Тёма (владелец)";
 /** @param {{ principal?: string, principal_name?: string }} g */
-const named = (g) => (g?.principal === OWNER ? { ...g, principal_name: OWNER_NAME } : g);
+const named = (g) => (g?.principal === OWNER ? { ...g, principal_name: t("registry.oauth_grants.owner") } : g);
 
 export const commands = [
   {
     name: "oauth_grants",
-    title: "Подключения OAuth",
     scope: "admin",
     ui: { page: "team.staff" },
-    brief:
-      "Только Тёма: приложения, вошедшие в MCP через OAuth, — кто, когда, до какого числа; отключить — oauth_revoke.",
-    description:
-      "Только Тёма. Приложения, вошедшие в MCP через OAuth (claude.ai, Claude Desktop, Claude Code и др.): id подключения, имя приложения (со слов приложения), хост, куда вернулся вход (redirect_host), от чьего имени (principal: admin — Тёма-владелец, иначе id роли; principal_name), когда подключено, последний вход, до какого числа живёт refresh (refresh_expires), revoked_at и live. Живые сверху; отозванные видны 30 дней. Отключить — oauth_revoke. Без principal — все подключения.",
     schema: z.object({
-      principal: z.string().describe("admin — подключения владельца, иначе id роли; пусто — все").optional(),
+      principal: z.string().describe(t("fields.oauth_grants.principal")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return problem("oauth_owner_only");
@@ -37,17 +32,13 @@ export const commands = [
           ? problem("route_unknown", { path: "/api/oauth" }, r.data)
           : workerFailed("go", r);
     },
-    summary: (d) => `подключений OAuth: ${d.live} живых из ${d.grants.length}`,
+    summary: (d) => t("registry.oauth_grants.summary", { live: d.live, total: d.grants.length }),
   },
   {
     name: "oauth_revoke",
-    title: "Отключить приложение OAuth",
     scope: "admin",
     ui: { page: "team.staff", danger: true },
-    brief: "Только Тёма: отключить подключение OAuth по id — его токены сразу перестают действовать.",
-    description:
-      "Только Тёма: отключить подключение OAuth по id (из oauth_grants) — его access- и refresh-токены сразу перестают действовать (MCP узнаёт об этом в течение минуты), приложению придётся войти заново паролем админки. Токены ролей не трогает.",
-    schema: z.object({ id: z.string().describe("id подключения из oauth_grants") }),
+    schema: z.object({ id: z.string().describe(t("fields.oauth_revoke.id")) }),
     run: async (ctx, input = {}) => {
       if (!isFull(ctx.role)) return problem("oauth_revoke_owner_only");
       const id = String(input.id || "").trim();
@@ -55,8 +46,7 @@ export const commands = [
       const r = await ctx.callGo(`/api/oauth/grants/${id}/revoke`, { method: "POST" });
       return r.ok && r.data?.ok ? ok(r.data) : workerError("go", r);
     },
-    confirm: (input) =>
-      `Отключить приложение OAuth ${String(input.id || "").trim()}? Его токены перестанут действовать, войти можно будет только заново паролем.`,
-    summary: (d) => `Подключение ${d.id} отключено`,
+    confirm: (input) => t("registry.oauth_revoke.confirm", { id: String(input.id || "").trim() }),
+    summary: (d) => t("registry.oauth_revoke.summary", { id: d.id }),
   },
 ];
