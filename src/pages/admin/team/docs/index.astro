@@ -1,5 +1,7 @@
 ---
+import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
 
 /**
@@ -9,33 +11,30 @@ import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
  * документа своя страница ([doc].astro). Под паролем: в документах есть устройство защиты, которого на открытых страницах не
  * называют. Руками ничего не пишется.
  */
-const docs = await mirrorAll('/admin/team/docs/');
-const groups = docGroups(docs);
+const docs = fromData(await mirrorAll('/admin/team/docs/'));
+const groups = docGroups(docs, { mcp: t('docs.groupMcp'), skills: t('docs.groupSkills'), repo: t('docs.groupRepo') });
 const sections = docs.reduce((n, d) => n + d.toc.length, 0);
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Документы — админка daetotyoma.com</title>
-    <meta name="description" content="Все документы репозитория сайта: список с поиском, у каждого документа своя страница." />
+    <title>{t('docs.title')} — {t('shell.titleSuffix')}</title>
+    <meta name="description" content={t('docs.description')} />
     <Fragment set:html={headAssets()} />
     <script src="/admin/docs.js" defer></script>
   </head>
   <body>
     <Fragment set:html={header('team.docs')} />
     <main id="main">
-      <div class="ph"><div><h1>Документы</h1>
-        <p class="lead">
-          Документы репозитория как есть: {docs.length} документов, {sections} разделов. Обновляются с каждой сборкой сайта; правятся в самих
-          файлах.
-        </p></div>
-        <div class="ph-act"><a class="btn ghost" href="/admin/team/docs/start/">Что получает агент при запуске</a><a class="btn ghost" href="/admin/team/docs/competitors/">Конкуренты</a></div></div>
+      <div class="ph"><div><h1>{t('docs.title')}</h1>
+        <p class="lead">{t('docs.lead', { docs: docs.length, sections })}</p></div>
+        <div class="ph-act"><a class="btn ghost" href="/admin/team/docs/start/">{t('docs.toStart')}</a><a class="btn ghost" href="/admin/team/docs/competitors/">{t('docs.toCompetitors')}</a></div></div>
       <form class="dc-find" role="search" action="/admin/team/docs/" method="get" data-docs-form>
-        <label class="fld"><span>Фильтр по тексту документов</span>
-          <input type="search" name="q" placeholder="слово или фраза: будильник, секрет, склейка…" autocomplete="off" spellcheck="false" data-docs-find /></label>
-        <noscript><p class="muted">Фильтр по тексту работает со скриптами; без них — список документов и их разделов ниже.</p></noscript>
+        <label class="fld"><span>{t('docs.findLabel')}</span>
+          <input type="search" name="q" placeholder={t('docs.findPlaceholder')} autocomplete="off" spellcheck="false" data-docs-find /></label>
+        <noscript><p class="muted">{t('docs.findNoscript')}</p></noscript>
       </form>
       <section class="dc-results" data-docs-results aria-live="polite" hidden></section>
       <div data-docs-list>
@@ -48,7 +47,7 @@ const sections = docs.reduce((n, d) => n + d.toc.length, 0);
                   <a class="dc-t" href={docHref(d.key)}>{d.title}</a>
                   <span class="muted dc-f"><code>{d.file}</code>{d.uri && <> · <code>{d.uri}</code></>}</span>
                   {d.toc.length > 0 && (
-                    <details class="dc-toc"><summary>разделы · {d.toc.length}</summary>
+                    <details class="dc-toc"><summary>{t('docs.sections', { n: d.toc.length })}</summary>
                       <ol>{d.toc.map((h) => <li><a href={`${docHref(d.key)}#${h.slug}`}>{h.text}</a></li>)}</ol>
                     </details>
                   )}

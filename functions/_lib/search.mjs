@@ -9,6 +9,7 @@ import { empty, pageHead } from "./components.mjs";
 import { chip, look } from "./tchip.mjs";
 import { titleOf } from "./kanban.mjs";
 import { noteHref, noteLabel, knownOf, KIND_NAMES, STATUS_NAMES } from "./board.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 const fold = (s) =>
   String(s ?? "")
@@ -36,7 +37,7 @@ export const taskNumber = (q) => {
 const block = (title, n, inner) =>
   `<section class="card sr-block"><h2 class="first">${esc(title)}${n != null ? ` <span class="muted">${fmtN(n)}</span>` : ""}</h2>${inner}</section>`;
 const list = (items) => `<ul class="sr-list">${items.join("")}</ul>`;
-const failed = (what, error) => `<p class="muted">${esc(what)} не получены: ${esc(error)}</p>`;
+const failed = (what, error) => `<p class="muted">${t("search.failed", { what: esc(what), error: esc(error) })}</p>`;
 
 export function searchBody({
   q,
@@ -50,73 +51,72 @@ export function searchBody({
   commands = [],
 }) {
   const head = pageHead({
-    title: "Поиск",
-    lead: "Задача по номеру, слова с доски, скетч по названию, короткая ссылка, роль, страница админки, документ или команда.",
+    title: t("search.title"),
+    lead: t("search.lead"),
   });
-  const form = `<form class="sr-form" role="search" method="get" action="/admin/search/"><label class="sr-only" for="sr-q">Что найти</label><input id="sr-q" type="search" name="q" value="${esc(q)}" maxlength="200" autofocus placeholder="№390, хогвартс, go/tg, аналитик, фиды"><button type="submit">Найти</button></form>`;
-  if (!q)
-    return `${head}${form}${empty("Введите запрос", "Примеры: «№390» — задача, «хогвартс» — скетч, «табель» — страница по прежнему названию, «@analyst» — задачи роли.")}`;
+  const form = `<form class="sr-form" role="search" method="get" action="/admin/search/"><label class="sr-only" for="sr-q">${t("search.label")}</label><input id="sr-q" type="search" name="q" value="${esc(q)}" maxlength="200" autofocus placeholder="${t("search.placeholder")}"><button type="submit">${t("search.submit")}</button></form>`;
+  if (!q) return `${head}${form}${empty(t("search.askTitle"), t("search.askExamples"))}`;
   const out = [];
   if (no)
     out.push(
       block(
-        "Задача",
+        t("search.task"),
         null,
         list([
-          `<li><a href="${taskPage(no)}"><b>№${no}</b></a> <span class="muted">открыть задачу по номеру</span></li>`,
+          `<li><a href="${taskPage(no)}"><b>№${no}</b></a> <span class="muted">${t("search.openTask")}</span></li>`,
         ]),
       ),
     );
   if (pages.length)
     out.push(
       block(
-        "Страницы админки",
+        t("search.pages"),
         pages.length,
         list(
           pages.map(
             (p) =>
-              `<li><a href="${esc(p.href)}"><b>${esc(p.name)}</b></a> <span class="muted">${esc(p.sectionName)}${p.was.length ? ` · раньше: ${esc(p.was.join(", "))}` : ""}</span></li>`,
+              `<li><a href="${esc(p.href)}"><b>${esc(p.name)}</b></a> <span class="muted">${esc(p.sectionName)}${p.was.length ? ` · ${t("search.was", { names: esc(p.was.join(", ")) })}` : ""}</span></li>`,
           ),
         ),
       ),
     );
   if (board) {
-    if (!board.ok) out.push(block("Доска", null, failed("Задачи и заметки", board.error)));
+    if (!board.ok) out.push(block(t("search.board"), null, failed(t("search.boardWhat"), board.error)));
     else if (board.notes.length) {
       const known = knownOf(board.refs, board.notes);
       out.push(
         block(
-          "Доска: задачи, заметки, ответы",
+          t("search.boardFound"),
           board.found ?? board.notes.length,
-          `${list(board.notes.slice(0, LIMIT).map((n) => `<li><a href="${noteHref("/admin/dashboard", n, known)}"><b>${esc(noteLabel(n))}</b> ${esc(titleOf(n.text))}</a> <span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · ${esc(STATUS_NAMES[n.status] || n.status)}` : ""}${n.archived ? " · в архиве" : ""} · ${esc(n.author || "—")}</span></li>`))}${board.notes.length > LIMIT ? `<p><a href="${viewHref("board", { q })}">Все находки на доске</a></p>` : ""}`,
+          `${list(board.notes.slice(0, LIMIT).map((n) => `<li><a href="${noteHref("/admin/dashboard", n, known)}"><b>${esc(noteLabel(n))}</b> ${esc(titleOf(n.text))}</a> <span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.status ? ` · ${esc(STATUS_NAMES[n.status] || n.status)}` : ""}${n.archived ? ` · ${t("board.archived")}` : ""} · ${esc(n.author || "—")}</span></li>`))}${board.notes.length > LIMIT ? `<p><a href="${viewHref("board", { q })}">${t("search.allOnBoard")}</a></p>` : ""}`,
         ),
       );
     }
   }
   if (videos) {
-    if (!videos.ok) out.push(block("Скетчи", null, failed("Скетчи", videos.error)));
+    if (!videos.ok) out.push(block(t("search.sketches"), null, failed(t("search.sketches"), videos.error)));
     else if (videos.rows.length)
       out.push(
         block(
-          "Скетчи",
+          t("search.sketches"),
           videos.rows.length,
           list(
             videos.rows
               .slice(0, LIMIT)
               .map(
                 (v) =>
-                  `<li><a href="${sketchId(v) ? `${href("content.video")}${encodeURIComponent(sketchId(v))}/` : href("content.video")}"><b>${esc(v.title)}</b></a> <span class="muted">${v.published ? `${esc(String(v.published).slice(0, 10).split("-").reverse().join("."))} · ` : ""}${fmtN(v.views)} просмотров</span></li>`,
+                  `<li><a href="${sketchId(v) ? `${href("content.video")}${encodeURIComponent(sketchId(v))}/` : href("content.video")}"><b>${esc(v.title)}</b></a> <span class="muted">${v.published ? `${esc(String(v.published).slice(0, 10).split("-").reverse().join("."))} · ` : ""}${t("search.views", { views: fmtN(v.views) })}</span></li>`,
               ),
           ),
         ),
       );
   }
   if (links) {
-    if (!links.ok) out.push(block("Короткие ссылки", null, failed("Ссылки", links.error)));
+    if (!links.ok) out.push(block(t("search.links"), null, failed(t("search.linksWhat"), links.error)));
     else if (links.rows.length)
       out.push(
         block(
-          "Короткие ссылки",
+          t("search.links"),
           links.rows.length,
           list(
             links.rows
@@ -130,11 +130,11 @@ export function searchBody({
       );
   }
   if (team) {
-    if (!team.ok) out.push(block("Роли", null, failed("Роли", team.error)));
+    if (!team.ok) out.push(block(t("search.roles"), null, failed(t("search.roles"), team.error)));
     else if (team.rows.length)
       out.push(
         block(
-          "Роли",
+          t("search.roles"),
           team.rows.length,
           list(
             team.rows
@@ -149,20 +149,20 @@ export function searchBody({
   }
   // документы — по указателю сборки (разделы всех документов текстом), команды — по реестру: имя, название, описание
   if (docs) {
-    if (!docs.ok) out.push(block("Документы", null, failed("Документы", docs.error)));
+    if (!docs.ok) out.push(block(t("search.docs"), null, failed(t("search.docs"), docs.error)));
     else if (docs.rows.length)
       out.push(
         block(
-          "Документы",
+          t("search.docs"),
           docs.rows.length,
-          `${list(docs.rows.slice(0, LIMIT).map((d) => `<li><a href="${esc(d.href)}"><b>${esc(d.doc)}</b>${d.section && d.section !== d.doc ? ` · ${esc(d.section)}` : ""}</a> <span class="muted">${esc(d.snippet)}</span></li>`))}${docs.rows.length > LIMIT ? `<p class="muted"><a href="${href("team.docs")}?q=${encodeURIComponent(q)}">Все совпадения — в «Документах»</a></p>` : ""}`,
+          `${list(docs.rows.slice(0, LIMIT).map((d) => `<li><a href="${esc(d.href)}"><b>${esc(d.doc)}</b>${d.section && d.section !== d.doc ? ` · ${esc(d.section)}` : ""}</a> <span class="muted">${esc(d.snippet)}</span></li>`))}${docs.rows.length > LIMIT ? `<p class="muted"><a href="${href("team.docs")}?q=${encodeURIComponent(q)}">${t("search.allInDocs")}</a></p>` : ""}`,
         ),
       );
   }
   if (commands.length)
     out.push(
       block(
-        "Команды",
+        t("search.commands"),
         commands.length,
         list(
           commands
@@ -174,7 +174,7 @@ export function searchBody({
         ),
       ),
     );
-  return `${head}${form}${out.join("") || empty(`По «${q}» ничего не нашлось`, "Проверьте написание или ищите по номеру задачи, названию скетча, имени ссылки, id роли.")}`;
+  return `${head}${form}${out.join("") || empty(t("search.nothing", { q }), t("search.nothingHint"))}`;
 }
 
 /** Страница поиска: команды запускаются параллельно, каждая — со своим исходом. */
@@ -217,23 +217,23 @@ export async function searchPage({ q, ctx, run, commands = [] }) {
   q = String(q || "")
     .trim()
     .slice(0, 200);
-  if (!q) return page("Поиск", searchBody({ q }), { current: "search" });
+  if (!q) return page(t("search.title"), searchBody({ q }), { current: "search" });
   const f = fold(q);
-  const [b, v, l, t, d] = await Promise.all([
+  const [b, v, l, tm, d] = await Promise.all([
     run("board", ctx, { q, limit: 30, all: true, archived: "all" }),
     ctx.assets("/admin/videos.json").then(
-      (j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: "снимок сборки не открылся" }),
-      () => ({ ok: false, error: "снимок сборки не открылся" }),
+      (j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: t("search.noSnapshot") }),
+      () => ({ ok: false, error: t("search.noSnapshot") }),
     ),
     run("links", ctx, { q }),
     run("team", ctx, { days: 1 }),
     ctx.assets("/admin/docs-index.json").then(
-      (j) => (j?.docs ? { ok: true, data: j } : { ok: false, error: "указатель документов не открылся" }),
-      () => ({ ok: false, error: "указатель документов не открылся" }),
+      (j) => (j?.docs ? { ok: true, data: j } : { ok: false, error: t("search.noDocsIndex") }),
+      () => ({ ok: false, error: t("search.noDocsIndex") }),
     ),
   ]);
   return page(
-    `Поиск: ${q}`,
+    t("search.titleQuery", { q }),
     searchBody({
       q,
       no: taskNumber(q),
@@ -252,15 +252,15 @@ export async function searchPage({ q, ctx, run, commands = [] }) {
       links: l.ok ? { ok: true, rows: l.data.links || [] } : { ok: false, error: l.error },
       docs: d.ok ? { ok: true, rows: findDocs(d.data, q) } : d,
       commands: findCommands(commands, q),
-      team: t.ok
+      team: tm.ok
         ? {
             ok: true,
-            rows: (t.data.roles || []).filter(
+            rows: (tm.data.roles || []).filter(
               (r) =>
                 r.state !== "fired" && fold(`${r.name} ${r.id} ${r.dept_name || ""}`).includes(f.replace(/^@/, "")),
             ),
           }
-        : { ok: false, error: t.error },
+        : { ok: false, error: tm.error },
     }),
     { current: "search" },
   );

@@ -2,6 +2,8 @@
 // этого времени: прежнее «принять к сведению на сутки») или { closed, sig } — закрыто: строка не показывается, пока причина та же
 // (sig — её отпечаток: время ошибки, коммит, состояние). Изменилась причина — тревога загорается снова сама. План упрощения
 // админки, шаг 7: «тревога и ошибка Очереди — кнопка „закрыть“»; раньше ошибка от 26.11 висела как «Ошибки 1» без единой кнопки.
+import { t } from "../../shared/phrases/admin.mjs";
+
 export const ACKS_KEY = "today:acks";
 export const ACK_MS = 24 * 3_600_000;
 /** Закрытое держится не дольше этого срока: забытая отметка не прячет поломку навсегда. */
@@ -37,16 +39,12 @@ export async function readAcks(env) {
  * Итог — фраза для сообщения.
  */
 export async function setMark(env, key, mode, { sig = "", now = Date.now() } = {}) {
-  if (!env?.ADMIN_KV) return "Хранилище настроек сайта не подключено: отметку негде сохранить";
-  if (!KEY_RE.test(String(key || ""))) return "Нет такой строки";
+  if (!env?.ADMIN_KV) return t("today.ackNoStorage");
+  if (!KEY_RE.test(String(key || ""))) return t("today.ackNoRow");
   const acks = await readAcks(env);
   if (mode === "ack") acks[key] = now + ACK_MS;
   else if (mode === "close") acks[key] = { closed: now, sig: sigOf(sig) };
   else delete acks[key];
   await env.ADMIN_KV.put(ACKS_KEY, JSON.stringify(acks), { expirationTtl: Math.round(CLOSE_MS / 1000) });
-  return mode === "ack"
-    ? "Принято к сведению на сутки: если причина останется, тревога загорится снова"
-    : mode === "close"
-      ? "Закрыто: строка вернётся сама, если причина изменится"
-      : "Возвращено";
+  return mode === "ack" ? t("today.ackDay") : mode === "close" ? t("today.ackClosed") : t("today.ackReopened");
 }

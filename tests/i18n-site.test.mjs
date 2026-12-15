@@ -188,8 +188,8 @@ const LEFT = {
   "src/lib/youtube.ts": 6,
   "src/pages/tgedit.json.ts": 2,
   // the documentation page and what the admin panel shows (step M5)
-  "src/components/DocMirror.astro": 2,
-  "src/lib/docs.ts": 6,
+  "src/components/DocMirror.astro": 1,
+  "src/lib/docs.ts": 3,
   "src/lib/subtitles-merge.ts": 1,
   "src/lib/top.ts": 8,
   "src/pages/developers.astro": 18,

@@ -5,6 +5,7 @@ import { esc, page } from "./html.mjs";
 import { pageHead, jsonLink, empty, blockError, devNote } from "./components.mjs";
 import { command } from "./commands.mjs";
 import { formHtml } from "./commands-page.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 const current = "/admin/team/docs/competitors/";
 const dateOf = (iso) => String(iso || "").slice(0, 10);
@@ -18,32 +19,35 @@ function card(c) {
   const places = [
     ["TikTok", c.tiktok],
     ["Telegram", c.telegram],
-    ["Сайт", c.site],
+    [t("competitors.site"), c.site],
   ]
     .filter(([, v]) => v)
     .map(([k, v]) => `<li><span class="muted">${k}:</span> ${link(v)}</li>`)
     .join("");
   const strengths = c.strengths?.length
-    ? `<h3>Чем силён</h3><ul>${c.strengths.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>`
+    ? `<h3>${t("competitors.strengths")}</h3><ul>${c.strengths.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>`
     : "";
-  const borrow = c.borrow ? `<h3>Приём, который берём себе</h3><p>${esc(c.borrow)}</p>` : "";
+  const borrow = c.borrow ? `<h3>${t("competitors.borrow")}</h3><p>${esc(c.borrow)}</p>` : "";
   const example = c.example_url
-    ? `<p class="muted">Пример: ${link(c.example_url)}${c.example_opened ? ` (открыта ${esc(c.example_opened)})` : ""}</p>`
+    ? `<p class="muted">${t("competitors.example", { link: link(c.example_url), opened: c.example_opened ? ` ${t("competitors.opened", { date: esc(c.example_opened) })}` : "" })}</p>`
     : "";
-  return `<div class="card" id="${esc(c.id)}"><h2 class="first">${esc(c.name)}</h2>${places ? `<ul>${places}</ul>` : ""}${strengths}${borrow}${example}<p class="muted">Вписал: ${esc(c.author_name)}, ${esc(dateOf(c.updated_at))}</p></div>`;
+  return `<div class="card" id="${esc(c.id)}"><h2 class="first">${esc(c.name)}</h2>${places ? `<ul>${places}</ul>` : ""}${strengths}${borrow}${example}<p class="muted">${t("competitors.author", { name: esc(c.author_name), date: esc(dateOf(c.updated_at)) })}</p></div>`;
 }
 
 export function competitorsPage({ d, msg, error = "" }) {
   const head = pageHead({
-    title: "Конкуренты",
-    lead: "Карточки конкурентов: чем сильны и какой приём можно взять себе. Тем роликов здесь нет — что снимать, решает Тёма.",
-    dev: `Карточки пишут Тёма, ceo и руководители отделов командой <code>competitor_set</code>; хранилище — воркер go. ${jsonLink("competitors")}.`,
+    title: t("competitors.title"),
+    lead: t("competitors.lead"),
+    dev: t("competitors.devHtml", { json: jsonLink("competitors") }),
   });
-  const add = `<details class="card"><summary>Добавить или дополнить карточку</summary><p class="muted">Пустые поля остаются как были; новую карточку заводит название, существующую — её id (он в адресе карточки после #). «Чем силён» — по одному пункту в строке, не больше трёх; пустой список очищает.</p>${formHtml(command("competitor_set"), { label: "Сохранить карточку" })}</details>`;
+  const add = `<details class="card"><summary>${t("competitors.add")}</summary><p class="muted">${t("competitors.addText")}</p>${formHtml(command("competitor_set"), { label: t("competitors.saveCard") })}</details>`;
   if (!d)
-    return page("Конкуренты", `${head}${blockError("Карточки конкурентов", error, current)}${add}`, { current, msg });
+    return page(t("competitors.title"), `${head}${blockError(t("competitors.cards"), error, current)}${add}`, {
+      current,
+      msg,
+    });
   const body = d.cards.length
     ? d.cards.map(card).join("")
-    : empty("Карточек пока нет", "Их вписывает руководитель командой competitor_set.");
-  return page("Конкуренты", `${head}${body}${add}`, { current, msg });
+    : empty(t("competitors.noCards"), t("competitors.noCardsText"));
+  return page(t("competitors.title"), `${head}${body}${add}`, { current, msg });
 }

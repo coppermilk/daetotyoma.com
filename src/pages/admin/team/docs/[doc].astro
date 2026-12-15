@@ -1,5 +1,7 @@
 ---
+import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { mirrorAll, docHref } from '../../../../lib/docs';
 import type { MirrorDoc } from '../../../../lib/docs';
 import DocMirror from '../../../../components/DocMirror.astro';
@@ -9,27 +11,27 @@ import DocMirror from '../../../../components/DocMirror.astro';
  * своим оглавлением. Ключ — ключ ресурса реестра или имя файла (src/lib/docs.ts, mirrorAll). Руками ничего не пишется.
  */
 export async function getStaticPaths() {
-  const docs = await mirrorAll('/admin/team/docs/');
+  const docs = fromData(await mirrorAll('/admin/team/docs/'));
   return docs.map((doc, i) => ({ params: { doc: doc.key }, props: { doc, prev: docs[i - 1] || null, next: docs[i + 1] || null } }));
 }
 interface Props { doc: MirrorDoc; prev: MirrorDoc | null; next: MirrorDoc | null }
 const { doc, prev, next } = Astro.props;
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>{doc.title} — документация админки daetotyoma.com</title>
-    <meta name="description" content={`Документ репозитория сайта: ${doc.file}.`} />
+    <title>{t('docs.docTitle', { title: doc.title })}</title>
+    <meta name="description" content={t('docs.docDescription', { file: doc.file })} />
     <Fragment set:html={headAssets()} />
   </head>
   <body>
     <Fragment set:html={header('team.docs')} />
     <main id="main">
-      <a class="back" href="/admin/team/docs/">← Документы</a>
-      <DocMirror docs={[doc]} />
-      <nav class="dc-next" aria-label="Соседние документы">
+      <a class="back" href="/admin/team/docs/">{t('docs.back')}</a>
+      <DocMirror docs={[doc]} labels={{ toc: t('docs.toc'), resource: t('docs.resource') }} />
+      <nav class="dc-next" aria-label={t('docs.neighbours')}>
         {prev ? <a href={docHref(prev.key)}>← {prev.title}</a> : <span></span>}
         {next ? <a href={docHref(next.key)}>{next.title} →</a> : <span></span>}
       </nav>

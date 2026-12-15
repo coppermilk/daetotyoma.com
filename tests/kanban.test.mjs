@@ -735,6 +735,8 @@ test("страница «Команда»: доска по умолчанию, �
       csp.includes("script-src 'self'") && csp.includes("connect-src 'self'") && csp.includes("default-src 'none'"),
     );
     assert.ok(!/script-src[^;]*unsafe/.test(csp), "inline-скриптов нет");
+    // the shared stylesheet loads Inter and JetBrains Mono from /admin/assets/: without font-src they are blocked
+    assert.ok(csp.includes("font-src 'self'"), "шрифты админки с этого же адреса");
     const html = await res.text();
     assert.ok(
       html.includes('<script src="/admin/board.js" defer></script>') &&

@@ -708,7 +708,9 @@ test("страница: архив — лист уходит из ленты в 
     await hit("/admin/content/plan/new", form());
     let r = await hit("/admin/content/plan/new", form());
     assert.match(r.headers.get("location"), /sheet=s2/);
-    assert.equal(JSON.parse(kv.get(PLAN_KEY)).sheets[1].weeks[0].date, "2027-01-11");
+    // the first sheet starts on the Monday after today in Vienna (the real clock), the second a week after its last week
+    const [first, second] = JSON.parse(kv.get(PLAN_KEY)).sheets;
+    assert.equal(second.weeks[0].date, addDays(first.weeks.at(-1).date, 7));
     r = await hit("/admin/content/plan/archive", form("sheet=s2&archived=1"));
     assert.equal(r.status, 303);
     assert.equal(JSON.parse(kv.get(PLAN_KEY)).sheets[1].archived, true);

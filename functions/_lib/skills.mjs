@@ -11,6 +11,7 @@
 // skillEntry из SDK; здесь — только какие файлы у скилла и кому он виден.
 import { skillEntry } from "@modelcontextprotocol/server/ext/skills";
 import { SKILLS, RESOURCES, PROMPTS, roleSkillsOf } from "./commands.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
 const SCHEME = "skill://";
@@ -22,18 +23,18 @@ const frontmatterText = (fm) => `---\nname: ${fm.name}\ndescription: ${JSON.stri
 
 const resourceByKey = (key) => RESOURCES.find((r) => r.key === key) || null;
 const promptByName = (name) => PROMPTS.find((p) => p.name === name) || null;
-const docText = (docs, r) => docs?.docs?.[r.key]?.text || `(${r.file} не попал в сборку сайта)\n`;
+const docText = (docs, r) => docs?.docs?.[r.key]?.text || `${t("mcp.notInBuild", { file: r.file })}\n`;
 
 /** Текст скилла из промпта: заголовок, описание, параметры, сам промпт (обязательные параметры — заглушкой из их описания), справочники. */
 function promptBody(skill, p) {
   const args = p.arguments || [];
   const fill = Object.fromEntries(args.filter((a) => a.required).map((a) => [a.name, `<${a.description}>`]));
   const params = args.length
-    ? `\n\nПараметры: ${args.map((a) => `${a.name} — ${a.description}${a.required ? " (обязательный)" : ""}`).join("; ")}.`
+    ? `\n\n${t("skills.params", { list: args.map((a) => `${a.name} — ${a.description}${a.required ? ` ${t("skills.required")}` : ""}`).join("; ") })}`
     : "";
   const refs = (skill.refs || []).map(resourceByKey).filter(Boolean);
   const refList = refs.length
-    ? `\n\n## Справочники\n\n${refs.map((r) => `- [references/${r.key}.md](references/${r.key}.md) — ${r.title}: ${r.description}`).join("\n")}`
+    ? `\n\n## ${t("skills.references")}\n\n${refs.map((r) => `- [references/${r.key}.md](references/${r.key}.md) — ${r.title}: ${r.description}`).join("\n")}`
     : "";
   return `# ${p.title}\n\n${p.description}${params}\n\n${p.text(fill)}${refList}\n`;
 }
@@ -121,8 +122,12 @@ export function visibleSkills(built, who) {
 export function skillsHint(who) {
   const names = SKILLS.filter((s) => mayUse(s, who)).map((s) => s.name);
   const own = SKILLS.filter((s) => isRoleSkill(s) && mayUse(s, who) && who?.kind !== "owner").map((s) => s.name);
-  const base = `Скиллы сервера (расширение MCP skills: skills/list; без него — resources/read адреса skill://<имя>/SKILL.md): ${names.join(", ")}.`;
+  const base = t("skills.serverHtml", { names: names.join(", ") });
   if (who?.kind === "owner") return base;
   // свои скиллы роли назначают Тёма и ceo в карточке (team_skills): подсказка велит прочитать их, чтобы новое назначение работало без правки промпта роли
-  return `${base}${own.length ? ` Скилл твоей роли: ${own.join(", ")}. Прочитай ${own.length > 1 ? "каждый" : "его"} до первого решения в запуске (resources/read skill://<имя>/SKILL.md): ${own.length > 1 ? "их" : "его"} назначили тебе в карточке роли; список — skills в ответе catchup.` : ""} Скиллы аккаунта Claude (anthropic-skills:…) общие на все рутины и ролям команды не предназначены — не загружай их; твои скиллы — только эти.`;
+  const mine = own.join(", ");
+  const yours = own.length
+    ? ` ${own.length > 1 ? t("skills.ownManyHtml", { names: mine }) : t("skills.ownOneHtml", { names: mine })}`
+    : "";
+  return `${base}${yours} ${t("skills.accountSkills")}`;
 }

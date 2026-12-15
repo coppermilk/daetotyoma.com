@@ -6,35 +6,28 @@
 import { periodList } from "./ui.mjs";
 import { esc, fmtN, when, page, plain } from "./html.mjs";
 import { block, bodyOf, mergedBody, staleNote, tabs } from "./components.mjs";
-import { href } from "./nav.mjs";
-import { versionsPage } from "./versions.mjs";
+import { href, navName } from "./nav.mjs";
+import { versionsPage, eventName } from "./versions.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 import { WHO, sourceOf } from "./feeds.mjs";
 import { usageBody } from "./usage.mjs";
 
 export const LOG_DAYS = periodList([1, 7, 30, 90]);
-/** Виды журнала: что показать. */
+/** Виды журнала: что показать — [id, ключ названия]. */
 export const LOG_KINDS = [
-  ["all", "Всё"],
-  ["sync", "Синхронизации"],
-  ["edits", "Правки канала"],
-  ["deploys", "Пересборки и деплои"],
+  ["all", "status.kindAll"],
+  ["sync", "status.kindSync"],
+  ["edits", "status.kindEdits"],
+  ["deploys", "status.kindDeploys"],
 ];
 export const LOG_STEP = 50;
-const ACTION_NAMES = {
-  edit: "правка текста",
-  link: "адрес ссылки",
-  delete: "удаление",
-  desc: "описание канала",
-  pin_new: "новый закреп",
-};
-const EVENT_NAMES = {
-  deploy: "деплой",
-  rollback: "откат",
-  heartbeat: "жив",
-  start: "запуск",
-  stop: "остановка",
-  error: "ошибка",
-  heal: "самолечение",
+/** What a channel edit changed: the key of its name. */
+const ACTION_KEYS = {
+  edit: "status.actionEdit",
+  link: "status.actionLink",
+  delete: "status.actionDelete",
+  desc: "status.actionDesc",
+  pin_new: "status.actionPinNew",
 };
 
 /**
@@ -52,8 +45,8 @@ export function logRows({ log = null, tgedit = null, versions = null, since = 0 
       from: sourceOf(e),
       ok: !!e.ok,
       outcome: e.ok
-        ? `ок${e.items != null ? ` · ${fmtN(e.items)}${e.platform === "fresh" ? " нов." : " эл."}` : ""}${e.ms != null ? ` · ${(e.ms / 1000).toFixed(1).replace(".", ",")} с` : ""}`
-        : "ошибка",
+        ? `${t("status.ok")}${e.items != null ? ` · ${e.platform === "fresh" ? t("status.itemsNew", { count: fmtN(e.items) }) : t("status.items", { count: fmtN(e.items) })}` : ""}${e.ms != null ? ` · ${t("status.seconds", { s: (e.ms / 1000).toFixed(1).replace(".", ",") })}` : ""}`
+        : t("status.error"),
       details: [
         e.error ? `<span class="down">${esc(plain(e.error))}</span>` : "",
         e.warning ? `<span class="warn">${esc(plain(e.warning))}</span>` : "",
@@ -66,11 +59,11 @@ export function logRows({ log = null, tgedit = null, versions = null, since = 0 
   const edit = (r, done) => ({
     at: r.at || null,
     kind: "edits",
-    what: "Правка канала",
+    what: t("status.channelEdit"),
     from: esc(r.package || ""),
     ok: done,
-    outcome: done ? "выполнено" : esc(r.status || "пропущено"),
-    details: `${esc(r.post === 0 ? "канал" : `пост ${r.post}`)} · ${esc(ACTION_NAMES[r.action] || r.action || "")}${!done && r.reason ? `<br><span class="down">${esc(r.reason)}</span>` : ""}${r.old ? `<div class="muted">было: ${esc(r.old)}</div>` : ""}${r.new ? `<div>стало: ${esc(r.new)}</div>` : ""}`,
+    outcome: done ? t("status.done") : esc(r.status || t("status.skipped")),
+    details: `${esc(r.post === 0 ? t("status.channel") : t("status.post", { post: r.post }))} · ${esc(ACTION_KEYS[r.action] ? t(ACTION_KEYS[r.action]) : r.action || "")}${!done && r.reason ? `<br><span class="down">${esc(r.reason)}</span>` : ""}${r.old ? `<div class="muted">${t("status.before", { text: esc(r.old) })}</div>` : ""}${r.new ? `<div>${t("status.after", { text: esc(r.new) })}</div>` : ""}`,
   });
   for (const r of tgedit?.archive || []) rows.push(edit(r, true));
   for (const r of tgedit?.skipped || []) rows.push(edit(r, false));
@@ -83,12 +76,12 @@ export function logRows({ log = null, tgedit = null, versions = null, since = 0 
         what: p.name,
         from: esc(p.where || ""),
         ok: !!d.ok,
-        outcome: d.ok ? "деплой удался" : esc(EVENT_NAMES[d.event] || "не удался"),
-        details: `${d.commit ? `<code>${esc(String(d.commit).slice(0, 7))}</code>` : ""}${d.message ? ` ${esc(d.message)}` : ""} · <a href="${href("settings.status")}${esc(p.id)}/">история</a>`,
+        outcome: d.ok ? t("status.deployOk") : esc(eventName(d.event) || t("versions.deployFailed")),
+        details: `${d.commit ? `<code>${esc(String(d.commit).slice(0, 7))}</code>` : ""}${d.message ? ` ${esc(d.message)}` : ""} · <a href="${href("settings.status")}${esc(p.id)}/">${t("status.history")}</a>`,
       });
   }
-  const t = (r) => (r.at ? Date.parse(r.at) || 0 : 0);
-  return rows.filter((r) => !since || !r.at || t(r) >= since).sort((a, b) => t(b) - t(a));
+  const time = (r) => (r.at ? Date.parse(r.at) || 0 : 0);
+  return rows.filter((r) => !since || !r.at || time(r) >= since).sort((a, b) => time(b) - time(a));
 }
 
 /** Блок журнала: фильтр вида, период, таблица порцией по 50 и «показать ещё». */
@@ -103,9 +96,9 @@ export function logBlock({ rows, kind = "all", days = 7, shown = LOG_STEP, error
     part = list.slice(0, shown),
     bad = list.filter((r) => !r.ok).length;
   const filter = tabs(
-    LOG_KINDS.map(([id, name]) => [q({ log: id }), name, of(id).length]),
+    LOG_KINDS.map(([id, key]) => [q({ log: id }), t(key), of(id).length]),
     q({}),
-    "Что показать в журнале",
+    t("status.filterLabel"),
   );
   const period = `<p class="periods">${LOG_DAYS.map(([n, name]) => `<a href="${q({ days: n })}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}</p>`;
   const body = part
@@ -117,13 +110,13 @@ export function logBlock({ rows, kind = "all", days = 7, shown = LOG_STEP, error
     )
     .join("");
   const table = part.length
-    ? `<div class="card scroll wide" tabindex="0"><table class="log-table"><tr><th>Когда</th><th>Что</th><th class="m-hide">Откуда</th><th class="m-hide">Итог</th><th>Подробности</th></tr>${body}</table></div>`
-    : '<div class="card"><p class="muted">За этот период и по этому фильтру событий нет.</p></div>';
+    ? `<div class="card scroll wide" tabindex="0"><table class="log-table"><tr><th>${t("status.colWhen")}</th><th>${t("status.colWhat")}</th><th class="m-hide">${t("status.colFrom")}</th><th class="m-hide">${t("status.colOutcome")}</th><th>${t("status.colDetails")}</th></tr>${body}</table></div>`
+    : `<div class="card"><p class="muted">${t("status.empty")}</p></div>`;
   const more =
     list.length > shown
-      ? `<p class="more"><a class="btn ghost" href="${q({ n: shown + LOG_STEP })}">Показать ещё ${Math.min(LOG_STEP, list.length - shown)}</a> <span class="muted">показано ${part.length} из ${fmtN(list.length)}</span></p>`
+      ? `<p class="more"><a class="btn ghost" href="${q({ n: shown + LOG_STEP })}">${t("status.showMore", { count: Math.min(LOG_STEP, list.length - shown) })}</a> <span class="muted">${t("status.shownOf", { shown: part.length, total: fmtN(list.length) })}</span></p>`
       : "";
-  const totals = `<p class="muted">${fmtN(list.length)} событий${bad ? `, <span class="down">с ошибкой или пропуском ${fmtN(bad)}</span>` : ", без ошибок"}. Новые сверху; правки канала, к которым движок не вернётся, поправляются новым пакетом.</p>`;
+  const totals = `<p class="muted">${t("status.events", { count: fmtN(list.length) })}${bad ? `, <span class="down">${t("status.withErrors", { count: fmtN(bad) })}</span>` : `, ${t("status.noErrors")}`}. ${t("status.totalsNote")}</p>`;
   return `${errors.map((e) => `<p class="msg">${esc(e)}</p>`).join("")}${filter}${period}${totals}${table}${more}`;
 }
 
@@ -145,9 +138,9 @@ export async function statusPage({ ctx, cached, url }) {
     withDev ? cached("usage", ctx, { days: 30 }, { ttl: 300, fresh }) : null,
   ]);
   const stale = [
-    [v, "версии"],
-    [lg, "журнал синхронизаций"],
-    [te, "правки канала"],
+    [v, t("status.srcVersions")],
+    [lg, t("status.srcLog")],
+    [te, t("status.srcEdits")],
   ]
     .filter(([r]) => r.cache?.from === "stale")
     .map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
@@ -158,34 +151,35 @@ export async function statusPage({ ctx, cached, url }) {
     since: Date.now() - days * 86_400_000,
   });
   const errors = [
-    [lg, "Журнал синхронизаций"],
-    [te, "Правки канала"],
+    [lg, t("status.errLog")],
+    [te, t("status.errEdits")],
   ]
     .filter(([r]) => !r.ok)
     .map(([r, name]) => `${name}: ${r.error}`);
   const waiting = te.ok ? te.data.feed?.packages?.length || 0 : 0;
   const versions = block(
     "versions",
-    "Проекты и версии",
+    t("status.blockVersions"),
     versionsPage({ v: v.ok ? v.data : null, error: v.ok ? "" : v.error, wrap: bodyOf }),
-    { note: v.ok ? `${fmtN(v.data.ok)} из ${fmtN(v.data.total)} в порядке` : "" },
+    { note: v.ok ? t("status.okOf", { ok: fmtN(v.data.ok), total: fmtN(v.data.total) }) : "" },
   );
   const log = block(
     "log",
-    "Журнал",
+    t("status.blockLog"),
     logBlock({ rows, kind, days, shown, errors }) +
-      (waiting ? `<p class="muted">Ждут движка правок: ${fmtN(waiting)} пакетов.</p>` : ""),
+      (waiting ? `<p class="muted">${t("status.waiting", { count: fmtN(waiting) })}</p>` : ""),
   );
   const usage = withDev
-    ? `<div id="usage">${us?.ok ? usageBody({ d: us.data, part: "dev" }) : `<p class="msg">Счётчики не получены: ${esc(us?.error || "нет ответа")}</p>`}</div>`
-    : `<p id="usage"><a href="${href("settings.status")}?dev=1#usage">Показать счётчики админки и кода</a> — что открывают в админке, страницы и кнопки сайта без нажатий, функции без вызовов (30 дней).</p>`;
+    ? `<div id="usage">${us?.ok ? usageBody({ d: us.data, part: "dev" }) : `<p class="msg">${t("status.usageFailed", { error: esc(us?.error || t("components.noAnswer")) })}</p>`}</div>`
+    : `<p id="usage">${t("status.usageLinkHtml", { href: `${href("settings.status")}?dev=1#usage` })}</p>`;
+  const title = navName("settings.status");
   const merged = mergedBody({
-    title: "Состояние",
-    lead: "Что где стоит и что происходило: версии проектов, синхронизации сетей, правки канала и деплои — в одном журнале.",
+    title,
+    lead: t("status.lead"),
     top: staleNote(stale, `${href("settings.status")}?fresh=1`),
     blocks: [versions, log],
-    dev: `Версии — команда <code>versions</code> (<a href="/admin/api/versions">JSON</a>), журнал — <code>feeds_log</code> и <code>tgedit</code> (<a href="/admin/api/feeds_log">JSON</a>, <a href="/admin/api/tgedit">JSON</a>; фид движка — <a href="/tgedit.json">/tgedit.json</a>).${usage}`,
+    dev: `${t("status.devHtml")}${usage}`,
   });
   const body = withDev ? merged.replace('<details class="dev">', '<details class="dev" open>') : merged;
-  return page("Состояние", body, { current: "settings.status", msg, status: !v.ok && !lg.ok ? 503 : 200 });
+  return page(title, body, { current: "settings.status", msg, status: !v.ok && !lg.ok ? 503 : 200 });
 }
