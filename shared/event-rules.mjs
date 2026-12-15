@@ -30,7 +30,7 @@ import { refuse } from "./refusal.mjs";
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
 /** Сигналы будильника, которые умеют слать правила (тексты — EVENT_NAMES в shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft", "network_sync_error", "urgent_task_overdue"];
+export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -82,43 +82,6 @@ export const EVENT_RULES = [
     followup: null,
     capHour: 4,
     capDay: 20,
-  },
-  // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
-  {
-    id: "network-sync-error",
-    event: "network_sync_error",
-    implemented: false,
-    when: { require: ["network"], oneOf: { network: VIDEO_NETWORKS } },
-    key: ["network"],
-    fresh: null,
-    maxAgeMin: null,
-    wake: ["site-lead"],
-    signal: "network_sync_error",
-    urgent: false,
-    quiet: true,
-    slaMin: 60,
-    info: "сеть {network}",
-    followup: null,
-    capHour: 2,
-    capDay: 6,
-  },
-  {
-    id: "urgent-task-overdue",
-    event: "urgent_task_overdue",
-    implemented: false,
-    when: { require: ["no"] },
-    key: ["no"],
-    fresh: null,
-    maxAgeMin: null,
-    wake: ["ceo"],
-    signal: "urgent_task_overdue",
-    urgent: false,
-    quiet: true,
-    slaMin: 60,
-    info: "задача №{no}",
-    followup: null,
-    capHour: 2,
-    capDay: 6,
   },
 ];
 
