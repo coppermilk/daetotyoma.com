@@ -26,7 +26,7 @@ const kvOf = () => {
   };
 };
 
-test("поверхность вызова: токен MCP — mcp, /admin/api/ — api, POST — form, GET страницы — page, ключи и открытые фиды — machine", () => {
+test("call surface: an MCP token is mcp, /admin/api/ is api, POST is form, a page GET is page, keys and open feeds are machine", () => {
   assert.equal(surfaceOf(req("/mcp", "POST"), "mcp"), "mcp");
   assert.equal(surfaceOf(req("/admin/api/links"), "admin"), "api");
   assert.equal(surfaceOf(req("/admin/analytics/links/"), "admin"), "page");
@@ -35,7 +35,7 @@ test("поверхность вызова: токен MCP — mcp, /admin/api/ �
   assert.equal(surfaceOf(req("/tgedit.json"), "public"), "machine");
 });
 
-test("счёт за запрос сбрасывается одной записью дня; mcp не пишется; без KV и без вызовов — ноль", async () => {
+test("the per-request count is flushed as one day record; mcp is not written; without KV or calls it is zero", async () => {
   const kv = kvOf(),
     env = { ADMIN_KV: kv },
     now = Date.parse("2026-12-08T12:00:00Z");
@@ -45,7 +45,7 @@ test("счёт за запрос сбрасывается одной запис�
   noteCommand(r, "feeds", "page", false);
   noteCommand(r, "team", "mcp");
   assert.equal(await flushCommands(env, r, now), 3);
-  assert.equal(await flushCommands(env, r, now), 0, "второй сброс пуст");
+  assert.equal(await flushCommands(env, r, now), 0, "the second flush is empty");
   const f = req("/admin/refresh", "POST");
   noteCommand(f, "refresh", "form");
   await flushCommands(env, f, now);
@@ -60,26 +60,26 @@ test("счёт за запрос сбрасывается одной запис�
   assert.equal(await readCommands({}, 7), null);
 });
 
-test("через роутер: страница, форма и JSON считаются по своей поверхности; команда usage отдаёт строку «MCP · админка · JSON»", async () => {
+test("through the router: page, form and JSON count on their own surface; the usage command gives the MCP · admin · JSON row", async () => {
   await withAdmin(async ({ hit, kv }) => {
     await hit("/admin/api/links");
     await hit("/admin/api/links");
     await hit("/admin/analytics/links/");
     await hit("/admin/team/commands/links_backup/", {});
     const day = JSON.parse([...kv].find(([k]) => k.startsWith(COMMANDS_PREFIX))[1]);
-    assert.equal(day.links.a, 2, "два вызова JSON");
-    assert.ok(day.links.p >= 1, "отрисовка страницы ссылок");
+    assert.equal(day.links.a, 2, "two JSON calls");
+    assert.ok(day.links.p >= 1, "the links page render");
     const usage = await (await hit("/admin/api/usage?days=7")).json();
     const row = usage.commands.rows.find((x) => x.name === "links");
     assert.equal(row.api, 2);
     assert.ok(row.page >= 1);
     assert.equal(row.mcp, 0);
     assert.equal(row.total, row.mcp + row.admin + row.api + row.machine);
-    assert.equal(usage.commands.rows.length, COMMANDS.length, "каждая команда реестра — одна строка");
+    assert.equal(usage.commands.rows.length, COMMANDS.length, "each registry command is one row");
   });
 });
 
-test("блок «Команды: откуда вызывают»: строка на команду, без вызовов — в свёрнутом списке", () => {
+test("the where-commands-are-called-from block: a row per command, uncalled ones in a collapsed list", () => {
   const mcp = { days: 30, tools: [{ tool: "a", n: 5, errors: 1 }] };
   const u = commandsUsage(mcp, { a: { form: 2, page: 1, api: 0, machine: 0, errors: 0 }, b: { api: 3 } }, [
     { name: "a", scope: "read" },

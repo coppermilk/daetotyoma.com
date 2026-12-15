@@ -1,6 +1,6 @@
 // An agent does not know about Claude limits: MCP tool descriptions — the command's description and its params, which every agent
 // sees in tools/list — and the team rules docs/TEAM.md (resource team://rules) have no words about token, subscription or window limits.
-// Sizes («лимит 8 КБ», «Лимит 4000 символов») are fine. No network or database. Run: npm test.
+// Sizes (an 8 KB limit, a 4000-character limit) are fine. No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ function descriptions(node, path, out) {
   return out;
 }
 
-test("описания команд реестра и их параметров не говорят о лимитах Claude", () => {
+test("registry command descriptions and their params say nothing about Claude limits", () => {
   const found = [];
   for (const c of COMMANDS) {
     const texts = [[`${c.name}.description`, c.description ?? ""], ...descriptions(c.input, `${c.name}.input`, [])];
@@ -28,7 +28,7 @@ test("описания команд реестра и их параметров 
   assert.deepEqual(found, []);
 });
 
-test("регламент docs/TEAM.md не говорит о лимитах Claude", () => {
+test("the team rules docs/TEAM.md say nothing about Claude limits", () => {
   const rules = readFileSync(new URL("../docs/TEAM.md", import.meta.url), "utf8");
   const found = rules
     .split("\n")
@@ -36,7 +36,7 @@ test("регламент docs/TEAM.md не говорит о лимитах Clau
   assert.deepEqual(found, []);
 });
 
-test("проверка ловит фразу «до исчерпания лимитов» и пропускает размеры", () => {
+test("the check catches the until-limits-run-out phrase and lets sizes through", () => {
   assert.ok(CLAUDE_LIMIT.test("Команда работает без пауз до исчерпания лимитов (решение Тёмы 01.12)."));
   assert.ok(CLAUDE_LIMIT.test("стоп по лимиту токенов Claude"));
   assert.ok(!CLAUDE_LIMIT.test("Лимит 4000 символов; повтор того же текста за 10 минут не плодит дубли."));

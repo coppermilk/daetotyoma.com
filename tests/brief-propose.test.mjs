@@ -46,7 +46,7 @@ const NEW = "Ты — Старший разработчик. Новая зона
 const brief = async (id) => (await callGo(`/api/team/${id}/brief`)).data;
 const notes = async () => (await callGo("/api/board?board=admin&limit=50")).data.notes ?? [];
 
-test("роль → себе: бриф применён сразу, прежний — в истории, начальнику и ceo — заметка без тега заявка", async () => {
+test("role → itself: the brief applies at once, the previous one goes to history, the boss and ceo get a note without the request tag", async () => {
   await callGo("/api/team/senior-dev/brief", {
     method: "POST",
     body: JSON.stringify({ text: "Старый бриф.", actor_id: "admin" }),
@@ -69,14 +69,14 @@ test("роль → себе: бриф применён сразу, прежни�
   }
 });
 
-test("начальник → подчинённому: применено сразу, уведомлён только ceo (себя не уведомляют)", async () => {
+test("boss → report: applied at once, only ceo is notified (no self-notice)", async () => {
   const r = await propose("site-lead", { role_id: "other-dev", text: NEW, reason: "метрика" });
   assert.ok(r.ok, r.error);
   assert.deepEqual(r.data.notified, ["strateg"]);
   assert.equal((await brief("other-dev")).brief.text, NEW);
 });
 
-test("отказы кодом: бриф ceo, чужой бриф, не подчинённый, пустое и длинное; бриф не пишется", async () => {
+test("refusals by code: the ceo brief, another role's brief, not a report, empty and too long; the brief is not written", async () => {
   assert.equal((await propose("site-lead", { role_id: "strateg", text: NEW, reason: "x" })).code, "brief_propose_ceo");
   for (const [from, to] of [
     ["senior-dev", "other-dev"],
@@ -106,7 +106,7 @@ test("отказы кодом: бриф ceo, чужой бриф, не подч�
   for (const id of ["senior-dev", "other-dev", "site-lead", "strateg"]) assert.equal((await brief(id)).brief, null, id);
 });
 
-test("воркер go сам не пускает чужого: роль не пишет бриф не подчинённому и начальнику", async () => {
+test("the go worker itself keeps others out: a role does not write the brief of a non-report or its boss", async () => {
   const post = (id, actor) =>
     callGo(`/api/team/${id}/brief`, { method: "POST", body: JSON.stringify({ text: NEW, actor_id: actor }) });
   assert.equal((await post("other-dev", "senior-dev")).status, 403);
@@ -114,7 +114,7 @@ test("воркер go сам не пускает чужого: роль не п�
   assert.equal((await post("senior-dev", "senior-dev")).status, 200);
 });
 
-test("ceo и Тёма пользуются team_brief; ceo правит свой бриф; текст, равный текущему, — отказ", async () => {
+test("ceo and Tyoma use team_brief; ceo edits its own brief; a text equal to the current one is refused", async () => {
   assert.equal(
     (await propose("strateg", { role_id: "senior-dev", text: NEW, reason: "x" })).code,
     "brief_propose_use_team_brief",
@@ -133,7 +133,7 @@ test("ceo и Тёма пользуются team_brief; ceo правит свой
   );
 });
 
-test("команда в реестре: запись, не admin; team_brief — admin", () => {
+test("the registry command is write, not admin; team_brief is admin", () => {
   assert.equal(COMMANDS.find((c) => c.name === "brief_propose").scope, "write");
   assert.equal(COMMANDS.find((c) => c.name === "team_brief").scope, "admin");
 });

@@ -37,7 +37,7 @@ async function seeded() {
 const give1 = (env, g, role_id, action = "post_text", extra = {}) =>
   give(env, { by: g, role_id, action, scope: "all", reason: "для канала", ...extra }, NOW);
 
-test("дерево: поддерево и начальники по reports_to, цикл не зацикливает обход", () => {
+test("tree: subtree and bosses by reports_to, a cycle does not loop the walk", () => {
   assert.deepEqual([...subtreeOf(ROLES, "lead-a")].sort(), ["w1", "w2"]);
   assert.deepEqual([...subtreeOf(ROLES, "boss")].sort(), ["lead-a", "lead-b", "w1", "w2", "w3"]);
   assert.deepEqual(bossesOf(ROLES, "w1"), ["lead-a", "boss", "admin"]);
@@ -49,22 +49,22 @@ test("дерево: поддерево и начальники по reports_to, 
   assert.deepEqual(bossesOf(loop, "a"), ["b", "a"]);
 });
 
-test("ceo выдаёт любое действие из ACTIONS вниз по цепочке, срок по умолчанию 90 дней", () => {
+test("ceo grants any action from ACTIONS down the chain, 90 days by default", () => {
   const r = ladderCheck({ giver: by("boss"), target: by("w3"), roles: ROLES, action: "tg.pin", now: NOW });
   assert.deepEqual([r.ok, r.scope, r.expiresAt], [true, "all", at(90)]);
 });
 
-test("себе, вверх и вбок — отказ кодом", () => {
+test("to oneself, upward and sideways: refused by code", () => {
   const ask = (giver, target) =>
     ladderCheck({ giver: by(giver), target: by(target), roles: ROLES, action: "post_text", now: NOW }).error;
   assert.equal(ask("boss", "boss"), "grants.give_self");
-  assert.equal(ask("lead-a", "boss"), "grants.give_not_below", "вверх");
-  assert.equal(ask("lead-a", "lead-b"), "grants.give_not_below", "вбок");
-  assert.equal(ask("lead-a", "w3"), "grants.give_not_below", "чужое поддерево");
-  assert.equal(ask("boss", "admin"), "grants.give_not_below", "владельцу выдавать нельзя");
+  assert.equal(ask("lead-a", "boss"), "grants.give_not_below", "upward");
+  assert.equal(ask("lead-a", "lead-b"), "grants.give_not_below", "sideways");
+  assert.equal(ask("lead-a", "w3"), "grants.give_not_below", "another subtree");
+  assert.equal(ask("boss", "admin"), "grants.give_not_below", "no grants to the owner");
 });
 
-test("запретное и несуществующее не выдаёт никто, в том числе ceo", () => {
+test("nobody grants forbidden or unknown actions, ceo included", () => {
   for (const action of ["team_hire", "board_archive", "tokens_report", "role_brief"])
     assert.equal(
       ladderCheck({ giver: by("boss"), target: by("w1"), roles: ROLES, action, now: NOW }).error,
@@ -76,7 +76,7 @@ test("запретное и несуществующее не выдаёт ни�
   );
 });
 
-test("руководитель отдела выдаёт только то, что есть у него: нет действия, область уже, срок длиннее — отказ", () => {
+test("a department lead grants only what it holds: a missing action, a narrower scope or a longer term is refused", () => {
   const held = [{ id: 1, role_id: "lead-a", action: "tgedit.edit", scope: "own", expires_at: at(10) }];
   const ask = (o) => ladderCheck({ giver: by("lead-a"), target: by("w1"), roles: ROLES, held, now: NOW, ...o });
   assert.equal(ask({ action: "post_text" }).error, "grants.give_not_held");
@@ -85,12 +85,12 @@ test("руководитель отдела выдаёт только то, чт
   const fine = ask({ action: "tgedit.edit", scope: "own", days: 5 });
   assert.deepEqual([fine.ok, fine.expiresAt], [true, at(5)]);
   const capped = ask({ action: "tgedit.edit", scope: "own" });
-  assert.equal(capped.expiresAt, at(10), "без days срок не длиннее собственного");
+  assert.equal(capped.expiresAt, at(10), "without days the term is not longer than its own");
   assert.equal(ask({ action: "tgedit.edit", scope: "own", days: 0 }).error, "grants.give_days_invalid");
   assert.equal(ask({ action: "tgedit.edit", scope: "own", days: 400 }).error, "grants.give_days_invalid");
 });
 
-test("работник передаёт дальше только с grant_give; роль на паузе не выдаёт", () => {
+test("a worker passes rights on only with grant_give; a paused role does not grant", () => {
   const held = [{ id: 1, role_id: "w1", action: "post_text", scope: "all", expires_at: null }];
   const w1 = { ...by("w1") };
   const tree = [...ROLES, { id: "w1-helper", kind: "worker", reports_to: "w1", state: "active" }];
@@ -102,7 +102,7 @@ test("работник передаёт дальше только с grant_give;
   assert.equal(ask(both, { ...w1, state: "paused" }).error, "grants.give_giver_inactive");
 });
 
-test("снимать может выдавший, его начальник и владелец; чужой, ниже и сосед — нет", () => {
+test("the granter, its boss and the owner may revoke; others, those below and peers may not", () => {
   const row = { id: 1, role_id: "w1", action: "post_text", granted_by: "lead-a" };
   const may = (id) => mayRevoke({ actor: by(id), row, roles: ROLES });
   assert.deepEqual(["lead-a", "boss", "admin"].map(may), [true, true, true]);
@@ -110,11 +110,11 @@ test("снимать может выдавший, его начальник и �
   assert.equal(
     mayRevoke({ actor: by("boss"), row: { ...row, granted_by: "admin" }, roles: ROLES }),
     false,
-    "строка Тёмы — только его",
+    "Tyoma's row is only his",
   );
 });
 
-test("каскад: выданное на основе строки снимается вместе с ней; снятие grant_give — всё выданное ролью", () => {
+test("cascade: what was granted on a row goes with it; revoking grant_give revokes everything the role granted", () => {
   const rows = [
     { id: 1, role_id: "lead-a", action: "post_text", granted_by: "boss" },
     { id: 2, role_id: "w1", action: "post_text", granted_by: "lead-a" },
@@ -131,7 +131,7 @@ test("каскад: выданное на основе строки снимае
   );
 });
 
-test("go: ceo выдаёт, журнал и заметка начальнику пишутся, счёт за неделю идёт в team", async () => {
+test("go: ceo grants, the log and a note to the boss are written, the weekly count goes to team", async () => {
   const env = await seeded();
   const r = await give1(env, "boss", "w1");
   assert.equal(r.status, 201);
@@ -145,13 +145,13 @@ test("go: ceo выдаёт, журнал и заметка начальнику 
   assert.equal(entry.reason, "для канала");
   const notes = (await env.DB.prepare("SELECT text, tags FROM board_notes WHERE tags LIKE ?1").bind("%lead-a%").all())
     .results;
-  assert.equal(notes.length, 1, "заметка начальнику роли — lead-a");
+  assert.equal(notes.length, 1, "the note goes to the role's boss, lead-a");
   assert.match(notes[0].text, /boss/);
   assert.equal(await grantsWeek(env, NOW), 1);
   assert.equal(await grantsWeek(env, NOW + 8 * DAY), 0);
 });
 
-test("go: отказы — себе, вверх, вбок, чужое поддерево, без причины, больше, чем есть", async () => {
+test("go: refusals for oneself, upward, sideways, another subtree, no reason, more than held", async () => {
   const env = await seeded();
   const code = async (p) => (await p).error;
   assert.equal(await code(give1(env, "boss", "boss")), "grants.give_self");
@@ -161,11 +161,11 @@ test("go: отказы — себе, вверх, вбок, чужое подде
   assert.equal(await code(give1(env, "boss", "w1", "post_text", { reason: " " })), "grants.reason_required");
   assert.equal(await code(give1(env, "boss", "w1", "team_hire")), "grants.action_forbidden");
   assert.equal(await code(give1(env, "nobody", "w1")), "grants.give_giver_unknown");
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) n FROM role_grants").first()).n, 0, "отказ ничего не пишет");
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) n FROM role_grants").first()).n, 0, "a refusal writes nothing");
   assert.equal((await grantLog(env)).length, 0);
 });
 
-test("go: руководитель выдаёт дальше своё, не шире и не дольше", async () => {
+test("go: a lead passes on its own rights, no wider and no longer", async () => {
   const env = await seeded();
   await give1(env, "boss", "lead-a", "tgedit.edit", { scope: "own", days: 10 });
   assert.equal((await give1(env, "lead-a", "w1", "tgedit.edit", { scope: "all" })).error, "grants.give_wider");
@@ -177,7 +177,7 @@ test("go: руководитель выдаёт дальше своё, не ши
   assert.equal((await grantsOf(env, "w1", NOW))[0].expires_at, at(10));
 });
 
-test("go: строку Тёмы роль не заменяет; свою строку тот, кто выдал, заменяет", async () => {
+test("go: a role does not replace Tyoma's row; the granter replaces its own row", async () => {
   const env = await seeded();
   await env.DB.prepare(
     "INSERT INTO role_grants (role_id, action, scope, granted_at, granted_by, expires_at, note) VALUES ('w1', 'post_text', 'all', ?1, 'admin', NULL, '')",
@@ -198,7 +198,7 @@ test("go: строку Тёмы роль не заменяет; свою стр�
   assert.equal((await grantsOf(env, "w1", NOW)).length, 1);
 });
 
-test("go: снятие каскадом — начальник снимает у руководителя, а выданное им дальше уходит вместе", async () => {
+test("go: cascading revoke: a boss revokes from a lead and what the lead passed on goes too", async () => {
   const env = await seeded();
   await give1(env, "boss", "lead-a", "post_text");
   await give1(env, "lead-a", "w1", "post_text");
@@ -219,7 +219,7 @@ test("go: снятие каскадом — начальник снимает у
   assert.deepEqual(
     (await grantsOf(env, "w1", NOW)).map((g) => g.action),
     ["tg.pin"],
-    "tg.pin у w1 остался",
+    "w1 keeps tg.pin",
   );
   const log = (await grantLog(env)).filter((l) => l.op === "revoke");
   assert.equal(log.length, 3);
@@ -230,7 +230,7 @@ test("go: снятие каскадом — начальник снимает у
   );
 });
 
-test("go: снятие grant_give снимает всё, что роль выдала; снять по id строки тоже можно", async () => {
+test("go: revoking grant_give revokes everything the role granted; revoking by row id works too", async () => {
   const env = await seeded();
   await give1(env, "boss", "lead-a", "post_text");
   await give1(env, "boss", "lead-a", GIVE_ACTION);
@@ -242,10 +242,10 @@ test("go: снятие grant_give снимает всё, что роль выд�
   ).id;
   const r = await takeBack(env, { by: "boss", grant: id, reason: "лишнее" }, NOW);
   assert.deepEqual(r.revoked.map((x) => x.role_id).sort(), ["lead-a", "w1"]);
-  assert.equal((await grantsOf(env, "lead-a", NOW)).length, 1, "post_text у lead-a остался");
+  assert.equal((await grantsOf(env, "lead-a", NOW)).length, 1, "lead-a keeps post_text");
 });
 
-test("go: ceo выдаёт не себе, а админ-права не выдаёт никто", async () => {
+test("go: ceo does not grant to itself and nobody grants admin rights", async () => {
   const env = await seeded();
   assert.equal((await give1(env, "boss", "boss", "tg.pin")).error, "grants.give_self");
   for (const action of ["tokens_report", "team_state", "grants", "wake"])

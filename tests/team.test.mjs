@@ -31,12 +31,16 @@ const task = (id, over) => ({
   ...over,
 });
 
-test("dayIn: календарный день в Вене", () => {
+test("dayIn: the calendar day in Vienna", () => {
   assert.equal(dayIn(NOW), "2026-11-23");
-  assert.equal(dayIn(Date.parse("2026-11-23T23:30:00Z")), "2026-11-24", "после 23:00 UTC в Вене уже завтра");
+  assert.equal(
+    dayIn(Date.parse("2026-11-23T23:30:00Z")),
+    "2026-11-24",
+    "after 23:00 UTC it is already tomorrow in Vienna",
+  );
 });
 
-test("bucketize: просрочено, сейчас, сегодня, завтра, неделя, позже, сделано; Тёмины и архивные не входят", () => {
+test("bucketize: overdue, now, today, tomorrow, week, later, done; Tyoma's and archived tasks are left out", () => {
   const tasks = [
     task(1, { due: "2026-11-22" }),
     task(2, { status: "doing", due: "2026-11-25" }),
@@ -69,17 +73,17 @@ test("bucketize: просрочено, сейчас, сегодня, завтр�
   assert.deepEqual(
     [stuck.counts.stuck, stuck.buckets.now[0].stuck, stuck.buckets.now[0].age_days >= STUCK_DAYS],
     [1, true, true],
-    "в работе без движения дольше недели — застряла",
+    "doing with no movement for over a week is stuck",
   );
-  assert.equal(t.buckets.today[0].title, "задача 3", "заголовок — первая строка без «ЧТО:»");
-  assert.equal(t.buckets.done[0].took_days, 0, "у сделанных — факт в днях от постановки до сдачи");
+  assert.equal(t.buckets.today[0].title, "задача 3", "the title is the first line without the WHAT: label");
+  assert.equal(t.buckets.done[0].took_days, 0, "done tasks carry the actual days from creation to hand-in");
   assert.deepEqual(
     BUCKETS.map(([k]) => k),
     ["overdue", "now", "today", "tomorrow", "week", "later", "done"],
   );
 });
 
-test("forOwner: задачи Тёме по уровням, возраст и «висит» с 14 дней, без уровня — на неделе", () => {
+test("forOwner: Tyoma's tasks by level, age and stale from 14 days, no level means week", () => {
   const o = forOwner(
     [
       task(1, { assignee: "admin", level: "urgent", created_at: "2026-11-01T10:00:00Z" }),
@@ -97,7 +101,7 @@ test("forOwner: задачи Тёме по уровням, возраст и «�
   );
 });
 
-test("цифры роли; ключ роли показывается с промптом; меню без «Публичной»", () => {
+test("role numbers; the role token is shown with the prompt; no public board in the menu", () => {
   const roles = [
     { id: "admin", name: "админ", kind: "owner", state: "active", stats: {} },
     {
@@ -143,25 +147,25 @@ test("цифры роли; ключ роли показывается с про�
     nums.includes("очередь 2 (≈ 5 прогонов)") &&
       nums.includes("сдано 3 · принято 2 · возвращено 1") &&
       nums.includes("за 30 дн."),
-    "цифры роли по доске",
+    "role numbers from the board",
   );
   assert.ok(roleNumbers(roles[2], 30).includes("повторно 1"));
-  assert.equal(roleNumbers(roles[3], 30), "", "у людей цифр нет");
-  assert.equal(roleNumbers(roles[0], 30), "", "у владельца тоже");
+  assert.equal(roleNumbers(roles[3], 30), "", "people have no numbers");
+  assert.equal(roleNumbers(roles[0], 30), "", "nor does the owner");
   assert.ok(
     roleNumbers(roles[1], 30).includes("вход по ключу: 23.11.2026, 21:00 · "),
-    "у директора виден вход по ключу роли, время — в одном формате админки, по Вене",
+    "the director's token sign-in is shown, the time in the admin's one format, Vienna time",
   );
   assert.ok(
     roleNumbers(roles[2], 30).includes('<span class="down">после выдачи ключа входа не было</span>'),
-    "у маркетолога без входа — пометка",
+    "the marketer without a sign-in gets a note",
   );
   assert.ok(
     !/токен/i.test(roleNumbers(roles[1], 30) + roleNumbers(roles[2], 30)),
-    "в интерфейсе — «ключ роли», слова «токен» нет",
+    "the interface says role key, never token",
   );
   const tok = tokenHtml({ role: roles[1], token: "dt_secret" });
-  assert.ok(tok.includes('<code class="og-id">director</code>'), "в окне ключа виден id роли");
+  assert.ok(tok.includes('<code class="og-id">director</code>'), "the token window shows the role id");
   assert.ok(
     tok.includes("dt_secret") &&
       tok.includes("team://rules") &&
@@ -172,21 +176,24 @@ test("цифры роли; ключ роли показывается с про�
     tok.includes("<h1>Роль «директор»: ключ</h1>") &&
       tok.includes("«новый ключ» в карточке роли") &&
       tok.includes("значение — ключ выше (только ключ, без слова Bearer)"),
-    "страница выдачи: «ключ роли», а не «токен»",
+    "the issue page says role key, not token",
   );
   // the routine instruction is one for all roles: no role id, name or token; its own part — the brief and skills from start
   const p = tokenPrompt({ role: roles[1] });
-  assert.equal(p, tokenPrompt({ role: roles[2] }), "текст одинаковый у всех ролей");
+  assert.equal(p, tokenPrompt({ role: roles[2] }), "the text is the same for all roles");
   assert.ok(
     !p.includes("director") && !p.includes("директор") && !p.includes("dt_secret"),
-    "в инструкции нет роли и токена",
+    "the instruction has no role and no token",
   );
-  assert.ok(p.includes("brief") && p.includes("skills") && p.includes("Брифа нет"), "своё роль берёт из start");
+  assert.ok(
+    p.includes("brief") && p.includes("skills") && p.includes("Брифа нет"),
+    "the role takes its own part from start",
+  );
   const team = SECTIONS.find((s) => s.id === "team");
   assert.deepEqual(
     [team.name, team.pages.map((p) => p.name)],
     ["Команда", ["Доска", "Штат", "Расход", "Документы", "Команды"]],
-    "страницы «Команды» (пять разделов, 15 страниц); «Публичной» доски в меню нет",
+    "the Team pages (five sections, 15 pages); no public board in the menu",
   );
   assert.deepEqual(
     team.pages.map((p) => [p.id, p.href]),
@@ -205,7 +212,7 @@ test("цифры роли; ключ роли показывается с про�
   assert.ok(!SECTIONS.some((s) => s.pages.some((p) => /публичн/i.test(p.name))));
 });
 
-test("команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент", async () => {
+test("the team command is the source of truth on structure: departments, roles and rights by kind come from it, not the team rules", async () => {
   const { COMMANDS } = await import("../functions/_lib/commands.mjs");
   const { RIGHTS } = await import("../functions/_lib/labels.mjs");
   const team = COMMANDS.find((c) => c.name === "team");
@@ -223,8 +230,12 @@ test("команда team — источник истины о структур�
   };
   const r = await team.run(ctx, {});
   assert.ok(r.ok, r.error);
-  assert.deepEqual(r.data.rights, RIGHTS, "права по видам — из shared/org.mjs, те же, по которым проверяет воркер");
+  assert.deepEqual(
+    r.data.rights,
+    RIGHTS,
+    "rights by kind come from shared/org.mjs, the same the worker checks against",
+  );
   assert.equal(r.data.me.id, "site-lead");
-  assert.deepEqual(r.data.departments, [{ id: "site", name: "Сайт" }], "отделы — из базы воркера");
+  assert.deepEqual(r.data.departments, [{ id: "site", name: "Сайт" }], "departments come from the worker's database");
   assert.ok(team.description.includes("Источник истины о структуре") && team.description.includes("rights"));
 });
