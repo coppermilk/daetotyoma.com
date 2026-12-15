@@ -81,6 +81,7 @@ export const ERRORS = {
   model_not_allowed_empty: ({ model }) => t("errors.model_not_allowed_empty", { model }),
   principal_invalid: () => t("errors.principal_invalid"),
   grant_id_invalid: () => t("errors.grant_id_invalid"),
+  grant_revoke_target: () => t("errors.grant_revoke_target"),
   note_ref_required: () => t("errors.note_ref_required"),
   note_not_found: () => t("errors.note_not_found"),
   task_not_found: () => t("errors.task_not_found"),

@@ -14,7 +14,22 @@ export default {
   reason_required: "reason: зачем выдаём — одной строкой (идёт в журнал)",
   revoke_denied: "снимает права только Тёма со страницы «Матрица прав» («Команда» → «Команды»)",
   not_granted: "у {role_id} нет выданного «{action}»",
-  op_invalid: "op: grant или revoke",
+  op_invalid: "op: grant, revoke, give или take",
+  give_giver_inactive: "выдавать и снимать права может только роль на связи: пауза или «в плане» закрывают и это",
+  give_giver_unknown: "actor_id: роль штата, выдающая права",
+  give_self: "себе права не выдают: их выдаёт начальник",
+  give_days_invalid: "days: целое число дней от 1 до {max}",
+  give_not_below: "{role_id} не в вашей ветке: выдавать можно только своим подчинённым, вверх и вбок — нельзя",
+  give_no_regrant:
+    "передавать права дальше у вас не вправе: нужно действие grant_give (руководитель отдела и ceo имеют его сами)",
+  give_not_held: "у вас нет «{action}»: выдать можно только то, что есть у самого",
+  give_wider: "у вас «{action}» только в области {scope}: шире выдать нельзя",
+  give_longer: "срок длиннее вашего: ваше право действует до {until}",
+  give_taken: "у {role_id} уже есть «{action}», выданное {by}: заменить может только тот, кто вправе его снять",
+  revoke_not_yours: "«{action}» у {role_id} выдал {by}: снять может он, его начальник или Тёма",
+  log_cascade: "каскад: снято вместе с правом №{grant}, на основе которого выдано",
+  note_given: "Права: {by} выдал роли {role_id} «{action}» (область {scope}, до {until}). Основание: {reason}",
+  note_revoked: "Права: {by} снял у роли {role_id} «{action}». Основание: {reason}",
   denied_forbidden:
     "{name} не может {action} ({scope}): причина — запретное. Заявка: Выдать «{action}, {scope}» роли {role_id}.",
   request_forbidden:

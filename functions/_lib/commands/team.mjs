@@ -59,6 +59,7 @@ export const commands = [
         days,
         generated_at: new Date().toISOString(),
         departments,
+        grants_week: t.data.grants_week ?? 0,
         roles,
         rights: { ...RIGHTS }, // read now, in the language of the request
         skill_pool: roleSkillPool(),

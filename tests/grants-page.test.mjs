@@ -136,10 +136,13 @@ test("запись: подпись admin ставит страница, а не 
   }
 });
 
-test("запись: ошибка воркера — текстом, форма с чужого сайта — 403, команды реестра для выдачи нет", async () => {
-  assert.ok(
-    !COMMANDS.some((c) => /grant/i.test(c.name) && c.name !== "oauth_grants"),
-    "роль не выдаёт права себе: команды нет",
+test("запись: ошибка воркера — текстом, форма с чужого сайта — 403; команды лесенки идут мимо страницы и выдают только вниз", async () => {
+  assert.deepEqual(
+    COMMANDS.filter((c) => /grant/i.test(c.name) && c.name !== "oauth_grants")
+      .map((c) => c.name)
+      .sort(),
+    ["grant_give", "grant_revoke"],
+    "кроме лесенки (shared/grants.mjs, ladderCheck) команд выдачи нет",
   );
   const env = { DASHBOARD_PASSWORD: "x", GO_URL: "https://go.test" };
   const real = globalThis.fetch;

@@ -306,6 +306,7 @@ const WORKER_EDGES = {
     "the task for Тёма when the model of a role changes: where to switch it, expectation and estimate",
   "workers/go/src/index.mjs":
     "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
+  "workers/go/src/grants.mjs": "the note to the boss of a role about a right given or taken away, signed by the board",
   "workers/go/src/tgedits.mjs":
     "the line «why» of a package of a channel edit in /tgedit.json: whose edit it is and on what basis",
   "workers/go/src/tgposts.mjs":

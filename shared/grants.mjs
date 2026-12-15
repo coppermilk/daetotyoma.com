@@ -1,8 +1,9 @@
 // Разрешения роли поверх прав по умолчанию (эпик №496, дизайн №2367): «роли не хватает одного действия» решается строкой в базе,
 // а не кодом. Здесь — только чистые правила без сети: список действий, запретный список, сложение с правками «Доступов» и отказ
 // с готовой заявкой (кодами). Хранит и проверяет их воркер go (workers/go/src/grants.mjs), в tools/list их учитывает visible() (functions/_lib/access.mjs).
-// Выдаёт и снимает только страница «Команда» → «Доступы» под паролем Тёмы: команды реестра для этого нет нарочно — роль не должна
-// уметь выдать права себе (AGENTS.md, правило 11). По умолчанию закрыто: нет строки — нет права.
+// Выдаёт и снимает страница «Команда» → «Доступы» под паролем Тёмы и — по лесенке (решение Тёмы 15.12.2026, задача №697) — команды
+// grant_give / grant_revoke: выдать можно только то, что есть у самого, и только своему поддереву (ladderCheck). Себе, вверх и вбок
+// выдать нельзя. По умолчанию закрыто: нет строки — нет права.
 import { refuse } from "./refusal.mjs";
 
 /** Области от узкой к широкой: own — объекты, где автор сама роль; dept — её отдела; all — любые. Пустая область = самая узкая. */
@@ -20,6 +21,7 @@ export const ACTIONS = Object.freeze({
   post_text: { scopes: ["all"] },
   post_own: { scopes: ["all"] },
   post_approve: { scopes: ["all"] },
+  grant_give: { scopes: ["all"] },
 });
 
 /** Нельзя выдать никому и никогда (дизайн №2367, п.7): выдача такого отклоняется при записи. Совпадение — по всему id или его префиксу до точки. */
@@ -141,3 +143,103 @@ export function refusal({ role, action, scope = "own", why, boss = null }) {
 /** Grants для start и whois: только живые, в виде { action, scope, expires }. */
 export const grantsForStart = (rows, now = Date.now()) =>
   liveGrants(rows, now).map((g) => ({ action: g.action, scope: g.scope, expires: g.expires_at || null }));
+
+// ---------- лесенка выдачи (решение Тёмы 15.12.2026, задача №697) ----------
+
+/** Действие «передать право дальше»: у руководителей отдела есть по умолчанию, у работников — только строкой grants. */
+export const GIVE_ACTION = "grant_give";
+/** Срок выдачи по умолчанию и самый длинный, в днях. */
+export const GIVE_DAYS = Object.freeze({ default: 90, max: 365 });
+const DAY = 86_400_000;
+/** Роли, у которых есть все действия ACTIONS без строк: владелец и ceo. */
+const holdsAll = (role) => role?.kind === "owner" || role?.kind === "ceo";
+
+/** Все, кто ниже роли по цепочке reports_to (без неё самой); цикл в данных не зацикливает обход. */
+export function subtreeOf(roles, id) {
+  const below = new Set(),
+    queue = [String(id)];
+  while (queue.length) {
+    const head = queue.shift();
+    for (const r of roles)
+      if (r.reports_to === head && !below.has(r.id) && r.id !== String(id)) (below.add(r.id), queue.push(r.id));
+  }
+  return below;
+}
+/** Начальники роли вверх по цепочке (без неё самой). */
+export function bossesOf(roles, id) {
+  const byId = new Map(roles.map((r) => [r.id, r])),
+    up = [];
+  for (let at = byId.get(String(id))?.reports_to; at && !up.includes(at); at = byId.get(at)?.reports_to) up.push(at);
+  return up;
+}
+
+/**
+ * Может ли giver выдать target действие action: { ok: true, scope, expiresAt } или отказ кодом. По порядку: выдающий на связи;
+ * не себе; цель ниже по цепочке (вверх и вбок — отказ); передать дальше может ceo, руководитель отдела или роль с grant_give;
+ * ceo и владелец держат все ACTIONS без срока, остальные — только своё из held (живые строки выдающего): область не уже,
+ * срок не длиннее. days не задан — 90 дней, но не дольше собственного срока выдающего.
+ * @param {{ giver: object, target: object, roles: object[], held?: object[], action: string, scope?: string, days?: number|null, now?: number, adminCommands?: string[] }} o
+ */
+export function ladderCheck({
+  giver,
+  target,
+  roles,
+  held = [],
+  action,
+  scope,
+  days = null,
+  now = Date.now(),
+  adminCommands = [],
+}) {
+  if (giver?.state !== "active") return { ok: false, ...refuse("grants.give_giver_inactive") };
+  if (giver.id === target?.id) return { ok: false, ...refuse("grants.give_self") };
+  const span = days === null || days === undefined ? null : Number(days);
+  if (span !== null && !(Number.isInteger(span) && span >= 1 && span <= GIVE_DAYS.max))
+    return { ok: false, ...refuse("grants.give_days_invalid", { max: GIVE_DAYS.max }) };
+  const asked = new Date(now + (span ?? GIVE_DAYS.default) * DAY).toISOString();
+  const shape = checkGrant({ roleId: target?.id, action, scope, expiresAt: asked }, { adminCommands, now });
+  if (!shape.ok) return shape;
+  if (!subtreeOf(roles, giver.id).has(target.id))
+    return { ok: false, ...refuse("grants.give_not_below", { role_id: target.id }) };
+  if (!holdsAll(giver) && giver.kind !== "lead" && !liveGrants(held, now).some((g) => g.action === GIVE_ACTION))
+    return { ok: false, ...refuse("grants.give_no_regrant") };
+  if (holdsAll(giver)) return { ok: true, scope: shape.scope, expiresAt: asked };
+  const own = liveGrants(held, now).find((g) => g.action === action);
+  if (!own) return { ok: false, ...refuse("grants.give_not_held", { action: String(action) }) };
+  if (!covers(own.scope, shape.scope))
+    return { ok: false, ...refuse("grants.give_wider", { action: String(action), scope: own.scope }) };
+  if (own.expires_at && Date.parse(own.expires_at) < Date.parse(asked)) {
+    if (span !== null) return { ok: false, ...refuse("grants.give_longer", { until: own.expires_at }) };
+    return { ok: true, scope: shape.scope, expiresAt: own.expires_at };
+  }
+  return { ok: true, scope: shape.scope, expiresAt: asked };
+}
+
+/** Снять строку может выдавший, любой его начальник вверх и владелец; строку Тёмы (granted_by admin) — только он сам. */
+export function mayRevoke({ actor, row, roles }) {
+  if (actor?.state !== "active") return false;
+  if (actor.kind === "owner") return true;
+  return actor.id === row.granted_by || bossesOf(roles, row.granted_by).includes(actor.id);
+}
+
+/**
+ * Что снимается вместе со строкой: выданное ею дальше. Строка роли R на действие A тянет за собой строки, выданные самой R на это же A;
+ * снятие grant_give у R снимает всё, что R выдала. Порядок — вширь; id строк не повторяются.
+ */
+export function cascadeOf(rows, row) {
+  const out = [],
+    seen = new Set([row.id]),
+    queue = [row];
+  while (queue.length) {
+    const head = queue.shift();
+    for (const r of rows)
+      if (
+        !seen.has(r.id) &&
+        !r.revoked_at &&
+        r.granted_by === head.role_id &&
+        (r.action === head.action || head.action === GIVE_ACTION)
+      )
+        (seen.add(r.id), out.push(r), queue.push(r));
+  }
+  return out;
+}
