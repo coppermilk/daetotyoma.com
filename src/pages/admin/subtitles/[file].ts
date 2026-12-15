@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import { subtitleEntries, subtitleFile } from "../../../lib/subtitles";
 
-/** Файлы всех дорожек субтитров: /admin/subtitles/<id>.ru.vtt и .srt (основная), <id>.youtube.ru.vtt и .srt (YouTube рядом с текстом NAS) (под паролем админки; содержимое — data/subtitles/ или текст YouTube из src/data/youtube-captions.json). */
+/** Files of all subtitle tracks: /admin/subtitles/<id>.ru.vtt and .srt (main), <id>.youtube.ru.vtt and .srt (YouTube next to the NAS text) (behind the admin password; content from data/subtitles/ or the YouTube text in src/data/youtube-captions.json). */
 export const getStaticPaths: GetStaticPaths = () =>
   subtitleEntries.flatMap((e) => (e.tracks ?? []).flatMap((t) => [t.vtt, t.srt])).map((file) => ({ params: { file } }));
 

@@ -8,7 +8,7 @@ import { LINKS_URL, DONATE_URL, DONATE_PATH } from '../lib/nav';
 import { linksIn } from '../lib/routes';
 import { localeOf } from '../../shared/i18n.mjs';
 import { phrases, fill } from '../i18n';
-// Язык подвала — язык адреса страницы: фразы, письмо и ссылки на страницы сайта.
+// The footer's language is the page address's language: phrases, email and links to site pages.
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('chrome', locale).footer;
@@ -37,13 +37,13 @@ const t = phrases('chrome', locale).footer;
     border-top: 2px solid var(--ink);
     margin-top: 24px;
   }
-  /* пять иконок в одном стиле: контурный значок в круге, без фирменных заливок (аудит 09.12.2026) */
+  /* five icons in one style: an outline glyph in a circle, no brand fills */
   .social { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
   .social a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;  /* круг 40px + рамка 2px (content-box) = 44px под палец; ТЗ #242 */
+    width: 40px;  /* 40px circle + 2px border (content-box) = 44px finger target */
     height: 40px;
     border: 2px solid var(--ink);
     border-radius: 50%;
@@ -58,7 +58,7 @@ const t = phrases('chrome', locale).footer;
     .social a:hover,
     .social a:focus-visible { transform: none; }
   }
-  /* область нажатия не меньше 40px (аудит 09.12.2026: ссылки были высотой 18–19px) */
+  /* a click area of at least 40px */
   .meta { font-family: var(--font-text); font-size: 14px; color: var(--muted); text-align: center; }
   .meta a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
   .legal { font-family: var(--font-text); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 4px; }

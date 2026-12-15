@@ -1,6 +1,6 @@
 {
   "(root)": {
-    "comments": 10,
+    "comments": 1,
     "code": 0
   },
   "functions": {
@@ -8,7 +8,7 @@
     "code": 71
   },
   "public": {
-    "comments": 260,
+    "comments": 6,
     "code": 9
   },
   "scripts": {
@@ -20,11 +20,11 @@
     "code": 196
   },
   "src/components": {
-    "comments": 147,
+    "comments": 6,
     "code": 1
   },
   "src/layouts": {
-    "comments": 14,
+    "comments": 2,
     "code": 0
   },
   "src/lib": {
@@ -32,11 +32,11 @@
     "code": 85
   },
   "src/mcp-apps": {
-    "comments": 27,
+    "comments": 0,
     "code": 40
   },
   "src/pages": {
-    "comments": 223,
+    "comments": 10,
     "code": 23
   },
   "tests": {

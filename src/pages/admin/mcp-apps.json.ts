@@ -4,10 +4,11 @@ import path from "node:path";
 import { rolldown } from "rolldown";
 import { COMMANDS } from "../../../functions/_lib/commands.mjs";
 
-/** Окна в чате для MCP Apps (functions/_lib/mcp-server.mjs → resources/read ui://daetotyoma/<имя>.html): по полю app команд реестра
- *  src/mcp-apps/<имя>.mjs собирается одним скриптом (rolldown, iife: мост к хосту, отрисовка, fmtStat из shared/metrics.mjs) и вместе
- *  со стилями app.css вклеивается в один HTML. Окно — не страница сайта: оно живёт в песочнице хоста без сети (CSP хоста по умолчанию:
- *  только свои вставки), поэтому скрипт внутри HTML, а исходник — отдельным файлом. JSON сборки под паролем админки. */
+/** MCP app windows (functions/_lib/mcp-server.mjs → resources/read ui://daetotyoma/<name>.html): for the app field of registry
+ *  commands, src/mcp-apps/<name>.mjs is bundled into one script (rolldown, iife: host bridge, rendering, fmtStat from
+ *  shared/metrics.mjs) and inlined with the app.css styles into one HTML. A window is not a site page: it lives in the host's
+ *  sandbox without network (the host's default CSP allows only inline content), so the script is inside the HTML and the
+ *  source is a separate file. Build JSON behind the admin password. */
 const DIR = path.join(process.cwd(), "src/mcp-apps");
 // A window takes only constants from the admin's server modules (ARROW from html.mjs). Their top-level code and the admin phrase
 // catalogs it reaches are not needed in a window, so they are treated as side-effect free and dropped unless the window uses them.
@@ -21,7 +22,7 @@ async function bundle(name: string): Promise<string> {
   });
   try {
     const { output } = await b.generate({ format: "iife", minify: true });
-    return output[0].code.replace(/<\/(script)/gi, "<\\/$1"); // закрывающий тег внутри кода не должен закрыть <script>
+    return output[0].code.replace(/<\/(script)/gi, "<\\/$1"); // a closing tag inside the code must not close the <script>
   } finally {
     await b.close();
   }

@@ -7,9 +7,9 @@ import { fmtNumber } from '../../../../../../shared/i18n.mjs';
 import { adminIntl, t } from '../../../../../../shared/phrases/admin.mjs';
 
 /**
- * Части страницы «Видео» (/admin/content/video/part/<часть>/): куски разметки без шапки, которые страница догружает сама
- * (public/admin/more.js) — rows-N и pins-N (строки таблиц порциями по 50), charts (графики), pins (блок Pinterest).
- * Отдаются под паролем той же функцией, что и страница (functions/admin/[[path]].js → STATIC).
+ * Parts of the «Videos» page (/admin/content/video/part/<part>/): markup pieces without the header that the page loads itself
+ * (public/admin/more.js) — rows-N and pins-N (table rows in portions of 50), charts, pins (the Pinterest block).
+ * Served behind the password by the same function as the page (functions/admin/[[path]].js → STATIC).
  */
 export const partial = true;
 export async function getStaticPaths() {
@@ -23,7 +23,7 @@ const [, kind, num] = String(part).match(/^(rows|pins)-(\d+)$/) ?? [];
 const k = Number(num);
 const charts = part === 'charts' ? await videoCharts() : null;
 const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, adminIntl()));
-const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'video_views') => truth.pinterest?.d90?.[key] ?? 0; // суммы — только из истины
+const pinSum = (key: 'impressions' | 'saves' | 'clicks' | 'outbound_clicks' | 'video_views') => truth.pinterest?.d90?.[key] ?? 0; // totals come only from the truth
 ---
 {kind === 'rows' && <VideoRows rows={partRows(rows, k)} from={(k - 1) * STEP} />}
 {kind === 'pins' && <PinRows pins={partRows(pins, k)} from={(k - 1) * STEP} />}

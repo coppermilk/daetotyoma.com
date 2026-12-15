@@ -2,15 +2,15 @@
 import { phrases, fill } from '../i18n';
 import { localeOf, type Locale } from '../../shared/i18n.mjs';
 /**
- * Свой видеофайл (шоурил на «Актёрстве») в таком же кадре, как Player: 16:9 до 980px или 9:16 до 325px, фон --ink,
- * стандартные элементы управления браузера, без автозапуска. Файл лежит в public/video/ и отдаётся с нашего домена
- * (CSP default-src 'self'). preload="metadata": до нажатия качается только заголовок файла, постер — отдельная картинка.
- * start={7} — начинать с седьмой секунды (медиа-фрагмент #t=7). Субтитры: положить VTT рядом и передать captions="/video/showreel.vtt".
+ * Our own video file (the showreel on «Acting») in the same frame as Player: 16:9 up to 980px or 9:16 up to 325px, --ink
+ * background, the browser's standard controls, no autoplay. The file lives in public/video/ and is served from our domain
+ * (CSP default-src 'self'). preload="metadata": before a click only the file header is fetched; the poster is a separate image.
+ * start={7} — start at the seventh second (media fragment #t=7). Subtitles: put a VTT next to it and pass captions="/video/showreel.vtt".
  */
-interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | '9/16'; width?: number; class?: string; captions?: string; start?: number; lang?: Locale }  // lang — язык служебных подписей плеера (ссылка «скачать», название дорожки субтитров), если он не язык адреса страницы
+interface Props { src: string; poster?: string; title: string; ratio?: '16/9' | '9/16'; width?: number; class?: string; captions?: string; start?: number; lang?: Locale }  // lang — the language of the player's service labels (the download link, the subtitle track name) if it is not the page address's
 const { src, poster, title, ratio = '16/9', width = ratio === '16/9' ? 980 : 325, class: className, captions, start, lang = localeOf(Astro.currentLocale) } = Astro.props;
-// start — секунда, с которой начинать воспроизведение (медиа-фрагмент #t=): постер остаётся до нажатия, play стартует с этой секунды;
-// клипу короче start передавать нельзя — вызывающий страницу сам не ставит start таким роликам.
+// start — the second playback starts at (media fragment #t=): the poster stays until a click, play starts from that second;
+// it must not be passed for a clip shorter than start — the calling page does not set start for such videos.
 const t = phrases('chrome', lang).video;
 const source = start ? `${src}#t=${start}` : src;
 ---
