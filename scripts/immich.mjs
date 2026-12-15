@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 /**
- * Поиск фото Тёмы в Immich по запросам №1–№12 (список ниже в файле; номера те же, что immich у фото-слотов на страницах) (умный поиск + фильтр «Люди: Тёма»).
+ * Search for Tyoma's photos in Immich by queries №1–№12 (the list is below in the file; the numbers are the same as
+ * immich on the photo slots of the pages) (smart search + the «Люди: Тёма» filter).
  *
- *   node scripts/immich.mjs people              кто есть в «Людях» Immich (проверить, что лицо названо «Тёма»)
- *   node scripts/immich.mjs search              все 12 запросов → .immich/NN-…/sheet.jpg (лист с номерами) + index.md
- *   node scripts/immich.mjs search 3 5          только запросы №3 и №5
- *   node scripts/immich.mjs pull <id> <имя>     скачать кадр в assets/photos/<имя>.jpg (оригинал, если он JPEG/PNG, иначе превью Immich ~1440px)
- *   node scripts/immich.mjs pull-album [имена]  заново скачать кадры из data/photos.json (все или названные): с обрезкой по crop и без метаданных
+ *   node scripts/immich.mjs people              who is in Immich "People" (check the face is named «Тёма»)
+ *   node scripts/immich.mjs search              all 12 queries → .immich/NN-…/sheet.jpg (numbered sheet) + index.md
+ *   node scripts/immich.mjs search 3 5          only queries №3 and №5
+ *   node scripts/immich.mjs pull <id> <name>    download a frame to assets/photos/<name>.jpg (the original if JPEG/PNG, else an Immich preview ~1440px)
+ *   node scripts/immich.mjs pull-album [names]  re-download frames from data/photos.json (all or the named ones): cropped by crop and without metadata
  *
- * Адрес и ключ берутся из переменных IMMICH_URL и IMMICH_KEY или из файла .immich.env в корне проекта
- * (файл в .gitignore, в репозиторий не попадает):
+ * The address and key come from the IMMICH_URL and IMMICH_KEY variables or from the .immich.env file in the project root
+ * (the file is in .gitignore and does not get into the repository):
  *   IMMICH_URL=http://192.168.1.10:2283
- *   IMMICH_KEY=ваш_ключ
- * Ключ делается в Immich: настройки аккаунта → API Keys → New API Key.
+ *   IMMICH_KEY=your_key
+ * The key is made in Immich: account settings → API Keys → New API Key.
  *
- * Запускать с компьютера, с которого открывается Immich. Папка .immich/ тоже в .gitignore.
+ * Run from a computer that can open Immich. The .immich/ folder is in .gitignore too.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -23,10 +24,10 @@ import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, ".immich");
-const PER_BLOCK = 30; // сколько кадров складывать в один лист
-const PAGE = 30; // сколько просить у Immich на один запрос
+const PER_BLOCK = 30; // how many frames to put on one sheet
+const PAGE = 30; // how many to ask Immich for per request
 
-// ---------- доступ ----------
+// ---------- access ----------
 function loadEnv() {
   const file = path.join(root, ".immich.env");
   if (!fs.existsSync(file)) return;
@@ -64,7 +65,7 @@ async function api(pathname, { method = "GET", body, raw = false } = {}) {
   return raw ? Buffer.from(await res.arrayBuffer()) : res.json();
 }
 
-/** Первый из путей, который отвечает не 404 (в разных версиях Immich пути отличаются). */
+/** The first of the paths that answers other than 404 (paths differ between Immich versions). */
 async function firstOk(paths, opts) {
   let last;
   for (const p of paths) {
@@ -78,7 +79,7 @@ async function firstOk(paths, opts) {
   throw last;
 }
 
-// ---------- запросы (номер = проп immich у PhotoSlot на страницах) ----------
+// ---------- queries (number = the immich prop of PhotoSlot on the pages) ----------
 const QUERIES = [
   {
     n: 1,
@@ -163,7 +164,7 @@ const QUERIES = [
   },
 ];
 
-// ---------- люди ----------
+// ---------- people ----------
 async function listPeople() {
   const data = await api("/api/people?withHidden=false");
   return (data.people ?? data).filter((p) => p.name);
@@ -174,7 +175,7 @@ async function findTyoma(people) {
   return exact ?? people.find((p) => /тёма|тема|tyoma|artem|артём|артем/i.test(p.name));
 }
 
-// ---------- поиск ----------
+// ---------- search ----------
 const takenAt = (a) => a.exifInfo?.dateTimeOriginal ?? a.localDateTime ?? a.fileCreatedAt ?? "";
 
 async function smart(query, q, personId, { favorite }) {
@@ -363,8 +364,8 @@ async function cmdPull(id, name) {
 }
 
 /**
- * Кадры альбома, уже стоящие на страницах (data/photos.json): скачать заново в лучшем качестве, обрезать по crop
- * (доли кадра после поворота) и записать без метаданных поверх assets/photos/<file>.jpg.
+ * Album frames already on the pages (data/photos.json): download again in the best quality, crop by crop (fractions of
+ * the frame after rotation) and write without metadata over assets/photos/<file>.jpg.
  */
 async function cmdPullAlbum(only) {
   const list = JSON.parse(fs.readFileSync(path.join(root, "data", "photos.json"), "utf8")).photos;
@@ -381,7 +382,7 @@ async function cmdPullAlbum(only) {
       : await firstOk([`/api/assets/${p.id}/thumbnail?size=preview`, `/api/asset/thumbnail/${p.id}?format=JPEG`], {
           raw: true,
         });
-    // Сначала поворот по EXIF: crop задан в долях уже повёрнутого кадра
+    // Rotate by EXIF first: crop is given in fractions of the already rotated frame
     const upright = await sharp(raw).rotate().toBuffer({ resolveWithObject: true });
     const { width: W, height: H } = upright.info;
     let img = sharp(upright.data);

@@ -1,18 +1,19 @@
-// Автопостинг, этап 1 «каркас» (план #1546, задача №374): очередь роликов и копия файла с Google Диска во временное хранилище R2.
-// Публикаций в этом этапе нет — статус «готов» значит «файл в R2, ждёт этапа 2». Очередь — один ключ KV (AUTOPOST_KEY);
-// файл — R2 (привязка AUTOPOST, `wrangler.toml`), после публикации или отмены он удаляется. Входы воркера — только под паролем
-// админки (dashGate в index.mjs): GET /autopost/queue.json, POST /autopost/add, POST /autopost/cancel. Админка и MCP ходят сюда
-// через команды реестра autopost_queue, autopost_add, autopost_cancel (functions/_lib/commands.mjs).
+// Autoposting, stage 1 "frame": the video queue and a copy of the file from Google Drive to temporary R2 storage.
+// The queue is one KV key (AUTOPOST_KEY); the file is in R2 (the AUTOPOST binding, `wrangler.toml`), deleted after
+// publishing or cancelling. The worker's inputs are only behind the admin password (dashGate in index.mjs):
+// GET /autopost/queue.json, POST /autopost/add, POST /autopost/cancel. The admin and MCP come here through the registry
+// commands autopost_queue, autopost_add, autopost_cancel (functions/_lib/commands.mjs).
 //
-// Подхват с Диска (№426, эталон — описание Тёмы в №409): раз в час и по кнопке «Проверить сейчас» воркер читает папку
-// видеобиблиотеки и сам ставит новые файлы в очередь — POST /autopost/check, настройки (папка, дни и окно слота, сети) —
-// POST /autopost/settings (ключ KV SETTINGS_KEY). Читать папку правом drive.file нельзя — оно видит только выбранные файлы, —
-// поэтому опрос идёт по входу Google воркера (тот же, что у YouTube) с правом DRIVE_SCOPE: его даёт /login/youtube?drive=1.
-// Время таким роликам ставит правило слотов (shared/slots.mjs), подпись — имя файла как есть.
+// Pickup from Drive: once an hour and on the «Проверить сейчас» button the worker reads the video library folder and
+// queues new files itself — POST /autopost/check; settings (folder, slot days and window, networks) —
+// POST /autopost/settings (KV key SETTINGS_KEY). The drive.file right cannot read a folder — it sees only picked files —
+// so polling goes through the worker's Google sign-in (the same as YouTube's) with the DRIVE_SCOPE right, granted by
+// /login/youtube?drive=1. The time for such videos is set by the slot rule (shared/slots.mjs), the caption is the file
+// name as is.
 //
-// Этап 2 (№427): публикация в сети — publish.mjs, раз в час. Запись идёт дальше: ready → publishing → published или error;
-// по каждой сети — posts[сеть] со статусом, ссылкой на пост и причиной ошибки. Публикацию включает Тёма настройкой publish
-// (POST /autopost/settings): пока она выключена, очередь копит ролики, а в сети ничего не уходит.
+// Stage 2: publishing to the networks — publish.mjs, once an hour. An entry moves on: ready → publishing → published or
+// error; per network — posts[network] with the status, a link to the post and the error reason. Tyoma turns publishing
+// on with the publish setting (POST /autopost/settings): while it is off, the queue collects videos and nothing goes out.
 import { PUBLISH_IDS, captionLimit } from "../../../shared/networks.mjs";
 import { DEFAULT_SCHEDULE, SLOT_TZ, parseSchedule, planSlots } from "../../../shared/slots.mjs";
 import { PUBLISHERS, heldBeforePublish } from "./publish.mjs";
@@ -20,23 +21,23 @@ import { refuse, Refused, refusalOf } from "../../../shared/refusal.mjs";
 import { phraseOf as said, say } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOPOST_KEY = "autopost:queue";
-/** Сети, в которые можно поставить ролик (порядок — как в плане #1546: этапы 2–5). Публикует воркер начиная с этапа 2. */
-export const AUTOPOST_NETWORKS = PUBLISH_IDS; // сети очереди — из справочника сетей (shared/networks.mjs)
+/** Networks a video can be queued for. The worker publishes from stage 2 on. */
+export const AUTOPOST_NETWORKS = PUBLISH_IDS; // queue networks — from the network reference (shared/networks.mjs)
 export const AUTOPOST_STATUSES = ["copying", "ready", "publishing", "published", "error", "cancelled"];
-export const MAX_QUEUE = 200; // записей в очереди с отменёнными и ошибками; старые закрытые уходят первыми
-export const MAX_CAPTION = 5000; // общая подпись: в сеть уходит не длиннее её предела (shared/networks.mjs, caption_limit)
-export const MAX_BYTES = 1024 ** 3; // 1 ГБ: ролик-скетч в разы меньше; больше — не копируем
+export const MAX_QUEUE = 200; // queue entries including cancelled and failed ones; old closed ones drop out first
+export const MAX_CAPTION = 5000; // shared caption: what goes to a network is no longer than its limit (shared/networks.mjs, caption_limit)
+export const MAX_BYTES = 1024 ** 3; // 1 GB: a sketch video is many times smaller; larger — not copied
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 export const SETTINGS_KEY = "autopost:settings";
-/** Память опроса Диска: seen — id файлов, которые уже вставали в очередь (отменённый ролик второй раз не придёт), last — итог последней проверки. */
+/** Drive polling memory: seen — ids of files that were already queued (a cancelled video will not come a second time), last — the result of the last check. */
 export const DRIVE_KEY = "autopost:drive";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
-export const MAX_PER_CHECK = 5; // новых файлов за одну проверку: остальные — следующей, чтобы запуск не упёрся во время
+export const MAX_PER_CHECK = 5; // new files per check: the rest go in the next one, so that the run does not hit the time limit
 const MAX_SEEN = 1000;
-/** Копия живёт в воркере не дольше 15 минут (потолок крона по времени стены): позже запись уже не копируется, а оборвалась. */
+/** A copy lives in the worker no longer than 15 minutes (the cron's wall-time ceiling): later the entry is not copying but broken off. */
 export const COPY_TIMEOUT_MS = 15 * 60_000;
-const LIST_SIZE = 100; // сколько самых новых файлов папки смотрит одна проверка
-/** Сети роликов с Диска по умолчанию — те, чьи воркфлоу у Тёмы включены (№409): все, кроме TikTok. */
+const LIST_SIZE = 100; // how many of the folder's newest files one check looks at
+/** Default networks for videos from Drive — those whose workflows Tyoma has on: all except TikTok. */
 export const DEFAULT_AUTO_NETWORKS = PUBLISH_IDS.filter((n) => n !== "tiktok");
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 
@@ -57,7 +58,7 @@ const copyFailed = (err) => refuse("autopost.copy_failed", { message: String(err
 const thrown = (err) =>
   err instanceof Refused ? refusalOf(err) : { error: String(err?.message || err).slice(0, 200) };
 
-/** Проверка входа autopost_add: { ok, value } или { ok: false, error, params } — отказ кодом (shared/refusal.mjs). now — для проверки времени (не в прошлом дальше часа). */
+/** Check of the autopost_add input: { ok, value } or { ok: false, error, params } — a coded refusal (shared/refusal.mjs). now — for the time check (not more than an hour in the past). */
 export function parseAdd(input = {}, now = Date.now()) {
   const file_id = String(input.file_id ?? "").trim();
   if (!DRIVE_ID.test(file_id)) return { ok: false, ...refuse("autopost.file_id_required") };
@@ -77,7 +78,8 @@ export function parseAdd(input = {}, now = Date.now()) {
   if (!Number.isFinite(t)) return { ok: false, ...refuse("autopost.at_required") };
   if (t < now - 3_600_000) return { ok: false, ...refuse("autopost.at_past") };
   if (t > now + 366 * 86_400_000) return { ok: false, ...refuse("autopost.at_too_far") };
-  // своя подпись для сети (необязательно): { сеть: текст } — только для выбранных сетей, обрезается по пределу сети; пустая — общая
+  // a caption of its own per network (optional): { network: text } — only for the chosen networks, cut to the network's
+  // limit; empty — the shared one
   const own =
     input.captions && typeof input.captions === "object" && !Array.isArray(input.captions) ? input.captions : {};
   const captions = Object.fromEntries(
@@ -96,7 +98,7 @@ export function parseAdd(input = {}, now = Date.now()) {
   };
 }
 
-/** Метаданные файла Диска → { ok, name, mime, size } или { ok: false, error, params } (отказ кодом): только видео и не больше MAX_BYTES. */
+/** Drive file metadata → { ok, name, mime, size } or { ok: false, error, params } (a coded refusal): only video and at most MAX_BYTES. */
 export function checkFile(meta) {
   if (!meta || typeof meta !== "object") return { ok: false, ...refuse("autopost.file_meta_missing") };
   const mime = String(meta.mimeType || "");
@@ -111,10 +113,10 @@ export function checkFile(meta) {
   return { ok: true, name: clean(meta.name, 200) || "video", mime, size };
 }
 
-/** Подпись ролика с Диска — имя файла как есть, вместе с хештегами; убирается только расширение видео. */
+/** The caption of a video from Drive is the file name as is, hashtags included; only the video extension is removed. */
 export const captionFromName = (name) => clean(String(name ?? "").replace(VIDEO_EXT, ""), MAX_CAPTION);
 
-/** Настройки подхвата с умолчаниями: папка не задана — опрос выключен. */
+/** Pickup settings with defaults: no folder set — polling off. */
 export function withDefaults(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   const schedule = parseSchedule(s);
@@ -132,7 +134,7 @@ export function withDefaults(saved) {
   };
 }
 
-/** Папка из формы: адрес drive.google.com/drive/folders/<id> или сам id; пусто — опрос выключен. { ok, id } или { ok: false, error, params } — отказ кодом. */
+/** Folder from the form: a drive.google.com/drive/folders/<id> address or the id itself; empty — polling off. { ok, id } or { ok: false, error, params } — a coded refusal. */
 export function parseFolder(text) {
   const raw = String(text ?? "").trim();
   if (!raw) return { ok: true, id: null };
@@ -141,10 +143,11 @@ export function parseFolder(text) {
 }
 
 /**
- * Проверка входа autopost_settings поверх прежних настроек: { ok, value } или { ok: false, error, params } (отказ кодом). Новая папка — новая точка
- * отсчёта since: в очередь идут только файлы, появившиеся после неё, а не вся видеобиблиотека. publish — включить публикацию
- * в сети (true или false); не передано — остаётся как было. publish_since — момент включения публикации (переход false → true,
- * повторное включение ставит его заново): записи, созданные раньше, не публикуются (heldBeforePublish).
+ * Check of the autopost_settings input over the previous settings: { ok, value } or { ok: false, error, params } (a coded
+ * refusal). A new folder is a new since reference point: only files that appeared after it are queued, not the whole
+ * video library. publish — turn publishing to the networks on (true or false); not passed — stays as it was.
+ * publish_since — the moment publishing was turned on (a false → true transition; turning it on again resets it):
+ * entries created earlier are not published (heldBeforePublish).
  */
 export function parseSettings(input = {}, prev = withDefaults(), now = Date.now()) {
   const folder = parseFolder(input.folder);
@@ -176,7 +179,7 @@ export function parseSettings(input = {}, prev = withDefaults(), now = Date.now(
   };
 }
 
-/** Новые файлы папки для очереди: которых нет ни в очереди, ни в памяти опроса; самые новые первыми, не больше limit. */
+/** New folder files for the queue: those neither in the queue nor in the polling memory; newest first, at most limit. */
 export function pickNew(files = [], items = [], seen = [], limit = MAX_PER_CHECK) {
   const known = new Set([...seen, ...items.filter((x) => !x.stale).map((x) => x.drive_id)]);
   return files
@@ -186,8 +189,8 @@ export function pickNew(files = [], items = [], seen = [], limit = MAX_PER_CHECK
 }
 
 /**
- * Записи, застрявшие в «копируется» дольше COPY_TIMEOUT_MS (запуск оборвался посреди копии), — в «ошибку» с причиной кодом.
- * Такая запись помечена stale: pickNew её не считает известной, и следующая проверка подхватит файл заново.
+ * Entries stuck in "copying" longer than COPY_TIMEOUT_MS (the run broke off mid-copy) go to "error" with a coded reason.
+ * Such an entry is marked stale: pickNew does not count it as known, and the next check picks the file up again.
  */
 export function expireCopying(items = [], now = Date.now()) {
   const expired = [];
@@ -205,7 +208,7 @@ export function expireCopying(items = [], now = Date.now()) {
   return { items: next, expired };
 }
 
-/** Ключ объекта в R2: id записи и безопасное имя файла. */
+/** Object key in R2: the entry id and a safe file name. */
 export const objectKey = (id, name) =>
   `autopost/${id}/${
     String(name)
@@ -213,7 +216,7 @@ export const objectKey = (id, name) =>
       .slice(-120) || "video"
   }`;
 
-/** Очередь для показа: ближайшие сверху, закрытые (отмена, ошибка) — в конце, новые закрытые выше старых. */
+/** The queue for display: nearest on top, closed (cancelled, error) at the end, newer closed above older. */
 export function sortQueue(items = []) {
   const open = (x) => x.status === "copying" || x.status === "ready" || x.status === "publishing";
   return [...items].sort((a, b) =>
@@ -227,7 +230,7 @@ export function sortQueue(items = []) {
   );
 }
 
-/** Добавить запись, удерживая очередь в MAX_QUEUE: лишние закрытые (старые) выпадают; если открытых уже MAX_QUEUE — отказ. */
+/** Add an entry keeping the queue within MAX_QUEUE: extra (old) closed ones drop out; if MAX_QUEUE are already open — refusal. */
 export function pushItem(items = [], item) {
   const next = [...items, item];
   if (next.length <= MAX_QUEUE) return { ok: true, items: next };
@@ -239,7 +242,7 @@ export function pushItem(items = [], item) {
   return { ok: true, items: next.filter((x) => !drop.has(x.id)), dropped: [...drop] };
 }
 
-/** Сводка очереди: сколько в каком статусе и ближайшая публикация. */
+/** Queue summary: how many in each status and the nearest publication. */
 export function summary(items = []) {
   const counts = Object.fromEntries(AUTOPOST_STATUSES.map((s) => [s, 0]));
   for (const x of items) counts[x.status] = (counts[x.status] || 0) + 1;
@@ -247,8 +250,9 @@ export function summary(items = []) {
   return { counts, next_at: next?.at ?? null };
 }
 
-/** Настройки выбора файла для страницы админки: ключ Picker (GOOGLE_PICKER_KEY), клиент OAuth (тот же, что у входа в YouTube)
- *  и номер проекта Google (первая часть id клиента — appId для Picker). Нет ключа или клиента — configured: false и что не так. */
+/** File picker settings for the admin page: the Picker key (GOOGLE_PICKER_KEY), the OAuth client (the same as the YouTube
+ *  sign-in) and the Google project number (the first part of the client id — appId for Picker). No key or client —
+ *  configured: false and what is wrong. */
 export function pickerConfig(env) {
   const client_id = env.YOUTUBE_CLIENT_ID || "";
   const key = env.GOOGLE_PICKER_KEY || "";
@@ -266,10 +270,11 @@ export function pickerConfig(env) {
 }
 
 /**
- * Тело ответа очереди: записи, сводка, сети, хранилище, настройки выбора; schedule — правило слотов, drive — подхват с Диска
- * (папка, с какого момента берутся файлы, сети, есть ли у входа Google право читать Диск, итог последней проверки); publish —
- * публикация: включена ли, в какие сети воркер умеет публиковать и есть ли у входа каждой право публикации (access: true,
- * false или null — неизвестно). publishing — то же «включена ли» прежним полем.
+ * Queue answer body: entries, summary, networks, storage, picker settings; schedule — the slot rule, drive — pickup from
+ * Drive (the folder, from what moment files are taken, networks, whether the Google sign-in has the right to read Drive,
+ * the last check's result); publish — publishing: whether it is on, which networks the worker can publish to and whether
+ * each one's sign-in has the publish right (access: true, false or null — unknown). publishing — the same "is it on" in
+ * the old field.
  */
 export function queueView(env, items, { settings = withDefaults(), state = {}, scope = null, access = {} } = {}) {
   const drive = {
@@ -299,12 +304,12 @@ export function queueView(env, items, { settings = withDefaults(), state = {}, s
     items: sortQueue(items).map(({ file_token, ...shown }) =>
       heldBeforePublish(shown, settings) ? { ...shown, hold: refuse("publish.held_before_publish") } : shown,
     ),
-  }; // ключ файла — только воркеру
+  }; // the file key is for the worker only
 }
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 
-/** Из тела ошибки Drive: { reason, message } — причина Google (errors[0].reason или details[].reason) и её текст, до 200 знаков, без токенов. */
+/** From a Drive error body: { reason, message } — Google's reason (errors[0].reason or details[].reason) and its text, up to 200 characters, without tokens. */
 async function driveFault(res) {
   const body = await res.json().catch(() => null);
   const e = body?.error && typeof body.error === "object" ? body.error : {};
@@ -319,7 +324,7 @@ async function driveFault(res) {
   return { reasons, reason: reasons[0] || "", message };
 }
 
-/** Итог входа ?drive=1: выдал ли Google право читать Диск — по scope из его ответа. A line of the login's page (index.mjs). */
+/** Result of the ?drive=1 sign-in: whether Google granted the right to read Drive — by the scope in its answer. A line of the login's page (index.mjs). */
 export const driveLine = (scope) =>
   String(scope || "")
     .split(/\s+/)
@@ -328,9 +333,10 @@ export const driveLine = (scope) =>
     : say("autopost.drive_right_missing");
 
 /**
- * Причина отказа Drive кодом (№479; фраза — в каталоге): «войдите заново» — только для права и для 401, остальное названо своим именем.
- * what — "folder" или "file"; 404 и отказ по самому объекту — «не открыто аккаунту», API выключен — «включить в проекте».
- * Ответ Google без названной нами причины — его статус, причина и сообщение параметрами.
+ * A Drive refusal reason as a code (the phrase is in the catalog): "sign in again" only for the right and for 401,
+ * everything else is named by its own name. what — "folder" or "file"; 404 and a refusal on the object itself — "not
+ * shared with the account", API disabled — "enable in the project". A Google answer without a reason we name — its status,
+ * reason and message as parameters.
  */
 export async function driveError(res, what = "folder") {
   const f = await driveFault(res);
@@ -348,7 +354,7 @@ export async function driveError(res, what = "folder") {
   return refuse("autopost.drive_answered", { status });
 }
 
-/** Видео папки, появившиеся после since: { ok, files: [{ id, name, mimeType, size, createdTime }] } — самые новые первыми. */
+/** Folder videos that appeared after since: { ok, files: [{ id, name, mimeType, size, createdTime }] } — newest first. */
 export async function listFolder({ folder_id, since }, token, fetchImpl = fetch) {
   const q = [
     `'${folder_id}' in parents`,
@@ -369,7 +375,7 @@ export async function listFolder({ folder_id, since }, token, fetchImpl = fetch)
     : { ok: false, ...refuse("autopost.drive_list_missing") };
 }
 
-/** Скопировать файл Диска в R2 по токену Google. Токен никуда не сохраняется: он живёт час и нужен только на эту копию. */
+/** Copy a Drive file to R2 by the Google token. The token is not stored anywhere: it lives an hour and is needed only for this copy. */
 export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fetch) {
   const auth = { Authorization: `Bearer ${token}` };
   const metaRes = await fetchImpl(
@@ -390,7 +396,7 @@ export async function copyFromDrive(env, { file_id, token }, id, fetchImpl = fet
     headers: auth,
   });
   if (!res.ok || !res.body) return { ok: false, ...refuse("autopost.download_failed", { status: res.status }) };
-  // R2 принимает поток только известной длины: длину берём из метаданных Диска
+  // R2 accepts only a stream of known length: the length comes from the Drive metadata
   const body =
     typeof FixedLengthStream === "function" ? res.body.pipeThrough(new FixedLengthStream(file.size)) : res.body;
   await env.AUTOPOST.put(key, body, {
@@ -410,14 +416,14 @@ const readState = async (env) => {
   const v = await env.SOCIAL.get(DRIVE_KEY, "json").catch(() => null);
   return { seen: Array.isArray(v?.seen) ? v.seen : [], last: v?.last || null };
 };
-/** Расставить ролики с Диска по слотам заново — после отмены, смены расписания и новых файлов. */
+/** Re-place the Drive videos into slots — after a cancel, a schedule change and new files. */
 async function replan(env, settings, now = Date.now()) {
   const items = await readQueue(env),
     planned = planSlots(items, settings, now);
   if (planned.some((x, i) => x.at !== items[i].at)) await writeQueue(env, planned);
   return planned;
 }
-/** Поменять одну запись по id в свежем чтении очереди (между копией и записью очередь могли поменять). */
+/** Change one entry by id in a fresh read of the queue (the queue may have changed between the copy and the write). */
 export async function patchItem(env, id, patch) {
   const items = await readQueue(env);
   const i = items.findIndex((x) => x.id === id);
@@ -428,11 +434,13 @@ export async function patchItem(env, id, patch) {
 }
 
 /**
- * Проверить папку Диска и поставить новые файлы в очередь. google — () => { token, scope } входа Google воркера или null.
- * Итог { at, reason, ok, found, added, error, params } пишется в память опроса (last) и возвращается; настроек нет — { ok: false, idle: true }
- * без записи. Запись в очередь идёт до копии: параллельная проверка увидит файл и не возьмёт его второй раз.
- * Отказ проверки — код и параметры (shared/refusal.mjs). Не скопировались файлы — error одной строкой «файл: причина; …»: эту
- * сводку воркер пишет для человека сам, причины в ней — фразами каталога; те же причины кодом — в failed: [{ file, error, params }].
+ * Check the Drive folder and queue new files. google — () => { token, scope } of the worker's Google sign-in, or null.
+ * The result { at, reason, ok, found, added, error, params } is written to the polling memory (last) and returned; no
+ * settings — { ok: false, idle: true } without a write. The queue write happens before the copy: a parallel check sees
+ * the file and does not take it a second time.
+ * A check refusal is a code and parameters (shared/refusal.mjs). Files that did not copy — error is one line
+ * "file: reason; …": the worker writes this summary for a person itself, the reasons in it are catalog phrases; the same
+ * reasons as code are in failed: [{ file, error, params }].
  */
 export async function checkDrive(env, { google, reason = "manual", now = Date.now(), fetchImpl = fetch } = {}) {
   const settings = await readSettings(env);
@@ -509,7 +517,7 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
       failed.push({ file: item.name || item.drive_id, ...refuse(c.error, c.params) });
     }
   }
-  // ролик с ошибкой слот не держит: остальные встают ближе
+  // a failed video does not hold a slot: the others move closer
   await replan(env, settings, now);
   return finish(
     {
@@ -523,11 +531,12 @@ export async function checkDrive(env, { google, reason = "manual", now = Date.no
 }
 
 /**
- * Входы /autopost/* (пароль уже проверен в index.mjs). deps — что знает только index.mjs: google() — вход Google воркера
- * { token, scope }, scope() — права этого входа без обновления токена, publishAccess() — есть ли у входов сетей право
- * публикации ({ сеть: true | false | null }), log(last) — запись проверки Диска в журнал.
- * json(data, status) — ответ воркера, ctx — для waitUntil: копия идёт под waitUntil, чтобы обрыв соединения со стороны сайта
- * не оставил запись в «копируется».
+ * The /autopost/* inputs (the password is already checked in index.mjs). deps — what only index.mjs knows: google() —
+ * the worker's Google sign-in { token, scope }, scope() — this sign-in's rights without refreshing the token,
+ * publishAccess() — whether the network sign-ins have the publish right ({ network: true | false | null }), log(last) —
+ * writing the Drive check to the journal.
+ * json(data, status) — the worker's answer, ctx — for waitUntil: the copy runs under waitUntil so that the site dropping
+ * the connection does not leave the entry in "copying".
  */
 export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = fetch, deps = {}) {
   const view = async () =>
@@ -539,8 +548,8 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     });
   if (tail === "queue.json" && request.method === "GET") return json(await view());
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  // Запись — только сервер-сервер от функции сайта (без Sec-Fetch-Site) или с этого же адреса: браузер с сохранённым паролем
-  // не должен ставить ролики по чужой странице (как у /refresh)
+  // Writes only server-to-server from a site function (without Sec-Fetch-Site) or from this same address: a browser with a
+  // saved password must not queue videos from someone else's page (as with /refresh)
   const site = request.headers.get("sec-fetch-site");
   if (site && !["same-origin", "none"].includes(site)) return json({ error: "cross-site" }, 403);
   if (!/^application\/json\b/i.test(request.headers.get("content-type") || ""))
@@ -598,7 +607,8 @@ export async function handleAutopost(env, request, tail, ctx, json, fetchImpl = 
     const cur = items.find((x) => x.id === id);
     if (!cur) return json(refuse("autopost.not_found"), 404);
     if (cur.status === "cancelled") return json({ ok: true, item: cur });
-    // ролик уже у сетей: снять запись — не значит снять посты, а файл нужен публикации до её итога
+    // the video is already at the networks: removing the entry does not remove the posts, and publishing needs the file until
+    // its result
     if (cur.status === "publishing" || cur.status === "published")
       return json(refuse(cur.status === "published" ? "autopost.already_published" : "autopost.publishing_now"), 409);
     if (cur.key && env.AUTOPOST) await env.AUTOPOST.delete(cur.key).catch(() => {});

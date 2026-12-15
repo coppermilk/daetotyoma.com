@@ -1,13 +1,14 @@
-// Карта сайта одним файлом /sitemap.xml (№337, поправка Тёмы #1778): страниц десяток, индекс карт не нужен. @astrojs/sitemap
-// пишет sitemap-index.xml и sitemap-N.xml; после сборки их <url> сливаются в один urlset dist/sitemap.xml, а сами файлы удаляются.
-// Старые адреса /sitemap-index.xml и /sitemap-N.xml отдают 301 на /sitemap.xml (functions/_middleware.js).
+// The sitemap as one file, /sitemap.xml: there are about ten pages, a sitemap index is not needed. @astrojs/sitemap
+// writes sitemap-index.xml and sitemap-N.xml; after the build their <url> entries are merged into one urlset
+// dist/sitemap.xml and the files themselves are deleted. The old addresses /sitemap-index.xml and /sitemap-N.xml answer
+// 301 to /sitemap.xml (functions/_middleware.js).
 import { readdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 export const SITEMAP_FILE = "sitemap.xml";
 
-/** Блоки <url>…</url> из карт; повторы адресов — один раз. */
+/** <url>…</url> blocks from the sitemaps; repeated addresses once. */
 export function mergeUrlsets(xmls) {
   const seen = new Set();
   const urls = [];
@@ -19,12 +20,12 @@ export function mergeUrlsets(xmls) {
       urls.push(block);
     }
   }
-  // языковые альтернативы (<xhtml:link hreflang>) живут в пространстве имён xhtml — объявляем его, только если оно нужно
+  // language alternates (<xhtml:link hreflang>) live in the xhtml namespace — declare it only when it is needed
   const xhtml = urls.some((u) => u.includes("xhtml:")) ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : "";
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xhtml}>${urls.join("")}</urlset>`;
 }
 
-/** Интеграция Astro: после сборки — один dist/sitemap.xml вместо индекса и частей. */
+/** Astro integration: after the build, one dist/sitemap.xml instead of the index and parts. */
 export function singleSitemap() {
   return {
     name: "single-sitemap",

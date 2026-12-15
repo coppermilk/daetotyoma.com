@@ -1,7 +1,8 @@
-// Одна проверка единого источника истины (решение Тёмы 20.11.2026): после каждой сборки (postbuild — и на Cloudflare Pages тоже,
-// так расходящиеся цифры просто не деплоятся) сверяет каждый выход с dist/truth.json: главную (просмотры за год и JSON-LD;
-// подписчиков в строке главной с 23.11.2026 нет — одна цифра охвата), «Брендам» (все карточки и числа роликов-примеров), llms.txt, медиакит, /admin/data.json, итог «Роликов» админки и снимок
-// data/truth.json. Любое расхождение — ошибка сборки. Отдельно: npm run truth. Формат чисел — тот же fmtStat, что на страницах.
+// The single check of the one source of truth: after every build (postbuild — on Cloudflare Pages too, so diverging
+// numbers simply do not deploy) compares every output with dist/truth.json: the home page (views per year and JSON-LD;
+// the home line has no followers — one reach number), «Брендам» (all cards and the numbers of example videos),
+// llms.txt, the media kit, /admin/data.json, the total of the admin's «Ролики» and the data/truth.json snapshot. Any
+// mismatch is a build error. On its own: npm run truth. Number format is the same fmtStat as on the pages.
 import fs from "node:fs";
 import path from "node:path";
 import { fmtStat, fmtStatEn, fmtStatDe, fmtPercent, fmtPercentEn, deriveOf, NETWORKS } from "../shared/metrics.mjs";
@@ -31,7 +32,7 @@ const parse = (p) => {
   }
 };
 const has = (html, needle, where) => must(html != null && html.includes(needle), where, `нет «${needle}»`);
-// Глубокое равенство без учёта порядка ключей (снимок и сборка могут собирать объект в разном порядке)
+// Deep equality ignoring key order (the snapshot and the build may assemble the object in a different order)
 const stable = (x) =>
   x && typeof x === "object" && !Array.isArray(x)
     ? Object.keys(x)
@@ -46,7 +47,7 @@ const noGen = (t) => {
   const { generated_at: _g, ...rest } = t;
   return rest;
 };
-// /truth.json — публичный, без стран зрителей (решение Тёмы 15.12.2026); админка берёт полную истину, поэтому её сверяем без стран
+// /truth.json is public, without viewers' countries; the admin takes the full truth, so it is compared without countries
 const noCountries = (t) => {
   if (!t?.demographics?.viewers_7_days) return t;
   const { countries: _c, ...viewers } = t.demographics.viewers_7_days;
@@ -79,15 +80,15 @@ const dePage = read("de/index.html");
 const llmsTxt = llms;
 const data = parse("admin/data.json");
 const videosPage = read("admin/content/video/index.html");
-const pinsPart = read("admin/content/video/part/pins/index.html"); // блок Pinterest страница «Видео» догружает частью
+const pinsPart = read("admin/content/video/part/pins/index.html"); // the «Видео» page lazy-loads part of the Pinterest block
 
 if (!F.total) {
-  // Цифр нет (ни фидов, ни снимка): страницы не должны показывать ничего числового про аудиторию
+  // No numbers (neither feeds nor snapshot): the pages must show nothing numeric about the audience
   console.warn("[truth-check] цифр аудитории в сборке нет — проверяю, что страницы их и не показывают");
   must(home && !home.includes('class="numbers"'), "index.html", "строка цифр при пустой истине");
   must(kit && kit.audience === null, "media-kit.json", "audience должен быть null при пустой истине");
 } else {
-  // Главная: строка цифр и JSON-LD (InteractionCounter по сетям)
+  // Home page: the numbers line and JSON-LD (InteractionCounter per network)
   has(home, `${fmtStat(V.year)} просмотров роликов за последний год`, "index.html");
   const ld = [...(home ?? "").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((m) => {
@@ -117,7 +118,7 @@ if (!F.total) {
     "лишний или недостающий InteractionCounter",
   );
 
-  // Сильные цифры из сумм (п. 4 плана «как ИИ найдёт Тёму»): считаются из тех же сумм одной формулой, везде одни и те же
+  // Strong numbers from the sums: computed from the same sums by one formula, the same everywhere
   const D = truth.derived ?? {};
   must(
     same(D, deriveOf(V, truth.engagement_year)),
@@ -153,7 +154,7 @@ if (!F.total) {
     has(dePage, `>${fmtStatDe(D.views_per_video)}</b>`, "de (Aufrufe pro Video)");
     has(dePage, `>${fmtPercent(D.engagement_rate)}</b>`, "de (Interaktion)");
   }
-  // hreflang: главная, /en/ и /de/ ссылаются друг на друга (ru ↔ en ↔ de) и на x-default
+  // hreflang: home, /en/ and /de/ link to each other (ru ↔ en ↔ de) and to x-default
   for (const [name, html] of [
     ["index.html", home],
     ["en", enPage],
@@ -167,19 +168,19 @@ if (!F.total) {
         `нет hreflang="${code}"`,
       );
   }
-  // «Брендам»: три карточки, подпись по сетям, ролик-кейс
+  // «Брендам»: three cards, the per-network caption, the case video
   has(collabs, `${fmtStat(V.year)}</`, "collabs");
   has(collabs, `${fmtStat(V.all_time)}</`, "collabs");
   has(collabs, `${fmtStat(F.total)}</`, "collabs");
   for (const [net, n] of Object.entries(F.by))
     has(collabs, `${nameOf(net)} ${fmtStat(n)}`, "collabs (подпись подписчиков)");
-  // «In English» на «Брендам»: те же просмотры за 365 дней и подписчики в английском формате
+  // «In English» on «Брендам»: the same last-365-days views and followers in English format
   has(collabs, `got ${fmtStatEn(V.year)} views`, "collabs (In English)");
   has(collabs, `have ${fmtStatEn(F.total)} followers`, "collabs (In English)");
-  // Форматы на странице — те же, что в медиаките (общий модуль src/lib/mediakit.ts)
+  // The formats on the page are the same as in the media kit (shared module src/lib/mediakit.ts)
   for (const f of kit?.formats ?? []) has(collabs, f.title, "collabs (Форматы)");
-  // «Продукт в скетче»: плеер — копия, выбранная bestCopy (truth.videos.collabs → embed), подпись — просмотры суммарно по сетям;
-  // скетч без плеера на страницу не выходит
+  // «Продукт в скетче»: the player is the copy chosen by bestCopy (truth.videos.collabs → embed), the caption is the total
+  // views across networks; a sketch without a player does not reach the page
   for (const [id, c] of Object.entries(truth.videos.collabs ?? {})) {
     if (c.embed)
       has(collabs, `src="${c.embed.replace(/&/g, "&amp;")}`, `collabs (плеер ${c.net} в Продукте в скетче ${id})`);
@@ -191,7 +192,7 @@ if (!F.total) {
     );
   }
   const hunger = truth.videos.featured?.["7634568393722498326"];
-  // Ролики-примеры с «Коллабораций» сняты (решение Тёмы 23.11.2026); число ролика-кейса сверяется только в медиаките.
+  // Example videos are removed from «Коллаборации»; the case video's number is checked only in the media kit.
   if (hunger?.views != null) {
     must(
       kit?.formats?.[0]?.text?.includes(`(${fmtStat(hunger.views)} просмотров)`),
@@ -206,7 +207,7 @@ if (!F.total) {
   has(llms, `подписчиков: ${fmtStat(F.total)}`, "llms.txt");
   has(llms, "/truth.json", "llms.txt");
 
-  // Медиакит: числа равны до единицы
+  // Media kit: numbers equal to the unit
   if (kit) {
     const a = kit.audience ?? {};
     must(a.followers?.total === F.total && same(a.followers?.by_network, F.by), "media-kit.json", "followers ≠ truth");
@@ -227,7 +228,8 @@ if (!F.total) {
     must(same(kit.profiles, truth.profiles), "media-kit.json", "profiles ≠ truth");
   }
 
-  // /media-kit/ (по-английски, для людей, №183): те же числа, что в media-kit.json, форматы и кейс из его en, JSON медиакитом не назван
+  // /media-kit/ (in English, for people): the same numbers as in media-kit.json, formats and the case from its en, JSON not
+  // named as the media kit
   has(kitPage, `>${fmtStatEn(V.year)}</b>`, "media-kit (views 365 days)");
   has(kitPage, `>${fmtStatEn(F.total)}</b>`, "media-kit (followers)");
   if (truth.engagement_year.videos)
@@ -246,7 +248,7 @@ if (!F.total) {
   has(collabs, 'href="/media-kit/"', "collabs (ссылка Media kit (EN))");
   must(collabs != null && !/[Мм]едиакит[^<]{0,40}media-kit\.json/.test(collabs), "collabs", "JSON назван медиакитом");
 
-  // Админка: сборочный JSON несёт ту же истину, сети берут подписчиков и просмотры из неё
+  // Admin: the build JSON carries the same truth, the networks take followers and views from it
   if (data) {
     must(same(noGen(noCountries(data.truth)), noGen(truth)), "admin/data.json", "truth внутри ≠ dist/truth.json");
     must(!truth.demographics?.viewers_7_days?.countries, "truth.json", "страны зрителей в публичной истине");
@@ -263,8 +265,8 @@ if (!F.total) {
       );
     }
   }
-  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/content/video"); // KPI «Просмотров всего» (у тега атрибуты Astro)
-  // Pinterest (решение Тёмы 26.11.2026): в просмотрах — только видео-просмотры пинов, равные сумме d90.video_views; показы — отдельно
+  has(videosPage, `>${fmtStat(V.all_time)}</b>`, "admin/content/video"); // KPI «Просмотров всего» (the tag has Astro attributes)
+  // Pinterest: views count only pin video views, equal to the sum of d90.video_views; impressions are separate
   const P = truth.pinterest;
   if (P?.d90) {
     must(
@@ -272,7 +274,8 @@ if (!F.total) {
       "truth.json pinterest",
       `views.by.pinterest ${V.by.pinterest ?? null} ≠ d90.video_views ${P.d90.video_views ?? null}`,
     );
-    // При stale-сборке фида Pinterest может не быть: тогда блока KPI на странице нет (пинов ноль), а цифры истины — из снимка.
+    // In a stale build the Pinterest feed may be missing: then the page has no KPI block (zero pins), and the truth numbers
+    // come from the snapshot.
     const pinsShown = !truth.stale || (pinsPart ?? "").includes("pin-kpi");
     if (P.d90.impressions != null && pinsShown)
       has(
@@ -283,11 +286,11 @@ if (!F.total) {
   }
 }
 
-// Снимок в репозитории — последняя известная истина (без generated_at; при stale снимок и есть источник)
+// The snapshot in the repository is the last known truth (without generated_at; when stale, the snapshot is the source)
 try {
   const snap = JSON.parse(fs.readFileSync(path.resolve("data", "truth.json"), "utf8"));
-  // Снимок переписывает только `npm run snapshot` (SNAPSHOT_WRITE=1): тогда он обязан совпасть со сборкой. Обычная сборка
-  // отслеживаемые файлы не трогает; при stale снимок и есть источник цифр — он тоже обязан совпасть.
+  // Only `npm run snapshot` (SNAPSHOT_WRITE=1) rewrites the snapshot: then it must match the build. A normal build does
+  // not touch tracked files; when stale, the snapshot is the source of the numbers — it must match as well.
   if (process.env.SNAPSHOT_WRITE === "1" || truth.stale)
     must(
       same(noGen(noCountries(snap)), { ...noGen(truth), stale: false }),

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * Снимок HTML всех страниц админки на демо-данных — для шага М5 (docs/ARCHITECTURE.md): перенос фразы в каталог — не правка,
- * русский HTML до и после совпадает байт в байт.
+ * HTML snapshot of every admin page on demo data — for step M5 (docs/ARCHITECTURE.md): moving a phrase to a catalog is
+ * not an edit, the Russian HTML before and after matches byte for byte.
  *
- *   node scripts/admin-snapshot.mjs --out /tmp/a            страницы предпросмотра по-русски → /tmp/a/<ключ>.html
- *   node scripts/admin-snapshot.mjs --out /tmp/q --lang qps  то же на псевдоязыке (транслитерация, shared/phrases/admin.mjs)
- *   diff -r /tmp/before /tmp/after                          что изменилось
+ *   node scripts/admin-snapshot.mjs --out /tmp/a            preview pages in Russian → /tmp/a/<key>.html
+ *   node scripts/admin-snapshot.mjs --out /tmp/q --lang qps  the same in the pseudo-locale (transliteration, shared/phrases/admin.mjs)
+ *   diff -r /tmp/before /tmp/after                          what changed
  *
- * Чтобы два прогона одного кода совпадали, часы и случайность застывают (scripts/lib/frozen-time.mjs). Страницы сборки (dist/) снимаются, если есть dist/; номера версий файлов стилей и скриптов (?v=…) — как в коде.
+ * So that two runs of the same code match, the clock and randomness are frozen (scripts/lib/frozen-time.mjs). Build
+ * pages (dist/) are captured if dist/ exists; version numbers of style and script files (?v=…) are as in the code.
  */
 import fs from "node:fs";
 import path from "node:path";

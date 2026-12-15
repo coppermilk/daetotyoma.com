@@ -1,12 +1,12 @@
-// Функции без вызовов — кандидаты на удаление (задача №342, слова Тёмы в №269 п.6: «автоматический поиск мертвых функций»).
-// Статический поиск по исходникам при сборке (src/pages/admin/deadcode.json.ts → команда usage → «Команда» → «Табель» → «Вызовы»):
-// экспорт, имя которого не встречается ни в одном другом файле кода и ни разу больше в своём. Имя ищется словом во всём тексте —
-// и в строках, и в комментариях, поэтому поиск осторожный: лишнего не найдёт, а пропустить может. Это список кандидатов,
-// а не приговор: удалять — только задачей, после проверки руками.
+// Functions without calls — candidates for removal. A static search over the sources at build time
+// (src/pages/admin/deadcode.json.ts → the usage command → «Команда» → «Табель» → «Вызовы»): an export whose name occurs
+// in no other code file and never again in its own. The name is searched as a word in the whole text — in strings and
+// comments too, so the search is cautious: it finds nothing extra but may miss some. This is a list of candidates, not
+// a verdict: remove only through a task, after checking by hand.
 import fs from "node:fs";
 import path from "node:path";
 
-/** Где лежит код сайта, функций и воркеров; tests — только чтобы отметить «вызывается лишь в тестах». */
+/** Where the code of the site, functions and workers lives; tests only to mark "called only in tests". */
 export const CODE_DIRS = [
   "src",
   "functions",
@@ -17,10 +17,10 @@ export const CODE_DIRS = [
   "workers/social/src",
   "tests",
 ];
-/** Файлы конфигурации, которые называют экспорты по имени (классы Workflows и Durable Objects в wrangler.toml, конфиг Astro). */
+/** Config files that name exports (Workflows and Durable Objects classes in wrangler.toml, the Astro config). */
 export const CONFIG_FILES = ["astro.config.mjs", "workers/go/wrangler.toml", "workers/social/wrangler.toml"];
 const EXT = /\.(?:mjs|js|ts|astro)$/;
-/** Имена, которые зовёт не наш код, а Astro, Pages Functions или Workers. */
+/** Names that Astro, Pages Functions or Workers call, not our code. */
 const FRAMEWORK = new Set([
   "GET",
   "POST",
@@ -45,7 +45,7 @@ const EXPORT_RE = /^export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+
 const WORD_RE = /[A-Za-z_$][\w$]*/g;
 const isTest = (file) => file.startsWith("tests/");
 
-/** Сколько раз каждое слово встречается в тексте. */
+/** How many times each word occurs in the text. */
 function wordCounts(text) {
   const counts = new Map();
   for (const w of text.match(WORD_RE) || []) counts.set(w, (counts.get(w) || 0) + 1);
@@ -53,9 +53,10 @@ function wordCounts(text) {
 }
 
 /**
- * files — [{ file: путь от корня, text }] → кандидаты [{ file, name, line, tests }], по файлам и строкам.
- * Кандидат — экспорт не из тестов, имени нет ни в одном другом файле, кроме тестов, и в своём файле оно ровно одно (объявление).
- * tests — в скольких файлах тестов имя есть: «живёт только ради теста».
+ * files — [{ file: path from the root, text }] → candidates [{ file, name, line, tests }], by file and line.
+ * A candidate is an export not from tests whose name is in no other file except tests, and occurs exactly once in its
+ * own file (the declaration).
+ * tests — in how many test files the name occurs: "lives only for a test".
  */
 export function deadExports(files) {
   const words = files.map((f) => ({ file: f.file, counts: wordCounts(f.text) }));
@@ -74,7 +75,7 @@ export function deadExports(files) {
   return found.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-/** Файлы кода из CODE_DIRS и CONFIG_FILES от корня root (без node_modules, сборки и данных). */
+/** Code files from CODE_DIRS and CONFIG_FILES under root (without node_modules, builds and data). */
 export function codeFiles(root) {
   const out = [];
   const walk = (dir) => {
@@ -91,7 +92,7 @@ export function codeFiles(root) {
   return files.map((file) => ({ file, text: fs.readFileSync(path.join(root, file), "utf8") }));
 }
 
-/** Итог для сборки: сколько файлов и экспортов просмотрено и кандидаты. */
+/** Result for the build: how many files and exports were scanned, and the candidates. */
 export function deadcodeReport(root) {
   const files = codeFiles(root);
   const exports = files
@@ -100,7 +101,7 @@ export function deadcodeReport(root) {
   return { files: files.length, exports, candidates: deadExports(files) };
 }
 
-// node scripts/deadcode.mjs — тот же список в терминал
+// node scripts/deadcode.mjs — the same list to the terminal
 if (import.meta.url === `file://${process.argv[1]}`) {
   const r = deadcodeReport(process.cwd());
   for (const c of r.candidates)

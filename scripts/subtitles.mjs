@@ -1,25 +1,30 @@
 #!/usr/bin/env node
 /**
- * Субтитры роликов: папки FilmCraft на NAS → data/subtitles/ (индекс, <id>.ru.vtt и .srt). Подробно — docs/SUBTITLES.md.
+ * Video subtitles: FilmCraft folders on the NAS → data/subtitles/ (index, <id>.ru.vtt and .srt). Details — docs/SUBTITLES.md.
  *
- * Запускается на компьютере Тёмы (NAS виден только оттуда), сборка сайта от NAS не зависит и читает уже закоммиченные файлы.
- * Источник на каждый ролик, по приоритету: <подпись>.ru.srt в папке проекта (субтитры из монтажа), иначе транскрипция.json
- * (faster-whisper large-v3, слова с таймкодами). Нарезка на реплики повторяет эталон scripts/reference/build_subtitles.py один в один:
- * реплика до 56 знаков и 5 с, пауза > 0,9 с, новый сегмент Whisper и конец фразы начинают новую реплику, титры-галлюцинации режутся.
+ * Runs on Tyoma's computer (the NAS is visible only from there); the site build does not depend on the NAS and reads the
+ * already committed files.
+ * Source for each video, by priority: <caption>.ru.srt in the project folder (subtitles from the edit), otherwise
+ * транскрипция.json (faster-whisper large-v3, words with timecodes). Cutting into lines repeats the reference
+ * scripts/reference/build_subtitles.py one to one: a line up to 56 characters and 5 s; a pause > 0.9 s, a new Whisper
+ * segment and the end of a sentence start a new line; hallucinated credits are cut.
  *
- * Ссылки ролика (TikTok и YouTube) ищутся по лестнице: data/subtitles/overrides.json → meta.json папки → прошлый индекс →
- * таблица --table (бекфил) → фиды сетей (TikTok и YouTube от воркера social: подпись ролика и дата). Нашлась ссылка — ролик публичный,
- * его файлы в data/subtitles/; нет — он лежит в data/subtitles/_private/ (в .gitignore) и ждёт ссылку.
+ * The video's links are looked up by a ladder: data/subtitles/overrides.json → the folder's meta.json → the previous
+ * index → the --table table (backfill) → network feeds (TikTok and YouTube from the social worker: caption and date). A
+ * link found — the video is public, its files are in data/subtitles/; none — it lies in data/subtitles/_private/ (in
+ * .gitignore) and waits for a link.
  *
- *   npm run subs                               синхронизировать (корень NAS — FILMCRAFT_ROOT из .nas.env или окружения)
- *   npm run subs -- --dry-run --out .tmp-subs  собрать в другую папку, data/ не трогать
- *   npm run subs -- --check                    проверить индекс и файлы (времена растут, реплики не пересекаются, числа сходятся)
- *   npm run subs -- --relink                   без NAS: привязать записи _private к роликам, которые уже вышли в сетях
- *   npm run subs -- --commit [--push]          после синхронизации — git commit только data/subtitles/ (push выключен по умолчанию)
- *   --root <путь> --table <csv> --feeds <url|dir> --no-feeds
+ *   npm run subs                               sync (NAS root — FILMCRAFT_ROOT from .nas.env or the environment)
+ *   npm run subs -- --dry-run --out .tmp-subs  build into another folder, do not touch data/
+ *   npm run subs -- --check                    check the index and files (times grow, lines do not overlap, numbers add up)
+ *   npm run subs -- --relink                   without the NAS: link _private entries to videos already out on the networks
+ *   npm run subs -- --commit [--push]          after the sync — git commit of data/subtitles/ only (push is off by default)
+ *   --root <path> --table <csv> --feeds <url|dir> --no-feeds
  *
- * Пишет только в выходную папку репозитория; NAS только читает. Записи с manual: true (ручная правка .vtt) не перезаписывает.
- * Коды выхода: 0 — всё хорошо или NAS недоступен (это не ошибка), 1 — проверка нашла проблемы или не прочитаны входные файлы.
+ * Writes only to the repository's output folder; only reads the NAS. Does not overwrite entries with manual: true (a
+ * manual .vtt edit).
+ * Exit codes: 0 — all well or the NAS is unreachable (that is not an error), 1 — the check found problems or input files
+ * were not read.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -28,27 +33,27 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SOCIAL_URL } from "../shared/site.mjs";
 
-// ---------- параметры нарезки (как в эталоне) ----------
-export const MAX_LINE = 30; // знаков в строке (вертикальное видео, узкий плеер)
-export const MAX_CHARS = 56; // знаков в реплике (две строки)
-export const MAX_DUR = 5.0; // секунд на реплику
-export const SPLIT_GAP = 0.9; // пауза между словами, после которой реплика начинается заново
-export const MIN_DUR = 0.6; // минимальная длительность показа
-export const TAIL = 0.12; // хвост после последнего слова
+// ---------- cutting parameters (as in the reference) ----------
+export const MAX_LINE = 30; // characters per line (vertical video, narrow player)
+export const MAX_CHARS = 56; // characters per cue (two lines)
+export const MAX_DUR = 5.0; // seconds per cue
+export const SPLIT_GAP = 0.9; // pause between words after which a cue starts anew
+export const MIN_DUR = 0.6; // minimal display duration
+export const TAIL = 0.12; // tail after the last word
 export const MIN_WORDS_PER_SEC = 0.5;
 
 const CREDIT_RE =
   /(субтитры\s+(сделал|создавал|подогнал|делал|предоставил)|редактор\s+субтитров|корректор\s+[а-яё]\.|dimatorzok|amara\.org|thanks for watching)/iu;
 const HALLU_RE =
   /^(продолжение следует|спасибо за (просмотр|внимание|субтитры)|подписывайтесь на канал)[^\p{L}\p{N}_]*$/iu;
-// слова из раздела «Деликатное» AGENTS.md: только флаг для человека, текст не меняется
+// words from the «Деликатное» section of AGENTS.md: only a flag for a person, the text is not changed
 const SENSITIVE_RE =
   /(войн|призыв|мобилиз|(?<![\p{L}\p{N}_])тцк(?![\p{L}\p{N}_])|военком|обстрел|воздушн\w+ тревог|эвакуац|беженц|украин|росси|москал|вторжен)/giu;
 
-const chars = (s) => [...s]; // длина и срезы — по символам, как len() в Python
+const chars = (s) => [...s]; // length and slices by characters, like len() in Python
 const clen = (s) => chars(s).length;
 
-/** Округление как round() в Python: половина — к чётному. */
+/** Rounding like Python's round(): a half goes to even. */
 function roundHalfEven(x) {
   const f = Math.floor(x),
     diff = x - f;
@@ -73,7 +78,7 @@ export function parseTs(s) {
   return Number(h) * 3600 + Number(m) * 60 + Number(rest);
 }
 
-/** Склейка слов Whisper: «-ля» (дефис вплотную к слову) приклеивается к предыдущему без пробела. */
+/** Joining Whisper words: "-ля" (a hyphen right against the word) is glued to the previous word without a space. */
 export function joinWords(tokens) {
   let out = "";
   for (const t of tokens) {
@@ -83,7 +88,7 @@ export function joinWords(tokens) {
   return out;
 }
 
-/** Одна строка, если влезает, иначе две по смыслу (пробел ближе к середине). */
+/** One line if it fits, otherwise two by sense (the space closest to the middle). */
 export function wrapTwoLines(text) {
   const cs = chars(text);
   if (cs.length <= MAX_LINE) return text;
@@ -103,8 +108,8 @@ export function wrapTwoLines(text) {
   return cs.slice(0, best).join("") + "\n" + cs.slice(best + 1).join("");
 }
 
-// ---------- Whisper → реплики ----------
-/** Слова [start, end, text, segIdx, segFirst]; титры-подписи и галлюцинации выкидываются. */
+// ---------- Whisper → cues ----------
+/** Words [start, end, text, segIdx, segFirst]; caption credits and hallucinations are thrown out. */
 export function whisperWords(tr) {
   const out = [],
     dropped = [];
@@ -126,7 +131,7 @@ export function whisperWords(tr) {
     }
     let ws = (seg.words || []).filter((w) => String(w.word || "").trim());
     if (!ws.length) {
-      // нет пословных таймкодов — равномерно по сегменту
+      // no word-level timecodes — spread evenly over the segment
       const toks = text.trim().split(/\s+/);
       const a = seg.start,
         b = seg.end,
@@ -157,7 +162,7 @@ export function buildCues(words) {
       else if (w[1] - cur[0][0] > MAX_DUR) brk = true;
       else if (gap > SPLIT_GAP) brk = true;
       else if (w[4] && clen(textNow) >= 10)
-        brk = true; // новый сегмент Whisper = новая мысль
+        brk = true; // a new Whisper segment = a new thought
       else if (/[.?!…]$/u.test(prev[2]) && clen(textNow) >= 12) brk = true;
       else if (/[,;:—–-]$/u.test(prev[2]) && clen(textNow) >= 30) brk = true;
       if (brk) flush();
@@ -180,7 +185,7 @@ export function finalizeTiming(cues) {
   return cues;
 }
 
-/** Реплики из транскрипции Whisper: слова → реплики → тайминг; флаги sparse / dropped / repetition — как в эталоне. */
+/** Cues from a Whisper transcription: words → cues → timing; sparse / dropped / repetition flags — as in the reference. */
 export function cuesFromWhisper(tr) {
   const { words, dropped } = whisperWords(tr);
   const cues = finalizeTiming(buildCues(words));
@@ -201,7 +206,7 @@ export function cuesFromWhisper(tr) {
   return { cues, flags };
 }
 
-// ---------- SRT из монтажа → реплики ----------
+// ---------- SRT from the edit → cues ----------
 export function parseSrt(raw) {
   const text = raw.replace(/^﻿/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const cues = [];
@@ -234,7 +239,7 @@ export function srtText(cues) {
   return "﻿" + parts.join("\r\n");
 }
 
-// ---------- субтитры YouTube → реплики (запасной источник, когда текста с NAS нет; docs/SUBTITLES.md) ----------
+// ---------- YouTube subtitles → cues (the fallback source when there is no NAS text; docs/SUBTITLES.md) ----------
 const decodeEntities = (t) =>
   t
     .replace(/&nbsp;/g, " ")
@@ -246,8 +251,9 @@ const decodeEntities = (t) =>
 const TS_TAG = /<(\d\d:\d\d:\d\d\.\d{3}|\d\d:\d\d\.\d{3})>/;
 
 /**
- * Блоки WebVTT: { start, end, lines[] } (сырые строки, теги не сняты). Блок начинается со строки времени, а не с пустой строки:
- * YouTube ставит под временем строку из одного пробела, и деление по пустым строкам отрывало бы текст от времени.
+ * WebVTT blocks: { start, end, lines[] } (raw lines, tags not stripped). A block starts with a time line, not with an
+ * empty line: YouTube puts a line of a single space under the time, and splitting by empty lines would tear the text
+ * from its time.
  */
 function vttBlocks(raw) {
   const out = [];
@@ -265,18 +271,19 @@ function vttBlocks(raw) {
       return;
     }
     if (!cur || line.trim() === "") return;
-    if (/^\d+$/.test(line.trim()) && /-->/.test(lines[i + 1] || "")) return; // номер следующего блока
+    if (/^\d+$/.test(line.trim()) && /-->/.test(lines[i + 1] || "")) return; // number of the next block
     cur.lines.push(line);
   });
   return out;
 }
 
 /**
- * Субтитры YouTube (ответ captions.download, tfmt=vtt) → реплики по правилам сайта.
- * Автоматические (asr) приходят «бегущей строкой»: в каждом блоке прошлая строка без тегов и новая с таймкодом каждого слова
- * (<00:00:01.230><c> слово</c>). Берём только строки с таймкодами — так нет повторов, — получаем слова с временем и режем их
- * тем же buildCues/finalizeTiming, что и Whisper. Свои субтитры Тёмы (standard) и файлы без пословных таймкодов берём как есть
- * (повтор прошлой строки в начале блока отбрасывается).
+ * YouTube subtitles (the captions.download answer, tfmt=vtt) → cues by the site's rules.
+ * Automatic ones (asr) come as a "running line": each block has the previous line without tags and a new one with a
+ * timecode for each word (<00:00:01.230><c> word</c>). We take only lines with timecodes — that way there are no
+ * repeats — get words with times and cut them with the same buildCues/finalizeTiming as Whisper. Tyoma's own subtitles
+ * (standard) and files without word-level timecodes are taken as they are (a repeat of the previous line at the start
+ * of a block is dropped).
  */
 export function cuesFromYoutubeVtt(raw) {
   const blocks = vttBlocks(String(raw || ""));
@@ -286,7 +293,7 @@ export function cuesFromYoutubeVtt(raw) {
     for (const b of blocks) {
       for (const line of b.lines) {
         if (!TS_TAG.test(line)) continue;
-        // «слово<ts><c> слово</c><ts><c> слово</c>»: первое слово — с начала блока, каждое следующее — со своего таймкода
+        // "word<ts><c> word</c><ts><c> word</c>": the first word from the block start, each next one from its own timecode
         const parts = line.split(/<(\d\d:\d\d:\d\d\.\d{3}|\d\d:\d\d\.\d{3})>/);
         let t = b.start;
         const seq = [];
@@ -303,7 +310,7 @@ export function cuesFromYoutubeVtt(raw) {
         );
       }
     }
-    // конец слова — не позже начала следующего (бегущая строка тянет конец блока на следующее слово)
+    // a word ends no later than the next one starts (the running line stretches the block end to the next word)
     for (let i = 0; i + 1 < words.length; i++) if (words[i][1] > words[i + 1][0]) words[i][1] = words[i + 1][0];
     return finalizeTiming(buildCues(words));
   }
@@ -319,7 +326,7 @@ export function cuesFromYoutubeVtt(raw) {
   return finalizeTiming(cues);
 }
 
-/** Запись субтитров YouTube для сборки: реплики, слова, качество, флаги и готовые тексты .vtt/.srt. */
+/** A YouTube subtitles entry for the build: cues, words, quality, flags and ready .vtt/.srt texts. */
 export function youtubeCaptionEntry(item, seconds = null) {
   const cues = cuesFromYoutubeVtt(item.vtt);
   const words = wordCount(cues);
@@ -349,7 +356,7 @@ export const sensitiveWords = (cues) =>
   [...new Set(cues.flatMap((c) => [...c.text.matchAll(SENSITIVE_RE)].map((m) => m[0].toLowerCase())))].sort();
 export const wordCount = (cues) => cues.reduce((n, c) => n + c.text.split(/\s+/).filter(Boolean).length, 0);
 
-// ---------- ссылки ролика ----------
+// ---------- video links ----------
 export const tiktokIdOf = (url) => (String(url || "").match(/\/video\/(\d+)/) || [])[1] || null;
 export const youtubeIdOf = (url) =>
   (String(url || "").match(/[?&]v=([\w-]{11})/) ||
@@ -357,8 +364,9 @@ export const youtubeIdOf = (url) =>
     String(url || "").match(/youtu\.be\/([\w-]{11})/) ||
     [])[1] || null;
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
-/** Подпись ролика → ключ сравнения: без хештегов, ников и ссылок, строчными, ё = е, только буквы и цифры. */
-// латинские буквы, похожие на русские (в подписях попадаются: «пришeл» с латинской e) — внутри русских слов читаются как русские
+/** Video caption → comparison key: without hashtags, handles and links, lowercase, ё = е, only letters and digits. */
+// Latin letters that look like Russian ones (they occur in captions: «пришeл» with a Latin e) are read as Russian inside
+// Russian words
 const HOMO = { a: "а", e: "е", o: "о", p: "р", c: "с", x: "х", y: "у", k: "к", m: "м", t: "т", h: "н", b: "в" };
 const fixHomoglyphs = (w) => (/[а-яё]/.test(w) && /[a-z]/.test(w) ? w.replace(/[aeopcxykmthb]/g, (c) => HOMO[c]) : w);
 export const normTitle = (s) =>
@@ -376,8 +384,9 @@ const hashtagsOf = (s) => [...new Set(String(s || "").match(TAG_RE) || [])];
 const dayDiff = (a, b) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
 
 /**
- * Ролик в фиде сети по подписи и дате: совпадение ключей (или один — начало другого, не короче 12 знаков) и публикация от дня проекта
- * минус 1 до плюс 14 дней (ролик выходит через несколько дней после монтажа). Из нескольких — ближайший по дате.
+ * A video in a network feed by caption and date: the keys match (or one is the start of the other, at least 12
+ * characters) and it was published from the project day minus 1 to plus 14 days (a video comes out a few days after the
+ * edit). Of several — the nearest by date.
  */
 export function matchFeedItem(items, titles, date, skip = () => false) {
   const keys = [...new Set(titles.map(normTitle).filter((k) => k.length >= 4))];
@@ -398,7 +407,7 @@ export function matchFeedItem(items, titles, date, skip = () => false) {
   return best;
 }
 
-/** Фиды TikTok и YouTube в одном виде {id, key, date, title, url}: из src/data/*.json после prebuild, из сырых фидов воркера или по адресу. */
+/** TikTok and YouTube feeds in one shape {id, key, date, title, url}: from src/data/*.json after prebuild, from the worker's raw feeds or by address. */
 export async function loadFeeds(source, log = () => {}) {
   const feeds = { tiktok: [], youtube: [] };
   const readJson = async (p) => {
@@ -444,13 +453,13 @@ export async function loadFeeds(source, log = () => {}) {
       url: `https://www.youtube.com/watch?v=${v.id}`,
     });
   }
-  // у TikTok подпись (description) — главный ключ, короткий заголовок — запасной
+  // for TikTok the caption (description) is the main key, the short title a fallback
   feeds.tiktok = feeds.tiktok.flatMap((it) => (it.key2 && it.key2 !== it.key ? [it, { ...it, key: it.key2 }] : [it]));
   log(`фиды: TikTok ${tt ? feeds.tiktok.length : "—"}, YouTube ${yt ? feeds.youtube.length : "—"} (${source})`);
   return feeds;
 }
 
-// ---------- обход NAS ----------
+// ---------- NAS walk ----------
 const sha1 = (buf) => crypto.createHash("sha1").update(buf).digest("hex");
 const readJsonFile = (p) => JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
 const listDirs = (p, re = /./) =>
@@ -460,7 +469,7 @@ const listDirs = (p, re = /./) =>
     .map((e) => e.name)
     .sort();
 
-/** Все папки проектов <год>/q<N>/<ММДД - Название> с их содержимым (без чтения видео). */
+/** Every project folder <year>/q<N>/<MMDD - Title> with its contents (without reading the video). */
 export function scanRoot(root) {
   const folders = [];
   for (const y of listDirs(root, /^\d{4}$/))
@@ -526,9 +535,10 @@ const num = (v) => {
 };
 
 /**
- * Одна папка проекта → черновик записи и её реплики (без записи на диск и без окончательного id: его даёт assignIds, когда известны
- * все записи). `taken` — какие id роликов в сетях уже принадлежат другим папкам: ролик из фида, который уже чей-то и с текстом, —
- * это копия-дубль того же скетча, ей ссылку не даём; принадлежит заглушке без текста — забираем, заглушка сливается в эту запись.
+ * One project folder → an entry draft and its cues (without writing to disk and without the final id: assignIds gives it
+ * when all entries are known). `taken` — which network video ids already belong to other folders: a feed video that is
+ * already someone's and has text is a duplicate copy of the same sketch, it gets no link; if it belongs to a placeholder
+ * without text — we take it, and the placeholder merges into this entry.
  */
 export function buildEntry(
   folder,
@@ -553,7 +563,7 @@ export function buildEntry(
         ? previous.hashtags
         : hashtagsOf(signature);
 
-  // лестница ссылок: overrides → meta → таблица → прошлый индекс → фиды
+  // link ladder: overrides → meta → table → previous index → feeds
   let ttId =
     override.tiktok_id ||
     tiktokIdOf(meta.tiktok?.url || meta.tiktok_url) ||
@@ -600,7 +610,7 @@ export function buildEntry(
         ytUrl = m.url;
         ytAccess = "public";
       }
-    } else if (!ytAccess && feeds.youtube.some((it) => it.id === ytId)) ytAccess = "public"; // ролик виден в открытом фиде канала
+    } else if (!ytAccess && feeds.youtube.some((it) => it.id === ytId)) ytAccess = "public"; // the video is visible in the channel's open feed
   }
   if (ttId && !ttUrl) ttUrl = `https://www.tiktok.com/@da_eto_tyoma/video/${ttId}`;
   if (ytId && !ytUrl) ytUrl = `https://www.youtube.com/watch?v=${ytId}`;
@@ -610,7 +620,7 @@ export function buildEntry(
   if (typeof override.public === "boolean") isPublic = override.public;
   if (override.hide) isPublic = false;
 
-  // источник текста
+  // text source
   const srts = files.filter((f) => f.endsWith(".ru.srt")).sort();
   const trName = files.includes("транскрипция.json") ? "транскрипция.json" : null;
   const flags = [];
@@ -677,13 +687,13 @@ export function buildEntry(
   return { entry, cues, found, absorbs };
 }
 
-/** Реплики из сохранённого .vtt записи (ручная правка или привязка без NAS). */
+/** Cues from the entry's saved .vtt (a manual edit or linking without the NAS). */
 const cuesFromFile = (out, e) => {
   const p = e?.subtitles ? path.join(out, e.subtitles.ru.vtt) : null;
   return p && fs.existsSync(p) ? parseSrt(fs.readFileSync(p, "utf8").replace(/^WEBVTT[\s\S]*?\n\n/, "")) : [];
 };
 
-/** id роликов в сетях → папка-владелец из прошлого индекса (для слияния заглушек и защиты от дублей). */
+/** Network video ids → owner folder from the previous index (for merging placeholders and guarding against duplicates). */
 function takenMap(entries) {
   const m = new Map();
   for (const e of entries) {
@@ -701,8 +711,8 @@ function takenMap(entries) {
 }
 
 /**
- * Окончательная раскладка: заглушки, которые поглотила запись с текстом, уходят (их ссылки переходят к ней); id без повторов
- * (сначала записи с текстом — им достаётся «чистый» id); пути файлов по публичности.
+ * Final layout: placeholders absorbed by an entry with text go away (their links move to it); ids without repeats (entries
+ * with text first — they get the "clean" id); file paths by publicity.
  */
 function assignIds(built) {
   const absorbed = new Set(built.flatMap((b) => b.absorbs));
@@ -747,7 +757,7 @@ function assignIds(built) {
   return { kept, absorbed: [...absorbed] };
 }
 
-// ---------- чтение/запись выходной папки ----------
+// ---------- reading/writing the output folder ----------
 const pack = (items, generated) => ({
   generated,
   language: "ru",
@@ -800,7 +810,7 @@ function report(entries) {
   return L.join("\n") + "\n";
 }
 
-/** Пишет записи и файлы в out; трогает только то, что изменилось. Возвращает сводку. */
+/** Writes entries and files to out; touches only what changed. Returns a summary. */
 function writeOut(out, entries, writes, prev) {
   const stats = {
     created: 0,
@@ -879,7 +889,7 @@ function writeOut(out, entries, writes, prev) {
   return { stats, changed };
 }
 
-/** Записи → тексты файлов по их путям. */
+/** Entries → file texts by their paths. */
 function filesOf(kept) {
   const writes = new Map();
   for (const { entry, cues } of kept)
@@ -891,15 +901,16 @@ function filesOf(kept) {
 }
 
 /**
- * Синхронизация: папки NAS → записи → файлы в out. Пишет только то, что изменилось; записи manual не перезаписывает (их реплики
- * берутся из прошлого .vtt, обновляются только ссылки и публичность).
+ * Sync: NAS folders → entries → files in out. Writes only what changed; does not overwrite manual entries (their cues
+ * come from the previous .vtt, only links and publicity are updated).
  */
 export function sync({ folders, out, table = new Map(), overrides = {}, feeds = null, log = () => {} }) {
   const prev = loadOutput(out);
   const taken = takenMap(prev.entries);
   const built = [];
   for (const f of folders) {
-    // папка проекта — где есть текст, видео или запись в прошлом индексе (дыры «нет расшифровки» остаются видны); служебные папки мимо
+    // a project folder is one with text, video or an entry in the previous index ("no transcription" gaps stay visible);
+    // service folders are skipped
     const isProject =
       f.files.includes("транскрипция.json") ||
       f.files.some((x) => x.endsWith(".ru.srt") || /\.mp4$/i.test(x)) ||
@@ -959,8 +970,9 @@ export function sync({ folders, out, table = new Map(), overrides = {}, feeds = 
 }
 
 /**
- * Без NAS: записи без ссылок сверяются с фидами — вышедший ролик получает ссылку и становится публичным, заглушка «нет файла»
- * того же ролика сливается с ним. Текст берётся из уже сохранённых .vtt, транскрипции не перечитываются.
+ * Without the NAS: entries without links are matched against the feeds — a video that came out gets a link and becomes
+ * public, a "no file" placeholder of the same video merges with it. Text comes from the already saved .vtt,
+ * transcriptions are not reread.
  */
 export function relink({ out, overrides = {}, feeds, log = () => {} }) {
   const prev = loadOutput(out);
@@ -996,7 +1008,7 @@ const pickLinks = (e) => ({
   note: e.note,
 });
 
-/** Проверка выходной папки: файлы на месте, времена растут, реплики не пересекаются и не пустые, числа сходятся с индексом. */
+/** Check of the output folder: files in place, times grow, cues do not overlap and are not empty, numbers match the index. */
 export function check(out) {
   const problems = [];
   const entries = readIndex(path.join(out, "index.json"));
@@ -1026,7 +1038,7 @@ export function check(out) {
   return { problems, entries: entries.length, files: files.length };
 }
 
-// ---------- запуск ----------
+// ---------- run ----------
 function parseArgs(argv) {
   const a = { flags: new Set(), opts: {} };
   for (let i = 0; i < argv.length; i++) {
@@ -1045,7 +1057,7 @@ function loadEnvFile(p) {
       if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
     }
   } catch {
-    /* файла нет — нормально */
+    /* no file — fine */
   }
 }
 

@@ -1,5 +1,5 @@
-// Чистая логика воркера social: разбор подписей, нормализация фидов Instagram и Pinterest.
-// Без зависимостей и без доступа к сети, поэтому проверяется обычным node.
+// Pure logic of the social worker: caption parsing, normalization of the Instagram and Pinterest feeds.
+// No dependencies and no network access, so plain node tests it.
 import { refuse } from "../../../shared/refusal.mjs";
 // The warning of an Instagram sync is a line of words when the errors it lists hold words of ours (insightsVerdict).
 import { phraseOf as said } from "../../../shared/phrases/refusals.mjs";
@@ -10,16 +10,16 @@ const norm = (s) =>
     .toLowerCase()
     .replace(/ё/g, "е");
 
-/** Хештеги из текста, в нижнем регистре, ё→е, без повторов. */
+/** Hashtags from the text, lowercase, ё→е, without repeats. */
 const hashtags = (text) => [...new Set((String(text || "").match(TAG_RE) || []).map(norm))];
 
-/** Короткий код рилса/поста из permalink: https://www.instagram.com/reel/ABC123/ → ABC123 */
+/** Short code of a reel/post from the permalink: https://www.instagram.com/reel/ABC123/ → ABC123 */
 const shortcode = (permalink) =>
   (String(permalink || "").match(/instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/) || [])[1] || null;
 
 /**
- * Фид Instagram для сайта.
- * user — ответ /me, media — элементы /me/media, insights — { [mediaId]: { views, likes, comments, shares, saved } }.
+ * Instagram feed for the site.
+ * user — the /me answer, media — the /me/media items, insights — { [mediaId]: { views, likes, comments, shares, saved } }.
  */
 export function normalizeInstagram(user, media, insights = {}) {
   const items = (media || [])
@@ -65,7 +65,7 @@ export function normalizeInstagram(user, media, insights = {}) {
   };
 }
 
-/** Самая крупная картинка пина из media.images Pinterest. */
+/** The largest pin image from Pinterest media.images. */
 function pinImage(media) {
   const images = (media && media.images) || {};
   const pick = images.originals || images["1200x"] || images["600x"] || images["400x300"] || null;
@@ -73,11 +73,12 @@ function pinImage(media) {
 }
 
 /**
- * Разбор ответа GET /pins/{id}/analytics (Pinterest API v5, схема PinAnalyticsResponse): { all: { summary_metrics: { IMPRESSION,
- * SAVE, PIN_CLICK, OUTBOUND_CLICK, VIDEO_MRC_VIEW, … } за запрошенный период, daily_metrics: [{ date, data_status, metrics }],
- * lifetime_metrics: { TOTAL_COMMENTS, TOTAL_REACTIONS } } } → { impressions, saves, clicks, outbound_clicks, video_views }.
- * Цифры периода — summary_metrics, без них — сумма дневных; lifetime_metrics в схеме только про комментарии и реакции, поэтому
- * его пустой или «чужой» объект больше не заслоняет итоги (из-за этого было got 0 при errors []). null — ни одной нужной цифры.
+ * Parsing of the GET /pins/{id}/analytics answer (Pinterest API v5, PinAnalyticsResponse schema): { all: { summary_metrics:
+ * { IMPRESSION, SAVE, PIN_CLICK, OUTBOUND_CLICK, VIDEO_MRC_VIEW, … } for the requested period, daily_metrics: [{ date,
+ * data_status, metrics }], lifetime_metrics: { TOTAL_COMMENTS, TOTAL_REACTIONS } } } → { impressions, saves, clicks,
+ * outbound_clicks, video_views }. Period numbers come from summary_metrics, without them — the sum of the daily ones;
+ * lifetime_metrics in the schema is only about comments and reactions, so an empty or "foreign" object there no longer
+ * hides the totals (that caused got 0 with errors []). null — not a single needed number.
  */
 const PIN_KEYS = {
   impressions: "IMPRESSION",
@@ -112,14 +113,15 @@ export function pinStats(resp) {
     const s = pinPick(m, PIN_KEYS);
     if (hasNumber(s)) return s;
   }
-  const s = pinPick(all.lifetime_metrics, PIN_KEYS); // на случай, если Pinterest всё же положит итоги сюда
+  const s = pinPick(all.lifetime_metrics, PIN_KEYS); // in case Pinterest does put the totals here
   return hasNumber(s) ? s : null;
 }
 
 /**
- * Цифры пина из поля pin_metrics списка пинов (GET /boards/{id}/pins?pin_metrics=true): { "90d": { impression, save, pin_click,
- * clickthrough, video_mrc_view? }, lifetime_metrics: { … } } — за 90 дней, без отдельного запроса на пин. Запасной источник,
- * когда /pins/{id}/analytics пуст или не спрошен (лимит подзапросов воркера). null — цифр нет.
+ * Pin numbers from the pin_metrics field of the pin list (GET /boards/{id}/pins?pin_metrics=true): { "90d": { impression,
+ * save, pin_click, clickthrough, video_mrc_view? }, lifetime_metrics: { … } } — for 90 days, without a separate request
+ * per pin. A fallback source when /pins/{id}/analytics is empty or not asked (the worker's subrequest limit). null — no
+ * numbers.
  */
 export function pinMetrics90d(pinMetrics) {
   const m = pinMetrics?.["90d"];
@@ -137,8 +139,8 @@ export function pinMetrics90d(pinMetrics) {
 /** The address of a pin's analytics as the errors of the feed name it. */
 export const PIN_ANALYTICS_PATH = "/v5/pins/…/analytics";
 /**
- * Ответ /pins/{id}/analytics пришёл 200, но без цифр: короткое описание формы для errors (ключи и статусы дней, без значений) —
- * an item of feed.analytics.errors, coded words { error, params }; `times` — how many pins answered the same (×N).
+ * The /pins/{id}/analytics answer came 200 but without numbers: a short description of the shape for errors (keys and day
+ * statuses, without values) — an item of feed.analytics.errors, coded words { error, params }; `times` — how many pins answered the same (×N).
  */
 export function pinEmptyReason(resp, times = 1) {
   const path = PIN_ANALYTICS_PATH,
@@ -168,13 +170,14 @@ export function pinEmptyReason(resp, times = 1) {
     : refuse("social.pin_analytics_shape", { path, summary, lifetime, days });
 }
 
-export const PIN_STATS_DAYS = 90; // окно аналитики пинов: Pinterest отдаёт не больше 90 дней за запрос
-export const PIN_PAGE_SIZE = 250; // наибольший page_size списков API v5 (boards, boards/{id}/pins)
-export const PIN_MAX_PAGES = 20; // страниц на один список: 20 × 250 = 5000 пинов доски — с запасом, но не бесконечно
+export const PIN_STATS_DAYS = 90; // pin analytics window: Pinterest gives at most 90 days per request
+export const PIN_PAGE_SIZE = 250; // the largest page_size of API v5 lists (boards, boards/{id}/pins)
+export const PIN_MAX_PAGES = 20; // pages per list: 20 × 250 = 5000 pins of a board — with margin, but not endless
 
 /**
- * Все страницы списка API v5 по bookmark: get(path, params) → { items, bookmark }. Следующая страница — тот же запрос с bookmark
- * из ответа, пока он есть (или до maxPages). → { items, pages, more } — more: bookmark остался (упёрлись в maxPages).
+ * All pages of an API v5 list by bookmark: get(path, params) → { items, bookmark }. The next page is the same request with
+ * the bookmark from the answer, while there is one (or up to maxPages). → { items, pages, more } — more: a bookmark is
+ * left (hit maxPages).
  */
 export async function pinPages(get, path, params = {}, maxPages = PIN_MAX_PAGES) {
   const items = [];
@@ -190,9 +193,9 @@ export async function pinPages(get, path, params = {}, maxPages = PIN_MAX_PAGES)
 }
 
 /**
- * Цифры пина за всё время из pin_metrics списка (lifetime_metrics): показы, сохранения, клики, переходы, реакции, комментарии.
- * Pinterest отдаёт их у пинов с 20.03.2023 (раньше — только у видео и Idea-пинов); видео-просмотров за всё время в API нет.
- * null — цифр нет.
+ * A pin's all-time numbers from the list's pin_metrics (lifetime_metrics): impressions, saves, clicks, outbound clicks,
+ * reactions, comments. Pinterest gives them for pins since 20.03.2023 (before that only for video and Idea pins); the API
+ * has no all-time video views. null — no numbers.
  */
 export function pinLifetime(pinMetrics) {
   const m = pinMetrics?.lifetime_metrics;
@@ -208,16 +211,16 @@ export function pinLifetime(pinMetrics) {
   return hasNumber(s) ? { ...s, period: "lifetime" } : null;
 }
 
-/** Ошибка аналитики пина, после которой прогон останавливается: лимит API Pinterest («exceeded your rate limit», HTTP 429) или
- *  лимит подзапросов воркера на вызов. Остальные пины очередь pinAnalyticsQueue отдаст следующей ночью; ошибки по отдельному пину
- *  (нет доступа, сбой у Pinterest) прогон не останавливают. */
+/** A pin analytics error after which the pass stops: the Pinterest API limit ("exceeded your rate limit", HTTP 429) or the
+ *  worker's subrequest limit per invocation. The pinAnalyticsQueue gives the remaining pins next night; errors of a single
+ *  pin (no access, a Pinterest failure) do not stop the pass. */
 export const pinAnalyticsStop = (message) => /rate limit|\b429\b|too many subrequests/i.test(String(message ?? ""));
 
 /**
- * Очередь аналитики пинов (GET /pins/{id}/analytics, по запросу на пин) на один прогон: сначала пины без цифр в кэше (свежие
- * первыми), потом свежие пины (моложе recentDays) с цифрами старше суток, потом остальные — у кого цифры самые старые. limit —
- * сколько пинов за прогон (PIN_ANALYTICS_PINS в index.mjs: на платном плане Workers — все пины за ночь).
- * pins — [{ id, created_at }], cache — { [id]: { as_of } }.
+ * Pin analytics queue (GET /pins/{id}/analytics, one request per pin) for one pass: first pins without numbers in the
+ * cache (fresh first), then fresh pins (younger than recentDays) with numbers older than a day, then the rest — those
+ * with the oldest numbers. limit — how many pins per pass (PIN_ANALYTICS_PINS in index.mjs: on the paid Workers plan —
+ * all pins per night). pins — [{ id, created_at }], cache — { [id]: { as_of } }.
  */
 export function pinAnalyticsQueue(pins, cache = {}, limit = 25, now = Date.now(), recentDays = 14) {
   const DAY = 86_400_000;
@@ -237,11 +240,12 @@ export function pinAnalyticsQueue(pins, cache = {}, limit = 25, now = Date.now()
 }
 
 /**
- * Фид Pinterest для сайта.
- * user — ответ /user_account, boards — элементы /boards, pinsByBoard — { [boardId]: элементы /boards/{id}/pins } (все страницы).
- * statsById — { [pinId]: результат pinStats + as_of } — аналитика за PIN_STATS_DAYS дней до as_of (кэш воркера: за ночь
- * спрашивается часть пинов, pinAnalyticsQueue); у остальных — pin_metrics["90d"] списка. stats.period — "90d" (окно), lifetime —
- * цифры за всё время из pin_metrics списка (period "lifetime"), если Pinterest их отдал; иначе null.
+ * Pinterest feed for the site.
+ * user — the /user_account answer, boards — the /boards items, pinsByBoard — { [boardId]: /boards/{id}/pins items } (all
+ * pages). statsById — { [pinId]: pinStats result + as_of } — analytics for PIN_STATS_DAYS days before as_of (the worker's
+ * cache: part of the pins is asked per night, pinAnalyticsQueue); the others get the list's pin_metrics["90d"].
+ * stats.period — "90d" (the window), lifetime — all-time numbers from the list's pin_metrics (period "lifetime") if
+ * Pinterest gave them; otherwise null.
  */
 const pinStatsOf = (p, statsById, today) => {
   const cached = statsById[String(p.id)];
@@ -292,7 +296,7 @@ export function normalizePinterest(user, boards, pinsByBoard = {}, statsById = {
   };
 }
 
-// ---------- окна публикаций (опрос «свежих» роликов по расписанию, см. freshCheck в index.mjs) ----------
+// ---------- publishing windows (scheduled polling for "fresh" videos, see freshCheck in index.mjs) ----------
 
 const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const minutesOf = (hhmm) => {
@@ -300,7 +304,7 @@ const minutesOf = (hhmm) => {
   return (h || 0) * 60 + (m || 0);
 };
 
-/** "mon,thu 17:00-18:00; sat 12:00-13:00" → [{ days: [1, 4], from: 1020, to: 1080 }] (минуты от полуночи, дни 0 = вс). */
+/** "mon,thu 17:00-18:00; sat 12:00-13:00" → [{ days: [1, 4], from: 1020, to: 1080 }] (minutes from midnight, day 0 = Sun). */
 export function parseSlots(text) {
   const slots = [];
   for (const part of String(text || "").split(";")) {
@@ -316,7 +320,7 @@ export function parseSlots(text) {
   return slots;
 }
 
-/** День недели (0 = вс) и минуты от полуночи в зоне tz. */
+/** Weekday (0 = Sun) and minutes from midnight in zone tz. */
 function localClock(now, tz) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: tz,
@@ -332,7 +336,7 @@ function localClock(now, tz) {
   };
 }
 
-/** Сейчас окно публикаций или его хвост (watchHours после конца окна), с переходом через полночь. */
+/** Whether it is now a publishing window or its tail (watchHours after the window ends), crossing midnight. */
 export function inSlot(slots, now, tz, watchHours = 0) {
   const { day, minutes } = localClock(now, tz);
   for (const s of slots) {
@@ -345,10 +349,10 @@ export function inSlot(slots, now, tz, watchHours = 0) {
   return false;
 }
 
-// ---------- Telegram: публичная веб-версия канала t.me/s/<канал> (без ключей и входа) ----------
+// ---------- Telegram: the channel's public web version t.me/s/<channel> (no keys or sign-in) ----------
 
 const ENTITIES = { quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", amp: "&" };
-/** Сущности HTML → символы, ровно один раз: именованные из разметки t.me и числовые (&#33;, &#x1F600;). */
+/** HTML entities → characters, exactly once: named ones from the t.me markup and numeric ones (&#33;, &#x1F600;). */
 export const decodeEntities = (s) =>
   String(s ?? "").replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === "#") {
@@ -361,7 +365,7 @@ const attr = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const stripTags = (s) => String(s).replace(/<[^>]+>/g, "");
 const label = (s) => decodeEntities(stripTags(s)).replace(/\s+/g, " ").trim();
-// Белый список тегов в html поста: остальные убираются, их текст остаётся
+// Allowlist of tags in a post's html: the rest are removed, their text stays
 const KEEP = {
   b: "b",
   strong: "b",
@@ -378,7 +382,7 @@ const KEEP = {
 };
 const NOISE =
   /Please open Telegram to view this post|VIEW IN TELEGRAM|This media is not supported in your browser|Media is too big/g;
-/** Трекабельная ли ссылка: хост — домен коротких ссылок или его поддомен. */
+/** Whether a link is trackable: the host is the short link domain or its subdomain. */
 export const isShortLink = (href, domain = "daetotyoma.com") => {
   try {
     const h = new URL(href).hostname.toLowerCase();
@@ -387,7 +391,7 @@ export const isShortLink = (href, domain = "daetotyoma.com") => {
     return false;
   }
 };
-/** Счётчик Telegram «1.2K», «3 129», «12.5M» → число; пусто или не число → null. */
+/** Telegram counter "1.2K", "3 129", "12.5M" → number; empty or not a number → null. */
 export const tgNumber = (s) => {
   const t = String(s || "")
     .replace(/[\s ]/g, "")
@@ -399,20 +403,20 @@ export const tgNumber = (s) => {
 };
 
 /**
- * HTML текста поста t.me → { text, html, links }. text — без тегов, с переносами строк; html — только белый список тегов
- * (a b i u s code pre blockquote br) и у ссылок только href: никаких onclick, style и class (админка всё равно вставляет лишь
- * экранированный текст); links — абсолютные http(s)-ссылки текста с подписью и флагом short (ведёт на домен коротких ссылок).
- * Упоминания @имя на t.me и хештеги (?q=…) — просто текст. Порядок проходов важен: эмодзи раньше белого списка, иначе их
- * обёртки <i><b> остались бы форматированием.
+ * HTML of a t.me post text → { text, html, links }. text — without tags, with line breaks; html — only the tag allowlist
+ * (a b i u s code pre blockquote br) and only href on links: no onclick, style or class (the admin inserts only escaped
+ * text anyway); links — absolute http(s) links of the text with a label and a short flag (leads to the short link
+ * domain). @name mentions on t.me and hashtags (?q=…) are plain text. The order of passes matters: emoji before the
+ * allowlist, otherwise their <i><b> wrappers would remain as formatting.
  */
 export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
   const links = [];
   const h = String(fragment ?? "")
-    .replace(/<tg-emoji\b[^>]*>([\s\S]*?)<\/tg-emoji>/gi, (m, inner) => stripTags(inner)) // кастомные эмодзи → символ-заменитель
-    .replace(/<i class="emoji"[^>]*>([\s\S]*?)<\/i>/gi, (m, inner) => stripTags(inner)) // обычные эмодзи: <i class="emoji"><b>😀</b></i>
+    .replace(/<tg-emoji\b[^>]*>([\s\S]*?)<\/tg-emoji>/gi, (m, inner) => stripTags(inner)) // custom emoji → a substitute character
+    .replace(/<i class="emoji"[^>]*>([\s\S]*?)<\/i>/gi, (m, inner) => stripTags(inner)) // regular emoji: <i class="emoji"><b>😀</b></i>
     .replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (m, attrs, inner) => {
       const href = decodeEntities(attrs.match(/\bhref="([^"]*)"/i)?.[1] ?? "");
-      if (!/^https?:\/\//i.test(href)) return inner; // хештеги (?q=…) и относительные адреса — текстом
+      if (!/^https?:\/\//i.test(href)) return inner; // hashtags (?q=…) and relative addresses — as text
       const text = label(inner);
       const mention = text.startsWith("@") && /^https?:\/\/t\.me\/\w+\/?$/i.test(href);
       if (!mention) links.push({ href, text, kind: "text", short: isShortLink(href, linkDomain) });
@@ -421,8 +425,8 @@ export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
     .replace(/<\/?([a-z][\w-]*)\b[^>]*>/gi, (m, name) => {
       const n = name.toLowerCase();
       if (n === "a") {
-        // Парные <a>…</a> уже пересобраны выше и несут только href. Сюда доходят незакрытые и вложенные <a> из ломаной разметки:
-        // пересобираем их так же, а не пропускаем как есть — иначе уцелели бы onclick и javascript:
+        // Paired <a>…</a> are already rebuilt above and carry only href. What gets here are unclosed and nested <a> from broken
+        // markup: rebuild them the same way instead of passing them as is — otherwise onclick and javascript: would survive
         if (m[1] === "/") return "</a>";
         const href = decodeEntities(m.match(/\bhref="([^"]*)"/i)?.[1] ?? "");
         return /^https?:\/\//i.test(href) ? `<a href="${attr(href)}">` : "";
@@ -445,9 +449,10 @@ export function tgRich(fragment, { linkDomain = "daetotyoma.com" } = {}) {
   return { text, html, links };
 }
 
-/** Реакции поста из блока tgme_widget_message_reactions: { total, paid, by: [{ emoji, count, custom_emoji_id? }] }. Платные
- *  (tgme_reaction_paid, звёзды) — в paid и в total, в by не идут; кастомная реакция — с custom_emoji_id (символ-заменитель в emoji).
- *  Нет блока — нули, а не null: «реакций нет» тоже ответ. Счётчики «1.2K» — через tgNumber. */
+/** A post's reactions from the tgme_widget_message_reactions block: { total, paid, by: [{ emoji, count, custom_emoji_id? }] }.
+ *  Paid ones (tgme_reaction_paid, stars) go into paid and total, not into by; a custom reaction has custom_emoji_id (a
+ *  substitute character in emoji). No block — zeros, not null: "no reactions" is an answer too. "1.2K" counters go
+ *  through tgNumber. */
 export function parseTgReactions(block) {
   const out = { total: 0, paid: 0, by: [] };
   const box = String(block ?? "").match(/<div class="tgme_widget_message_reactions[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1];
@@ -470,9 +475,10 @@ export function parseTgReactions(block) {
   return out;
 }
 
-/** Опрос поста из блока tgme_widget_message_poll: { question, options: [{ text, percent? }], total_votes }. percent — доля варианта, как её рисует
- *  страница (число 0–100; «<1%» и нечитаемое — без поля); total_votes — число проголосовавших из tgme_widget_message_voters или null, если страница его
- *  не показала. Голосов по вариантам страница не отдаёт, из долей их не выводим. Нет блока (или в нём нет вопроса и вариантов) — null. */
+/** A post's poll from the tgme_widget_message_poll block: { question, options: [{ text, percent? }], total_votes }. percent —
+ *  the option's share as the page draws it (a number 0–100; "<1%" and unreadable ones — without the field); total_votes —
+ *  the number of voters from tgme_widget_message_voters, or null if the page did not show it. The page does not give
+ *  votes per option, and we do not derive them from the shares. No block (or no question and options in it) — null. */
 export function parseTgPoll(block) {
   const b = String(block ?? "");
   if (!/class="tgme_widget_message_poll\b/.test(b)) return null;
@@ -499,9 +505,10 @@ export function parseTgPoll(block) {
   return { question, options, total_votes: total };
 }
 
-/** Разбор страницы t.me/s/<канал>: подписчики, посты (id, дата, text/html/links, фото, видео, просмотры как на странице, реакции — parseTgReactions, опрос — parseTgPoll, только у постов с опросом) и адрес
- *  страницы «ещё» (постарее). Та же логика у scripts/telegram.mjs сайта (он импортирует эту функцию). opts.linkDomain — домен
- *  коротких ссылок для флага short. */
+/** Parsing of the t.me/s/<channel> page: followers, posts (id, date, text/html/links, photo, video, views as on the page,
+ *  reactions — parseTgReactions, poll — parseTgPoll, only for posts with a poll) and the address of the "more" page
+ *  (older). The site's scripts/telegram.mjs uses the same logic (it imports this function). opts.linkDomain — the short
+ *  link domain for the short flag. */
 export function parseTelegramPage(html, channel, opts = {}) {
   const subscribers = tgNumber(
     html.match(/<span class="counter_value">([^<]+)<\/span>\s*<span class="counter_type">subscribers?/i)?.[1] ??
@@ -514,18 +521,18 @@ export function parseTelegramPage(html, channel, opts = {}) {
     const block = m[0];
     const id = Number(block.match(/data-post="[^"/]+\/(\d+)"/)?.[1]);
     if (!id) continue;
-    // Только основной текст (js-message_text): у цитируемого поста класс js-message_reply_text, его пропускаем
+    // Only the main text (js-message_text): a quoted post has the js-message_reply_text class, it is skipped
     const main = block.replace(/<a class="tgme_widget_message_reply[\s\S]*?<\/a>/g, "");
     const raw =
       main.match(
         /<div class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="tgme_widget_message_|<a class="tgme_widget_message_|<\/div>)/,
       )?.[1] ?? "";
     const { text, html: rich, links } = tgRich(raw, opts);
-    // Ссылки вне текста: превью (карточка под постом) и инлайн-кнопки; дубли по адресу не плодим
+    // Links outside the text: the preview (card under the post) and inline buttons; no duplicates by address
     const seen = new Set(links.map((l) => l.href));
     const add = (rawHref, rawLabel, kind) => {
       const href = decodeEntities(rawHref);
-      if (!/^https?:\/\//i.test(href) || seen.has(href)) return; // в links только http(s): никаких javascript:, tg:// и относительных адресов
+      if (!/^https?:\/\//i.test(href) || seen.has(href)) return; // only http(s) in links: no javascript:, tg:// or relative addresses
       seen.add(href);
       links.push({ href, text: label(rawLabel), kind, short: isShortLink(href, opts.linkDomain) });
     };
@@ -564,20 +571,21 @@ export function parseTelegramPage(html, channel, opts = {}) {
       url: `https://t.me/${channel}/${id}`,
     });
   }
-  // «Ещё» (постарее): на странице t.me надёжен только data-before — href у этой ссылки бывает и до class, и после, и без него
+  // "More" (older): on a t.me page only data-before is reliable — the href of this link may come before class, after it, or
+  // be missing
   const before =
     html.match(/tme_messages_more[^>]*data-before="(\d+)"/)?.[1] ??
     html.match(/data-before="(\d+)"[^>]*tme_messages_more/)?.[1];
   return { subscribers, posts, more: before ? `/s/${channel}?before=${before}` : null };
 }
 
-// ---------- журнал синхронизаций и честность insights (просьба Тёмы 23.11.2026: ошибки не глотать, а показывать) ----------
+// ---------- sync journal and honest insights (errors are shown, not swallowed) ----------
 
-/** Кольцо журнала: последние LOG_MAX событий { at, platform, source, ok, items, ms, error, warning, note }. */
+/** Journal ring: the last LOG_MAX events { at, platform, source, ok, items, ms, error, warning, note }. */
 export const LOG_MAX = 300;
 export const appendLog = (log, entry) => [...(Array.isArray(log) ? log : []), entry].slice(-LOG_MAX);
 
-/** Выборка из журнала: за days последних дней, по сети или виду события (platform), не больше limit; новые сверху. */
+/** A selection from the journal: for the last days days, by network or event kind (platform), at most limit; newest on top. */
 export function filterLog(log, { days = 7, platform = null, limit = 100, now = Date.now() } = {}) {
   const since = now - Math.min(Math.max(Number(days) || 7, 1), 90) * 86_400_000;
   return (Array.isArray(log) ? log : [])
@@ -587,9 +595,10 @@ export function filterLog(log, { days = 7, platform = null, limit = 100, now = D
 }
 
 /**
- * Разбор пакетного ответа Graph API на insights: chunk — ролики пакета, res — массив ответов ({ code, body }) в том же порядке.
- * Возвращает { out: { [mediaId]: { views, likes, … } }, errors: ["сообщение ×N"] } — одинаковые ошибки схлопываются со счётчиком.
- * Пустой res (пакет вовсе не ответил) ошибок по роликам не плодит: об этом уже сказал сам запрос.
+ * Parsing of the Graph API batch answer on insights: chunk — the batch's videos, res — an array of answers ({ code, body })
+ * in the same order. Returns { out: { [mediaId]: { views, likes, … } }, errors: ["message ×N"] } — identical errors
+ * collapse with a counter. An empty res (the batch did not answer at all) produces no per-video errors: the request
+ * itself already said so.
  * An error the network did not name is coded words of ours ({ error, params }: social.insights_unnamed…), the network's words
  * stay a string.
  */
@@ -630,9 +639,9 @@ export function parseInsightsBatch(chunk, res) {
 }
 
 /**
- * Приговор фиду Instagram по insights (feed.insights = { asked, got, errors }): просмотров нет ни у одного из спрошенных роликов,
- * а в прошлом фиде (prev) просмотры были — это сбой запроса, а не жизнь: fatal, прошлый фид и история остаются. Нет прошлых
- * просмотров (первая синхронизация) — фид сохраняется с предупреждением. Часть без просмотров или ошибки — warning.
+ * Verdict on the Instagram feed by insights (feed.insights = { asked, got, errors }): none of the asked videos has views,
+ * while the previous feed (prev) had views — that is a request failure, not life: fatal, the previous feed and history
+ * stay. No previous views (first sync) — the feed is saved with a warning. Some without views, or errors — warning.
  * The error and the warning are coded words: { error: code, params } (shared/refusal.mjs), the errors of the feed joined into
  * `errors`. When that list holds words of ours (a failed batch, an unnamed error), the line holds two phrases: it is put
  * together here, and the error or the warning is that line.
@@ -666,11 +675,11 @@ export function insightsVerdict(feed, prev) {
   };
 }
 
-// ---------- субтитры YouTube (воркер: ytCaptionsSync; сайт: scripts/fetch-feeds.mjs → docs/SUBTITLES.md) ----------
+// ---------- YouTube subtitles (worker: ytCaptionsSync; site: scripts/fetch-feeds.mjs → docs/SUBTITLES.md) ----------
 const CAPTION_KIND_RANK = { standard: 0, forced: 1, asr: 2 };
 /**
- * Лучшая дорожка субтитров ролика из ответа captions.list: свои субтитры (standard) главнее автоматических (asr), русские главнее
- * прочих, черновики и неготовые (status ≠ serving) не берём. null — брать нечего.
+ * The video's best subtitle track from the captions.list answer: own subtitles (standard) beat automatic ones (asr),
+ * Russian beats others, drafts and unready ones (status ≠ serving) are not taken. null — nothing to take.
  */
 export function pickCaptionTrack(items, lang = "ru") {
   const ok = (items || []).filter(
@@ -686,9 +695,9 @@ export function pickCaptionTrack(items, lang = "ru") {
 }
 
 /**
- * Какие ролики проверить в этот запуск (по limit): сначала ни разу не проверенные (новые первыми), затем свежие (до recentDays)
- * без субтитров — автоматические появляются через часы после публикации — и свежие с автоматическими, проверенные давно (Тёма
- * может загрузить свои). Остальные уже готовые не трогаем: каждая проверка стоит 50 единиц квоты, скачивание — 200.
+ * Which videos to check in this run (up to limit): first never checked (newest first), then fresh ones (up to recentDays)
+ * without subtitles — automatic ones appear hours after publishing — and fresh ones with automatic subtitles checked long
+ * ago (Tyoma may upload his own). Other ready ones are not touched: each check costs 50 quota units, a download 200.
  */
 export function captionQueue(videos, state, now = Date.now(), { limit = 15, recentDays = 21, recheckHours = 24 } = {}) {
   const DAY = 86_400_000;
@@ -708,16 +717,18 @@ export function captionQueue(videos, state, now = Date.now(), { limit = 15, rece
   return [...never, ...retry, ...failed].slice(0, limit);
 }
 
-/** Замок кнопки «Обновить»: те же сети уже синхронизировали меньше минуты назад. Другую сеть замок не держит — новые ролики
- *  YouTube и Instagram приходят от IFTTT с разницей в секунды (№184), и второй не должен ждать ежечасной проверки. */
+/** Lock of the «Обновить» button: the same networks were already synced less than a minute ago. The lock does not hold
+ *  another network — new YouTube and Instagram videos come from IFTTT seconds apart, and the second must not wait for the
+ *  hourly check. */
 export function refreshBusy(last, targets, now = Date.now()) {
   if (!last || !(now - Date.parse(last.at) < 60_000)) return false;
   return targets.every((p) => (last.targets || []).includes(p));
 }
 
-/** Даты токена сети для /status (страница «Подключения», shared/connections.mjs) — только даты, сам токен наружу не идёт.
- *  relogin_by — когда Тёме войти заново: у TikTok и Pinterest доступ продлевается refresh-токеном до его срока; Instagram продлевает
- *  сам долгий токен (expires_at null — системный токен, не истекает: never); у YouTube срок refresh-токена Google не отдаёт — null. */
+/** A network's token dates for /status (the «Подключения» page, shared/connections.mjs) — only dates, the token itself does
+ *  not go out. relogin_by — when Tyoma has to sign in again: TikTok and Pinterest access is extended by the refresh token
+ *  until its expiry; Instagram extends the long token itself (expires_at null — a system token that does not expire:
+ *  never); for YouTube Google does not give the refresh token's expiry — null. */
 export function tokenDates(platform, tokens) {
   if (!tokens) return null;
   const iso = (t) => (Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : null);
@@ -738,5 +749,5 @@ export function tokenDates(platform, tokens) {
   };
 }
 
-// Shorts — ролик до 3 минут. Плейлист UULF сюда не входит: он держит и короткие ролики (45 с, 07.12.2026).
+// Shorts are videos up to 3 minutes. The UULF playlist is not included here: it holds short videos too (45 s).
 export const ytIsShort = (seconds) => seconds != null && seconds > 0 && seconds <= 180;

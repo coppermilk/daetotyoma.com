@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Строка состояния Claude Code (.claude/settings.json → statusLine) на компьютере Тёмы: показывает расход лимита плана и шлёт его
-// сайту — на «Команда» → «Стоп запусков» процент появляется сам, без ввода из /usage (слова Тёмы 08.12.2026: «через код это должно
-// работать»). Процент обоих окон Claude Code отдаёт только сюда (поле rate_limits входа строки состояния, после первого ответа
-// модели в сессии); у сессий без терминала — рутин ролей — строки состояния нет, поэтому оттуда он не приходит.
-// Вход — пароль админки: DASHBOARD_PASSWORD из окружения или из .dev.vars в корне проекта (тот же, что читает сборка). Нет пароля —
-// строка только показывает проценты. Шлёт ту же форму, что и страница (POST /admin/limit, src = status), и только прочитанное:
-// пороги и окно, которого в rate_limits нет, остаются как были.
-// Правила: печатать одну строку и выходить сразу — Claude Code отменяет скрипт, если пришло новое обновление, поэтому отправка идёт
-// отдельным процессом (--send); слать только новое чтение (то же число — не слать: в простаивающем терминале оно устаревает);
-// отказ по паролю — замолчать на BLOCK_MS, чтобы не кормить замок перебора.
+// Claude Code status line (.claude/settings.json → statusLine) on Tyoma's computer: shows the plan's limit usage and sends
+// it to the site — the percentage appears on «Команда» → «Стоп запусков» by itself, without typing it in from /usage.
+// Claude Code gives the percentage of both windows only here (the rate_limits field of the status line input, after the
+// model's first answer in the session); sessions without a terminal — role routines — have no status line, so it does
+// not come from there.
+// Sign-in is the admin password: DASHBOARD_PASSWORD from the environment or from .dev.vars in the project root (the same
+// one the build reads). No password — the line only shows the percentages. Sends the same form as the page
+// (POST /admin/limit, src = status), and only what it read: thresholds and a window that rate_limits lacks stay as they
+// were.
+// Rules: print one line and exit at once — Claude Code cancels the script if a new update has come, so sending runs as
+// a separate process (--send); send only a new reading (the same number — do not send: in an idle terminal it goes
+// stale); on a password refusal stay silent for BLOCK_MS so as not to feed the brute-force lock.
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -22,9 +24,9 @@ const ROOT = resolve(dirname(SELF), "..");
 const VARS = join(ROOT, ".dev.vars");
 const STATE = join(tmpdir(), "daetotyoma-limit-status.json");
 const TIMEOUT_MS = 8000;
-/** Между двумя отправками — не меньше минуты: процент меняется на каждом ответе модели. */
+/** At least a minute between two sends: the percentage changes on every model answer. */
 export const GAP_MS = 60_000;
-/** Сайт не принял пароль (или запер вход) — столько не пробуем; правка .dev.vars снимает паузу сразу. */
+/** The site did not accept the password (or locked sign-in) — do not try for this long; editing .dev.vars lifts the pause at once. */
 export const BLOCK_MS = 6 * 3_600_000;
 const ZONE = TIME_ZONE;
 
@@ -32,14 +34,17 @@ const pctOf = (v) =>
   Number.isFinite(Number(v)) && v !== null && Number(v) >= 0 && Number(v) <= 100
     ? Math.round(Number(v) * 10) / 10
     : null;
-/** Окно rate_limits → { pct, at (мс) } или null: нет окна, кривые числа или сброс уже прошёл (Claude Code такое окно и сам убирает). */
+/**
+ * rate_limits window → { pct, at (ms) } or null: no window, bad numbers, or the reset has already passed (Claude Code
+ * removes such a window itself too).
+ */
 const windowOf = (w, now) => {
   const pct = pctOf(w?.used_percentage),
     at = Number(w?.resets_at) * 1000;
   return pct !== null && Number.isFinite(at) && at > now ? { pct, at } : null;
 };
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** Момент → правило недели по Вене: { weekday 0–6, time «ЧЧ:ММ» } — так сброс недели хранит сайт. */
+/** Moment → weekly rule in Vienna time: { weekday 0–6, time "HH:MM" } — the way the site stores the weekly reset. */
 export function weeklyRule(ms) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
@@ -55,7 +60,7 @@ export function weeklyRule(ms) {
   return { weekday: WEEKDAYS.indexOf(p.weekday), time: `${p.hour}:${p.minute}` };
 }
 
-/** Вход строки состояния → поля формы «Стоп запусков» (только прочитанные окна) или null, если rate_limits ещё нет. */
+/** Status line input → the «Стоп запусков» form fields (only the windows read), or null if there are no rate_limits yet. */
 export function formFor(input, now = Date.now()) {
   const five = windowOf(input?.rate_limits?.five_hour, now),
     week = windowOf(input?.rate_limits?.seven_day, now);
@@ -75,7 +80,10 @@ export function formFor(input, now = Date.now()) {
 }
 
 const clock = (ms, opts) => dateFormat({ hour: "2-digit", minute: "2-digit", ...opts }).format(ms);
-/** Что печатает строка состояния: «[модель] 5 ч: 34 % до 17:00 · неделя: 12 % до вт 04:00». zone — для тестов; по умолчанию часы компьютера. */
+/**
+ * What the status line prints: «[модель] 5 ч: 34 % до 17:00 · неделя: 12 % до вт 04:00». zone is for tests; by default
+ * the computer's clock.
+ */
 export function statusText(input, now = Date.now(), zone = undefined) {
   const five = windowOf(input?.rate_limits?.five_hour, now),
     week = windowOf(input?.rate_limits?.seven_day, now);
@@ -86,14 +94,14 @@ export function statusText(input, now = Date.now(), zone = undefined) {
   return `${model}${parts.length ? parts.join(" · ") : "лимит: данных пока нет"}`;
 }
 
-/** Слать ли это чтение: state — прошлая отправка { key, sent_at, blocked_until, vars_mtime }, key — поля формы строкой. */
+/** Whether to send this reading: state — the previous send { key, sent_at, blocked_until, vars_mtime }, key — form fields as a string. */
 export function shouldSend(state, key, now = Date.now(), varsMtime = 0) {
   if (Number(state?.blocked_until) > now && Number(state?.vars_mtime || 0) === varsMtime) return false;
-  if (state?.key === key) return false; // то же чтение: простаивающий терминал нового не знает
+  if (state?.key === key) return false; // the same reading: an idle terminal knows nothing new
   return !(Number(state?.sent_at) > now - GAP_MS);
 }
 
-/** Текст .dev.vars → { ИМЯ: значение } (строки ИМЯ=значение, кавычки снимаются). */
+/** .dev.vars text → { NAME: value } (NAME=value lines, quotes stripped). */
 export function parseVars(text) {
   const out = {};
   for (const line of String(text || "").split(/\r?\n/)) {
@@ -114,7 +122,7 @@ const writeState = (patch) => {
   try {
     writeFileSync(STATE, JSON.stringify({ ...readJson(STATE), ...patch }), { mode: 0o600 });
   } catch {
-    /* нет места для отметки — пошлём ещё раз */
+    /* no place for the mark — we will send again */
   }
 };
 const varsMtime = () => {
@@ -134,7 +142,10 @@ const password = () =>
     }
   })();
 
-/** Отдельный процесс: POST формы; сайт отвечает 303 (принято или отказ словами в адресе), 401 и 429 — пароль не тот или вход заперт. */
+/**
+ * A separate process: POST of the form; the site answers 303 (accepted, or a refusal in words in the address), 401 and
+ * 429 — wrong password or sign-in locked.
+ */
 async function send(fields) {
   const pass = password();
   if (!pass) return;
@@ -176,8 +187,9 @@ async function main() {
   child.unref();
 }
 
-// Запущен ли файл сам (а не импортирован тестом) — по имени, а не по полному пути: на Windows путь из Git Bash и путь модуля
-// расходятся регистром диска, косыми чертами и ссылками на папку, и сравнение путей молча оставило бы строку пустой.
+// Whether the file runs itself (rather than being imported by a test) — by name, not by full path: on Windows the Git Bash
+// path and the module path differ in drive case, slashes and folder links, and comparing paths would silently leave the
+// line empty.
 export const isDirect = (argv1) =>
   !!argv1 && basename(String(argv1).replace(/\\/g, "/")).toLowerCase() === basename(SELF).toLowerCase();
 if (isDirect(process.argv[1]))

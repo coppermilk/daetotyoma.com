@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Аудит собранного сайта перед запуском:
- *   - доступность: axe-core (WCAG 2.1 AA + best practice) на каждой странице в Chromium;
- *   - валидность HTML: html-validate (html-validate:recommended с поправками ниже).
+ * Audit of the built site before launch:
+ *   - accessibility: axe-core (WCAG 2.1 AA + best practice) on every page in Chromium;
+ *   - HTML validity: html-validate (html-validate:recommended with the adjustments below).
  *
  *   npm run build && npm run audit
  */
@@ -45,8 +45,8 @@ let problems = 0;
 const hv = new HtmlValidate({
   extends: ["html-validate:recommended"],
   rules: {
-    "no-inline-style": "off", // CSS-переменные и aspect-ratio задаются атрибутом style намеренно
-    "require-sri": "off", // все скрипты и стили свои
+    "no-inline-style": "off", // CSS variables and aspect-ratio are set via the style attribute on purpose
+    "require-sri": "off", // all scripts and styles are our own
     "no-trailing-whitespace": "off",
     "long-title": "off",
     "attribute-boolean-style": "off",
@@ -77,7 +77,7 @@ const axePath = require.resolve("axe-core/axe.min.js");
 console.log("\nДоступность (axe-core):");
 for (const route of routes) {
   const width = route === "/links/" ? 390 : 1440;
-  // bypassCSP: axe подключается инлайновым скриптом, а боевая CSP (script-src 'self') его бы заблокировала
+  // bypassCSP: axe is injected by an inline script, which the production CSP (script-src 'self') would block
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, bypassCSP: true });
   const page = await ctx.newPage();
   await page.goto(base + route, { waitUntil: "networkidle" });

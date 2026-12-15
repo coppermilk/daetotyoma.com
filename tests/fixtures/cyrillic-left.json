@@ -12,7 +12,7 @@
     "code": 9
   },
   "scripts": {
-    "comments": 586,
+    "comments": 44,
     "code": 694
   },
   "shared": {
@@ -48,7 +48,7 @@
     "code": 98
   },
   "workers/social": {
-    "comments": 443,
+    "comments": 13,
     "code": 6
   }
 }
