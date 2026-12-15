@@ -1,5 +1,5 @@
-// Модель роли-агента Actions: выпадающий список в карточке роли (default и разрешённые маршруты), проверка списка в команде team_wake,
-// сразу выставленная модель в воркере go (без задачи Тёме), маршрут шлюза с косой чертой как допустимое имя. Запуск: npm test.
+// The model of an Actions agent role: a dropdown in the role card (default and allowed routes), the list check in the team_wake
+// command, the model set at once in the go worker (no task for Tyoma), a gateway route with a slash as an allowed name. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

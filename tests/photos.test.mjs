@@ -1,12 +1,12 @@
-// Фото в репозитории — без GPS, данных камеры, XMP и IPTC (docs/SECURITY.md): репозиторий можно открыть, не выдав, где снято.
-// Почистить: npm run photos:clean. Модуль разбора — scripts/lib/image-meta.mjs. Запуск: npm test.
+// Photos in the repository have no GPS, camera data, XMP or IPTC (docs/SECURITY.md): the repository can be opened without revealing
+// where a photo was taken. Clean: npm run photos:clean. The parser module is scripts/lib/image-meta.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { imageMeta, hasPrivateMeta, stripJpeg } from "../scripts/lib/image-meta.mjs";
 import { repoImages } from "../scripts/photos-clean.mjs";
 
-/** Крошечный JPEG: SOI, APP0, APP1 Exif (поворот, Make, ссылка на GPS IFD с одной записью), XMP, COM, DQT-заглушка, SOS, EOI. */
+/** A tiny JPEG: SOI, APP0, APP1 Exif (rotation, Make, a pointer to a GPS IFD with one entry), XMP, COM, a DQT stub, SOS, EOI. */
 function fixture(orientation = 6) {
   const seg = (marker, body) => {
     const h = Buffer.from([0xff, marker, 0, 0]);

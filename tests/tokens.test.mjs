@@ -1,5 +1,5 @@
-// Токены сессий по ролям: разбор транскрипта (один ответ записан несколькими строками — считать один раз), цена по прайсу API,
-// приём итогов от хука (workers/go/src/tokens.mjs), сводка по ролям и моделям, тело вызова хука (scripts/usage-hook.mjs). Запуск: npm test.
+// Session tokens by role: parsing the transcript (one answer written in several lines — count once), the price by the API price list,
+// receiving totals from the hook (workers/go/src/tokens.mjs), the summary by role and model, the hook's call body (scripts/usage-hook.mjs). Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -31,7 +31,7 @@ const TRANSCRIPT = [
     message: { role: "user", content: "привет" },
   }),
   reply("m1", "claude-sonnet-5-5", U(10, 100, 1000, 200), { at: "2026-12-03T10:00:00Z" }),
-  reply("m1", "claude-sonnet-5-5", U(10, 100, 1000, 200), { at: "2026-12-03T10:00:01Z" }), // тот же ответ, вторая строка блока
+  reply("m1", "claude-sonnet-5-5", U(10, 100, 1000, 200), { at: "2026-12-03T10:00:01Z" }), // the same answer, the block's second line
   reply("m2", "claude-sonnet-5-5", U(5, 50, 3000, 0), { at: "2026-12-03T10:05:00Z", row: { perTurnEffort: "high" } }),
   reply("m3", "claude-opus-5-5", U(1, 10, 500, 0), { at: "2026-12-03T10:06:00Z" }),
   reply("m4", "<synthetic>", U(0, 0, 0, 0)),
@@ -46,7 +46,7 @@ test("summarizeTranscript: копии одного ответа считаютс
   assert.equal(s.started_at, "2026-12-03T09:59:00Z");
   assert.equal(s.ended_at, "2026-12-03T10:06:00Z");
   assert.equal(s.effort, "high");
-  assert.equal(s.ctx_max, 3005); // вход + чтение кэша + запись кэша самого длинного хода
+  assert.equal(s.ctx_max, 3005); // input + cache read + cache write of the longest turn
   assert.deepEqual(s.models["claude-sonnet-5-5"], {
     turns: 2,
     input: 15,
@@ -142,7 +142,7 @@ const report = (session, actor, turns, out, ended = "2026-12-03T10:00:00Z", mode
 test("recordReport: повтор сессии заменяет итоги, старый отчёт новее не затирает", async () => {
   await recordReport(env, report("sess-0001-aaaa", "ceo", 2, 100), NOW);
   await recordReport(env, report("sess-0001-aaaa", "ceo", 5, 500), NOW);
-  await recordReport(env, report("sess-0001-aaaa", "ceo", 3, 300), NOW); // опоздавший: ходов меньше
+  await recordReport(env, report("sess-0001-aaaa", "ceo", 3, 300), NOW); // a late one: fewer turns
   const rows = env.DB.raw.prepare("SELECT * FROM agent_tokens").all();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].turns, 5);
@@ -152,7 +152,7 @@ test("recordReport: повтор сессии заменяет итоги, ст�
 test("tokenStats: по ролям, моделям и дням, дорогие сессии; период отсекает старое", async () => {
   await recordReport(env, report("sess-0001-aaaa", "ceo", 10, 1000), NOW);
   await recordReport(env, report("sess-0002-aaaa", "analyst", 2, 100, "2026-12-03T11:00:00Z", "claude-opus-5-5"), NOW);
-  await recordReport(env, report("sess-0003-aaaa", "ceo", 4, 400, "2026-11-01T11:00:00Z"), NOW); // старше недели
+  await recordReport(env, report("sess-0003-aaaa", "ceo", 4, 400, "2026-11-01T11:00:00Z"), NOW); // older than a week
   const s = await tokenStats(env, 7, NOW);
   assert.equal(s.total.sessions, 2);
   assert.deepEqual(s.actors.map((a) => a.key).sort(), ["analyst", "ceo"]);
@@ -238,7 +238,7 @@ test("реестр: tokens_report — запись роли, tokens — толь
   assert.equal(sent[0][1].actor, "analyst", "роль берётся из токена, а не из тела: подменить чужую нельзя");
 });
 
-// ---- блок «Расход токенов по ролям» страницы «Команда» → «Расход» (functions/_lib/tokens-page.mjs, /admin/team/spend/#tokens; бывш. «Система» → «Токены») ----
+// ---- the "token usage by role" block of Team → Usage (functions/_lib/tokens-page.mjs, /admin/team/spend/#tokens) ----
 import { tokensPage, mln, usd } from "../functions/_lib/tokens-page.mjs";
 import { withAdmin } from "./setup/admin.mjs";
 
@@ -300,7 +300,7 @@ test("страница токенов: цифры, таблицы по роля�
     false,
     "блоком «Расхода» — без своего переключателя: период у страницы один",
   );
-  // роль из штата — чипом со ссылкой на карточку, как на доске; ключ вне штата остаётся кодом, сессия без роли — «без роли»
+  // a staff role — a chip linking to its card, as on the board; a key outside the staff stays a code, a session without a role — «без роли»
   const roles = [{ id: "analyst", name: "Аналитик", kind: "worker", mode: "agent", state: "active" }];
   const chips = await tokensPage({
     d: {

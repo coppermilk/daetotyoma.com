@@ -1,5 +1,5 @@
-// «Тёма в админке» (functions/_lib/presence.mjs): отмечают переходы на страницу и действия, фоновые запросы скриптов — нет;
-// воркеру — не чаще раза в минуту на изолят; сбой воркера на страницу не влияет.
+// "Tyoma in the admin" (functions/_lib/presence.mjs): page visits and actions mark it, background script requests do not;
+// to the worker at most once a minute per isolate; a worker failure does not affect the page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isActivity, touchAdmin } from "../functions/_lib/presence.mjs";
@@ -29,7 +29,7 @@ test("в воркер уходит один POST /api/team/presence в мину�
   };
   try {
     const env = { DASHBOARD_PASSWORD: "p", GO_URL: "https://go.example" };
-    const t0 = Date.now() + 10 * 3_600_000; // «сейчас» после любых отметок других тестов в этом изоляте
+    const t0 = Date.now() + 10 * 3_600_000; // "now" after any marks from other tests in this isolate
     assert.equal(await touchAdmin(env, req("GET", "script"), t0), false, "статика воркера не будит");
     assert.equal(await touchAdmin(env, req("GET", "document"), t0), true);
     assert.deepEqual(calls, [["https://go.example/api/team/presence", "POST"]]);

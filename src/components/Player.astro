@@ -1,13 +1,13 @@
 ---
 /**
- * Оригинальный плеер TikTok (player/v1), YouTube (youtube-nocookie) или Instagram (…/embed/) в кадре 9:16 до 325px
- * или 16:9 до 560px, как встроенные плееры у magicbymikaila.com. По решению Тёмы — только настоящие плееры, без
- * постеров и кнопок поверх: iframe грузится лениво, когда кадр долистали до экрана.
- * Пин-видео Pinterest — официальный виджет пина (assets.pinterest.com/ext/embed.html?id=<pin>, без pinit.js): внутри он
- * фиксированного размера (PIN_W × PIN_H, как в коде встраивания Pinterest) и не тянется под 9:16. Поэтому кадр у пина тот же,
- * что у соседних плееров (ширина width, 9:16), а виджет в нём целиком уменьшен по высоте кадра и стоит по центру:
- * scale = высота кадра / PIN_H (container query + tan(atan2()) — CSS без скриптов), scrolling="no" и без фона — ни полос
- * прокрутки, ни рамки, ни вылезания за кадр.
+ * The original TikTok (player/v1), YouTube (youtube-nocookie) or Instagram (…/embed/) player in a 9:16 frame up to 325px
+ * or 16:9 up to 560px, like the embedded players on magicbymikaila.com. Only real players, no posters or buttons on
+ * top: the iframe loads lazily when the frame is scrolled into view.
+ * A Pinterest video pin is the official pin widget (assets.pinterest.com/ext/embed.html?id=<pin>, without pinit.js): inside it
+ * has a fixed size (PIN_W × PIN_H, as in Pinterest's embed code) and does not stretch to 9:16. So the pin's frame is the same
+ * as the neighbouring players' (width width, 9:16), and the whole widget is scaled down to the frame height and centered:
+ * scale = frame height / PIN_H (container query + tan(atan2()) — CSS without scripts), scrolling="no" and no background — no
+ * scrollbars, no border, nothing spilling out of the frame.
  */
 interface Props { src: string; title: string; ratio?: '9/16' | '16/9'; width?: number; class?: string }
 const PIN_W = 345;
@@ -17,8 +17,8 @@ const pin = src.match(/^https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=(
 const allow = src.includes('youtube')
   ? 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
   : 'autoplay; fullscreen; encrypted-media; picture-in-picture';
-// Досмотр роликов на сайте (docs/ANALYTICS.md): маячок public/t.js слушает postMessage плееров TikTok и YouTube и пишет рубежи
-// 0/25/50/75/100 % под ключом data-video «сеть:id»; YouTube шлёт события только с enablejsapi=1. У Instagram такого API нет.
+// Video completion on the site (docs/ANALYTICS.md): the beacon public/t.js listens to postMessage of TikTok and YouTube players and records
+// milestones 0/25/50/75/100 % under the data-video key «network:id»; YouTube sends events only with enablejsapi=1. Instagram has no such API.
 const tt = src.match(/tiktok\.com\/player\/v1\/(\d+)/);
 const yt = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/);
 const ig = src.match(/instagram\.com\/(?:reels?|p|tv)\/([\w-]+)/);
@@ -40,14 +40,14 @@ const frameSrc = yt && !/[?&]enablejsapi=/.test(src) ? `${src}${src.includes('?'
     background: var(--ink);
   }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  /* Instagram: его встроенная карточка — шапка 54px, кадр 4:5, подвал ~150px (≈1,25·ширина + 212px), в кадре 9:16 она была ниже
-     содержимого и получала свою полосу прокрутки (аудит №580). Высота iframe — по содержимому, кадр растёт под него; соседи в сетке
-     растягиваются до той же высоты (.shorts на «Скетчах»: align-self: stretch), обрезки и внутренней прокрутки нет. */
+  /* Instagram: its embed card is a 54px header, a 4:5 frame and a ~150px footer (≈1.25·width + 212px); in a 9:16 frame it was
+  taller than the frame and got its own scrollbar. The iframe height follows the content and the frame grows with it; neighbours
+  in the grid stretch to the same height (.shorts on «Sketches»: align-self: stretch), no cropping and no inner scrolling. */
   .player.instagram { container-type: inline-size; aspect-ratio: auto; background: #fff; }
   .player.instagram iframe { position: static; display: block; height: calc(100cqw * 1.25 + 216px); }
-  /* Виджет Pinterest: кадр — тот же прямоугольник 9:16, что у соседей, без тёмного фона; виджет родного размера уменьшен
-     до высоты кадра (100cqh / PIN_H) и выровнен по центру. Запасной scale(0.85) — для браузеров без tan(atan2()); 714px в
-     atan2 — это PIN_H литералом: с var() неподдерживаемое значение не откатилось бы на запасное, а сбросило бы transform. */
+  /* The Pinterest widget: the frame is the same 9:16 box as the neighbours', no dark background; the native-size widget is
+  scaled to the frame height (100cqh / PIN_H) and centered. The fallback scale(0.85) is for browsers without tan(atan2()); 714px
+  in atan2 is PIN_H as a literal: with var() an unsupported value would not fall back but would reset the transform. */
   .player.pinterest { container-type: size; background: transparent; }
   .player.pinterest iframe {
     inset: 0 auto auto 50%;

@@ -1,12 +1,12 @@
-// Раздел «Версии» админки (просьба Тёмы 23.11.2026): какая версия где стоит, прошёл ли последний деплой, свежа ли информация.
-// Данные — команды versions / version_history / version_report реестра (commands.mjs): отчёты проектов из воркера go (D1) и живой
-// опрос /version.json сайта и воркеров. Чистые функции оценки (assess) — здесь же, их проверяет tests/versions.test.mjs.
+// The admin versions page: which version runs where, whether the last deploy passed, whether the information is fresh.
+// Data — the registry commands versions / version_history / version_report (commands.mjs): project reports from the go worker (D1)
+// and a live poll of /version.json of the site and the workers. The pure assessment functions (assess) are here too; tests/versions.test.mjs checks them.
 import { esc, fmtN, when, page, ARROW, CF_MENU } from "./html.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
 import { navName } from "./nav.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
-// Список проектов — data/projects.json, в функции попадает через сборку (/admin/data.json → projects), как остальные данные админки
+// The project list is data/projects.json, it reaches the function through the build (/admin/data.json → projects), like the other admin data
 export const DEFAULT_HEARTBEAT_HOURS = 36;
 /** Events of a project's report: the key of each one's name. */
 const EVENT_KEYS = {
@@ -25,10 +25,10 @@ const short = (sha) => (sha ? String(sha).slice(0, 7) : "—");
 const hours = (iso, now) => (iso ? (now - Date.parse(iso)) / 3_600_000 : Infinity);
 
 /**
- * Оценка проекта: state — ok | failed (последний деплой не удался или откат) | stale (отчётов нет дольше heartbeat_hours) |
- * mismatch (живая версия ≠ последней отчётной) | behind (в main на GitHub есть коммит новее того, что стоит: сборка упала или
- * деплой ещё не прошёл) | unknown (ни отчётов, ни живого ответа); note — словами. upstream — { sha, date } последнего коммита
- * ветки деплоя на GitHub (null — не узнали).
+ * Project assessment: state — ok | failed (the last deploy failed or was rolled back) | stale (no reports for longer than
+ * heartbeat_hours) | mismatch (live version ≠ last reported) | behind (main on GitHub has a commit newer than what runs: the build
+ * failed or the deploy has not passed yet) | unknown (neither reports nor a live answer); note — in words. upstream — { sha, date }
+ * of the last commit of the deploy branch on GitHub (null — unknown).
  */
 export function assess(project, last, live, now = Date.now(), upstream = null) {
   const limit = (project.heartbeat_hours ?? DEFAULT_HEARTBEAT_HOURS) * 3_600_000;
@@ -58,7 +58,7 @@ export function assess(project, last, live, now = Date.now(), upstream = null) {
       }
     );
   }
-  // проект заведён, но ни разу не отчитался — он не настроен, а не сломан: тревоги по нему нет (шаг 7 плана упрощения админки)
+  // the project is registered but never reported — it is not set up rather than broken: no alert for it
   if (!last) return { state: "unset", note: t("versions.unsetNote") };
   if (deploy && !deploy.ok)
     return {
@@ -79,7 +79,7 @@ export function assess(project, last, live, now = Date.now(), upstream = null) {
     }
   );
 }
-/** Один и тот же коммит, даже если одна сторона прислала короткий sha. */
+/** The same commit even if one side sent a short sha. */
 const sameCommit = (a, b) => {
   const x = String(a).toLowerCase(),
     y = String(b).toLowerCase();
@@ -87,9 +87,9 @@ const sameCommit = (a, b) => {
 };
 
 /**
- * Сводка по всем проектам (projects — из data/projects.json): last — отчёт из D1, live — ответ /version.json. Ретранслятор
- * (relay: true) не деплоится, его отчёт несёт коммит последней пересылки — с вершиной main его не сверяем, иначе любой коммит
- * в репозитории зажигает ложный behind.
+ * Summary over all projects (projects — from data/projects.json): last — a report from D1, live — the /version.json answer. A relay
+ * (relay: true) is not deployed, its report carries the commit of the last forwarding — it is not compared with the tip of main,
+ * otherwise any commit in the repository would light a false behind.
  */
 export function summarize(projects, reports, lives, now = Date.now(), upstreams = {}) {
   const PROJECTS = projects || [];
@@ -150,10 +150,10 @@ const commitLink = (p, sha) =>
     ? `<a href="https://github.com/${esc(p.repo)}/commit/${esc(sha)}" target="_blank" rel="noopener">${esc(short(sha))} ${ARROW}</a>`
     : esc(short(sha));
 
-/** Строка для «Обзора»: «версии: 5 проектов в порядке» или «версии: minion2 на NAS — откат 22.11.2026, 10:44 …». */
-/** Пометка о ключе отчётов: v.report_key === false — секрет VERSIONS_KEY в Pages не задан, отчёты NAS и Windows отвергаются (401). */
+/** A line for the overview: «версии: 5 проектов в порядке» or «версии: minion2 на NAS — откат 22.11.2026, 10:44 …». */
+/** The report key mark: v.report_key === false — the VERSIONS_KEY secret is not set in Pages, NAS and Windows reports are rejected (401). */
 export const keyNote = (v) => (v && v.report_key === false ? t("versions.keyMissing", { menu: CF_MENU }) : "");
-/** Как сайт ходит в сервисы (поле transport команды versions): по привязке или по адресу с паролем. Строка — в «Для разработчика». */
+/** How the site reaches the services (field transport of the versions command): by binding or by address with the password. The line goes into «For developers». */
 const TRANSPORT_KEYS = { binding: "versions.transportBinding", http: "versions.transportHttp" };
 export const transportNote = (v) =>
   v?.transport
@@ -197,7 +197,7 @@ ${p.upstream?.sha ? `<div class="muted">${p.upstream.date ? t("versions.upstream
     })
     .join("");
   const key = keyNote(v) ? `<p class="msg down">${esc(keyNote(v))}</p>` : "";
-  // одно предупреждение на страницу, а не в каждой карточке: main на GitHub не прочитан у всех проектов с репозиторием сразу
+  // one warning per page, not in every card: main on GitHub was not read for all projects with a repository at once
   const blind = v.projects.filter((p) => p.repo && !p.relay && !p.upstream?.sha);
   const count = fmtN(blind.length);
   const github = blind.length

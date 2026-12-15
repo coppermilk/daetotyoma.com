@@ -1,4 +1,4 @@
-// Обложка поста о ролике (№609): 1280×720 (maxresdefault), если она есть, иначе 640×480, иначе 480×360. hqdefault был «шакалом».
+// The video post cover: 1280×720 (maxresdefault) if it exists, otherwise 640×480, otherwise 480×360. hqdefault was too blurry.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { youtubeCover } from "../shared/video-thumb.mjs";

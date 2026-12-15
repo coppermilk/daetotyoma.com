@@ -1,7 +1,8 @@
-// Подключения внешних приложений (просьба Тёмы №275, задача №329): по каждой сети — подключена ли, последняя удачная синхронизация,
-// когда войти заново, и что сломалось. Чистые функции без обращений к сети: одно правило для команды connections реестра
-// (страница «Фиды → Подключения», MCP) и для крона воркера go, который ставит Тёме задачу (workers/go/src/connections.mjs).
-// Вход — /status воркера social (статус сети и даты токена, поле token) и его журнал /log.json; второго источника нет.
+// Connections of external apps: for each network — whether it is connected, the last successful sync, when to sign in again,
+// and what broke. Pure functions without network calls: one rule for the `connections` registry command (the «Фиды →
+// Подключения» page, MCP) and for the go worker's cron that sets Tyoma a task (workers/go/src/connections.mjs).
+// Input is the social worker's /status (network status and token dates, the token field) and its /log.json; there is no
+// second source.
 import { NETWORKS } from "./networks.mjs";
 import { SITE_URL } from "./site.mjs";
 import { refuse } from "./refusal.mjs";
@@ -20,7 +21,8 @@ export const loginQuery = (params) => {
   return kept.length ? `?${kept.join("&")}` : "";
 };
 
-/** Сети страницы по порядку — из справочника сетей (shared/networks.mjs). login — вход через воркер social (/login/<id>); без login — сеть без токена (Telegram) или ещё не подключена (planned).
+/** The page's networks in order — from the network directory (shared/networks.mjs). login — sign-in through the social worker
+ *  (/login/<id>); without login — a network without a token (Telegram) or not connected yet (planned).
  *  @type {Array<{ id: string, name: string, planned?: boolean, login?: boolean, login_via?: string }>} */
 export const CONNECTIONS = NETWORKS.map((n) => ({
   id: n.id,
@@ -28,9 +30,9 @@ export const CONNECTIONS = NETWORKS.map((n) => ({
   ...(n.planned ? { planned: true } : { login: !!n.login, ...(n.login_via ? { login_via: n.login_via } : {}) }),
 }));
 
-/** soonDays — за сколько дней до срока входа сеть жёлтая и Тёме задача «на неделе»; alertHours — сколько часов без удачной синхронизации
- *  до задачи Тёме (ночной прогон раз в сутки: один сбой, который прошёл к следующей ночи, задачи не ставит); staleHours — статус старше,
- *  чем ночной цикл с запасом, значит синхронизаций не было вовсе. */
+/** soonDays — how many days before sign-in expiry the network turns yellow and Tyoma gets a "week" task; alertHours — hours
+ *  without a successful sync before a task for Tyoma (the nightly run is once a day: one failure gone by the next night sets no
+ *  task); staleHours — a status older than the nightly cycle with margin means there were no syncs at all. */
 export const CONN_RULES = { soonDays: 7, alertHours: 24, staleHours: 48 };
 
 const DAY = 86_400_000,
@@ -40,18 +42,20 @@ const ms = (iso) => {
   return Number.isFinite(t) ? t : null;
 };
 
-/** Последняя удачная синхронизация сети: статус, если он удачный, иначе первое удачное событие журнала (журнал — новые сверху). */
+/** A network's last successful sync: the status if it is successful, otherwise the first successful log event (log is newest first). */
 export function lastOkAt(id, status, events = []) {
   if (status?.ok && status.at) return status.at;
   return events.find((e) => e?.platform === id && e.ok && e.at)?.at ?? null;
 }
 
 /**
- * Строка сети. state: planned (не подключали) · off (воркер есть, входа нет) · expired (срок входа прошёл) · failing (последняя
- * синхронизация с ошибкой или их не было staleHours) · soon (до срока входа ≤ soonDays) · ok. alert — задача Тёме: { level, ref, why } или null;
- * reason и why — слова кодом ({ error, params }, shared/refusal.mjs): фразу собирает край (spoken — команда connections, крон go);
- * Задачу Тёме ставим только сетям со входом: войти заново он может за пять минут, сбой Telegram — работа кода, он только красный.
- * ref — один на сбой: срок входа (у soon и expired общий) или последняя удачная синхронизация, поэтому повтор крона дублей не плодит.
+ * A network row. state: planned (not connected) · off (worker exists, no sign-in) · expired (sign-in expired) · failing (the
+ * last sync failed or there were none for staleHours) · soon (sign-in expires in ≤ soonDays) · ok. alert — a task for Tyoma:
+ * { level, ref, why } or null; reason and why are coded words ({ error, params }, shared/refusal.mjs): the edge builds the
+ * phrase (spoken — the `connections` command, the go cron).
+ * Tyoma gets a task only for networks with a sign-in: he can sign in again in five minutes; a Telegram failure is code work, it
+ * only shows red. ref is one per failure: the sign-in expiry (shared by soon and expired) or the last successful sync, so a
+ * repeated cron run creates no duplicates.
  */
 export function connectionRow(net, status, events = [], now = Date.now(), rules = CONN_RULES) {
   const base = { id: net.id, name: net.name, login: !!net.login };
@@ -129,14 +133,15 @@ export function connectionRow(net, status, events = [], now = Date.now(), rules 
   };
 }
 
-/** Все сети: строки и сводка по состояниям. statuses — ответ /status воркера social (null — воркер не ответил), log — его /log.json. */
+/** All networks: rows and a summary by state. statuses — the social worker's /status answer (null — no answer), log — its /log.json. */
 export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_RULES) {
   const events = log?.events ?? [];
   const own = CONNECTIONS.filter((n) => !n.login_via).map((n) =>
     connectionRow(n, statuses?.[n.id] ?? null, events, now, rules),
   );
-  // сеть с общим входом (Facebook — вход Meta): состояние входа — у той, через которую входят; своей задачи Тёме она не ставит
-  /** @type {Array<Record<string, any>>} строка сети: своя или сети с общим входом */
+  // a network with a shared sign-in (Facebook — the Meta sign-in): the sign-in state belongs to the one it signs in through;
+  // it sets no task for Tyoma of its own
+  /** @type {Array<Record<string, any>>} the network row: its own or that of the shared sign-in network */
   const rows = CONNECTIONS.map(
     (n) =>
       own.find((r) => r.id === n.id) ?? {
@@ -162,8 +167,8 @@ export function connectionsModel(statuses, log, now = Date.now(), rules = CONN_R
   };
 }
 
-/** Текст и ожидание задачи Тёме по строке с alert: что случилось, где войти, как проверить. loginUrl — /login/<сеть> воркера social.
- *  row — строка, которую край уже озвучил (spoken): reason в ней — фраза. */
+/** Text and expect of Tyoma's task for a row with an alert: what happened, where to sign in, how to check. loginUrl — the
+ *  social worker's /login/<network>. row — a row the edge has already voiced (spoken): its reason is a phrase. */
 export function alertTask(row, loginUrl, pageUrl) {
   const head =
     row.state === "soon"

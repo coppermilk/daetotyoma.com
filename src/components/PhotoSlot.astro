@@ -5,23 +5,23 @@ import Zoom from './Zoom.astro';
 import Icon from './Icon.astro';
 import { phrases, fill as fillPhrase, localeOf } from '../i18n'; // `fill` is a prop here, hence the other name
 /**
- * Место под фото Тёмы. Пока фото нет — серый (или тёмный) слот с подписью «Тёма: …» и номером запроса Immich,
- * как в эталоне. Чтобы подставить фото, достаточно одного поля: src="assets/photos/file.jpg".
- * zoom="группа" — кадр коллажа увеличивается по клику в общем лайтбоксе (Zoom.astro, №336); кадры одной группы листаются.
+ * A place for a photo of Tyoma. Until there is a photo, a grey (or dark) slot with the caption «Тёма: …» and the Immich query
+ * number, as in the reference. One field is enough to put a photo in: src="assets/photos/file.jpg".
+ * zoom="group" — a collage shot enlarges on click in the shared lightbox (Zoom.astro); shots of one group can be paged through.
  */
 interface Props {
-  label: string;                 // подпись слота; для готового фото — alt по умолчанию
-  immich?: number | null;        // номер запроса Immich на бейдже
-  src?: string | null;           // путь к файлу в assets/
+  label: string;                 // the slot caption; for a ready photo, the default alt
+  immich?: number | null;        // the Immich query number on the badge
+  src?: string | null;           // path to the file in assets/
   alt?: string;
   ratio?: '3/4' | '4/3' | '16/9' | '9/16' | '2/3' | '1/1';
-  position?: string;             // object-position готового фото («50% 0%»): куда смотреть при обрезке под слот
+  position?: string;             // object-position of a ready photo («50% 0%»): where to focus when cropping to the slot
   dark?: boolean;
-  sizes?: string;                // для srcset готового фото
+  sizes?: string;                // for the srcset of a ready photo
   loading?: 'lazy' | 'eager';
   class?: string;
-  zoom?: string;                 // группа лайтбокса: фото увеличивается по клику и листается с соседями по группе
-  fill?: [number, number];       // [ширина, высота] коробки в полосе-коллаже (PhotoStrip): кадр обрезается под неё по object-fit: cover
+  zoom?: string;                 // the lightbox group: the photo enlarges on click and pages through with others of the group
+  fill?: [number, number];       // [width, height] of the box in the collage strip (PhotoStrip): the shot is cropped to it with object-fit: cover
 }
 const {
   label,
@@ -41,12 +41,12 @@ const {
 const t = phrases('chrome', localeOf(Astro.currentLocale)).photo;
 const photoStyle = [ratio && `aspect-ratio: ${ratio}`, position && `object-position: ${position}`].filter(Boolean).join('; ') || undefined;
 const style = ratio ? `aspect-ratio: ${ratio}` : undefined;
-// Запасная картинка (атрибут src) не шире 1200px: иначе Astro кладёт в dist webp в полный размер оригинала (до 1 МБ)
+// The fallback image (the src attribute) is at most 1200px wide: otherwise Astro puts a full-size webp of the original in dist (up to 1 MB)
 const img = src ? resolveAsset(src) : null;
 const fallbackWidth = img ? Math.min(img.width, 1200) : 0;
-// Кадр обрезается под коробку (aspect-ratio или высота полосы) по object-fit: cover: у горизонтального кадра в вертикальной
-// коробке масштаб задаёт высота, и вариант srcset «по ширине коробки» растягивается в 1,3–1,8 раза (аудит 09.12.2026).
-// Поэтому ширину в sizes умножаем на отношение пропорций кадра и коробки, когда кадр шире коробки.
+// The shot is cropped to the box (aspect-ratio or strip height) with object-fit: cover: for a landscape shot in a portrait
+// box the height sets the scale, and a srcset variant "by box width" gets stretched 1.3–1.8 times.
+// So the width in sizes is multiplied by the ratio of the shot's and the box's aspect ratios when the shot is wider than the box.
 const [rw, rh] = ratio ? ratio.split('/').map(Number) : [0, 0];
 const boxAspect = fill ? fill[0] / fill[1] : rw && rh ? rw / rh : 0;
 const k = img && boxAspect ? Math.max(1, img.width / img.height / boxAspect) : 1;

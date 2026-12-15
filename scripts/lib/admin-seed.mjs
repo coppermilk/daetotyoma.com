@@ -1,11 +1,13 @@
-// Демо-данные для локального предпросмотра админки (scripts/admin-preview.mjs, scripts/admin-shots.mjs): штат, доска, будильник,
-// короткие ссылки и переходы, поведение на сайте, архив посещаемости, версии, входящие, вызовы MCP — в базу воркера go (D1 понарошку,
-// tests/setup/d1.mjs), статусы сетей, журнал синхронизаций, инсайты и очередь публикаций — в KV воркера social, правки прав и журнал
-// использования — в KV сайта. ВСЁ ЗДЕСЬ ВЫДУМАНО: тексты задач, числа, бренды и адреса — только чтобы страницы выглядели заполненными;
-// настоящих заметок доски, токенов и цифр аудитории тут нет и быть не должно. Форма данных — настоящая: всё, что можно, пишется через
-// API самих воркеров (те же проверки цепочки и плана, что в бою); прямые записи в базу — только там, где API не даёт задать прошлое
-// (даты создания, просроченный срок, журнал будильника, переходы и события за прошлые дни).
-// Запуск отдельно не нужен: сид зовёт scripts/admin-preview.mjs при старте. Числа псевдослучайные с постоянным зерном — снимки повторимы.
+// Demo data for the local admin preview (scripts/admin-preview.mjs, scripts/admin-shots.mjs): staff, board, wake, short
+// links and clicks, behavior on the site, the traffic archive, versions, inbox, MCP calls — into the go worker's database
+// (pretend D1, tests/setup/d1.mjs); network statuses, the sync journal, insights and the publishing queue — into the social
+// worker's KV; rights edits and the usage journal — into the site's KV. EVERYTHING HERE IS MADE UP: task texts, numbers,
+// brands and addresses exist only so that the pages look filled; real board notes, tokens and audience numbers are not
+// here and must not be. The shape of the data is real: whatever can be is written through the workers' own APIs (the same
+// chain and plan checks as in production); direct writes to the database only where the API cannot set the past
+// (creation dates, an overdue due, the wake journal, clicks and events of past days).
+// No separate run is needed: scripts/admin-preview.mjs calls the seed at start. Numbers are pseudo-random with a fixed
+// seed — screenshots are repeatable.
 import { SITE_URL, LINK_DOMAIN } from "../../shared/site.mjs";
 import { applyChanges } from "../../shared/access.mjs";
 import { applyEdit, emptyPlan, nextMonday, PLAN_KEY } from "../../shared/plan.mjs";
@@ -17,7 +19,7 @@ const MIN = 60_000,
 const iso = (ms) => new Date(ms).toISOString();
 const ymd = (ms) => iso(ms).slice(0, 10);
 
-/** Повторимый генератор (mulberry32): одно зерно — одни и те же числа при каждом запуске. */
+/** Repeatable generator (mulberry32): one seed — the same numbers on every run. */
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -27,7 +29,7 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** Выбор по весам: [[значение, вес], …]. */
+/** Weighted pick: [[value, weight], …]. */
 const weighted = (r, list) => {
   let x = r() * list.reduce((s, [, w]) => s + w, 0);
   for (const [v, w] of list) {
@@ -38,8 +40,9 @@ const weighted = (r, list) => {
 };
 const hex = (r, n) => Array.from({ length: n }, () => Math.floor(r() * 16).toString(16)).join("");
 
-// ---------- штат ----------
-// Отделы и роли — того же вида, что в docs/TEAM.md и тестах (id, подписи, виды, кто кому подчиняется); пояснения и причины — свои.
+// ---------- staff ----------
+// Departments and roles of the same shape as in docs/TEAM.md and the tests (ids, labels, kinds, who reports to whom);
+// descriptions and reasons are our own.
 const DEPTS = [
   { id: "hq", name: "Штаб", note: "решения и деньги", sort: 10 },
   { id: "revenue", name: "Доход", note: "партнёрства и продажи", sort: 20 },
@@ -47,8 +50,9 @@ const DEPTS = [
   { id: "content", name: "Контент", note: "ролики", sort: 40 },
   { id: "site", name: "Сайт", note: "сайт и админка", sort: 50 },
 ];
-// seen — сколько минут назад роль ходила по токену (до 5 минут — зелёная точка «на связи»); state: planned | paused | fired; raw — мимо API
-// (старые уволенные роли и роль под начальником «в плане»: правила найма такого уже не пропускают, а в настоящей базе они есть)
+// seen — how many minutes ago the role used its token (up to 5 minutes — the green "online" dot); state: planned | paused
+// | fired; raw — bypassing the API (old fired roles and a role under a "planned" boss: the hiring rules no longer let such
+// through, but the real database has them)
 const ROLES = [
   {
     id: "strateg",
@@ -369,9 +373,10 @@ const BRIEFS = {
   "site-lead": [BRIEF("сайт, админка, деплой", "страниц без прокрутки на 390 · 14 · 19")],
 };
 
-// ---------- доска ----------
-// k — ключ для parent и related; by → to; st — путь по статусам: open · doing · done · approved · rejected · returned (сдана, возвращена,
-// снова в работе) · returned2; due — дней от сегодня (минус — просрочена); age — дней назад поставлена; upd — часов назад менялась.
+// ---------- board ----------
+// k — key for parent and related; by → to; st — path through statuses: open · doing · done · approved · rejected ·
+// returned (handed in, returned, in work again) · returned2; due — days from today (negative — overdue); age — days ago
+// it was set; upd — hours ago it changed.
 const T = (what, why) => `ЧТО: ${what}\nЗАЧЕМ: ${why}`;
 const TASKS = [
   {
@@ -868,7 +873,7 @@ const TASKS = [
     metric: "устаревших адресов · 6 · 0",
     est: "1",
   },
-  // задачи Тёме: уровень вместо срока, выполнимы за пять минут
+  // tasks for Tyoma: a level instead of due, doable in five minutes
   {
     k: "ig-login",
     by: "site-lead",
@@ -941,7 +946,7 @@ const TASKS = [
     expect: "у карточки роли нет пометки «ждёт Тёму»",
     est: "2 мин",
   },
-  // архив
+  // archive
   {
     k: "old-nav",
     by: "site-lead",
@@ -1003,7 +1008,8 @@ const TASKS = [
     est: "1",
   },
 ];
-// Заметки не-задачи: идеи, вопросы, отчёты, заявки руководителю и заявки «нужен инструмент» (строки «НЕТ:» и «ТЁМЕ:»)
+// Notes that are not tasks: ideas, questions, reports, requests to a lead and "need a tool" requests (the «НЕТ:» and
+// «ТЁМЕ:» lines)
 const NOTES = [
   {
     k: "idea-friday",
@@ -1095,9 +1101,10 @@ const MEMOS = {
 };
 
 /**
- * Заполнить базу воркера go. api(method, path, body, headers) → { status, data } — запрос в воркер под паролем (тот же вход, что у
- * админки); db — сама база (node:sqlite) для сдвигов в прошлое; videos — ролики сборки [{ platform, id, url }] для ссылок и досмотров
- * (нет сборки — выдуманные id); projects — проекты раздела «Версии» из сборки. Возвращает { warnings, ids: ключ → { id, no } }.
+ * Fill the go worker's database. api(method, path, body, headers) → { status, data } — a request to the worker under the
+ * password (the same sign-in as the admin's); db — the database itself (node:sqlite) for shifts into the past; videos —
+ * the build's videos [{ platform, id, url }] for links and watch-throughs (no build — made-up ids); projects — the
+ * projects of the «Версии» section from the build. Returns { warnings, ids: key → { id, no } }.
  */
 export async function seedGo({ api, db, now = Date.now(), videos = [], projects = [] }) {
   const warnings = [];
@@ -1105,7 +1112,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const r = rng(20261201);
 
-  // ---- штат ----
+  // ---- staff ----
   for (const d of DEPTS) {
     const res = await api("POST", "/api/team/depts", d);
     if (res.status !== 201) warn(`отдел ${d.id}`, res);
@@ -1167,12 +1174,12 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     }
   }
 
-  // ---- доска: номера как в жизни (четырёхзначные id заметок, трёхзначные номера задач) ----
+  // ---- board: numbers as in real life (four-digit note ids, three-digit task numbers) ----
   try {
     run("DELETE FROM sqlite_sequence WHERE name = 'board_notes'");
     run("INSERT INTO sqlite_sequence (name, seq) VALUES ('board_notes', 1180)");
   } catch {
-    /* таблицы счётчиков ещё нет — номера начнутся с 1 */
+    /* no counters table yet — numbers will start from 1 */
   }
   const today = ymd(now),
     ids = {},
@@ -1183,7 +1190,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     if (!res.data?.note) warn(`заметка «${String(body.text).slice(0, 40)}»`, res);
     return res.data?.note || null;
   };
-  /** Перевести статус первым, кому разрешено: исполнитель или начальник, иначе Тёма. */
+  /** Move the status by the first one allowed to: the assignee or the boss, otherwise Tyoma. */
   const move = async (id, status, who) => {
     for (const actor_id of [...who, "admin"]) {
       const res = await api("POST", `/api/board/${id}/status`, { board: "admin", status, actor_id });
@@ -1273,7 +1280,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     const res = await api("POST", "/api/board/memo", { text, actor_id: role });
     if (res.status > 201) warn(`памятка ${role}`, res);
   }
-  // даты в прошлое: создана age часов назад, менялась upd часов назад (API ставит «сейчас»)
+  // dates into the past: created age hours ago, changed upd hours ago (the API sets "now")
   for (const [id, age, upd] of stamps)
     run(
       "UPDATE board_notes SET created_at = ?, updated_at = ? WHERE id = ?",
@@ -1283,7 +1290,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     );
   run("UPDATE board_votes SET created_at = ?", iso(now - 19 * HOUR));
 
-  // ---- состояния ролей: пауза и расставание — через API; вход по токену и даты — напрямую ----
+  // ---- role states: pause and parting through the API; token sign-in and dates directly ----
   for (const x of ROLES) {
     if (x.state === "paused") {
       const res = await api("POST", `/api/team/${x.id}/pause`, { note: x.note, actor_id: "admin" });
@@ -1303,10 +1310,10 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     if (x.state !== "planned" && !x.raw)
       run("UPDATE team_roles SET hired_by = 'admin', hired_at = ? WHERE id = ?", hired, x.id);
   }
-  run("UPDATE team_roles SET token_hash = NULL WHERE id = 'support'"); // роль без токена: «подключение не настроено»
+  run("UPDATE team_roles SET token_hash = NULL WHERE id = 'support'"); // a role without a token: "connection not set up"
   run("UPDATE team_roles SET last_seen_at = ? WHERE id = 'admin'", iso(now - MIN));
 
-  // ---- журнал будильника: запуски за неделю (табель, карточка роли), отложенное, копилка, один сбой ----
+  // ---- wake journal: runs over a week (timesheet, role card), deferred, the piggy bank, one failure ----
   const awake = ROLES.filter((x) => !x.state && x.seen != null && x.seen < 2 * 24 * 60);
   const taskIds = Object.values(ids)
     .filter((x) => x.no)
@@ -1361,7 +1368,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
   );
   wake("senior-dev", now - 26 * HOUR, "dry", "manual", null, "сухой режим: manual");
 
-  // ---- короткие ссылки и переходы ----
+  // ---- short links and clicks ----
   const DEMO_VIDEOS = [
     { platform: "youtube", id: "DEMOvideo01", url: "https://www.youtube.com/shorts/DEMOvideo01" },
     { platform: "youtube", id: "DEMOvideo02", url: "https://www.youtube.com/shorts/DEMOvideo02" },
@@ -1496,7 +1503,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
       );
     }
   }
-  // ---- поведение на сайте: просмотры, нажатия, уход со страницы (время и глубина), досмотр роликов ----
+  // ---- behavior on the site: views, clicks, leaving the page (time and depth), video watch-through ----
   const PAGES = [
     ["/", 30],
     ["/content/", 22],
@@ -1571,7 +1578,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
       t += spent + Math.floor(r() * 60_000);
     }
   }
-  // ---- архив посещаемости Cloudflare: 60 дней сети, 30 дней Web Analytics ----
+  // ---- Cloudflare traffic archive: 60 days of network, 30 days of Web Analytics ----
   const top = (pairs) => pairs.map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n);
   const day = db.prepare("INSERT OR REPLACE INTO traffic_days (date, zone, rum, fetched_at) VALUES (?, ?, ?, ?)");
   for (let d = 59; d >= 0; d--) {
@@ -1649,7 +1656,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     "INSERT OR REPLACE INTO meta (k, v) VALUES ('traffic:last', ?)",
     JSON.stringify({ at: iso(now - 20 * HOUR), ok: true, backfill: false, zone: 3, rum: 3, days: 3 }),
   );
-  // ---- вызовы инструментов MCP по дням ----
+  // ---- MCP tool calls by day ----
   const call = db.prepare(
     "INSERT OR REPLACE INTO mcp_calls (day, tool, actor, n, errors, last_at) VALUES (?, ?, ?, ?, ?, ?)",
   );
@@ -1691,7 +1698,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     ["growth", 2],
   ])
     call.run(ymd(now), tool, "owner", n, 0, iso(now - 2 * HOUR));
-  // ---- токены сессий Claude Code по ролям (демо: цифры выдуманы, форма — как у хука) ----
+  // ---- Claude Code session tokens by role (demo: numbers made up, shape as from the hook) ----
   const tok = db.prepare(
     "INSERT OR REPLACE INTO agent_tokens (session_id, actor, day, started_at, last_at, effort, turns, ctx_max, models) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
@@ -1728,13 +1735,13 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     }
   db.exec("COMMIT");
 
-  // ---- версии проектов: отчёты машин (сайт и воркеры опрашиваются живьём — см. externalFixture) ----
+  // ---- project versions: machine reports (the site and workers are polled live — see externalFixture) ----
   const reporting = (projects.length ? projects : [{ id: "minion2-nas" }, { id: "minion2-windows" }])
     .filter((p) => !p.live && !p.relay)
     .map((p) => p.id);
   const sha = (n) => hex(rng(n), 40);
   for (const [i, project] of reporting.entries()) {
-    const failed = i === 1; // у второго проекта последний деплой не удался и откатился — красная строка
+    const failed = i === 1; // the second project's last deploy failed and rolled back — a red line
     const reports = [
       {
         event: "deploy",
@@ -1795,7 +1802,7 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
       else if (id) run("UPDATE versions SET reported_at = ? WHERE id = ?", iso(now - age * HOUR), id);
     }
   }
-  // ---- входящие: письма на почту сайта (только домен), счёт комментариев канала, черновики автопоста ----
+  // ---- inbox: mail to the site address (domain only), channel comment count, autopost drafts ----
   for (const [i, domain] of [
     "brand-a.example",
     "agency.example",
@@ -1827,7 +1834,8 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
     },
   });
   if (comments.status !== 201) warn("счёт комментариев", comments);
-  // посты канала на согласовании: один ждёт решения, один согласован и вышел, один отклонён (таблица tg_posts, tgposts.mjs)
+  // channel posts awaiting approval: one waits for a decision, one approved and out, one rejected (tg_posts table,
+  // tgposts.mjs)
   const tgPost = (id, title, status, at, extra = {}) => {
     const picks = drawPicks([], r);
     const post = { title, links: { tiktok: `https://tiktok.example/${id}`, youtube: `https://youtube.example/${id}` } };
@@ -1853,14 +1861,15 @@ export async function seedGo({ api, db, now = Date.now(), videos = [], projects 
   return { warnings, ids, visitor: people[0].code, link: slugs[2]?.[0] || slugs[0]?.[0] || null, role: "site-lead" };
 }
 
-// ---------- воркер social: KV ----------
+// ---------- social worker: KV ----------
 
-/** Заполнить KV воркера фидов: статусы и даты токенов сетей (одна сеть — «скоро войти заново», одна — со сбоем), журнал синхронизаций,
- *  последняя проверка свежих роликов, инсайты аккаунта Instagram, аналитика YouTube и очередь публикаций. kv — Map (ключ → JSON-строка). */
+/** Fill the feeds worker's KV: network token statuses and dates (one network "sign in again soon", one failing), the sync
+ *  journal, the last fresh-video check, Instagram account insights, YouTube analytics and the publishing queue.
+ *  kv — a Map (key → JSON string). */
 export function seedSocial(kv, now = Date.now()) {
   const r = rng(77),
     put = (k, v) => kv.set(k, JSON.stringify(v));
-  const night = (d) => now - d * DAY - (((now % DAY) - 3 * HOUR + DAY) % DAY); // ближайший прошедший запуск в 03:00 UTC, d суток назад
+  const night = (d) => now - d * DAY - (((now % DAY) - 3 * HOUR + DAY) % DAY); // the nearest past run at 03:00 UTC, d days ago
   const tok = (o) => ({ access_token: "demo", scope: "demo", updated_at: iso(night(0)), ...o });
   put("tiktok:tokens", tok({ expires_at: now + DAY, refresh_expires_at: now + 212 * DAY }));
   put("instagram:tokens", tok({ expires_at: now + 5 * DAY }));
@@ -1946,8 +1955,9 @@ export function seedSocial(kv, now = Date.now()) {
     "sync:log",
     log.filter((e) => Date.parse(e.at) <= now).sort((a, b) => (a.at < b.at ? -1 : 1)),
   );
-  // Инсайты аккаунта Instagram: ключ метрики «новые подписчики по дням» собран из двух слов — tests/truth.test.mjs запрещает это имя в
-  // scripts/ (подписчиков сети считает только shared/metrics.mjs); здесь это не число аудитории, а демо-метрика для графика «Роста»
+  // Instagram account insights: the key of the "new followers by day" metric is built from two words — tests/truth.test.mjs
+  // forbids that name in scripts/ (only shared/metrics.mjs counts network followers); here it is not an audience number
+  // but a demo metric for the «Рост» chart
   const NEW = ["follower", "count"].join("_");
   const days = Array.from({ length: 30 }, (_, i) => ymd(now - (30 - i) * DAY));
   const reach = days.map((d, i) => ({ d, n: Math.round(240 + 180 * Math.sin(i / 2.4) ** 2 + r() * 90) })),
@@ -2054,7 +2064,7 @@ export function seedSocial(kv, now = Date.now()) {
   ]);
 }
 
-/** Ответ /autocomment.json воркера social: настоящий вход ходит в сети за правом на комментарий, в предпросмотре сети нет. */
+/** The social worker's /autocomment.json answer: the real input asks the networks for the comment right; the preview has no network. */
 export const autocommentFixture = (now = Date.now()) => ({
   generated_at: iso(now),
   frame: "{q}",
@@ -2090,9 +2100,9 @@ export const autocommentFixture = (now = Date.now()) => ({
   },
 });
 
-// ---------- KV сайта ----------
+// ---------- site KV ----------
 
-/** Заполнить KV сайта: две правки прав с журналом («Доступы») и журнал использования админки за две недели («Использование»). */
+/** Fill the site's KV: two rights edits with a journal («Доступы») and the admin usage journal for two weeks («Использование»). */
 export async function seedAdminKv(kv, now = Date.now()) {
   const kindOf = (id) => ROLES.find((x) => x.id === id)?.kind || null;
   let rules = { rev: 0, roles: {}, kinds: {} },
@@ -2107,7 +2117,8 @@ export async function seedAdminKv(kv, now = Date.now()) {
   }
   await kv.put("access:rules", JSON.stringify(rules));
   await kv.put("access:log", JSON.stringify(log));
-  // Контент-план: два листа и куча бумажек — выдуманные темы, чтобы страница выглядела заполненной (неделя II нарочно выше запаса).
+  // Content plan: two sheets and a pile of cards — made-up topics so the page looks filled (week II is above the reserve on
+  // purpose).
   let plan = emptyPlan();
   const edit = (input, snapshot = null) => {
     plan = applyEdit(plan, input, { now: iso(now - 2 * DAY), today: ymd(now - 2 * DAY), snapshot }).plan;
@@ -2173,12 +2184,12 @@ export async function seedAdminKv(kv, now = Date.now()) {
   }
 }
 
-// ---------- внешний мир ----------
+// ---------- outside world ----------
 
 /**
- * Ответы вместо внешних адресов, в которые ходят команды «Версий»: живой /version.json сайта и воркеров и последний коммит ветки на
- * GitHub. Один и тот же выдуманный коммит — проекты «в порядке»; у второго репозитория коммит новее — строка «отстаёт».
- * Возвращает объект для JSON-ответа или null (адрес не из списка).
+ * Answers in place of the external addresses the «Версии» commands go to: the live /version.json of the site and workers
+ * and the last commit of a branch on GitHub. The same made-up commit — projects are "fine"; the second repository has a
+ * newer commit — a "behind" line. Returns an object for a JSON answer, or null (address not on the list).
  */
 export function externalFixture(url, now = Date.now()) {
   const commit = hex(rng(1), 40);

@@ -1,54 +1,54 @@
 {
   "(root)": {
-    "comments": 10,
+    "comments": 1,
     "code": 0
   },
   "functions": {
-    "comments": 1593,
+    "comments": 61,
     "code": 71
   },
   "public": {
-    "comments": 260,
+    "comments": 6,
     "code": 9
   },
   "scripts": {
-    "comments": 586,
+    "comments": 44,
     "code": 694
   },
   "shared": {
-    "comments": 651,
+    "comments": 68,
     "code": 196
   },
   "src/components": {
-    "comments": 147,
+    "comments": 6,
     "code": 1
   },
   "src/layouts": {
-    "comments": 14,
+    "comments": 2,
     "code": 0
   },
   "src/lib": {
-    "comments": 527,
+    "comments": 84,
     "code": 85
   },
   "src/mcp-apps": {
-    "comments": 27,
+    "comments": 0,
     "code": 40
   },
   "src/pages": {
-    "comments": 223,
+    "comments": 10,
     "code": 23
   },
   "tests": {
-    "comments": 1062,
+    "comments": 46,
     "code": 7746
   },
   "workers/go": {
-    "comments": 1451,
+    "comments": 43,
     "code": 98
   },
   "workers/social": {
-    "comments": 443,
+    "comments": 13,
     "code": 6
   }
 }

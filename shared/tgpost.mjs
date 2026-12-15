@@ -1,23 +1,23 @@
-// Готовый пост канала о ролике (задача №421, слова Тёмы #1911: «давайте мы ему просто будем давать готовый пост и он
-// просто выполняет»). Пост собирает сайт из текста автора (с 10.12.2026 — ровно он, без добавленной строки ссылок: роль ставит свои «[подпись](адрес)»); юзербот minion2 публикует присланный текст как есть. Чистые функции: ими
-// пользуется воркер go (workers/go/src/tgposts.mjs) и тесты.
+// A ready channel post about a video: the site builds the post and the userbot just publishes it. The site builds the post
+// from the author's text (exactly that text, no added link line: the role puts its own "[label](url)" links); the minion2
+// userbot publishes the text it receives as is. Pure functions used by the go worker (workers/go/src/tgposts.mjs) and tests.
 //
-// Вид поста — по образцу, на который равняется канал (решение Тёмы 08.12.2026: «мы все делаем в стиле алины букстар, мой
-// прежний стиль канала не сохраняем»): заголовок, под ним одна строка ссылок словами, ниже тело текста автора. Прежнего
-// оформления в посте больше нет: строки «@da_eto_tyoma», фраз-анонсов по кругу, эмодзи сайта вокруг заголовка и названия, строки
-// с названием ролика, сетки «Посмотреть» в две колонки и строки «сотрудничество». Текст пишет роль (post_text, shared/tgtext.mjs);
-// пока она его не написала, заголовком стоит название ролика.
+// The post follows the model the channel takes after: a heading, below it one line of links as words, then the body of the
+// author's text. The old layout is gone from posts: no «@da_eto_tyoma» line, rotating announcement phrases, site emoji around
+// the heading and title, a line with the video title, a two-column «Посмотреть» grid or a «сотрудничество» line. The role
+// writes the text (post_text, shared/tgtext.mjs); until it does, the video title stands as the heading.
 //
-// Разметка текста — два тега, которые юзербот превращает в форматирование Telegram:
-//   <tg-emoji emoji-id="…">глиф</tg-emoji> — премиум-эмодзи (глиф видят клиенты без премиума);
-//   <a href="…">подпись</a> — скрытая ссылка, в канале она подчёркнута.
-// Остальной текст — как есть, только & < > записаны как &amp; &lt; &gt;.
+// Text markup is two tags that the userbot turns into Telegram formatting:
+//   <tg-emoji emoji-id="…">glyph</tg-emoji> — a premium emoji (clients without premium see the glyph);
+//   <a href="…">label</a> — a hidden link, underlined in the channel.
+// The rest of the text is as is, only & < > written as &amp; &lt; &gt;.
 
 import { renderAuthorLine, splitAuthorText } from "./tgtext.mjs";
 
-/** Оформление поста: networks — сети в порядке строки ссылок; names — как сеть названа в ссылке; watch_one — подпись ссылки, когда
- *  сеть одна; watch_many и separator — начало строки и разделитель, когда сетей несколько. author — начало первой строки в постах,
- *  вышедших до 08.12.2026: по нему правка вышедшего поста (workers/go/src/tgedits.mjs) узнаёт прежний вид. */
+/** Post layout: networks — networks in link-line order; names — how a network is named in the link; watch_one — the link label
+ *  when there is one network; watch_many and separator — the line start and separator when there are several. author — the
+ *  start of the first line in posts in the old layout: by it, editing a published post (workers/go/src/tgedits.mjs)
+ *  recognizes that layout. */
 export const STYLE = {
   networks: ["tiktok", "youtube", "instagram", "pinterest"],
   names: {
@@ -35,14 +35,14 @@ export const STYLE = {
 const escText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const link = (label, url) => `<a href="${escText(url).replace(/"/g, "&quot;")}">${escText(label)}</a>`;
 
-/** Случайных выборов в посте больше нет (фразы-анонсы и эмодзи сайта убраны вместе с прежним оформлением): у нового поста текста
- *  автора нет, заголовком встаёт название ролика. Функция осталась, чтобы строка в базе по-прежнему хранила picks — туда
- *  ложится текст автора (announce) и основание (basis). */
+/** A post has no random picks any more (announcement phrases and site emoji left with the old layout): a new post has no
+ *  author text, the video title becomes the heading. The function stays so the database row still stores picks — the
+ *  author's text (announce) and the basis (basis) go there. */
 export function drawPicks() {
   return { announce: "" };
 }
 
-/** Строка ссылок: одна сеть — «Смотреть видео» ссылкой; несколько — «Смотреть:» и названия сетей ссылками через разделитель. */
+/** The link line: one network — «Смотреть видео» as a link; several — «Смотреть:» and network names as links with a separator. */
 function watchLine(links, style) {
   const nets = style.networks.filter((net) => links?.[net]);
   if (!nets.length) return "";
@@ -50,18 +50,19 @@ function watchLine(links, style) {
   return `${escText(style.watch_many)} ${nets.map((net) => link(style.names[net], links[net])).join(escText(style.separator))}`;
 }
 
-/** Текст поста с разметкой. Есть текст автора — пост ровно он (заголовок, тело, свои ссылки «[подпись](адрес)»); нет — заготовка из
- *  названия ролика и строки ссылок сайта.
- *  post — элемент фида /posts.json ({ title, links }), picks — { announce } из базы. Одни и те же данные дают один и тот же текст. */
+/** Post text with markup. With author text the post is exactly that (heading, body, its own "[label](url)" links); without it —
+ *  a stub of the video title and the site's link line.
+ *  post — an item of the /posts.json feed ({ title, links }), picks — { announce } from the database. The same data always
+ *  gives the same text. */
 export function composePost(post, picks, style = STYLE) {
   const { head, body } = splitAuthorText(picks?.announce);
-  // текст автора есть — пост ровно он, сайт ничего не добавляет (решение Тёмы 10.12.2026): ссылки роль ставит сама, «[подпись](адрес)»
+  // author text exists — the post is exactly it, the site adds nothing: the role puts links itself, "[label](url)"
   if (head) return renderAuthorLine(String(picks.announce).trim());
-  // текста ещё нет — заготовка: название ролика и строка ссылок, чтобы неписаный пост не вышел без ссылок
+  // no text yet — a stub: the video title and the link line, so an unwritten post does not go out without links
   return [escText(post.title), watchLine(post.links, style)].filter(Boolean).join("\n\n");
 }
 
-/** Текст без разметки — как его прочтёт человек в канале (для показа согласующему). */
+/** Text without markup — as a person reads it in the channel (shown to the approver). */
 export function plainOf(markup) {
   return String(markup ?? "")
     .replace(/<\/?(?:tg-emoji|a)\b[^>]*>/g, "")
@@ -71,7 +72,7 @@ export function plainOf(markup) {
     .replace(/&amp;/g, "&");
 }
 
-/** Короткая отметка текста (FNV-1a, 8 знаков): «да» даётся на ровно тот текст, который согласующий прочитал. */
+/** A short text stamp (FNV-1a, 8 characters): a "yes" applies to exactly the text the approver read. */
 export function revOf(text) {
   let h = 0x811c9dc5;
   for (const ch of String(text ?? "")) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;

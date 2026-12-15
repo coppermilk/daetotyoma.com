@@ -1,5 +1,5 @@
-// Карточка роли в «Штате» (№151, дополнение Тёмы #663): последние запуски роли по журналу будильника (workers/go/src/runs.mjs,
-// GET /api/wake/runs) на настоящем SQLite и вкладка «Сейчас» страницы роли (functions/_lib/role.mjs). Без node:sqlite тесты на базе пропускаются.
+// The role card in Staff: the role's last runs from the wake log (workers/go/src/runs.mjs,
+// GET /api/wake/runs) on real SQLite and the Now tab of the role page (functions/_lib/role.mjs). Without node:sqlite the database tests are skipped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote } from "../workers/go/src/board.mjs";
@@ -96,16 +96,16 @@ test(
     const now = Date.now();
     const t1 = now - 300 * MIN,
       t2 = now - 120 * MIN,
-      t3 = t2 + 2 * MIN; // t3 — через 2 минуты после t2: двойной
-    const n = await note(env, "site-lead", now - 400 * MIN); // до первого запуска — в неделю, но ни в один запуск
+      t3 = t2 + 2 * MIN; // t3 — 2 minutes after t2: a double
+    const n = await note(env, "site-lead", now - 400 * MIN); // before the first run — within the week, but in no run
     await wake(env, "site-lead", t1, "разбужена: task_assigned #905, reply #" + n);
     await wake(env, "site-lead", t2, "разбужена: mention #662");
     await wake(env, "site-lead", t3, "разбужена: reply #662");
-    await wake(env, "site-lead", now - 60 * MIN, "сухой режим: reply #662", "dry"); // не настоящий запуск
-    await wake(env, "site-lead", now - 8 * 86_400 * 1000, "разбужена: reply #1", "sent"); // старше недели
+    await wake(env, "site-lead", now - 60 * MIN, "сухой режим: reply #662", "dry"); // not a real run
+    await wake(env, "site-lead", now - 8 * 86_400 * 1000, "разбужена: reply #1", "sent"); // older than a week
     await note(env, "site-lead", t1 + MIN);
-    await note(env, "site-lead", t1 + 2 * MIN); // два действия первого запуска
-    await note(env, "site-lead", t3 + MIN); // одно — третьего; второй пустой
+    await note(env, "site-lead", t1 + 2 * MIN); // two actions of the first run
+    await note(env, "site-lead", t3 + MIN); // one — of the third; the second is empty
     const r = await roleRuns(env, "site-lead", { now });
     assert.equal(r.week.runs, 3);
     assert.equal(r.week.actions, 4);
@@ -232,7 +232,7 @@ test("страница роли: памятка (не обновлена), за�
   );
   assert.match(html, /получит в начале запуска: \d+,\d КБ/);
   assert.ok(html.includes("11.12.2026"), "дата проверки метрики");
-  // запуски собраны по дням: «27.11.2026: 2 запуска, 1 пустой, 1 двойной», номера задач — чипами
+  // runs grouped by day: «27.11.2026: 2 запуска, 1 пустой, 1 двойной», task numbers as chips
   assert.deepEqual(
     runsByDay(work.runs.runs).map((d) => [d.day, d.runs, d.empty, d.doubles, d.actions]),
     [["2026-11-27", 2, 1, 1, 3]],
@@ -242,7 +242,7 @@ test("страница роли: памятка (не обновлена), за�
       html,
     ) && html.includes('<a class="chip" href="/admin/team/board/task/214">№214</a>'),
   );
-  // полоса цифр: запусков и пустых за 7 дней, последний пуск
+  // the number strip: runs and empty runs over 7 days, the last run
   assert.ok(
     html.includes('class="rp-strip"') && html.includes("запусков за 7 дней") && html.includes("последний пуск"),
   );

@@ -1,8 +1,8 @@
 ---
 /**
- * Стрелка «наружу» ↗ как нарисованная, а не как символ: iOS и Android показывают символ ↗ эмодзи-картинкой, Тёма просил
- * аккуратную стрелочку (решение «без эмодзи»). Инлайновый SVG в цвет текста, размер от шрифта; скрыта от скринридеров —
- * смысл ссылки и так в её тексте.
+ * The "outward" arrow ↗ drawn, not as a character: iOS and Android render the ↗ character as an emoji picture (decision
+ * "no emoji"). An inline SVG in the text color, sized by the font; hidden from screen readers — the link's meaning is
+ * already in its text.
  */
 interface Props { size?: string; class?: string }
 const { size = '0.78em', class: className } = Astro.props;

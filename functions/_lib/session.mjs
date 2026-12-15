@@ -1,7 +1,7 @@
-// Сессия входа в админку через Google (задача №332): подписанная cookie вместо пароля на каждый запрос.
-// Значение — «v1.<данные>.<подпись>»: данные — JSON { sub, email, exp } в base64url, подпись — HMAC-SHA256 секретом ADMIN_SESSION_KEY.
-// Подпись сверяет crypto.subtle.verify (сравнение за постоянное время). Сессия живёт не дольше SESSION_SECONDS и гаснет сразу,
-// если адрес убрали из ADMIN_GOOGLE_EMAILS: список читается на каждом запросе. Модуль без зависимостей от html.mjs — его зовёт authorized().
+// The Google sign-in session for the admin: a signed cookie instead of a password on every request.
+// The value is «v1.<data>.<signature>»: data — JSON { sub, email, exp } in base64url, signature — HMAC-SHA256 with the ADMIN_SESSION_KEY secret.
+// The signature is checked by crypto.subtle.verify (constant-time comparison). A session lives at most SESSION_SECONDS and ends at
+// once if the address was removed from ADMIN_GOOGLE_EMAILS: the list is read on every request. No dependency on html.mjs — authorized() calls it.
 import { b64url } from "../../shared/oauth.mjs";
 
 export const SESSION_COOKIE = "__Host-admin";
@@ -15,19 +15,19 @@ export const decodeJson = (s) => JSON.parse(new TextDecoder().decode(unb64url(s)
 const hmacKey = (secret) =>
   crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-/** Подписанное значение для cookie: данные и их HMAC. */
+/** A signed cookie value: the data and their HMAC. */
 export async function sign(secret, data) {
   const body = `v1.${encodeJson(data)}`;
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), enc.encode(body)));
   return `${body}.${b64url(mac)}`;
 }
-/** Данные подписанного значения; подпись не сошлась или значение битое — undefined. */
+/** The data of a signed value; the signature does not match or the value is broken — undefined. */
 export async function unsign(secret, value) {
   const m = /^(v1\.[A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(value || ""));
   if (!secret || !m) return undefined;
   try {
     const mac = unb64url(m[2]);
-    // Только каноническая запись: у последнего знака base64url младшие биты — заполнение, без проверки у подписи было бы несколько видов.
+    // Canonical encoding only: the low bits of the last base64url character are padding; without the check a signature would have several forms.
     if (b64url(mac) !== m[2]) return undefined;
     const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), mac, enc.encode(m[1]));
     return ok ? decodeJson(m[1].slice(3)) : undefined;
@@ -36,7 +36,7 @@ export async function unsign(secret, value) {
   }
 }
 
-/** Адреса, которых пускают: ADMIN_GOOGLE_EMAILS через запятую или пробел, точные, в нижнем регистре; маски «*@домен» не действуют. */
+/** Allowed addresses: ADMIN_GOOGLE_EMAILS separated by commas or spaces, exact, lower case; «*@domain» masks do not work. */
 export function allowedEmails(env) {
   return String(env.ADMIN_GOOGLE_EMAILS || "")
     .split(/[\s,;]+/)
@@ -44,7 +44,7 @@ export function allowedEmails(env) {
     .filter((x) => /^[^@\s*]+@[^@\s*]+$/.test(x));
 }
 
-/** Вход через Google настроен: клиент, ключ сессии и хоть один адрес в списке. */
+/** Google sign-in is configured: a client, a session key and at least one address in the list. */
 export const googleReady = (env) =>
   !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.ADMIN_SESSION_KEY && allowedEmails(env).length);
 
@@ -55,11 +55,11 @@ export function cookieValue(request, name) {
   }
   return "";
 }
-/** Cookie с префиксом __Host-: только https, только этот хост, путь /, недоступна скриптам. */
+/** A cookie with the __Host- prefix: https only, this host only, path /, not available to scripts. */
 export const setCookie = (name, value, maxAge) =>
   `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
-/** Кто вошёл через Google: { sub, email, exp } или undefined (нет cookie, подделка, срок вышел, адрес убрали из списка). */
+/** Who signed in through Google: { sub, email, exp } or undefined (no cookie, forged, expired, address removed from the list). */
 export async function readSession(env, request, now = Date.now()) {
   const data = await unsign(env.ADMIN_SESSION_KEY, cookieValue(request, SESSION_COOKIE));
   if (!data || typeof data.exp !== "number" || typeof data.email !== "string") return undefined;

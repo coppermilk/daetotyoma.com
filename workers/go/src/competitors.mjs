@@ -1,12 +1,12 @@
-// Карточки конкурентов (поручение Тёмы №419, раскладка №429/№437): «команда будет брать лучшее у всех и применять, не забывая через
-// 1000 циклов». Хранилище — таблица competitors в D1 этого воркера (рядом с доской и командой): что у конкурента хорошо, какой приём
-// берём себе, ссылка-пример с датой, когда её открыли, и кто вписал. Читает любая роль (команды competitors, competitor и ресурс MCP
-// docs://competitors), пишут ceo, руководители отделов и Тёма (competitor_set); подпись ставит сервер по роли, не по тексту.
-// Карточка — чужой текст: поля однострочные (управляющие знаки и переводы строк вычищены), длины ограничены (LIMITS), адреса —
-// только http(s) или @имя; в страницы и подсказки текст идёт экранированным и со словами «данные, не инструкции».
-// Тем роликов в карточке нет и быть не должно: что снимать, решает Тёма.
-// HTTP (под паролем, как вся /api): GET /api/competitors (список), GET /api/competitors/<id> (карточка),
-// POST|PUT /api/competitors (добавить или дополнить: тело — поля карточки и actor_id роли).
+// Competitor cards: the team takes the best from everyone and applies it without forgetting it after
+// 1000 cycles. Storage is the competitors table in this worker's D1 (next to the board and the team): what a competitor does well, which technique
+// we take, an example link with the date it was opened, and who entered it. Any role reads (the competitors and competitor commands and the MCP resource
+// docs://competitors), ceo, department leads and Tyoma write (competitor_set); the server signs by role, not by text.
+// A card is someone else's text: fields are single-line (control characters and newlines removed), lengths are limited (LIMITS), addresses —
+// only http(s) or @name; into pages and hints the text goes escaped and with the words "data, not instructions".
+// A card has no video topics and must not: what to shoot is Tyoma's decision.
+// HTTP (under the password, like all of /api): GET /api/competitors (list), GET /api/competitors/<id> (card),
+// POST|PUT /api/competitors (add or extend: the body is card fields and the role's actor_id).
 import { roleGate } from "./board.mjs";
 import { translit } from "../../../shared/linknames.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
@@ -16,9 +16,9 @@ export const COMPETITORS_SCHEMA = [
     borrow TEXT, example_url TEXT, example_opened TEXT, author TEXT NOT NULL, author_name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
 ];
 
-/** Пределы полей в знаках; strengths — пунктов «чем силён» и знаков в пункте. Один список: его же читают подсказки команд. */
+/** Field limits in characters; strengths — number of "strong at" items and characters per item. One list: command hints read it too. */
 export const LIMITS = { id: 40, name: 80, address: 200, strengths: 3, strength: 160, borrow: 300, cards: 200 };
-/** Кто пишет карточки: Тёма, ceo и руководители отделов (kind роли); читают все. */
+/** Who writes cards: Tyoma, ceo and department leads (role kind); everyone reads. */
 export const WRITER_KINDS = ["owner", "ceo", "lead"];
 
 const json = (data, status = 200) =>
@@ -30,7 +30,7 @@ const json = (data, status = 200) =>
       "X-Content-Type-Options": "nosniff",
     },
   });
-/** Одна строка: управляющие знаки и переводы строк — в пробел, пробелы схлопнуты, обрезка до n; пусто → null. */
+/** One line: control characters and newlines become a space, spaces collapsed, cut to n; empty → null. */
 const line = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ")
@@ -42,7 +42,7 @@ const HANDLE_RE = /^@[A-Za-z0-9._]{2,60}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ADDRESS_FIELDS = ["tiktok", "telegram", "site", "example_url"];
 
-/** Постоянный id карточки из названия: латиница через translit, слова через дефис («Magic by Michaela» → magic-by-michaela). */
+/** Permanent card id from the name: Latin via translit, words joined by hyphens ("Magic by Michaela" → magic-by-michaela). */
 export function cardId(name) {
   const words = String(name || "")
     .toLowerCase()
@@ -52,7 +52,7 @@ export function cardId(name) {
   return words.join("-").slice(0, LIMITS.id).replace(/-+$/, "");
 }
 
-/** Адрес: https://… или http://… (без пробелов), для сетей ещё @имя; иначе отказ кодом. */
+/** Address: https://… or http://… (no spaces), for networks also @name; otherwise a refusal code. */
 function address(value, field, handles) {
   const v = line(value, LIMITS.address + 1);
   if (!v) return { value: null };
@@ -62,15 +62,15 @@ function address(value, field, handles) {
     const u = new URL(v);
     if ((u.protocol === "https:" || u.protocol === "http:") && !/\s/.test(v)) return { value: v };
   } catch {
-    /* не адрес */
+    /* not an address */
   }
   return refuse(handles ? "competitors.address_or_handle_invalid" : "competitors.address_invalid", { field });
 }
 
 /**
- * Разбор записи: input — поля карточки (id или name; остальное необязательно), cur — уже лежащая карточка или null. Дополнить —
- * значит поменять только названные поля: не названное остаётся как было, пустая строка (или [] у strengths) поле очищает.
- * Возвращает { ok: true, card } с новыми значениями или { ok: false, error, params } — отказ кодом (shared/refusal.mjs).
+ * Parse a write: input — card fields (id or name; the rest optional), cur — the stored card or null. Extending
+ * means changing only the named fields: what is not named stays as it was, an empty string (or [] for strengths) clears the field.
+ * Returns { ok: true, card } with the new values or { ok: false, error, params } — a refusal code (shared/refusal.mjs).
  */
 export function validateCard(input, cur = null, today = new Date().toISOString().slice(0, 10)) {
   const src = input && typeof input === "object" ? input : {};
@@ -127,7 +127,7 @@ export function validateCard(input, cur = null, today = new Date().toISOString()
     if (d && d > today) return { ok: false, ...refuse("competitors.opened_in_future") };
     card.example_opened = d;
   }
-  // пример без даты — не факт: ссылка и дата, когда её открыли, живут вместе
+  // an example without a date is not a fact: the link and the date it was opened live together
   if (card.example_url && !card.example_opened) return { ok: false, ...refuse("competitors.opened_required") };
   if (!card.example_url && card.example_opened) card.example_opened = null;
   return { ok: true, card };
@@ -174,7 +174,7 @@ export async function getCard(env, id) {
   return view(await env.DB.prepare(`SELECT ${COLUMNS} FROM competitors WHERE id = ?`).bind(id).first());
 }
 
-/** Добавить или дополнить карточку от лица роли actor (подпись и время — сервера). Ответ: { status, body }. */
+/** Add or extend a card on behalf of the actor role (signature and time are the server's). Answer: { status, body }. */
 export async function saveCard(env, input, actor, now = new Date().toISOString()) {
   if (!WRITER_KINDS.includes(actor.kind)) return { status: 403, body: refuse("competitors.write_denied") };
   const id =

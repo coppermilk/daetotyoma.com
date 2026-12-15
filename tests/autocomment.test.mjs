@@ -1,5 +1,5 @@
-// Автокомментарий канала под новым роликом (#110/#111): ротация банка, один комментарий на ролик, выключено по умолчанию.
-// Чистые функции из workers/social/src/autocomment.mjs и банк data/comment-bank.json. Запуск: npm test.
+// The channel's autocomment under a new video: bank rotation, one comment per video, off by default.
+// Pure functions from workers/social/src/autocomment.mjs and the bank data/comment-bank.json. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -197,7 +197,7 @@ test("журнал: пробный режим и ошибка — понятна
     e.note,
     /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «объясни тёме 🤔 что тут вообще произошло\? — лучшее объяснение закреплю» \(вопрос 1\)/,
   );
-  // строку журнала воркер пишет сам: причина в ней — фразой, а не кодом
+  // the worker writes the log row itself: the reason in it is a phrase, not a code
   assert.match(
     e.note,
     / · нет права https:\/\/www\.googleapis\.com\/auth\/youtube\.force-ssl: вход заново \/login\/youtube\?comments=1$/,

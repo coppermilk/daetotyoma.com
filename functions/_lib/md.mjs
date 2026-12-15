@@ -1,18 +1,19 @@
-// Markdown заметок доски → HTML для страниц админки. Заметки — чужой текст, поэтому порядок жёсткий: сначала esc() всего текста, потом
-// разбор (public/admin/md.js — тот же, что в окне задачи). После esc() в тексте нет ни «<», ни «>», ни кавычки: какие бы строки ни вернул
-// разбор, теги здесь появляются только из шаблонов ниже, а сырой HTML заметки остаётся видимым текстом. Адрес ссылки разбор пропускает
-// только http(s) с хостом и без кавычек; «javascript:» и прочие схемы — текст. JSON, txt, md, atom и ответы команд этим не затронуты.
+// Board note Markdown → HTML for admin pages. Notes are foreign text, so the order is strict: first esc() of the whole text, then
+// parsing (public/admin/md.js — the same as in the task window). After esc() the text has no «<», «>» or quote: whatever strings the
+// parser returns, tags appear here only from the templates below, and raw HTML of a note stays visible text. The parser lets a link
+// address through only if it is http(s) with a host and without quotes; «javascript:» and other schemes are text. JSON, txt, md,
+// atom and command answers are not affected.
 import "../../public/admin/md.js";
 import { esc } from "./html.mjs";
 
 const { parse } = globalThis.tyomaMd;
 
-/** Подписи полей задачи в начале строки («ЧТО:», «ГОТОВО, КОГДА:») — жирным, как раньше; текст не меняется. */
+/** Task field labels at the start of a line («ЧТО:», «ГОТОВО, КОГДА:») — bold, as before; the text does not change. */
 const FIELD = /(^|<br>)([А-ЯЁA-Z][А-ЯЁA-Z0-9 ,/-]{1,28}:)(?=\s|<br>|$)/g;
 
 /**
- * text — сырой текст заметки. leaf(escaped) — что сделать с листом обычного текста (автоссылки №N, #N, @роль и адреса: linkify доски);
- * ext(href) — атрибуты ссылки [текст](адрес) по её адресу. cls — класс абзаца («note-text» в треде).
+ * text — the raw note text. leaf(escaped) — what to do with a plain text leaf (autolinks №N, #N, @role and addresses: the board's
+ * linkify); ext(href) — attributes of a [text](address) link by its address. cls — the paragraph class («note-text» in a thread).
  * @param {string} text
  * @param {{ leaf?: (escaped: string) => string, ext?: (href: string) => string, cls?: string }} [opts]
  */

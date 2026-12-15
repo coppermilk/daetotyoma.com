@@ -1,20 +1,24 @@
 #!/usr/bin/env node
-// Хук Stop Claude Code (.claude/settings.json): после каждого хода шлёт сайту счётчики токенов сессии — модель, ходы, токены входа,
-// выхода и кэша, размер контекста. Текст переписки не уходит. Сессия идёт по подписке, поэтому токены — не деньги, а способ увидеть,
-// какая роль, модель и длина сессии тратят лимит (docs/ANALYTICS.md, «Токены сессий»).
-// Кто прислал — сайт узнаёт по токену: в окружении рутины роли секрет daetotyoma.com (Bearer, токен роли) подставляет прокси, а в
-// скрипте стоит заглушка «dummy» (как в ~/.claude.json, docs/MCP.md). Без секрета сайт ответит 401 — хук молча ничего не делает.
-// Тот же скрипт стоит на событии StopFailure (ход оборвала ошибка API — Stop тогда не срабатывает): счётчики уходят так же, а при
-// error = rate_limit сайту идёт ещё и сигнал session_fail со строкой ошибки — по нему сервер сам ставит стоп запусков до сброса
-// лимита (workers/go/src/limit.mjs). Процента до лимита у хука нет: Claude Code отдаёт его только строке состояния в терминале.
-// Правила хука: ничего не писать в stdout (его вывод попал бы в контекст модели), не падать и не задерживать сессию дольше таймаута.
+// Claude Code Stop hook (.claude/settings.json): after each turn sends the site the session's token counters — model,
+// turns, input, output and cache tokens, context size. The conversation text is not sent. The session runs on a
+// subscription, so tokens are not money but a way to see which role, model and session length spend the limit
+// (docs/ANALYTICS.md, «Токены сессий»).
+// The site knows the sender by the token: in a role routine's environment the proxy injects the daetotyoma.com secret
+// (Bearer, the role token), and the script holds the placeholder "dummy" (as in ~/.claude.json, docs/MCP.md). Without
+// the secret the site answers 401 — the hook silently does nothing.
+// The same script is on the StopFailure event (an API error broke the turn — Stop does not fire then): the counters are
+// sent the same way, and with error = rate_limit the site also gets a session_fail signal with the error line — on it
+// the server itself stops runs until the limit resets (workers/go/src/limit.mjs). The hook has no percent-to-limit:
+// Claude Code gives it only to the terminal status line.
+// Hook rules: write nothing to stdout (its output would get into the model's context), do not fail and do not hold the
+// session longer than the timeout.
 import { readFileSync } from "node:fs";
 import { SITE_URL } from "../shared/site.mjs";
 import { summarizeTranscript } from "../shared/tokens.mjs";
 
 const TIMEOUT_MS = 5000;
 
-/** stdin хука { session_id, transcript_path, … } → тело вызова tokens_report или null. */
+/** Hook stdin { session_id, transcript_path, … } → body of a tokens_report call, or null. */
 export function reportFor(input, readText = (p) => readFileSync(p, "utf8")) {
   const path = input && typeof input.transcript_path === "string" ? input.transcript_path : "";
   if (!path) return null;
@@ -23,7 +27,7 @@ export function reportFor(input, readText = (p) => readFileSync(p, "utf8")) {
   return { ...s, session_id: s.session_id || String(input.session_id || "") };
 }
 
-/** stdin хука StopFailure { error, last_assistant_message, … } → тело вызова session_fail или null (не тот хук, не та ошибка). */
+/** StopFailure hook stdin { error, last_assistant_message, … } → body of a session_fail call, or null (wrong hook or error). */
 export function failFor(input) {
   if (!input || input.hook_event_name !== "StopFailure" || input.error !== "rate_limit") return null;
   return {
@@ -32,7 +36,7 @@ export function failFor(input) {
   };
 }
 
-/** JSON-RPC вызов инструмента MCP без initialize: сервер без состояния (docs/MCP.md, «Проверка без клиента»). */
+/** JSON-RPC call of an MCP tool without initialize: the server is stateless (docs/MCP.md, «Проверка без клиента»). */
 export const rpcBody = (args, name = "tokens_report") => ({
   jsonrpc: "2.0",
   id: 1,
@@ -62,7 +66,7 @@ async function main() {
     report = reportFor(input);
   } catch {
     report = null;
-  } // транскрипт не прочитался — сигнал о сбое всё равно уходит
+  } // the transcript did not read — the failure signal is sent anyway
   await Promise.allSettled(
     [fail && send(rpcBody(fail, "session_fail")), report && send(rpcBody(report))].filter(Boolean),
   );

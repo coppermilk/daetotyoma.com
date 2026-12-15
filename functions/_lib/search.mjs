@@ -1,7 +1,7 @@
-// Поиск по админке (/admin/search/?q=…): поле в шапке каждой страницы (⌘K), без скриптов — обычная форма. Ищет страницы
-// (и по прежним названиям: «Обзор», «Фиды», «Табель» — чтобы привычное находилось), задачу по номеру, доску (слова, #номер, @роль),
-// скетчи по названию, короткие ссылки по имени, заметке и адресу, роли. Данные — команды реестра board, links, team и снимок
-// сборки /admin/videos.json; каждый блок получает своё сам: сбой одного не роняет страницу.
+// Admin search (/admin/search/?q=…): the field in every page header (⌘K), without scripts — a plain form. Searches pages (also by
+// former names: «Overview», «Feeds», «Timesheet» — so the familiar ones are found), a task by number, the board (words, #number, @role),
+// sketches by title, short links by name, note and address, roles. Data — the registry commands board, links, team and the build
+// snapshot /admin/videos.json; each block fetches its own: a failure of one does not bring down the page.
 import { esc, fmtN, page } from "./html.mjs";
 import { PAGES, SECTIONS, href, viewHref, roleHref, taskPage } from "./nav.mjs";
 import { sketchId } from "../../shared/sketch.mjs";
@@ -17,7 +17,7 @@ const fold = (s) =>
     .replace(/ё/g, "е")
     .trim();
 const LIMIT = 8;
-/** Страницы админки по названию, прежнему названию или разделу. */
+/** Admin pages by name, former name or section. */
 export function findPages(q) {
   const f = fold(q);
   if (!f) return [];
@@ -26,7 +26,7 @@ export function findPages(q) {
     return { ...p, sectionName: section.name, was: (p.was || []).filter((w) => fold(w).includes(f)) };
   }).filter((p) => fold(p.name).includes(f) || p.was.length || fold(p.sectionName) === f);
 }
-/** Номер задачи из запроса: «390», «№390», «#390», «задача 390». */
+/** A task number from the query: «390», «№390», «#390», «задача 390». */
 export const taskNumber = (q) => {
   const m = String(q || "")
     .trim()
@@ -147,7 +147,7 @@ export function searchBody({
         ),
       );
   }
-  // документы — по указателю сборки (разделы всех документов текстом), команды — по реестру: имя, название, описание
+  // documents — by the build index (sections of all documents as text), commands — by the registry: name, title, description
   if (docs) {
     if (!docs.ok) out.push(block(t("search.docs"), null, failed(t("search.docs"), docs.error)));
     else if (docs.rows.length)
@@ -177,8 +177,8 @@ export function searchBody({
   return `${head}${form}${out.join("") || empty(t("search.nothing", { q }), t("search.nothingHint"))}`;
 }
 
-/** Страница поиска: команды запускаются параллельно, каждая — со своим исходом. */
-/** Разделы документов, где встретился запрос: [{ href, doc, section, snippet }] — по указателю сборки /admin/docs-index.json. */
+/** The search page: commands run in parallel, each with its own outcome. */
+/** Document sections where the query occurs: [{ href, doc, section, snippet }] — by the build index /admin/docs-index.json. */
 export function findDocs(index, q) {
   const f = fold(q);
   if (f.length < 3) return [];
@@ -201,7 +201,7 @@ export function findDocs(index, q) {
     }
   return out.sort((a, b) => Number(b.title) - Number(a.title));
 }
-/** Команды реестра, у которых запрос есть в имени, названии или описании. */
+/** Registry commands with the query in the name, title or description. */
 export function findCommands(list, q) {
   const f = fold(q);
   if (f.length < 3) return [];

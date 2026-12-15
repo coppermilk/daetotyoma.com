@@ -1,16 +1,16 @@
-// Входящие с машин (просьба Тёмы 26.11.2026, №170): общий канал NAS → сайт. Раньше каждый новый вид данных с NAS (итог
-// редактора канала, каталог эмодзи) требовал новых строк в minion2.conf и закрепления нового коммита nas-update руками Тёмы.
-// Теперь контейнер кладёт <вид>.json в свою папку outbox, nas-update (root, ключ сайта у него) пересылает файл, когда меняется
-// его смысл, на PUT /admin/versions/<project>/<вид>, а здесь сообщение ложится по виду: последнее плюс короткая история.
-// Новый вид сообщения = строка в INBOX_KINDS (PR в этот репозиторий) и запись файла в контейнере (PR в minion2) — без правки
-// conf и nas-update. Неизвестный вид — 422 и строка в журнал воркера: отправитель видит отказ в своём логе, мы — в Workers Logs.
+// Inbox from machines: a shared NAS → site channel. Before, every new kind of data from the NAS (channel
+// editor result, emoji catalog) needed new lines in minion2.conf and pinning a new nas-update commit by hand.
+// Now the container puts <kind>.json into its outbox folder, nas-update (root, it holds the site key) forwards the file when its
+// meaning changes to PUT /admin/versions/<project>/<kind>, and here the message is filed by kind: the latest plus a short history.
+// A new message kind = a line in INBOX_KINDS (a PR to this repository) and writing the file in the container (a PR to minion2) — without editing
+// conf and nas-update. An unknown kind — 422 and a line in the worker log: the sender sees the refusal in its log, we see it in Workers Logs.
 import { refuse } from "../../../shared/refusal.mjs";
 import { emit } from "./events.mjs";
 
-/** Разрешённые виды: о чём сообщение и сколько последних хранить. Имя вида — ^[a-z0-9-]{1,32}$, как файл <вид>.json в outbox.
- *  sender — чьим ключом вид пишется: machine (VERSIONS_KEY, NAS и Windows) по умолчанию или ifttt (IFTTT_KEY, апплеты IFTTT, №184);
- *  ключ одного отправителя на виды другого не действует (422). limit — свой предел тела; perHour — сколько сообщений вида в час
- *  (сверх — 429); clean — что из тела вообще попадает в базу (остальное отбрасывается до записи); refresh — пересборка по событию.
+/** Allowed kinds: what the message is about and how many latest to keep. The kind name is ^[a-z0-9-]{1,32}$, like the <kind>.json file in outbox.
+ *  sender — whose key writes the kind: machine (VERSIONS_KEY, NAS and Windows) by default or ifttt (IFTTT_KEY, IFTTT applets);
+ *  one sender's key does not work for another's kinds (422). limit — its own body limit; perHour — how many messages of the kind per hour
+ *  (above — 429); clean — what of the body gets into the database at all (the rest is dropped before the write); refresh — a rebuild on the event.
  *  about is coded words (the list GET /api/inbox answers with): the edge turns it into the line, the code alongside in about_code. */
 export const INBOX_KINDS = {
   "tgedit-report": {
@@ -32,7 +32,7 @@ export const INBOX_KINDS = {
     limit: 2000,
     perHour: 30,
     clean: videoNew,
-    // утёкший ключ не должен стать потоком деплоев: одна сеть — не чаще раза в 10 минут, все вместе — не больше 12 в сутки
+    // a leaked key must not become a stream of deploys: one network — at most once in 10 minutes, all together — at most 12 a day
     refresh: { everyMs: 10 * 60_000, perDay: 12 },
   },
   "tg-comments": {
@@ -59,7 +59,7 @@ export const INBOX_KINDS = {
 export const SENDERS = ["machine", "ifttt"];
 export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];
 
-/** Письмо: из поля from («Имя <a@b.com>» или a@b.com) остаётся только домен в нижнем регистре; адрес и всё остальное — нет. */
+/** A letter: of the from field ("Name <a@b.com>" or a@b.com) only the lowercase domain remains; the address and everything else do not. */
 function mailIn(body) {
   const domain = String(body.from ?? "")
     .match(/@([^\s<>@"'(),;]+)/)?.[1]
@@ -78,8 +78,8 @@ function videoNew(body) {
   return { body: { v: BODY_VERSION, network } };
 }
 
-/** Счёт комментариев: публичная страница t.me/s/ его не показывает, юзербот видит его у каждого поста (Telethon, replies).
- *  В базу — только discussion и posts { "<id поста>": целое ≥ 0 }; число постов — не больше TG_COMMENTS_POSTS. */
+/** Comment counts: the public t.me/s/ page does not show them, the userbot sees them for every post (Telethon, replies).
+ *  The database gets only discussion and posts { "<post id>": integer ≥ 0 }; the number of posts — at most TG_COMMENTS_POSTS. */
 export const TG_COMMENTS_POSTS = 100;
 function tgComments(body) {
   if (typeof body.discussion !== "boolean") return refuse("inbox.discussion_invalid");
@@ -97,8 +97,8 @@ function tgComments(body) {
   };
 }
 
-/** Тексты комментариев: чужой текст зрителей, поэтому в базу — только post (id поста), id (комментария), at, text (до 500 знаков, длиннее —
- *  обрезка с «…») и reply_to (id комментария или null). Автор (id, логин, имя), фото и любое другое поле отбрасываются до записи. */
+/** Comment texts: viewers' text, so the database gets only post (post id), id (comment id), at, text (up to 500 characters, longer ones —
+ *  cut with "…") and reply_to (comment id or null). The author (id, login, name), photo and any other field are dropped before the write. */
 export const TG_COMMENT_TEXTS_POSTS = 30,
   TG_COMMENT_TEXTS_MAX = 200,
   TG_COMMENT_TEXT_LIMIT = 500;
@@ -133,8 +133,8 @@ function tgCommentTexts(body) {
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
 }
 
-/** Черновики Тёмы из @draft_tg: в базу — только msg_id, at, text (до 4096 знаков, как у сообщения Telegram), media (есть ли фото или файл) и
- *  grouped_id (общий номер альбома или null). Сами файлы не передаются: фото публикует юзербот по msg_id, Telegram хранит его сам. */
+/** Tyoma's drafts from @draft_tg: the database gets only msg_id, at, text (up to 4096 characters, as a Telegram message), media (whether there is a photo or file) and
+ *  grouped_id (the shared album number or null). The files themselves are not sent: the userbot publishes a photo by msg_id, Telegram keeps it itself. */
 export const TG_DRAFTS_MAX = 30,
   TG_DRAFT_TEXT_LIMIT = 4096;
 function tgDrafts(body) {
@@ -156,9 +156,9 @@ function tgDrafts(body) {
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), messages: out } };
 }
 
-/** Черновики автопоста: id — «<первое сообщение ролика>-<номер черновика>» (новый черновик того же ролика — новый id, старое «да»
- *  к нему не подходит), title — название ролика, text — пост целиком, как его опубликует юзербот (без обрезки и чистки: согласуют
- *  ровно его), links — сеть → https-адрес, thumb — обложка; published — какие черновики вышли и какими постами. */
+/** Autopost drafts: id — "<first message of the video>-<draft number>" (a new draft of the same video is a new id, an old "yes"
+ *  does not fit it), title — the video title, text — the whole post as the userbot will publish it (no cutting or cleaning: exactly this is
+ *  approved), links — network → https address, thumb — cover; published — which drafts went out and as which posts. */
 export const DRAFTS_MAX = 10,
   PUBLISHED_MAX = 20,
   DRAFT_TEXT_LIMIT = 4096,
@@ -207,10 +207,10 @@ function postDrafts(body) {
   };
 }
 
-/** Новые черновики Тёмы (№645): сообщения нового файла tg-drafts, которых не было в прежнем, — по одному событию на сообщение или на альбом
- *  (grouped_id): альбом, чей любой кадр уже был в прежнем файле, не новый. Прежнего файла нет — новыми считаются все (старше суток их отсеет
- *  правило tg-draft-new). → полезные нагрузки события tg_draft_new { msg_id, at } (msg_id — первое сообщение группы; at — когда написано,
- *  а без времени в сообщении — received). */
+/** Tyoma's new drafts: messages of the new tg-drafts file that were not in the previous one — one event per message or per album
+ *  (grouped_id): an album any frame of which was already in the previous file is not new. No previous file — all count as new (the tg-draft-new
+ *  rule filters out those older than a day). → payloads of the tg_draft_new event { msg_id, at } (msg_id — the first message of the group; at — when written,
+ *  or received when the message has no time). */
 export function newDraftEvents(prev, next, received) {
   const seen = new Set((prev?.messages || []).map((m) => m.msg_id));
   const groups = new Map();
@@ -229,7 +229,7 @@ export function newDraftEvents(prev, next, received) {
 
 export const KIND_RE = /^[a-z0-9-]{1,32}$/;
 const PROJECT_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
-/** Предел тела в знаках JSON.stringify (единицы UTF-16) — столько же проверяет nas-update до отправки (report.py, OUTBOX_LIMIT). */
+/** Body limit in JSON.stringify characters (UTF-16 units) — nas-update checks the same before sending (report.py, OUTBOX_LIMIT). */
 export const BODY_LIMIT = 16000;
 export const BODY_VERSION = 1;
 
@@ -256,8 +256,8 @@ const isoOrNull = (v) => {
 };
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** Разбор входящего { host, sent_at, body } от отправителя sender: { ok: true, message } или { ok: false, status, error, params } —
- *  отказ кодом (shared/refusal.mjs; 422 — вид не разрешён или пишется ключом другого отправителя). */
+/** Parse an incoming { host, sent_at, body } from the sender: { ok: true, message } or { ok: false, status, error, params } —
+ *  a refusal as a code (shared/refusal.mjs; 422 — the kind is not allowed or is written with another sender's key). */
 export function validateMessage(input, project, kind, sender = "machine") {
   const p = String(project ?? "").toLowerCase();
   if (!PROJECT_RE.test(p)) return { ok: false, status: 400, ...refuse("inbox.project_invalid") };
@@ -309,9 +309,9 @@ const ago = (now, ms) => new Date(now - ms).toISOString();
 const HOUR = 3600_000,
   DAY = 24 * HOUR;
 
-/** Запись сообщения и обрезка истории вида до INBOX_KINDS[kind].history (по kind — индекс inbox_kind). Одним оператором, чтобы
- *  параллельные запросы не обошли пределы: perHour (сверх — null, вызывающий отвечает 429) и решение о пересборке refresh —
- *  в тело пишется refresh: true, если по этой сети за everyMs пересборки не было и за сутки их меньше perDay. */
+/** Write a message and trim the kind's history to INBOX_KINDS[kind].history (by kind — the inbox_kind index). One statement, so
+ *  parallel requests cannot get around the limits: perHour (above — null, the caller answers 429) and the refresh rebuild decision —
+ *  refresh: true is written into the body if there was no rebuild for this network within everyMs and fewer than perDay in a day. */
 export async function recordMessage(env, m, clientIp = null) {
   const now = Date.now(),
     received_at = new Date(now).toISOString();
@@ -368,7 +368,7 @@ export async function messageHistory(env, kind, limit) {
   ).results.map(row);
 }
 
-/** Все разрешённые виды с последним сообщением каждого (виды из кода, поэтому запросов столько, сколько видов, и каждый по индексу). */
+/** All allowed kinds with the latest message of each (kinds come from the code, so there are as many queries as kinds, each by index). */
 export async function latestMessages(env) {
   return Promise.all(
     Object.entries(INBOX_KINDS).map(async ([kind, k]) => ({
@@ -380,8 +380,8 @@ export async function latestMessages(env) {
   );
 }
 
-/** Маршруты /api/inbox*: GET /api/inbox — виды и последнее; GET /api/inbox/<вид>?limit= — история; PUT|POST /api/inbox/<project>/<вид> — запись.
- *  Доступ проверил вызывающий (api() воркера). */
+/** Routes /api/inbox*: GET /api/inbox — kinds and the latest; GET /api/inbox/<kind>?limit= — history; PUT|POST /api/inbox/<project>/<kind> — write.
+ *  Access was checked by the caller (the worker's api()). */
 export async function handleInbox(request, env, url, parts) {
   if (request.method === "GET") {
     if (parts.length === 2)
@@ -393,7 +393,7 @@ export async function handleInbox(request, env, url, parts) {
   }
   if (request.method !== "PUT" && request.method !== "POST") return json({ error: "method" }, 405);
   if (parts.length !== 4) return json(refuse("inbox.path_invalid"), 400);
-  // отправителя называет функция сайта по ключу, которым пришёл запрос (X-Inbox-Sender); сюда пускает только она (доступ api())
+  // the sender is named by the site function from the key the request came with (X-Inbox-Sender); only it is let in here (access api())
   const sender = SENDERS.includes(request.headers.get("x-inbox-sender"))
     ? request.headers.get("x-inbox-sender")
     : "machine";
@@ -407,7 +407,7 @@ export async function handleInbox(request, env, url, parts) {
   const message = await recordMessage(env, v.message, request.headers.get("cf-connecting-ip"));
   if (!message)
     return json(refuse("inbox.rate_limited", { kind: v.message.kind, max: INBOX_KINDS[v.message.kind].perHour }), 429);
-  // новый черновик Тёмы будит audience-head (правило tg-draft-new); сбой события входящие не роняет — файл уже записан
+  // a new Tyoma draft wakes audience-head (the tg-draft-new rule); an event failure does not break the inbox — the file is already written
   if (v.message.kind === "tg-drafts") {
     try {
       for (const payload of newDraftEvents(before, JSON.parse(v.message.body), message.received_at))

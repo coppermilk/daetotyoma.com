@@ -1,26 +1,30 @@
 #!/usr/bin/env node
 /**
- * Локальный предпросмотр админки с демо-данными: один процесс Node без Cloudflare, пароля и сети.
+ * Local admin preview with demo data: one Node process without Cloudflare, password or network.
  *
- *   node scripts/admin-preview.mjs                порт 8799, печатает список адресов
- *   node scripts/admin-preview.mjs --port 9000    свой порт
- *   node scripts/admin-preview.mjs --net          пускать наружу запросы, которых предпросмотр не знает (по умолчанию — ответ 503)
- *   node scripts/admin-preview.mjs --empty        без демо-данных: пустые состояния страниц
- *   node scripts/admin-preview.mjs --pseudo       пускать псевдоязык: любая страница с ?lang=qps (что осталось русским — зашито в код)
- *   node scripts/admin-preview.mjs --dist <папка> страницы сборки — из другой папки: псевдосборка scripts/admin-pseudo-build.mjs
+ *   node scripts/admin-preview.mjs                port 8799, prints the list of addresses
+ *   node scripts/admin-preview.mjs --port 9000    a port of your own
+ *   node scripts/admin-preview.mjs --net          let out requests the preview does not know (default — a 503 answer)
+ *   node scripts/admin-preview.mjs --empty        no demo data: empty page states
+ *   node scripts/admin-preview.mjs --pseudo       allow the pseudo-locale: any page with ?lang=qps (what stays Russian is hard-coded)
+ *   node scripts/admin-preview.mjs --dist <dir>   build pages from another folder: the pseudo-build scripts/admin-pseudo-build.mjs
  *
- * Что внутри:
- *  - страницы — настоящий роутер functions/admin/[[path]].js; пароль (выдуманный) и Sec-Fetch-Site подставляются сами, входа нет;
- *  - воркер go — его же обработчик в этом процессе, база D1 понарошку поверх node:sqlite (tests/setup/d1.mjs), в памяти;
- *  - воркер social — его же обработчик, KV — Map в памяти; в сети он не ходит: вход /autocomment.json подменён ответом из сида;
- *  - статика сборки (/admin/video/, /admin/publish/telegram/, /admin/team/rules/, /admin/system/docs/, /admin/*.json, /_astro/) — из
- *    dist/ (нет dist — сначала NODE_USE_ENV_PROXY=1 npm run build); стили и скрипты оболочки (/admin/assets/*, /admin/*.js) читаются
- *    из public/admin/ заново при каждом запросе и отдаются без кэша: правка admin.css видна после обновления страницы;
- *  - демо-данные — scripts/lib/admin-seed.mjs (всё выдумано), при каждом старте заново: что нажато в предпросмотре, живёт до перезапуска.
- * Правки functions/_lib/*.mjs требуют перезапуска (Node кэширует модули): старт — меньше секунды. Чтобы не перезапускать руками:
- *   node --watch scripts/admin-preview.mjs        Node сам перезапускает процесс при правке любого импортированного файла
- * (демо-данные при этом сеются заново, нажатое в предпросмотре пропадает).
- * Будильник ролей — в сухом режиме, адрес платформы закрыт всегда: предпросмотр никого не будит. Снимки страниц — scripts/admin-shots.mjs.
+ * Inside:
+ *  - pages — the real router functions/admin/[[path]].js; the (made-up) password and Sec-Fetch-Site are filled in, no sign-in;
+ *  - the go worker — its own handler in this process, a pretend D1 database over node:sqlite (tests/setup/d1.mjs), in memory;
+ *  - the social worker — its own handler, KV is a Map in memory; it does not go to the network: the /autocomment.json
+ *    input is replaced with an answer from the seed;
+ *  - build static files (/admin/video/, /admin/publish/telegram/, /admin/team/rules/, /admin/system/docs/, /admin/*.json,
+ *    /_astro/) — from dist/ (no dist — first NODE_USE_ENV_PROXY=1 npm run build); the shell's styles and scripts
+ *    (/admin/assets/*, /admin/*.js) are read from public/admin/ anew on every request and served without cache: an edit
+ *    of admin.css shows after a page reload;
+ *  - demo data — scripts/lib/admin-seed.mjs (all made up), anew on every start: what is clicked in the preview lives
+ *    until restart.
+ * Edits of functions/_lib/*.mjs need a restart (Node caches modules): start takes under a second. To avoid restarting by hand:
+ *   node --watch scripts/admin-preview.mjs        Node restarts the process itself on an edit of any imported file
+ * (the demo data is seeded anew then, what was clicked in the preview is gone).
+ * The role wake runs in dry mode, the platform address is always closed: the preview wakes no one. Page screenshots —
+ * scripts/admin-shots.mjs.
  */
 import http from "node:http";
 import fs from "node:fs";
@@ -36,7 +40,7 @@ let DIST = path.join(root, "dist"); // the build's pages and files; startPreview
 const PUBLIC = path.join(root, "public");
 const GO = "https://go.preview",
   SOCIAL = "https://social.preview";
-const PASSWORD = "preview-not-a-secret-0000000000"; // выдуманный: один на «сайт» и оба «воркера», наружу не уходит
+const PASSWORD = "preview-not-a-secret-0000000000"; // made up: one for the "site" and both "workers", does not go out
 const BASIC = `Basic ${Buffer.from(`preview:${PASSWORD}`).toString("base64")}`;
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -60,10 +64,10 @@ const TYPES = {
   ".woff": "font/woff",
   ".mp4": "video/mp4",
 };
-/** Файлы оболочки админки, которые правят руками: всегда свежие из public/, мимо dist/ и без кэша. */
+/** Admin shell files edited by hand: always fresh from public/, bypassing dist/ and without cache. */
 const LIVE = /^\/admin\/(assets\/[^/]+|[a-z0-9-]+\.js)$/;
 
-/** KV понарошку: get(ключ, "json" | { type }), put, delete, list — поверх Map (значения — строки, как в настоящем KV). */
+/** Pretend KV: get(key, "json" | { type }), put, delete, list — over a Map (values are strings, as in the real KV). */
 function kvShim(map = new Map()) {
   return {
     map,
@@ -89,7 +93,7 @@ function kvShim(map = new Map()) {
     }),
   };
 }
-/** Cache API воркеров (caches.default) — в Node его нет: счётчики перебора пароля и кэш ответа GitHub живут в памяти процесса. */
+/** The workers' Cache API (caches.default) does not exist in Node: password brute-force counters and the GitHub answer cache live in process memory. */
 function cachesShim() {
   const store = new Map(),
     key = (r) => (typeof r === "string" ? r : r.url);
@@ -103,7 +107,7 @@ function cachesShim() {
     },
   };
 }
-/** Воркер social импортирует data/comment-bank.json без атрибута типа (так собирает wrangler); Node без подсказки такой импорт не берёт. */
+/** The social worker imports data/comment-bank.json without a type attribute (that is how wrangler bundles); Node does not take such an import without a hint. */
 function jsonImports() {
   const hook = `import { readFile } from "node:fs/promises"; import { fileURLToPath } from "node:url";
 export async function load(url, context, next) {
@@ -113,7 +117,7 @@ export async function load(url, context, next) {
   register(`data:text/javascript,${encodeURIComponent(hook)}`);
 }
 
-/** Файл статики по адресу: папка → index.html, адрес без расширения → <адрес>.html; null — нет такого. */
+/** Static file for an address: folder → index.html, address without extension → <address>.html; null — no such file. */
 function fileFor(dir, pathname) {
   const rel = path.normalize(decodeURIComponent(pathname)).replace(/^([/\\]|\.\.[/\\]?)+/, "");
   const base = path.join(dir, rel);
@@ -122,8 +126,8 @@ function fileFor(dir, pathname) {
     if (fs.existsSync(f) && fs.statSync(f).isFile()) return f;
   return null;
 }
-/** Ответ статикой: оболочка админки — из public/, остальное — из dist/, потом public/; 404 — страница 404 сборки.
- *  dist: false — как без сборки (страницы и снимки сборки не отдаются). */
+/** Static answer: the admin shell from public/, the rest from dist/, then public/; 404 — the build's 404 page.
+ *  dist: false — as without a build (build pages and snapshots are not served). */
 function staticResponse(pathname, method = "GET", dist = true) {
   const fromDist = (p) => (dist ? fileFor(DIST, p) : null);
   const file = LIVE.test(pathname)
@@ -142,7 +146,7 @@ function staticResponse(pathname, method = "GET", dist = true) {
   });
 }
 
-/** Ролики и проекты из сборки — чтобы у ссылок и досмотров в демо были настоящие названия роликов; нет сборки — сид берёт выдуманные. */
+/** Videos and projects from the build — so that links and watch-throughs in the demo have real video titles; no build — the seed uses made-up ones. */
 function buildFacts() {
   const read = (rel) => {
     try {
@@ -175,8 +179,9 @@ function buildFacts() {
 }
 
 /**
- * Страницы предпросмотра: [{ key, path, note }] — ключ идёт в имя снимка (scripts/admin-shots.mjs), путь — с номерами из сида.
- * seed — что вернул сид (ids задач, код человека, имя ссылки); facts — что нашлось в сборке.
+ * Preview pages: [{ key, path, note }] — the key goes into the screenshot name (scripts/admin-shots.mjs), the path has
+ * the numbers from the seed. seed — what the seed returned (task ids, a person's code, a link name); facts — what was
+ * found in the build.
  */
 export function previewPages(seed = {}, facts = {}) {
   const id = (k) => seed.ids?.[k] || null;
@@ -229,10 +234,10 @@ export function previewPages(seed = {}, facts = {}) {
 }
 
 /**
- * Поднять предпросмотр: { base, pages, warnings, close }. port 0 — любой свободный; net — пускать незнакомые запросы наружу;
- * seed: false — без демо-данных; pseudo — пускать псевдоязык админки (?lang=qps, shared/pseudo.mjs); build: false — не брать
- * dist/, даже если он есть (одинаковые страницы со сборкой и без: тест псевдоязыка); dist — папка сборки вместо dist/
- * (псевдосборка scripts/admin-pseudo-build.mjs).
+ * Start the preview: { base, pages, warnings, close }. port 0 — any free one; net — let unknown requests out;
+ * seed: false — no demo data; pseudo — allow the admin pseudo-locale (?lang=qps, shared/pseudo.mjs); build: false — do
+ * not take dist/ even if it exists (the same pages with and without a build: the pseudo-locale test); dist — the build
+ * folder instead of dist/ (the pseudo-build scripts/admin-pseudo-build.mjs).
  */
 export async function startPreview({
   port = 8799,
@@ -261,7 +266,8 @@ export async function startPreview({
     passThroughOnException() {},
   };
 
-  // «Воркер go»: база в памяти со схемой воркера; будильник в сухом режиме, токены запуска выдуманные (блок «Подключение» зелёный)
+  // "go worker": an in-memory database with the worker's schema; the wake in dry mode, made-up run tokens (the
+  // «Подключение» block is green)
   const go = await migratedEnv();
   Object.assign(go, {
     DASHBOARD_PASSWORD: PASSWORD,
@@ -280,7 +286,8 @@ export async function startPreview({
     CF_ZONE_ID: "preview",
     CF_SITE_TAG: "preview",
   });
-  // «Воркер social»: KV и хранилище роликов в памяти, выбор файла с Диска «настроен» (кнопка видна, сам Диск не откроется)
+  // "social worker": KV and video storage in memory, picking a file from Drive "configured" (the button shows, Drive itself
+  // will not open)
   const socialKv = kvShim(),
     social = {
       SOCIAL: socialKv,
@@ -305,7 +312,8 @@ export async function startPreview({
     },
   };
 
-  // Сеть: адреса воркеров (предпросмотра и боевые из shared/site.mjs) — в этот процесс; сайт — статика dist/; остальное — 503 или наружу
+  // Network: worker addresses (the preview's and production ones from shared/site.mjs) — into this process; the site —
+  // static dist/; the rest — 503 or out
   const real = globalThis.fetch,
     host = (u) => new URL(u).hostname;
   const GO_HOSTS = new Set([host(GO), host(GO_URL)]),
@@ -345,7 +353,7 @@ export async function startPreview({
         );
   };
 
-  // Демо-данные: запросы сида идут в воркер без ctx.waitUntil — будильник при посеве молчит
+  // Demo data: the seed's requests go to the worker without ctx.waitUntil — the wake stays silent while seeding
   let seeded = { warnings: [] };
   if (seed) {
     const api = async (method, p, body, headers = {}) => {
@@ -395,8 +403,8 @@ export async function startPreview({
       for (const [k, v] of out.headers)
         if (k !== "set-cookie" && k !== "content-length" && k !== "content-encoding") headers[k] = v;
       const cookies = out.headers.getSetCookie?.() || [];
-      if (cookies.length) headers["set-cookie"] = cookies.map((c) => c.replace(/;\s*Secure/i, "")); // http://127.0.0.1: без Secure
-      if (LIVE.test(url.pathname)) headers["cache-control"] = "no-store"; // правка стилей видна сразу, даже по адресу с ?v=
+      if (cookies.length) headers["set-cookie"] = cookies.map((c) => c.replace(/;\s*Secure/i, "")); // http://127.0.0.1: no Secure
+      if (LIVE.test(url.pathname)) headers["cache-control"] = "no-store"; // a style edit shows at once, even at an address with ?v=
       res.writeHead(out.status, headers);
       res.end(req.method === "HEAD" || !out.body ? undefined : Buffer.from(await out.arrayBuffer()));
     } catch (err) {
@@ -430,7 +438,7 @@ export async function startPreview({
   };
 }
 
-/** Значение флага командной строки: --port 9000 или --port=9000; флаг без значения — true; нет флага — undefined. */
+/** Value of a command-line flag: --port 9000 or --port=9000; a flag without a value — true; no flag — undefined. */
 export function flag(argv, name) {
   const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   if (i < 0) return undefined;

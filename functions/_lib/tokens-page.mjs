@@ -1,6 +1,6 @@
-// «Команда» → «Расход», блок «Расход токенов по ролям» (/admin/team/spend/#tokens): сколько токенов тратят сессии Claude Code по ролям, моделям и дням — представление
-// команды tokens реестра (commands.mjs; данные — хук scripts/usage-hook.mjs → воркер go, workers/go/src/tokens.mjs). Стили и
-// компоненты — общие (admin.css, components.mjs, ui.mjs): своих правил у страницы нет.
+// Team → Usage, the «Token usage by role» block (/admin/team/spend/#tokens): how many tokens Claude Code sessions spend by role,
+// model and day — a view of the registry command tokens (commands.mjs; data — the hook scripts/usage-hook.mjs → go worker,
+// workers/go/src/tokens.mjs). Styles and components are shared (admin.css, components.mjs, ui.mjs): the page has no rules of its own.
 import { esc, page, fmtN } from "./html.mjs";
 import { pageHead, alertBox, empty } from "./components.mjs";
 import { href } from "./nav.mjs";
@@ -11,20 +11,20 @@ import { t } from "../../shared/phrases/admin.mjs";
 
 export const TOKEN_DAYS = periodList([1, 7, 30, 90]);
 
-/** Токены словами: 27 610 050 → «27,6 млн», 134 224 → «134 тыс.». */
+/** Tokens in words: 27 610 050 → «27,6 млн», 134 224 → «134 тыс.». */
 export const mln = (n) => {
   const v = Number(n) || 0;
   if (v >= 1e6) return t("tokens.millions", { x: (v / 1e6).toFixed(1).replace(".", ",") });
   if (v >= 1e3) return t("tokens.thousands", { x: fmtN(Math.round(v / 1e3)) });
   return String(v);
 };
-/** Оценка по прайсу API; «+» — у какой-то модели цены нет, сумма неполная. */
+/** An estimate by the API price list; «+» — some model has no price, the sum is incomplete. */
 export const usd = (n, partial = false) => `≈ $${(Number(n) || 0).toFixed(2).replace(".", ",")}${partial ? "+" : ""}`;
 
 const group = (rows, label, nameOf = (k) => `<code>${esc(k)}</code>`, extra = "") =>
   `<div class="scroll wide" tabindex="0"><table class="share"><thead><tr><th scope="col">${esc(label)}</th><th scope="col" class="num m-hide">${t("tokens.sessions")}</th><th scope="col" class="num">${t("tokens.turns")}</th><th scope="col" class="num">${t("tokens.ctxPerTurn")}</th><th scope="col" class="num m-hide">${t("tokens.output")}</th><th scope="col" class="num">${t("tokens.estimate")}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${nameOf(r.key)}</td><td class="num m-hide">${fmtN(r.sessions)}</td><td class="num">${fmtN(r.turns)}</td><td class="num">${mln(r.ctx_avg)}</td><td class="num m-hide">${mln(r.output)}</td><td class="num">${usd(r.usd, r.partial)}</td></tr>`).join("")}${extra}</tbody></table></div>`;
 
-/** Строки «нет данных» для работающих ролей, которые не прислали ни одной сессии: числа им не выдумываем. */
+/** «no data» rows for working roles that sent no session: we do not make up numbers for them. */
 const noData = (d) => (Array.isArray(d.no_data) ? d.no_data.map((r) => ({ key: r.id, name: r.name })) : []);
 const noDataRows = (rows, who = (k) => `<code>${esc(k)}</code>`) =>
   rows
@@ -34,8 +34,8 @@ const noDataRows = (rows, who = (k) => `<code>${esc(k)}</code>`) =>
     )
     .join("");
 
-/** Роль — чипом со ссылкой на карточку, как на доске и в «Штате» (шаг 4 плана упрощения: латинский ключ repo-agent без чипа читался
- *  как другая сущность); ключ, которого нет в штате (сессия вне команды), остаётся кодом. */
+/** A role as a chip linking to its card, as on the board and in staff (a bare Latin key like repo-agent read as another entity);
+ *  a key not in staff (a session outside the team) stays code. */
 const whoOf = (roles) => (key) => {
   const r = roles.find((x) => x.id === key);
   return r

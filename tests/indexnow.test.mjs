@@ -1,4 +1,4 @@
-// IndexNow (№377): ключ в public/ совпадает с ключом скрипта, тело запроса — только адреса своего хоста из карты сайта.
+// IndexNow: the key in public/ matches the script's key, the request body has only addresses of our own host from the sitemap.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

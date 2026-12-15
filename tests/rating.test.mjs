@@ -1,5 +1,5 @@
-// Рейтинг ролей в «Штате» (№346): формула и места (shared/org.mjs), плашка на узле графа и строка карточки. Подсчёт по доске —
-// tests/board-db.test.mjs («рейтинг ролей»); формула словами — docs/BOARD.md, «Рейтинг ролей».
+// Role rating in Staff: the formula and places (shared/org.mjs), the badge on a graph node and the card row. Counting by the
+// board — tests/board-db.test.mjs ("role rating"); the formula in words — docs/BOARD.md, «Рейтинг ролей».
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { ratingScore, rankRoles, rated, RATING_WEIGHTS, MOVED_RE } from "../shar
 import { roleNumbers } from "../functions/_lib/team.mjs";
 import { orgSection } from "../functions/_lib/org.mjs";
 import { ADMIN_CSS } from "./setup/admin-css.mjs";
-const ORG_CSS = ADMIN_CSS; // стили штата — в общем файле
+const ORG_CSS = ADMIN_CSS; // staff styles are in the shared file
 
 const R = (id, kind, stats = {}, extra = {}) => ({
   id,
@@ -51,10 +51,10 @@ test("места: по баллу, при равенстве — больше с
     ["b", "a", "c", "d", "e"],
   );
   const rank = rankRoles(roles);
-  // у a, b, c, d по 6: c (3 с первого раза) выше a и b (по 2, равны — по id), d (0) ниже
+  // a, b, c, d have 6 each: c (3 the first time) is above a and b (2 each, equal — by id), d (0) is below
   assert.deepEqual([...rank.keys()], ["c", "a", "b", "d", "e"]);
   assert.deepEqual(rank.get("a"), { score: 6, place: 2, of: 5 });
-  // при равных балле и «с первого раза» выше тот, у кого меньше возвратов
+  // with equal score and "first time", the one with fewer returns is higher
   assert.deepEqual(
     [
       ...rankRoles([

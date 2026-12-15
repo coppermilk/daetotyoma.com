@@ -1,5 +1,5 @@
-// Общее для окон MCP Apps: элементы только через textContent (заметки доски и данные — чужой текст, в HTML не вклеиваются), числа —
-// fmtStat из shared/metrics.mjs (один формат на сайт, документы и окна), стрелка «наружу» — ARROW админки, мини-графики — SVG.
+// Shared by the MCP Apps windows: elements only via textContent (board notes and data are foreign text, never pasted into HTML), numbers
+// by fmtStat from shared/metrics.mjs (one format for the site, documents and windows), the outward arrow is the admin's ARROW, sparklines SVG.
 import { fmtStat } from "../../shared/metrics.mjs";
 import { TIME_ZONE, dateFormat } from "../../shared/i18n.mjs";
 import { ARROW } from "../../functions/_lib/arrow.mjs";
@@ -7,7 +7,7 @@ import { callTool, openLink } from "./bridge.mjs";
 
 export { fmtStat };
 
-/** Элемент: el("div", { class: "x" }, "текст", child). Текст — только textContent. */
+/** An element: el("div", { class: "x" }, "text", child). Text only via textContent. */
 export function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -27,7 +27,7 @@ const svg = (tag, attrs) => {
   return n;
 };
 
-/** Мини-график ряда чисел (линия): пусто или одна точка — ничего. */
+/** A sparkline of a number series (line): empty or a single point draws nothing. */
 export function spark(values, label) {
   const v = values.filter((x) => Number.isFinite(x));
   if (v.length < 2) return null;
@@ -58,7 +58,7 @@ export function spark(values, label) {
   return s;
 }
 
-/** Столбики по дням: высота — доля от максимума. */
+/** Bars by day: the height is the share of the maximum. */
 export function bars(values, label) {
   if (!values.length) return null;
   const max = Math.max(...values, 1),
@@ -72,7 +72,7 @@ export function bars(values, label) {
     "aria-label": label,
     preserveAspectRatio: "none",
   });
-  s.append(svg("rect", { x: 0, y: H - 1, width: W, height: 1, class: "base" })); // базовая линия: дни без переходов тоже видны
+  s.append(svg("rect", { x: 0, y: H - 1, width: W, height: 1, class: "base" })); // the base line: days without clicks are visible too
   values.forEach((x, i) => {
     const h = Math.max(x ? 2 : 0, (x / max) * (H - 2));
     s.append(
@@ -92,14 +92,14 @@ export const kpi = (value, label, title) =>
   el("div", { class: "kpi", title }, el("b", {}, value), el("span", {}, label));
 export const chip = (text, tone = "") => el("span", { class: `chip ${tone}`.trim() }, text);
 
-/** Кнопка-ссылка наружу: переход через хост, стрелка — ARROW админки (не символ ↗). */
+/** An outward link button: navigation through the host, the arrow is the admin's ARROW (not the ↗ character). */
 export function outLink(url, text) {
   const a = el("button", { type: "button", class: "out", onclick: () => openLink(url) }, text, " ");
-  a.insertAdjacentHTML("beforeend", ARROW); // ARROW — константа SVG из кода админки, не данные
+  a.insertAdjacentHTML("beforeend", ARROW); // ARROW is an SVG constant from the admin code, not data
   return a;
 }
 
-/** Каркас окна: заголовок, подпись, кнопка «обновить» (тот же инструмент с теми же аргументами), тело. */
+/** The window frame: title, caption, a "refresh" button (the same tool with the same arguments), body. */
 export function frame(root, { title, sub, tool, args, onFresh }) {
   const status = el("span", { class: "sub" }, sub || "");
   const refresh = el(
@@ -126,7 +126,7 @@ export function frame(root, { title, sub, tool, args, onFresh }) {
   return { body, status };
 }
 
-/** Итог инструмента → данные окна: structuredContent или ошибка команды текстом. */
+/** Tool result → window data: structuredContent or the command's error as text. */
 export function dataOf(result) {
   if (!result) return { error: "нет данных" };
   if (result.isError) return { error: result.content?.[0]?.text || "команда не выполнилась" };

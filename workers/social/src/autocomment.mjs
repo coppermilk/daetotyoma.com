@@ -1,36 +1,37 @@
-// Автокомментарий канала под новым роликом (#110/#111): проверка свежих роликов нашла ролик → один комментарий от аккаунта
-// канала из утверждённого банка (data/comment-bank.json) → закреп руками Тёмы (у API YouTube и Instagram закрепа нет).
-// Здесь только чистые решения — что писать, писать ли вообще и почему нет; запросы к сетям и KV — в index.mjs.
-// Публикует только при трёх условиях сразу: в банке enabled.<сеть> = true, банк не пуст, у токена есть право на комментарий.
-// Иначе — пробный режим (dry-run): решение и текст в журнал feeds_log, в сеть ничего не уходит.
+// The channel's autocomment under a new video: the fresh-video check found a video → one comment from the channel's
+// account out of the approved bank (data/comment-bank.json) → Tyoma pins it by hand (the YouTube and Instagram APIs have
+// no pinning). Only pure decisions live here — what to write, whether to write at all and why not; requests to the
+// networks and KV are in index.mjs.
+// Publishes only when three conditions hold at once: enabled.<network> = true in the bank, the bank is not empty, the
+// token has the comment right. Otherwise — dry-run: the decision and text go to the feeds_log journal, nothing goes out.
 // The reason of a decision is a code with parameters (shared/refusal.mjs, area socialcomment: "autocomment.json" is an address
 // of the worker); the line of the journal is written here, for a person, with the phrase from the catalog.
 import { refuse } from "../../../shared/refusal.mjs";
 import { phraseOf as said, say } from "../../../shared/phrases/refusals.mjs";
 
 export const AUTOCOMMENT_NETWORKS = ["youtube", "instagram"];
-/** Права на комментарий от владельца: у фида они не спрашиваются, чтобы не ломать его проверку прав (scopeOk). */
+/** The owner's comment rights: the feed does not ask for them, so as not to break its rights check (scopeOk). */
 export const COMMENT_SCOPES = {
   youtube: "https://www.googleapis.com/auth/youtube.force-ssl",
   instagram: "instagram_manage_comments",
 };
-/** Ролик старше этого не комментируем: включили флаг — под старыми роликами ничего не появится. */
+/** A video older than this gets no comment: turning the flag on makes nothing appear under old videos. */
 export const FRESH_MAX_HOURS = 72;
 const DAY = 86_400_000;
 
-/** Текст комментария: рамка банка с вопросом на месте {q}. */
+/** Comment text: the bank's frame with the question in place of {q}. */
 export const commentText = (bank, question) => String(bank?.frame || "{q}").replace("{q}", question.q);
 
-/** Вопросы банка, годные к выдаче: непустые, с номером. */
+/** Bank questions fit to be used: non-empty, numbered. */
 const questionsOf = (bank) =>
   (Array.isArray(bank?.questions) ? bank.questions : []).filter(
     (x) => x && Number.isInteger(x.n) && typeof x.q === "string" && x.q.trim(),
   );
 
 /**
- * Выбор вопроса для сети: ни один вопрос не повторяется чаще раза в repeat_days дней (на сеть — у каждой своя память used).
- * Сначала ни разу не использованные по порядку банка, потом давно использованные (самый старый первым). Нет годного → null.
- * used — { [n]: ISO-время последнего комментария }.
+ * Picks a question for a network: no question repeats more often than once in repeat_days days (per network — each has
+ * its own used memory). First the never-used ones in bank order, then the long-used ones (oldest first). None fit → null.
+ * used — { [n]: ISO time of the last comment }.
  */
 export function pickQuestion(bank, used = {}, now = Date.now()) {
   const days = Number(bank?.repeat_days) > 0 ? Number(bank.repeat_days) : 30;
@@ -42,10 +43,10 @@ export function pickQuestion(bank, used = {}, now = Date.now()) {
 }
 
 /**
- * Решение по одному ролику. state — память сети в KV: { done: { [videoId]: { at, n, mode } }, used: { [n]: at } }.
- * canComment — есть ли у токена право на комментарий (null — не знаем: значит, нет). maxAgeHours — возраст ролика, старше — пропуск;
- * дата публикации не разобралась — тоже пропуск: публикуем только под заведомо свежим роликом.
- * Возвращает { action: "post" | "dry-run" | "skip", reason, question?, text? } — «post» только при включённом флаге и праве.
+ * Decision for one video. state — the network's memory in KV: { done: { [videoId]: { at, n, mode } }, used: { [n]: at } }.
+ * canComment — whether the token has the comment right (null — unknown, which means no). maxAgeHours — video age, older
+ * is skipped; a publication date that did not parse is skipped too: we publish only under a video known to be fresh.
+ * Returns { action: "post" | "dry-run" | "skip", reason, question?, text? } — "post" only with the flag on and the right.
  * The reason is a code with parameters: { error, params } (the phrase is in the catalog).
  */
 export function decide({
@@ -90,7 +91,7 @@ export function decide({
   return { action: "post", reason: refuse("socialcomment.post_ready"), question, text };
 }
 
-/** Память после опубликованного комментария: ролик помечен, вопрос — со временем. Пробный режим память не трогает. */
+/** Memory after a published comment: the video marked, the question with its time. Dry-run does not touch memory. */
 export function remember(state = {}, videoId, question, at, extra = {}) {
   return {
     done: { ...(state.done || {}), [videoId]: { at, n: question.n, ...extra } },
@@ -98,7 +99,7 @@ export function remember(state = {}, videoId, question, at, extra = {}) {
   };
 }
 
-/** Строка журнала feeds_log (platform: autocomment) по решению. error: the network's words or our refusal ({ error, params }). */
+/** A feeds_log journal line (platform: autocomment) for a decision. error: the network's words or our refusal ({ error, params }). */
 export function logEntry({ network, video, decision, at, error = null, source = "fresh" }) {
   // the line is put together here from phrases of the catalog: the mode, the text with its question, the reason
   const mode = error

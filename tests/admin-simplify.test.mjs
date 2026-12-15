@@ -1,5 +1,5 @@
-// План упрощения админки (08.12.2026): общие определения, которые не дают экранам разойтись снова — карта разделов, словари статусов и
-// периодов, формат даты, размер команды, поиск по документам и командам, пороги ширины и длинные списки порциями.
+// Admin simplification: shared definitions that keep screens from drifting apart again — the section map, status and
+// period dictionaries, the date format, team size, search in documents and commands, width breakpoints and long lists in portions.
 import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -77,7 +77,7 @@ test("один словарь: статусы и действия задачи, 
     [3660, "всё время"],
   ]);
   assert.equal(PERIOD_NAMES[1], "сегодня");
-  // своих списков периодов на страницах нет: подписи берутся из periods.mjs
+  // pages have no period lists of their own: labels come from periods.mjs
   const dir = new URL("../functions/_lib/", import.meta.url);
   const own = fs
     .readdirSync(dir)
@@ -88,7 +88,7 @@ test("один словарь: статусы и действия задачи, 
       ),
     );
   assert.deepEqual(own, [], "подписи периодов — только periodList()");
-  // прежние слова статусов в разметке не возвращаются
+  // old status words do not come back into the markup
   for (const f of ["today.mjs", "role.mjs", "kanban.mjs"])
     assert.ok(
       !/на проверке|на приёмке у|>Ревью</.test(
@@ -105,7 +105,7 @@ test("один формат даты: «ДД.ММ.ГГГГ» и «ДД.ММ.ГГ
   assert.equal(when("2026-12-08T16:07:00Z"), "08.12.2026, 17:07");
   assert.equal(whenDay("2026-12-15"), "15.12.2026");
   assert.equal(when(null), "—");
-  // короткого «ДД.ММ» без года и месяца словами в разметке админки нет
+  // no short "DD.MM" without the year and no month names in words in the admin markup
   const dir = new URL("../functions/_lib/", import.meta.url);
   const bad = fs
     .readdirSync(dir)
@@ -208,7 +208,7 @@ test("длинные списки — порциями по 50: шаг один,
 });
 
 test("в разметке админки нет «${…}» внутри обычной строки (забытый шаблон печатается на кнопке как есть)", async () => {
-  // на «Сегодня» кнопка показывала буквально «${STEP_LABELS.done}»: подстановка стояла в строке в одинарных кавычках
+  // on Today a button showed literally «${STEP_LABELS.done}»: the placeholder was in a single-quoted string
   const { createRequire } = await import("node:module");
   const ts = createRequire(import.meta.url)("typescript");
   const bad = [];

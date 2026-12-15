@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Шоурил для «Актёрства»: node scripts/showreel.mjs <файл.mov> [секунда постера]
-// Перекодирует в public/video/showreel.mp4 (H.264 до 1280px по ширине, ~1,7 Мбит/с, faststart — Cloudflare Pages не берёт
-// файлы больше 25 МБ) и вырезает постер public/video/showreel.jpg. Нужен ffmpeg (в облачной сессии он есть).
+// Showreel for the acting page: node scripts/showreel.mjs <file.mov> [poster second]
+// Re-encodes to public/video/showreel.mp4 (H.264 up to 1280px wide, ~1.7 Mbit/s, faststart — Cloudflare Pages does not
+// take files over 25 MB) and cuts the poster public/video/showreel.jpg. Needs ffmpeg (the cloud session has it).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

@@ -1,8 +1,8 @@
 import type { APIRoute } from "astro";
 import { computeTruth } from "../lib/truth";
 
-/** /version.json — какая сборка сайта стоит: коммит и ветка (переменные сборки Cloudflare Pages), время сборки, дата фидов истины.
- *  Читает раздел «Версии» админки (команда versions) и кто угодно: публично, без пароля. */
+/** /version.json — which site build is live: commit and branch (Cloudflare Pages build variables), build time, the truth feeds' date.
+ *  Read by the admin's «Versions» section (the versions command) and anyone: public, no password. */
 export const GET: APIRoute = async () => {
   const truth = await computeTruth();
   const body = {

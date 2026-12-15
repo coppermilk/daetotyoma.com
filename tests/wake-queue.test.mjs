@@ -1,5 +1,5 @@
-// Сигнал queue не будит впустую (№509): не чаще раза в POLICY.queueGapMs и не после запуска без действий на доске, пока нет новых
-// событий по задачам роли; остальные события будят как раньше. Без сети и базы. Запуск: npm test.
+// The queue signal does not wake in vain: at most once per POLICY.queueGapMs and not after a run with no board actions, until there
+// are new events on the role's tasks; other events wake as before. No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch, sweep, memoryStore, queueQuiet, POLICY } from "../workers/go/src/wake.mjs";
@@ -40,7 +40,7 @@ const go = (events, store, now = NOW) => {
     calls: f.calls.length,
   }));
 };
-/** Журнал роли: прошлый запуск ago назад, с действием на доске или без. */
+/** The role's log: the last run ago ago, with or without a board action. */
 const prior = (ago, acted, event = "queue") => {
   const s = memoryStore();
   s.rows.push({ role: "dev", event, note_id: 1, at: NOW - ago, state: "sent" });
@@ -85,7 +85,7 @@ test("№509: новое событие по задачам роли после 
 });
 
 test("№509: task_assigned, @id и просрочка после пустого queue будят; гашёный queue в пачке с ними из текста убран", async () => {
-  const a = await go([A], prior(40 * MIN, false)); // пауза и «сигнал не взят» — прежние правила, проверка queue к ним не относится
+  const a = await go([A], prior(40 * MIN, false)); // the pause and "signal not taken" are the old rules, the queue check does not concern them
   assert.equal(a.r.state, "sent", "task_assigned после пустого queue — один сигнал");
   assert.equal(a.calls, 1);
   const f = fakeFetch();

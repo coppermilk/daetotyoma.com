@@ -1,8 +1,8 @@
-// Подраздел «Аналитика → Сайт»: всё о сайте на одной странице. Основа — свой маячок (public/t.js, события в воркере go):
-// визиты и пути, цели и конверсии, воронка «площадки → сайт», страницы, кнопки, ролики в плеерах, срезы, битые адреса, люди по
-// отдельности. Архив Cloudflare (все запросы по сети, 100 %, с роботами, и Web Analytics по маячку Cloudflare) — одной свёрнутой
-// группой внизу: он нужен как вторая точка зрения, а не как второй набор тех же таблиц. Данные — команды site и visitor реестра.
-// Решение Тёмы: «сколько раз каждый пользователь нажимал на каждую кнопку, сколько времени на страницах был».
+// Analytics → Site: everything about the site on one page. The base is our own beacon (public/t.js, events in the go worker): visits
+// and paths, goals and conversions, the «platforms → site» funnel, pages, buttons, videos in players, slices, broken addresses, people
+// one by one. The Cloudflare archive (all requests over the network, 100 %, with robots, and Web Analytics by the Cloudflare beacon)
+// is one collapsed group at the bottom: it is needed as a second point of view, not as a second set of the same tables. Data — the
+// registry commands site and visitor. Goal: how many times each user pressed each button and how long they stayed on pages.
 import { esc, fmtN, when, whenDay, countryName, page } from "./html.mjs";
 import {
   APP_NAMES,
@@ -57,7 +57,7 @@ const setup = () => `<p>${t("site.setupIntroHtml")}</p>
 <li>${t("site.setupTagHtml")}</li></ol>
 <p>${t("site.setupAfter")}</p>`;
 
-/** Группа «Сеть (Cloudflare)»: tr — ответ traffic (или null). Свёрнута по умолчанию, раскрыта только пока архив не настроен. */
+/** The «Network (Cloudflare)» group: tr — the traffic answer (or null). Collapsed by default, expanded only while the archive is not set up. */
 function cloudflareGroup(tr, error) {
   if (!tr)
     return `<div class="card"><details><summary>${t("site.archiveNoAnswer")}</summary><p class="msg">${esc(error || t("site.noShortener"))}</p><p class="muted">${t("site.archiveLives")}</p></details></div>`;
@@ -68,7 +68,7 @@ function cloudflareGroup(tr, error) {
   const archive = tr.archive?.days
     ? ` ${t("site.archiveDays", { days: fmtN(tr.archive.days), since: `${esc(dm(tr.archive.first))}.${esc(String(tr.archive.first).slice(0, 4))}` })}`
     : ` ${t("site.archiveEmpty")}`;
-  // Одна кнопка на одно действие (этап 4 плана, 08.12.2026): «Собрать архив» и «Перечитать 30 дней» живут в «Источниках данных», здесь — статус и ссылка
+  // One button per action: «Collect archive» and «Reread 30 days» live in «Data sources», here — the status and a link
   const control = `<p class="act"><a class="btn ghost" href="${href("settings.connections.sources")}#traffic">${t("site.collectArchive")}</a><span class="muted">${status}${archive} ${t("site.autoHtml", { csv: `${BASE}.csv` })}</span></p>`;
   if (!tr.configured)
     return `<div class="card"><details open><summary>${t("site.archiveNotSet")}</summary>${setup()}${control}</details></div>`;
@@ -110,7 +110,7 @@ ${kpi(fmtN(T.threats), t("site.threats"), t("site.threatsNote"))}
 </details></div>`;
 }
 
-/** Страница подраздела. s — ответ команды site: { behavior, behavior_error, traffic, traffic_error, instagram }. */
+/** The subsection page. s — the site command answer: { behavior, behavior_error, traffic, traffic_error, instagram }. */
 export function sitePage({ s, days, msg, error = "", names = new Map() }) {
   const current = `${BASE}/`;
   const pick = periods(current, days);
@@ -206,7 +206,7 @@ ${how()}`,
   );
 }
 
-/** Страница одного человека: загрузки страниц по порядку, у каждой — время, глубина, нажатия и ролики. */
+/** One person's page: page loads in order, each with time, depth, clicks and videos. */
 export function visitorPage({ v }) {
   const current = `${BASE}/`;
   const rows = (v.sessions || [])
@@ -226,7 +226,7 @@ export function visitorPage({ v }) {
   );
 }
 
-/** CSV всего архива Cloudflare (BOM и «;» для Excel на русском). */
+/** CSV of the whole Cloudflare archive (BOM and «;» for Excel in Russian). */
 export function trafficCsv(tr) {
   const head = [
     t("site.colDate"),

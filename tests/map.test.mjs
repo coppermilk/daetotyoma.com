@@ -1,5 +1,6 @@
-// Справочник «где что лежит» (№629): docs/MAP.md → ресурс docs://map, хеш в start (map_hash, map_changed). Адреса в колонке «где»
-// должны жить: справочник, который врёт, хуже отсутствующего. Контрольные факты — те, что роль не должна терять между запусками. Запуск: npm test.
+// The "where things are" reference: docs/MAP.md → the docs://map resource, the hash in start (map_hash, map_changed). Addresses
+// in the «где» column must be alive: a reference that lies is worse than none. The control facts are those a role must not lose
+// between runs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -56,7 +57,7 @@ test("каждый адрес в колонке «где» существует:
   assert.deepEqual(bad, [], `адресов нет в репозитории или реестре: ${bad.join("; ")}`);
 });
 
-// 10 контрольных фактов (проверка 15.12): вопрос → строка справочника, где ответ. Роль, прочитав справочник, отвечает без подсказки.
+// 10 control facts: question → the reference row with the answer. A role that read the reference answers without a hint.
 const FACTS = [
   ["Где черновики постов Тёмы?", /Черновики постов[^|]*\|[^|]*@draft_tg/],
   ["Чем читать черновики?", /`tg_drafts`/],

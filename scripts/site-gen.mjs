@@ -1,8 +1,10 @@
-// Выписывает из data/links.json в shared/links.gen.mjs только те поля, из которых shared/site.mjs выводит адреса сайта и воркеров.
-// Зачем отдельный файл: сборщик Pages Functions на Cloudflare (wrangler 3, старый esbuild) не понимает `import … with { type: "json" }`,
-// а Node 22 без этого атрибута JSON не импортирует. Обычный .mjs понимают все: Node, Vite, оба wrangler.
-// Единственный источник по-прежнему data/links.json: prebuild пересобирает файл при каждой сборке сайта, а тест
-// tests/secrets.test.mjs не даёт закоммитить расхождение (воркеры собираются из закоммиченного файла). Запуск: npm run site.
+// Writes from data/links.json to shared/links.gen.mjs only the fields shared/site.mjs derives the site and worker
+// addresses from.
+// Why a separate file: the Pages Functions bundler on Cloudflare (wrangler 3, old esbuild) does not understand
+// `import … with { type: "json" }`, and Node 22 does not import JSON without that attribute. A plain .mjs works
+// everywhere: Node, Vite, both wranglers.
+// The one source is still data/links.json: prebuild rebuilds the file on every site build, and tests/secrets.test.mjs
+// does not let a mismatch be committed (the workers are built from the committed file). Run: npm run site.
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -10,7 +12,7 @@ const root = new URL("../", import.meta.url);
 const SOURCE = fileURLToPath(new URL("data/links.json", root));
 export const TARGET = fileURLToPath(new URL("shared/links.gen.mjs", root));
 
-/** Поля data/links.json, нужные shared/site.mjs, как есть (нормализует сам site.mjs). */
+/** The data/links.json fields shared/site.mjs needs, as they are (site.mjs normalizes them itself). */
 export function extract(links) {
   return {
     domain: links.short_links?.domain ?? "",

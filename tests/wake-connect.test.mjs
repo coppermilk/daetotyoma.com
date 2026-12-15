@@ -1,6 +1,6 @@
-// Подключение ролей к будильнику: стартовые адреса задач (shared/wake.mjs) годятся для запуска, строки и блок «Подключение» карточки роли
-// (functions/_lib/wake.mjs) говорят правду о состоянии и не принимают и не показывают токены, команды wake и wake_test ходят только к воркеру go.
-// Без сети и базы. Запуск: npm test.
+// Connecting roles to the wake: the starting task addresses (shared/wake.mjs) work for a run, the rows and the Connection block of the
+// role card (functions/_lib/wake.mjs) tell the truth about the state and neither accept nor show tokens, the wake and wake_test commands
+// go only to the go worker. No network or database. Run: npm test.
 import { test } from "node:test";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -20,9 +20,9 @@ import {
 import { wakeRows, nextStep } from "../functions/_lib/wake.mjs";
 import { COMMANDS, command } from "../functions/_lib/commands.mjs";
 import { roleBody, cronWords, nextRuns, parseCron, saveRoleTab } from "../functions/_lib/role.mjs";
-/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+/** The role card is a page (role.mjs); in tests — all tabs in a row. */
 const rolePanel = (o) => roleBody({ tab: "all", tasks: [], ...o });
-/** Вкладка «Запуск» (бывш. «Запуск и доступ») одной роли: row — строка wakeRows (null — состояние не получено). */
+/** The Run tab of one role: row — a wakeRows row (null — the state was not received). */
 const wakeBlock = ({ row = null, id, dry = false, routine = null }) => {
   const me = {
     id,
@@ -162,7 +162,7 @@ test("wakeRows: воркер не ответил — токен и пуск «н
   assert.equal(custom.routine_url, null);
   assert.equal(custom.lamps.address, "none");
   assert.match(custom.next, /Адрес рутины/);
-  // старый воркер без поля tokens: признаки токена и пуска «неизвестно», а не «есть»
+  // an old worker without the tokens field: the token and run flags are "unknown", not "present"
   assert.equal(one(role("analyst"), { dry: false }).lamps.token, "unknown");
 });
 
@@ -336,7 +336,7 @@ test("команды wake и wake_test: только Тёма, только во
   assert.match(command("wake_test").summary(t.data), /запуск принят/);
 });
 
-// ---------- файл токенов: образец и проверка ----------
+// ---------- the tokens file: the sample and the check ----------
 const ROOT = new URL("../", import.meta.url).pathname;
 
 test("wake-tokens.example.json: по строке на каждую роль из ROUTINES, значения пустые, настоящий файл в git не попадает", () => {
@@ -388,7 +388,7 @@ test("npm run wake:tokens: образец проходит (ничего не в
   }
 });
 
-// ---------- адрес рутины правится в админке (решение 24.11.2026): карточка в базе важнее стартового списка ----------
+// ---------- the routine address is edited in the admin: the card in the database outranks the starting list ----------
 const NEW = "trig_01NEWNEWNEWNEWNEWNEWNEWN";
 
 test("parseRoutine: id или ссылка на рутину; пусто — вернуть стартовый; чужие сайты и мусор не принимаются", () => {
@@ -491,7 +491,7 @@ test("расписание словами: «пн–пт в 09:00 и 15:00 по 
   for (const bad of ["каждый час", "0 9 1 * *", "* * * * *", "0 25 * * 1", "0 9 * * 8-9"])
     assert.equal(cronWords(bad), null, bad);
   assert.deepEqual(parseCron("0 9,15 * * 1-5"), { minute: 0, hours: [9, 15], days: [1, 2, 3, 4, 5] });
-  // вторник 01.12.2026, 19:08 по Вене: дальше — среда 09:00 и 15:00, четверг 09:00 (зима, UTC+1)
+  // Tuesday 01.12.2026, 19:08 Vienna time: next — Wednesday 09:00 and 15:00, Thursday 09:00 (winter, UTC+1)
   assert.deepEqual(nextRuns("0 9,15 * * 1-5", Date.parse("2026-12-01T18:08:00Z")), [
     "2026-12-02T08:00:00.000Z",
     "2026-12-02T14:00:00.000Z",

@@ -3,10 +3,10 @@ import type { ImageMetadata } from 'astro';
 import { Image, getImage } from 'astro:assets';
 import { phrases, fill, localeOf } from '../i18n';
 /**
- * Фото, которое увеличивается по клику (задача №335; тот же лайтбокс — для коллажей, №336).
- * Кнопка — настоящая <button> с картинкой внутри; по нажатию открывается общий лайтбокс (<dialog>, его делает
- * скрипт ниже один раз на страницу): закрытие — Esc, крестик, тап мимо фото, свайп вверх или вниз на телефоне.
- * group — фото одной группы листаются стрелками, ← → и свайпом вбок. Коллажи подключают его через PhotoSlot zoom="группа". Скрипт внешним файлом (CSP: script-src 'self').
+ * A photo that enlarges on click (the same lightbox serves collages).
+ * The button is a real <button> with the image inside; a click opens the shared lightbox (a <dialog> the script below builds
+ * once per page): close with Esc, the cross, a tap outside the photo, a swipe up or down on a phone.
+ * group — photos of one group page with arrows, ← → and a sideways swipe. Collages use it via PhotoSlot zoom="group". The script is an external file (CSP: script-src 'self').
  */
 interface Props {
   src: ImageMetadata;
@@ -16,12 +16,12 @@ interface Props {
   loading?: 'lazy' | 'eager';
   fetchpriority?: 'high' | 'low' | 'auto';
   group?: string;
-  round?: boolean;               // круглое фото: кольцо фокуса и лайтбокс тоже круглые
-  class?: string;                // класс кнопки (размер и место задаёт страница)
+  round?: boolean;               // a round photo: the focus ring and lightbox are round too
+  class?: string;                // the button class (the page sets size and place)
   imgClass?: string;
-  style?: string;                // object-position и т. п. для картинки
-  buttonStyle?: string;          // aspect-ratio и т. п. для самой кнопки (коллажи PhotoSlot)
-  width?: number;                // запасная картинка (атрибут src) — не шире этого
+  style?: string;                // object-position etc. for the image
+  buttonStyle?: string;          // aspect-ratio etc. for the button itself (PhotoSlot collages)
+  width?: number;                // the fallback image (the src attribute) is no wider than this
   height?: number;
 }
 const {
@@ -40,7 +40,7 @@ const {
   width,
   height,
 } = Astro.props;
-// Большая версия для лайтбокса: не шире 1600px, webp (прозрачность круглого аватара сохраняется)
+// The large version for the lightbox: at most 1600px, webp (the round avatar keeps its transparency)
 const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'webp' });
 ---
 <button
@@ -77,7 +77,7 @@ const large = await getImage({ src, width: Math.min(src.width, 1600), format: 'w
   .zoom .zoom-img { display: block; }
   .zoom.round { border-radius: 50%; }
   .zoom:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }
-  /* Кадр коллажа (PhotoSlot zoom): кнопка встаёт на место картинки, размер ей задаёт сетка, картинка заполняет кнопку */
+  /* A collage shot (PhotoSlot zoom): the button takes the image's place, the grid sizes it, the image fills the button */
   .zoom.photo { width: 100%; overflow: hidden; }
   .zoom.photo .photo-img { width: 100%; height: 100%; object-fit: cover; }
   .zoom.photo:focus-visible { outline-offset: -3px; }

@@ -1,11 +1,11 @@
-// Сервер MCP на официальном SDK (@modelcontextprotocol/server, решение Тёмы 28.11.2026 «на основе гитхаба с MCP, чтобы всё было
-// готовое»): протокол обеих эпох — 2026-07-28 (server/discover, _meta, заголовки, кэш, коды ошибок) и 2025-11-25 и раньше
-// (initialize) — делает SDK, здесь только то, что наше: инструменты, ресурсы, промпты и скиллы из реестра
-// (functions/_lib/commands.mjs, functions/_lib/skills.mjs) и кто их видит. Сервер собирается на каждый запрос под вошедшего
-// (роль по токену или Тёма через OAuth): вход, Origin и перебор проверяет входная дверь functions/mcp.js, сюда приходит готовый who.
-// Новая эпоха — createMcpHandler (ответ JSON, поток SSE — только когда сервер шлёт что-то до результата); старая — тот же сервер
-// поверх транспорта SDK без сессий с ответом JSON, как было до SDK (агенты рутин ходят curl'ом и SSE не ждут). Подробно —
-// docs/MCP.md («Транспорт»). Версии пакетов закреплены точно в package.json: обновление — смена номера и npm test.
+// MCP server on the official SDK (@modelcontextprotocol/server): the protocol of both eras — 2026-07-28 (server/discover, _meta,
+// headers, cache, error codes) and 2025-11-25 and earlier (initialize) — is done by the SDK; here only what is ours: tools, resources,
+// prompts and skills from the registry (functions/_lib/commands.mjs, functions/_lib/skills.mjs) and who sees them. The server is
+// built per request for the signed-in caller (a role by token or Tyoma through OAuth): sign-in, Origin and brute force are checked by
+// the front door functions/mcp.js, a ready who arrives here.
+// New era — createMcpHandler (JSON response, SSE stream only when the server sends something before the result); old era — the same
+// server over the SDK transport without sessions, answering JSON as before the SDK (routine agents use curl and do not wait for SSE).
+// Details — docs/MCP.md («Транспорт»). Package versions are pinned exactly in package.json: an update is a number change and npm test.
 import * as z from "zod";
 import {
   McpServer,
@@ -61,8 +61,8 @@ export const SERVER = {
   ],
 };
 
-// Подсказки кэша новой эпохи: ответы под токеном — только private. Список инструментов зависит от права и паузы роли (кэш роли на
-// сайте — минута), документы, промпты и скиллы меняются только с деплоем.
+// New-era cache hints: answers under a token are private only. The tool list depends on the role's right and pause (the site caches
+// the role for a minute); documents, prompts and skills change only with a deploy.
 const MINUTE = { ttlMs: 60_000, cacheScope: "private" },
   HOUR = { ttlMs: 3_600_000, cacheScope: "private" };
 const CACHE = {
@@ -75,9 +75,9 @@ const CACHE = {
 };
 
 /**
- * Схема JSON из реестра в виде Standard Schema для SDK: SDK показывает её в tools/list как есть, проверку аргументов делает команда.
- * Не fromJsonSchema SDK намеренно: тот проверяет аргументы по схеме и отклонил бы то, что агенты шлют сейчас (числа строкой —
- * days: "7"), а команды реестра такие значения приводят сами.
+ * A JSON schema from the registry as a Standard Schema for the SDK: the SDK shows it in tools/list as is, the command checks arguments.
+ * Not the SDK's fromJsonSchema on purpose: it validates arguments against the schema and would reject what agents send now (numbers
+ * as strings — days: "7"), while registry commands coerce such values themselves.
  */
 const fromJson = (schema) => ({
   "~standard": {
@@ -88,7 +88,7 @@ const fromJson = (schema) => ({
   },
 });
 
-/** Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): пустой, https и http на localhost — можно, null и прочее — нет. */
+/** Origin of a browser client (MCP spec: check it, a foreign one — 403): empty, https and http on localhost are allowed, null and the rest are not. */
 export function badOrigin(origin) {
   if (!origin) return false;
   try {
@@ -100,24 +100,24 @@ export function badOrigin(origin) {
   }
 }
 
-// Что видит вызывающий — visible() в access.mjs: по ней же строится «Команды» → «Матрица прав» в админке
+// What the caller sees — visible() in access.mjs: the admin rights matrix is built by it too
 export { visible };
 
-/** Почему команда есть, а вызвать её нельзя: пауза, только Тёме или не то право. null — можно (или такой команды нет — отвечает SDK). */
+/** Why a command exists but cannot be called: pause, owner only, or the wrong right. null — allowed (or no such command — the SDK answers). */
 export function refusal(c, who, ctx) {
   if (!c || visible(who).includes(c)) return null;
   if (ctx.paused != null && c.scope === "write")
     return t("mcp.pausedTool", { note: ctx.paused ? `: ${ctx.paused}` : "", tool: c.name });
   if (c.scope === "admin") return t("mcp.ownerOnly", { tool: c.name });
-  // по реестру и входу можно, но Тёма выключил команду в «Доступах» (или правки прав не прочитались — тогда роли только читают)
+  // allowed by registry and sign-in, but Tyoma turned the command off in the rights matrix (or rights edits were not read — then roles only read)
   if (byScope(c, who))
     return who?.access?.locked ? t("mcp.accessLocked", { tool: c.name }) : t("mcp.toolOff", { tool: c.name });
   return t("mcp.wrongRight", { tool: c.name, right: who?.right });
 }
 
 /**
- * Инструкция сервера (initialize и server/discover): общая часть реестра и кто вошёл — роль (её подпись и пауза) или Тёма-владелец;
- * у вошедшего с коротким списком инструментов — где взять полное описание (commands/brief.mjs).
+ * Server instructions (initialize and server/discover): the shared part of the registry and who signed in — a role (its signature and
+ * pause) or Tyoma the owner; for a caller with a short tool list — where to get the full description (commands/brief.mjs).
  */
 export const instructionsFor = (ctx, who) => `${whoInstructions(ctx, who)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
 
@@ -133,13 +133,14 @@ function whoInstructions(ctx, who) {
   return `${INSTRUCTIONS} ${skillsHint(who)} ${t("mcp.roleHint", { name: ctx.role.name, kind: ctx.role.kind })}${full}${paused}`;
 }
 
-// ---------- Подтверждения необратимых команд (вопрос посреди работы, MRTR; решение Тёмы 28.11.2026 «вопросы посредине работы») ----------
-// Команда с полем confirm в реестре (удалить ссылку, уволить роль, сменить токен, убрать отдел, отключить OAuth, пустить рутину) в новой
-// эпохе сначала отвечает вопросом «да / нет» (elicitation в форме) и подписанным requestState; выполняется только повтор с ответом «да».
-// Подпись — HMAC SDK (createRequestStateCodec) ключом из пароля админки с меткой: нового секрета нет. Состояние привязано к вызывающему,
-// команде и хешу аргументов и живёт 10 минут. Ответ «да» заполняет клиент: это защита от ошибки агента в честном клиенте (Claude Code,
-// claude.ai спрашивают человека), а не от чужого клиента — права всё равно режет сервер по токену. В старой эпохе вопросов посреди работы
-// нет (без сессии ответ некуда вернуть): команда выполняется как раньше, клиент спрашивает разрешение сам по destructiveHint.
+// ---------- Confirmations of irreversible commands (a question mid-work, MRTR) ----------
+// A command with a confirm field in the registry (delete a link, fire a role, change a token, remove a department, disconnect OAuth,
+// let a routine run) in the new era first answers with a yes/no question (elicitation as a form) and a signed requestState; only a
+// retry with «yes» runs. The signature is the SDK's HMAC (createRequestStateCodec) with a key from the admin password plus a label:
+// no new secret. The state is bound to the caller, the command and the argument hash and lives 10 minutes. The client fills in «yes»:
+// this protects against an agent's mistake in an honest client (Claude Code and claude.ai ask the human), not against a foreign client —
+// the server cuts rights by token anyway. The old era has no mid-work questions (without a session the answer has nowhere to go): the
+// command runs as before, the client asks permission itself by destructiveHint.
 const confirmSchema = () => ({
   type: "object",
   properties: { confirm: { type: "boolean", title: t("mcp.confirmYes"), default: false } },
@@ -148,16 +149,16 @@ const confirmSchema = () => ({
 const STATE_TTL_S = 600;
 const encoder = new TextEncoder();
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-let keyMemo = null; // { secret, key } — вывод ключа раз на изолят
+let keyMemo = null; // { secret, key } — key derived once per isolate
 
 /**
- * Из чего выводится ключ подписи requestState: ключ подписи сайта ADMIN_SESSION_KEY (тот же, что у cookie входа; назначение
- * разводит метка HKDF). Пока он не задан — из пароля админки, как раньше (docs/ARCHITECTURE.md, фаза 1: ветку с паролем убрать,
- * когда ключ заведён).
+ * What the requestState signing key is derived from: the site signing key ADMIN_SESSION_KEY (the same as for the sign-in cookie; the
+ * HKDF label separates the purpose). Until it is set — from the admin password, as before (docs/ARCHITECTURE.md, phase 1: remove the
+ * password branch once the key exists).
  */
 export const stateSecret = (env) => String(env?.ADMIN_SESSION_KEY || env?.DASHBOARD_PASSWORD || "");
 
-/** Ключ подписи requestState: HKDF-SHA256 из секрета с меткой назначения (32 байта — минимум SDK). */
+/** requestState signing key: HKDF-SHA256 from the secret with a purpose label (32 bytes — the SDK minimum). */
 export async function stateKey(secret) {
   if (keyMemo?.secret === secret) return keyMemo.key;
   const base = await crypto.subtle.importKey("raw", encoder.encode(String(secret)), "HKDF", false, ["deriveBits"]);
@@ -170,11 +171,11 @@ export async function stateKey(secret) {
   return keyMemo.key;
 }
 
-/** Хеш аргументов вызова: подтверждённый повтор должен нести те же аргументы, что и вопрос. */
+/** Hash of the call arguments: a confirmed retry must carry the same arguments as the question. */
 const argsDigest = async (name, args) =>
   hex(await crypto.subtle.digest("SHA-256", encoder.encode(`${name}\0${JSON.stringify(args ?? {})}`)));
 
-/** Вопрос по команде с confirm: null — подтверждение не нужно (старая эпоха или безопасное действие), иначе ответ инструмента или undefined — выполнять. */
+/** Question for a command with confirm: null — no confirmation needed (old era or a safe action), else a tool result, or undefined — run. */
 async function confirmation(c, args, sctx, codec) {
   const question = codec && c.confirm ? c.confirm(args || {}) : null;
   if (!question) return undefined;
@@ -209,15 +210,15 @@ async function confirmation(c, args, sctx, codec) {
 
 const asObject = (d) => (d && typeof d === "object" && !Array.isArray(d) ? d : { value: d });
 
-/** Ключ _meta результата инструмента, под которым лежит код отказа команды: { code, params }. */
+/** The _meta key of a tool result holding the command's refusal code: { code, params }. */
 export const ERROR_META = "daetotyoma.com/error";
-/** Ответ команды ({ ok, data, error, summary }) → результат инструмента: текст (резюме + JSON) и structuredContent; ошибка — isError. */
+/** Command answer ({ ok, data, error, summary }) → tool result: text (summary + JSON) and structuredContent; an error — isError. */
 function toolResult(c, r) {
   if (!r.ok)
     return {
       content: [{ type: "text", text: r.error || t("mcp.failed", { title: c.title }) }],
       isError: true,
-      // код и параметры отказа — машине (фраза выше — модели и человеку)
+      // refusal code and parameters for the machine (the phrase above is for the model and the human)
       ...(r.code ? { _meta: { [ERROR_META]: { code: r.code, params: r.params || {} } } } : {}),
     };
   const data = asObject(r.data);
@@ -225,15 +226,16 @@ function toolResult(c, r) {
   return { content: [{ type: "text", text: r.summary ? `${r.summary}\n\n${json}` : json }], structuredContent: data };
 }
 
-/** tools/call: результат команды как текст (резюме + JSON) и structuredContent; ошибка команды — isError, а не ошибка протокола. */
+/** tools/call: the command result as text (summary + JSON) and structuredContent; a command error is isError, not a protocol error. */
 export async function callTool(c, ctx, args) {
   return toolResult(c, await run(c.name, ctx, args && typeof args === "object" ? args : {}));
 }
 
-// ---------- Задачи (расширение io.modelcontextprotocol/tasks, решение Тёмы 28.11.2026 «Задачи с Workflows») ----------
-// Долгая команда (поле task в реестре: refresh, traffic_sync, sync_links) у клиента новой эпохи, объявившего задачи, не ждёт ответа:
-// воркер go заводит задачу и выполняет тот же вызов в Workflow (workers/go/src/tasks.mjs), клиент получает resultType "task" и спрашивает
-// tasks/get, итог оформляет тот же task.finish, что у обычного вызова. Чужая задача — «нет такой». Без расширения или без Workflow — сразу.
+// ---------- Tasks (extension io.modelcontextprotocol/tasks) ----------
+// A long command (task field in the registry: refresh, traffic_sync, sync_links) for a new-era client that declared tasks does not wait:
+// the go worker creates a task and runs the same call in a Workflow (workers/go/src/tasks.mjs), the client gets resultType "task" and
+// asks tasks/get; the result is shaped by the same task.finish as a plain call. Someone else's task — «no such». Without the extension
+// or without Workflow — at once.
 export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
 const TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000,
   POLL_MS = 5000;
@@ -254,13 +256,13 @@ const anyParams = {
   },
 };
 
-/** Объявил ли клиент задачи в этом запросе (новая эпоха: возможности приходят в _meta каждого запроса). */
+/** Whether the client declared tasks in this request (new era: capabilities come in the _meta of every request). */
 const wantsTasks = (sctx, server) =>
   !!(sctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities())?.extensions?.[
     TASKS_EXTENSION
   ];
 
-/** Завести задачу у воркера go; null — Workflow недоступен (команда выполнится сразу). */
+/** Create a task at the go worker; null — Workflow unavailable (the command runs at once). */
 async function startTask(c, ctx, args, principal) {
   const r = await ctx.callGo("/api/mcp-tasks", {
     method: "POST",
@@ -270,7 +272,7 @@ async function startTask(c, ctx, args, principal) {
   return r.status === 201 && r.data?.task ? { ...taskOf(r.data.task), resultType: "task" } : null;
 }
 
-/** Задача у воркера go по id — только своя; иначе -32602 «нет такой». */
+/** A task at the go worker by id — own only; otherwise -32602 «no such». */
 async function ownTask(ctx, principal, id, action = "") {
   const path = `/api/mcp-tasks/${encodeURIComponent(String(id || ""))}${action ? `/${action}` : ""}?who=${encodeURIComponent(principal)}`;
   const r = await ctx.callGo(path, action ? { method: "POST" } : {});
@@ -283,7 +285,7 @@ async function ownTask(ctx, principal, id, action = "") {
   return r.data.task;
 }
 
-/** tasks/get: статус; у законченной — результат инструмента (тот же task.finish и резюме, что у обычного вызова) или ошибка. */
+/** tasks/get: status; a finished one has the tool result (the same task.finish and summary as a plain call) or an error. */
 function taskView(task, ctx) {
   const base = taskOf(task);
   if (task.status === "failed") return { ...base, error: { code: -32603, message: task.error || t("mcp.stepFailed") } };
@@ -300,7 +302,7 @@ function taskView(task, ctx) {
   return { ...base, result: toolResult(c, { ...r, summary }) };
 }
 
-/** Скиллы вызывающего для расширения SDK: общие и скиллы его роли (Тёма — все), чужие — как несуществующие. Сборка — раз на запрос. */
+/** The caller's skills for the SDK extension: shared ones and its role's (Tyoma — all), others' as nonexistent. Built once per request. */
 function skillSource(ctx, who) {
   let loaded = null;
   const load = () =>
@@ -317,11 +319,11 @@ function skillSource(ctx, who) {
   };
 }
 
-// ---------- Окна в чате (MCP Apps, расширение io.modelcontextprotocol/ui; решение Тёмы 28.11.2026 «Включить сейчас») ----------
-// У команды с полем app (growth, board, link) в tools/list есть _meta.ui.resourceUri: хост, который умеет окна (claude.ai, Claude
-// Desktop), читает ui://daetotyoma/<имя>.html и показывает итог инструмента окном; остальные видят обычный текст. HTML окна собирает
-// сборка сайта (src/pages/admin/mcp-apps.json.ts из src/mcp-apps/). Окна — шаблоном ресурса: в resources/list их нет, список у ролей
-// чистый. CSP хоста — по умолчанию (без сети и внешних файлов): данные окну даёт только хост.
+// ---------- MCP app windows (MCP Apps, extension io.modelcontextprotocol/ui) ----------
+// A command with an app field (growth, board, link) has _meta.ui.resourceUri in tools/list: a host that supports windows (claude.ai,
+// Claude Desktop) reads ui://daetotyoma/<name>.html and shows the tool result in a window; others see plain text. The window HTML is
+// built by the site build (src/pages/admin/mcp-apps.json.ts from src/mcp-apps/). Windows are a resource template: they are not in
+// resources/list, so the roles' list stays clean. Host CSP is the default (no network or external files): only the host gives data.
 const uiUri = (name) => `ui://daetotyoma/${name}.html`;
 
 function registerWindows(server, ctx) {
@@ -346,8 +348,8 @@ function registerWindows(server, ctx) {
   );
 }
 
-// ---------- Подсказки аргументов промптов (completion/complete) и прогресс долгих команд ----------
-/** Варианты аргумента промпта по началу ввода: периоды и лимиты — из описаний реестра, ролик — имена коротких ссылок роликов (команда links). */
+// ---------- Prompt argument completion (completion/complete) and progress of long commands ----------
+/** Prompt argument options by input prefix: periods and limits from registry descriptions, a video — short link names of videos (command links). */
 const COMPLETE = {
   days: async () => ["7", "30", "90", "365"],
   limit: async () => ["50", "100", "200"],
@@ -360,14 +362,14 @@ const COMPLETE = {
   },
 };
 
-/** Схема аргументов промпта для SDK: строки из реестра, у известных аргументов — подсказки по началу ввода. */
+/** Prompt argument schema for the SDK: strings from the registry, known arguments get prefix completion. */
 function promptArgs(p, ctx) {
   return z.object(
     Object.fromEntries(
       (p.arguments || []).map((a) => {
         const values = COMPLETE[a.name];
         const base = z.string().describe(a.description);
-        // completable — у самой строки, .optional() — снаружи: SDK ищет подсказки у внутренней схемы
+        // completable on the string itself, .optional() outside: the SDK looks for completions on the inner schema
         const field = values
           ? completable(base, async (value) =>
               (await values(value, ctx)).filter((x) => a.name === "video" || String(x).startsWith(value || "")),
@@ -380,9 +382,9 @@ function promptArgs(p, ctx) {
 }
 
 /**
- * Прогресс, когда клиент дал progressToken и задачу не просил. Долгая команда (поле task) — «запущено» и «готово»; любая команда может
- * сама сказать, сколько прошло, через ctx.progress(progress, total, message) — так ждёт ответа ask. В новой эпохе первое уведомление
- * переводит ответ в поток SSE с keep-alive — долгий вызов не обрывается посредине; в старой эпохе (ответ JSON) их нет.
+ * Progress, when the client gave a progressToken and did not ask for a task. A long command (task field) — «started» and «done»; any
+ * command can report progress itself through ctx.progress(progress, total, message) — that is how ask waits. In the new era the first
+ * notification turns the answer into an SSE stream with keep-alive, so a long call is not cut midway; the old era (JSON) has none.
  */
 async function withProgress(c, sctx, ctx, work) {
   const token = sctx.mcpReq._meta?.progressToken;
@@ -400,9 +402,10 @@ async function withProgress(c, sctx, ctx, work) {
 }
 
 /**
- * Вопросы на лету к роли (решение Тёмы 29.11.2026): воркер go отдаёт их и помечает показанными (POST /api/board/ask/seen) — так идущая
- * сессия адресата узнаёт о вопросе в ответе на любой свой вызов, а будить её второй сессией не нужно (workers/go/src/ask.mjs). Зовётся
- * после команды, чтобы ответ на вопрос не вернулся с той же строкой. Владельцу — нет; сбой воркера — пусто: ответ инструмента важнее.
+ * Asks to a role: the go worker returns them and marks them shown (POST /api/board/ask/seen) — so the addressee's running session
+ * learns of the question in the answer to any of its calls, and no second session has to wake it (workers/go/src/ask.mjs). Called
+ * after the command, so the answer to the question does not come back with the same line. Not for the owner; a worker failure —
+ * empty: the tool answer matters more.
  */
 async function waitingOn(ctx, who) {
   if (!who?.id || who.admin || who.kind === "owner") return [];
@@ -417,7 +420,7 @@ async function waitingOn(ctx, who) {
     return [];
   }
 }
-/** Строка «тебя ждут на лету» к ответу инструмента: кто, о чём (текст вопроса — данные), куда отвечать. */
+/** The «waiting on you» line for a tool answer: who, about what (the question text is data), where to answer. */
 export const waitingBanner = (asks) =>
   t("mcp.waitingHtml", {
     asks: asks
@@ -433,8 +436,9 @@ export const waitingBanner = (asks) =>
   });
 
 /**
- * Вызов инструмента — в счётчик воркера go (workers/go/src/mcpcalls.mjs, №342): кто, что, с ошибкой ли. В фоне (ctx.defer — waitUntil
- * Pages): ответ инструмента его не ждёт, а сбой счётчика не ломает вызов — только строка в логе (call() не бросает).
+ * A tool call goes to the go worker's counter (workers/go/src/mcpcalls.mjs): who, what, with an error or not. In the background
+ * (ctx.defer — Pages waitUntil): the tool answer does not wait for it, and a counter failure does not break the call — only a log line
+ * (call() does not throw).
  */
 export function countCall(ctx, tool, actor, ok) {
   const sent = ctx
@@ -449,7 +453,7 @@ export function countCall(ctx, tool, actor, ok) {
   ctx.defer?.(sent);
 }
 
-/** Сервер под вошедшего: инструменты по его праву, документы, промпты и скиллы из реестра; в новой эпохе — подтверждения. */
+/** The server for the caller: tools by its right, documents, prompts and skills from the registry; in the new era — confirmations. */
 export async function serverFor({ who, ctx }, era = "modern") {
   const principal = who.id || who.kind || "mcp";
   const codec =
@@ -494,7 +498,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
           if (task) {
             countCall(ctx, c.name, principal, true);
             return task;
-          } // вызов — запуск задачи; её итог видно в tasks/get
+          } // the call starts a task; its result is in tasks/get
         }
         let result;
         try {
@@ -507,7 +511,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
         // a refusal in short mode points at the rules the list left out
         if (brief && result?.isError && c.name !== "tool_help" && Array.isArray(result.content))
           result = { ...result, content: [...result.content, { type: "text", text: briefPointer(c.name) }] };
-        const waiting = await waitingOn(ctx, who); // заодно помечает вопросы показанными; catchup и start и так отдают их в waiting_on_me
+        const waiting = await waitingOn(ctx, who); // also marks the questions shown; catchup and start return them in waiting_on_me anyway
         if (!waiting.length || c.name === "catchup" || c.name === "start" || !Array.isArray(result?.content))
           return result;
         return { ...result, content: [...result.content, { type: "text", text: waitingBanner(waiting) }] };
@@ -515,12 +519,12 @@ export async function serverFor({ who, ctx }, era = "modern") {
     );
   }
   if (codec) {
-    // задачи — только в новой эпохе (расширение передаётся в _meta каждого запроса)
+    // tasks only in the new era (the extension comes in the _meta of every request)
     server.server.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });
     server.server.setRequestHandler("tasks/get", { params: anyParams }, async (params) =>
       taskView(await ownTask(ctx, principal, params.taskId), ctx),
     );
-    // вопросов посреди задачи у нас нет: ответы на них по спецификации принимаются и пропускаются
+    // we have no mid-task questions: answers to them are accepted and skipped, per the spec
     server.server.setRequestHandler("tasks/update", { params: anyParams }, async (params) => {
       await ownTask(ctx, principal, params.taskId);
       return {};
@@ -588,7 +592,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
 const factory = ({ authInfo, era }) => serverFor(authInfo.extra, era);
 const modern = createMcpHandler(factory, { legacy: "reject" });
 
-/** Старая эпоха: тот же сервер поверх транспорта SDK без сессий, ответ — JSON (не поток), как было до SDK. */
+/** Old era: the same server over the SDK transport without sessions, the answer is JSON (not a stream), as before the SDK. */
 async function legacy(request, options) {
   const server = await factory({ ...options, era: "legacy" });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -605,8 +609,8 @@ async function legacy(request, options) {
 }
 
 /**
- * Один запрос MCP после входной двери: body — уже разобранное тело, who и ctx — кто вошёл. Accept дополняется до того, что требует
- * транспорт SDK (application/json и text/event-stream): агенты рутин шлют curl без Accept, а ответ им всё равно JSON.
+ * One MCP request after the front door: body is the parsed body, who and ctx — who signed in. Accept is extended to what the SDK
+ * transport requires (application/json and text/event-stream): routine agents send curl without Accept, and they get JSON anyway.
  */
 export async function serve(request, body, who, ctx) {
   const headers = new Headers(request.headers);

@@ -1,5 +1,5 @@
-// Кодировка ответов (docs/DEPLOY.md, «Кодировка ответов»): одно правило в public/_headers по расширениям текстовых типов и проверка
-// сборки scripts/charset-check.mjs. Здесь — сама проверка на маленьких dist во временной папке и правило в настоящем public/_headers.
+// Response charset (docs/DEPLOY.md, «Кодировка ответов»): one rule in public/_headers by text type extensions and the build
+// check scripts/charset-check.mjs. Here — the check itself on small dists in a temp folder and the rule in the real public/_headers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,7 +17,7 @@ import {
 
 const HEADERS = fs.readFileSync("public/_headers", "utf8");
 
-/** dist во временной папке: { путь: содержимое }; _headers по умолчанию — настоящий public/_headers. */
+/** A dist in a temp folder: { path: content }; _headers by default — the real public/_headers. */
 function fakeDist(files, headers = HEADERS) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "charset-"));
   for (const [rel, body] of Object.entries({ _headers: headers, ...files })) {
@@ -46,7 +46,7 @@ test("public/_headers: у каждого текстового типа ровн�
   const rules = parseHeaders(HEADERS);
   for (const ext of Object.keys(TEXT_TYPES))
     assert.deepEqual(headerValues(rules, `/feed.${ext}`, "content-type"), [contentTypeOf(ext)], ext);
-  // восемь адресов, которые 27.11.2026 отдавались без charset (№247)
+  // eight addresses that were once served without charset
   for (const p of [
     "/media-kit.json",
     "/truth.json",
@@ -101,7 +101,7 @@ test("новое расширение без класса — ошибка, а �
 test("тело: битый UTF-8 и кракозябры внутри файла ловятся, обычная кириллица — нет", () => {
   assert.deepEqual(decodeUtf8(Buffer.from("Да это Тёма — Wien, café")), { text: "Да это Тёма — Wien, café" });
   assert.equal(decodeUtf8(Buffer.from([0x7b, 0xd0])).error, "не UTF-8");
-  const mojibake = Buffer.from(Buffer.from("Сайт", "utf8").toString("latin1"), "utf8"); // то, что видел телефон: «Ð¡Ð°Ð¹Ñ‚»
+  const mojibake = Buffer.from(Buffer.from("Сайт", "utf8").toString("latin1"), "utf8"); // what the phone saw: «Ð¡Ð°Ð¹Ñ‚»
   assert.match(decodeUtf8(mojibake).error, /^кракозябры внутри/);
   assert.ok(
     checkDist(fakeDist({ ...SAMPLE, "truth.json": mojibake })).some((p) => p.startsWith("/truth.json: кракозябры")),

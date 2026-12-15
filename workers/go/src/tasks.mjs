@@ -1,16 +1,16 @@
-// Задачи MCP на Cloudflare Workflows (расширение io.modelcontextprotocol/tasks протокола 2026-07-28; решение Тёмы 28.11.2026 «Задачи с
-// Workflows»). Долгая команда реестра сайта (refresh, traffic_sync, sync_links — functions/_lib/commands.mjs, поле task) у клиента,
-// объявившего задачи, не ждёт ответа в запросе: сайт заводит задачу здесь, Workflow McpTaskFlow (flow.mjs) выполняет тот же вызов
-// воркера, что и обычная команда, а клиент спрашивает статус (tasks/get) и получает итог. Оформление итога — у сайта (task.finish),
-// здесь только вызов и его сырой ответ { ok, status, data, error } — тот же, что у call() сайта.
-// Чужую задачу не видно: строка mcp_tasks помнит, кто её завёл (роль или owner), статус и отмена — только ему, остальным «нет такой».
-// Вызывать можно только то, что в CALLS: задача не исполняет произвольный адрес. Срок — 3 дня, как хранение итога в Workflows; уборка —
-// ночной проход крона (index.mjs, purgeTasks). Модуль без cloudflare:workers: его проверяют тесты в Node (tests/mcp-tasks.test.mjs).
+// MCP tasks on Cloudflare Workflows (the io.modelcontextprotocol/tasks extension of protocol 2026-07-28). A long site registry
+// command (refresh, traffic_sync, sync_links — functions/_lib/commands.mjs, the task field) does not wait for the answer in the request for a client
+// that declared tasks: the site creates a task here, the McpTaskFlow Workflow (flow.mjs) makes the same worker call
+// as the ordinary command, and the client asks for the status (tasks/get) and gets the result. Formatting the result is the site's job (task.finish),
+// here only the call and its raw answer { ok, status, data, error } — the same as the site's call().
+// Someone else's task is invisible: the mcp_tasks row remembers who created it (a role or owner), status and cancel are for them only, others get "no such task".
+// Only what is in CALLS can be called: a task does not run an arbitrary address. The lifetime is 3 days, like result storage in Workflows; cleanup is
+// the nightly cron pass (index.mjs, purgeTasks). The module has no cloudflare:workers import: tests check it in Node (tests/mcp-tasks.test.mjs).
 import { SOCIAL_URL, GO_URL } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
 export const TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000;
-const CALL_TIMEOUT_MS = 240_000; // шаг Workflow ждёт дольше, чем запрос сайта (90 с): у шага нет лимита времени, только процессора
+const CALL_TIMEOUT_MS = 240_000; // a Workflow step waits longer than a site request (90 s): a step has no wall-time limit, only a CPU one
 const ID_RE = /^t_[A-Za-z0-9_-]{20,40}$/;
 const WHO_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 
@@ -20,8 +20,8 @@ export const MCP_TASKS_SCHEMA = [
 ];
 
 /**
- * Что задача может вызвать: воркер, метод, путь и повторы шага. refresh пересобирает сайт — повтор пересобрал бы его второй раз,
- * поэтому без повторов; сбор посещаемости и заведение ссылок можно повторить.
+ * What a task may call: worker, method, path and step retries. refresh rebuilds the site — a retry would rebuild it a second time,
+ * so no retries; traffic collection and link creation can be retried.
  */
 const CALLS = [
   { worker: "social", method: "POST", path: /^\/refresh$/, retries: 0 },
@@ -29,7 +29,7 @@ const CALLS = [
   { worker: "go", method: "POST", path: /^\/api\/traffic\/sync(\?backfill=1)?$/, retries: 2 },
 ];
 
-/** Вызов из запроса сайта → проверенный { worker, method, path, body, contentType, retries } или null (такого задача не делает). */
+/** A call from the site's request → a checked { worker, method, path, body, contentType, retries } or null (a task does not do that). */
 export function checkCall(call) {
   if (!call || typeof call !== "object") return null;
   const rule = CALLS.find(
@@ -57,9 +57,9 @@ const socialFetch = (env, url, init, fetchFn) =>
     : fetchFn(url, { ...init, headers: { ...init.headers, Authorization: basic(env) } });
 
 /**
- * Выполнить вызов задачи: воркер go — через свой же внутренний вход (goFetch, без сети и без пароля), social — по привязке
- * (service binding), а пока её нет — по адресу воркера с паролем.
- * Ответ — { ok, status, data } или { ok: false, status: 0, error }, как у call() сайта (functions/_lib/html.mjs).
+ * Make a task's call: the go worker — through its own internal entry (goFetch, no network and no password), social — through the binding
+ * (service binding), and while there is none — by the worker address with the password.
+ * The answer is { ok, status, data } or { ok: false, status: 0, error }, like the site's call() (functions/_lib/html.mjs).
  */
 export async function runCall(env, call, { goFetch, fetchFn = fetch } = {}) {
   const base = call.worker === "social" ? SOCIAL_URL : GO_URL;
@@ -91,10 +91,10 @@ export async function runCall(env, call, { goFetch, fetchFn = fetch } = {}) {
   }
 }
 
-/** Повторить ли шаг: только у вызовов с повторами и только если воркер не ответил или ответил 5xx (ответ 4xx — итог, не сбой). */
+/** Whether to retry a step: only for calls with retries and only if the worker did not answer or answered 5xx (a 4xx answer is a result, not a failure). */
 export const shouldRetry = (call, r) => call.retries > 0 && (!r.status || r.status >= 500);
 
-/** Статус Workflow → статус задачи MCP: completed, failed и cancelled — конечные, всё остальное — working. */
+/** Workflow status → MCP task status: completed, failed and cancelled are final, everything else is working. */
 export function taskStatusOf(wf) {
   if (wf === "complete") return "completed";
   if (wf === "errored") return "failed";
@@ -124,7 +124,7 @@ const view = (r, extra = {}) => ({
 /** Why a task failed: the words of the Workflow's error as they are, or our own reason as a code. */
 const failure = (wf) => (wf.error?.message ? { error: wf.error.message } : refuse("tasks.step_failed"));
 
-/** Завести задачу: строка в D1 (кто, команда), затем экземпляр Workflow с вызовом. Без привязки MCP_TASKS — отказ, сайт выполнит команду сразу. */
+/** Create a task: a row in D1 (who, command), then a Workflow instance with the call. Without the MCP_TASKS binding — a refusal, the site runs the command at once. */
 export async function createTask(env, { who, command, call }, now = Date.now()) {
   if (!env.MCP_TASKS) return { status: 503, body: refuse("tasks.not_connected") };
   if (!WHO_RE.test(String(who || ""))) return { status: 400, body: refuse("tasks.who_invalid") };
@@ -151,7 +151,7 @@ export async function createTask(env, { who, command, call }, now = Date.now()) 
   };
 }
 
-/** Статус задачи для того, кто её завёл: статус Workflow, сырой итог (output) или ошибка; смена статуса запоминается (updated_at). */
+/** Task status for its creator: the Workflow status, the raw result (output) or an error; a status change is remembered (updated_at). */
 export async function getTask(env, id, who, now = Date.now()) {
   const r = ID_RE.test(String(id)) && WHO_RE.test(String(who || "")) ? await row(env, id, who) : null;
   if (!r) return { status: 404, body: refuse("tasks.not_found") };
@@ -177,7 +177,7 @@ export async function getTask(env, id, who, now = Date.now()) {
   };
 }
 
-/** Итог уже конечной задачи: Workflow хранит его те же 3 дня, что и строка. */
+/** The result of an already final task: Workflow keeps it the same 3 days as the row. */
 async function finalOf(env, r) {
   if (r.status === "cancelled") return {};
   try {
@@ -188,7 +188,7 @@ async function finalOf(env, r) {
   }
 }
 
-/** Отменить задачу: Workflow останавливается (если ещё идёт), статус — cancelled. Конечную задачу отмена не меняет. */
+/** Cancel a task: the Workflow stops (if still running), the status becomes cancelled. Cancelling does not change a final task. */
 export async function cancelTask(env, id, who, now = Date.now()) {
   const r = ID_RE.test(String(id)) && WHO_RE.test(String(who || "")) ? await row(env, id, who) : null;
   if (!r) return { status: 404, body: refuse("tasks.not_found") };
@@ -196,7 +196,7 @@ export async function cancelTask(env, id, who, now = Date.now()) {
   try {
     await (await env.MCP_TASKS.get(id)).terminate();
   } catch {
-    /* уже закончилась — статус покажет get */
+    /* already finished — get will show the status */
   }
   await env.DB.prepare(
     "UPDATE mcp_tasks SET status = 'cancelled', updated_at = ?2 WHERE id = ?1 AND status = 'working'",
@@ -206,7 +206,7 @@ export async function cancelTask(env, id, who, now = Date.now()) {
   return { status: 200, body: { task: view({ ...r, status: "cancelled", updated_at: now }) } };
 }
 
-/** Ночная уборка: строки задач старше срока (итог в Workflows к этому времени уже удалён). */
+/** Nightly cleanup: task rows past their lifetime (the result in Workflows is already deleted by then). */
 export async function purgeTasks(env, now = Date.now()) {
   const r = await env.DB.prepare("DELETE FROM mcp_tasks WHERE expires_at <= ?1").bind(now).run();
   return r.meta?.changes ?? 0;
@@ -219,8 +219,8 @@ const json = (data, status = 200) =>
   });
 
 /**
- * HTTP (под паролем, как весь /api): POST /api/mcp-tasks { who, command, call } → 201 { task }; GET /api/mcp-tasks/<id>?who= → { task }
- * (с output или error, когда закончилась); POST /api/mcp-tasks/<id>/cancel?who= → { task }. Чужая или просроченная задача — 404.
+ * HTTP (under the password, like all of /api): POST /api/mcp-tasks { who, command, call } → 201 { task }; GET /api/mcp-tasks/<id>?who= → { task }
+ * (with output or error once finished); POST /api/mcp-tasks/<id>/cancel?who= → { task }. Someone else's or an expired task — 404.
  */
 export async function handleMcpTasks(request, env, url, parts) {
   const id = parts[2] || null,

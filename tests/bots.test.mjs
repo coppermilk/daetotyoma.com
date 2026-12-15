@@ -1,4 +1,4 @@
-// Правило «кто робот» воркера go (workers/go/src/bots.mjs): по User-Agent, по отсутствию Accept-Language и по сети хостинга (ASN). Запуск: npm test.
+// The go worker's "who is a robot" rule (workers/go/src/bots.mjs): by User-Agent, by a missing Accept-Language and by the hosting network (ASN). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { botOf, acceptLanguages, BOT_RE } from "../workers/go/src/bots.mjs";
@@ -37,7 +37,7 @@ test("botOf: робот без Accept-Language — сканер под видо�
   assert.equal(botOf("", ""), 1, "пустой User-Agent и без языка — робот");
 });
 
-// Сети дата-центров (workers/go/src/hosting.mjs): ASN из выборки clicks 20–25.11.2026, №105; AS202448 и имя сети — 26.11, №130
+// Data-center networks (workers/go/src/hosting.mjs): ASNs from a sample of clicks; AS202448 and the network name added later
 test("hostingNet: хостинги и облака по номеру — робот", () => {
   for (const asn of [14061, 209413, 396982, 16509, 24940, 16276, 18779, 135377, 51167, 62041, 202448])
     assert.equal(hostingNet(asn), true, `AS${asn}`);

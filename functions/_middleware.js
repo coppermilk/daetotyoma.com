@@ -1,11 +1,11 @@
-// Скрытые страницы сайта (задача №323): переключатель «показывать страницу» в админке («Версии» → «Страницы сайта», команда site_page)
-// пишет список путей в KV ADMIN_KV; здесь он применяется без пересборки. Скрытая страница отдаёт 404 (страница 404 сборки),
-// на остальных страницах её пункт меню (ссылки с атрибутом data-page) вырезается из HTML, а из sitemap — её адрес.
-// Ничего не скрыто или KV нет — запрос идёт дальше как есть. Статику, админку, MCP и OAuth не трогаем; список путей,
-// на которых функции вообще запускаются, — public/_routes.json. Правила и разбор путей — shared/pages.mjs.
-// Ещё два правила для поиска (№337): карта сайта — один файл /sitemap.xml, старые /sitemap-index.xml и /sitemap-N.xml — 301 на
-// него (их уже могли запомнить поисковики); 404 на адресе .xml отдаётся как
-// text/html (правило /*.xml в public/_headers иначе подписывает страницу 404 как application/xml).
+// Hidden site pages: the «show page» switch in the admin (Site pages, command site_page) writes a path list to KV ADMIN_KV;
+// here it is applied without a rebuild. A hidden page answers 404 (the build's 404 page), on other pages its menu item (links with
+// the data-page attribute) is cut from the HTML, and its address from the sitemap. Nothing hidden or no KV — the request goes on as
+// is. Static files, the admin, MCP and OAuth are not touched; the list of paths where functions run at all is public/_routes.json.
+// Rules and path parsing — shared/pages.mjs.
+// Two more rules for search engines: the sitemap is one file /sitemap.xml, the old /sitemap-index.xml and /sitemap-N.xml answer 301
+// to it (search engines may have remembered them); a 404 at an .xml address is served as text/html (otherwise the /*.xml rule in
+// public/_headers labels the 404 page as application/xml).
 import { readHidden, isHidden, stripSitemap } from "../shared/pages.mjs";
 
 const SKIP = /^\/(admin|mcp|oauth|developers|_astro|assets|icons|video)(\/|$)/;
@@ -15,7 +15,7 @@ const OLD_SITEMAP = /^\/sitemap-(index|\d+)\.xml$/;
 
 const XML = /\.xml$/i;
 
-/** 404 на адресе .xml — с типом text/html: внутри страница 404 сборки. */
+/** A 404 at an .xml address — with type text/html: inside is the build's 404 page. */
 function htmlNotFound(res) {
   if (res.status !== 404) return res;
   const headers = new Headers(res.headers);

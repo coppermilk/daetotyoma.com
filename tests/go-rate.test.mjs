@@ -1,11 +1,12 @@
-// Частота переходов с одного адреса и сеть хостинга по ASN или имени сети (hosting.mjs) (workers/go/src/rate.mjs → logClick в index.mjs): сверх 60 в минуту с одного cf-connecting-ip
-// строка перехода пишется с bot=1 (переходы не теряются), редирект 302 — как всегда. Запуск: npm test.
+// Click rate from one address and the hosting network by ASN or network name (hosting.mjs) (workers/go/src/rate.mjs → logClick
+// in index.mjs): above 60 a minute from one cf-connecting-ip the click row is written with bot=1 (clicks are not lost), the
+// 302 redirect as always. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { redirect } from "../workers/go/src/index.mjs";
 import { overRate, RATE_PER_MINUTE } from "../workers/go/src/rate.mjs";
 
-// кэш дата-центра Cloudflare — в памяти, как caches.default у воркера
+// the Cloudflare data-center cache — in memory, like the worker's caches.default
 const store = new Map();
 globalThis.caches = {
   default: {
@@ -16,7 +17,7 @@ globalThis.caches = {
   },
 };
 
-// D1 без базы: схема — молча, ссылка находится, вставки переходов копятся в rows
+// D1 without a database: the schema silently, the link is found, click inserts pile up in rows
 function fakeEnv() {
   const rows = [];
   const stmt = (sql) => ({
@@ -57,7 +58,7 @@ async function click(env, ip) {
 test("переходы: 60 с одного IP за минуту — люди, 61-й — bot=1 и всё равно 302, другой IP в ту же минуту — человек", async () => {
   store.clear();
   const realNow = Date.now,
-    t = 1_800_000_010_000; // одна и та же минута на весь тест: граница минуты посреди цикла не роняет его
+    t = 1_800_000_010_000; // one and the same minute for the whole test: a minute boundary mid-loop does not break it
   Date.now = () => t;
   try {
     const { rows, env } = fakeEnv();

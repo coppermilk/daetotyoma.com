@@ -1,5 +1,5 @@
-// Страница треда (просьба Тёмы 26.11.2026: «читать очень неудобно, нужно навести порядок»): аватарка автора, абзацы и подписи полей,
-// правка плана под раскрывашкой, подзадача свёрнутой строкой, «Ход треда», кнопки словами. Запуск: npm test.
+// The thread page: the author's avatar, paragraphs and field labels, the plan edit under a disclosure, a subtask
+// as a collapsed row, «Ход треда», buttons in words. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -135,7 +135,7 @@ test("правка плана и архива — под раскрывашко�
 
 test("кнопки перехода — словами действия, статус — в подсказке", () => {
   const html = page();
-  // один словарь (board.mjs): действие — куда задача уходит (STEP_LABELS), статус — по колонке доски (STATUS_NAMES)
+  // one dictionary (board.mjs): an action — where the task goes (STEP_LABELS), a status — by the board column (STATUS_NAMES)
   for (const [to, label, status] of [
     ["open", "В бэклог", "в бэклоге"],
     ["done", "На ревью", "на ревью"],
@@ -267,7 +267,7 @@ test("шапка: первая строка — кто и когда, втора
   );
 });
 
-// ---- объём треда и упоминания (просьба Тёмы 26.11.2026): «@id» — чип с аватаркой, подсказка по «@», рельса и дни ----
+// ---- thread size and mentions: "@id" — a chip with an avatar, the "@" hint, the rail and days ----
 const MN = "/admin/dashboard";
 const chip = (id, name, letter, color) =>
   `<a class="tc" data-role="${id}" href="/admin/team/staff/${id}/" title="@${id} · карточка роли в «Штате»" style="--dc:${color}"><span class="av xs" style="--c:${color}" aria-hidden="true">${letter}</span><span class="tc-n">${name}</span></a>`;
@@ -384,8 +384,8 @@ test("public/admin/mention.js: «@» в начале слова, не в адр�
   );
 });
 
-// ---- ссылки в окне задачи (просьба Тёмы 26.11.2026: «ссылки в тредах должны быть тапабельны») ----
-// Разбор текста в public/admin/board.js — чистая функция между маркерами; правила те же, что у linkify на странице треда.
+// ---- links in the task window: links in threads must be tappable ----
+// The text parser in public/admin/board.js is a pure function between markers; the rules match linkify on the thread page.
 const tokens = (() => {
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   const src = js.slice(js.indexOf("// <tokens>"), js.indexOf("// </tokens>"));
@@ -531,7 +531,7 @@ test("тип и связи (№338, №425): чип типа в первой с�
     !html.includes('note-facts">часть') && !html.includes("связана: <a"),
     "у главной задачи страницы родитель и связи — только в блоке, не строкой в фактах",
   );
-  // tree от старого воркера без parent и related — номера берутся из полей самой задачи
+  // a tree from an old worker without parent and related — the numbers come from the task's own fields
   const bare = boardHtml({
     thread: {
       note: { ...ROOT, task_no: 40, parent_no: 12, related: [30] },

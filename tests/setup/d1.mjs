@@ -1,5 +1,5 @@
-// D1 понарошку поверх node:sqlite для тестов (D1 — тоже SQLite): prepare().bind().first() | all() | run() и batch().
-// migratedEnv() — база, приведённая к схеме тем же migrate(), что у воркера go (workers/go/src/schema.mjs).
+// A pretend D1 over node:sqlite for tests (D1 is SQLite too): prepare().bind().first() | all() | run() and batch().
+// migratedEnv() — a database brought to the schema by the same migrate() as the go worker's (workers/go/src/schema.mjs).
 import sqlite from "node:sqlite";
 import { migrate } from "../../workers/go/src/schema.mjs";
 
@@ -28,7 +28,7 @@ export async function migratedEnv(db) {
   return env;
 }
 
-/** Колонки таблиц базы: { таблица: [колонка, …] } в порядке PRAGMA table_info. */
+/** Database table columns: { table: [column, …] } in PRAGMA table_info order. */
 export function columnsOf(db) {
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")

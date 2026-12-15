@@ -1,8 +1,8 @@
-// Вход через OAuth в MCP сайта (решение Тёмы 28.11.2026): HTTP сервера авторизации на daetotyoma.com — метаданные (/.well-known/*),
-// регистрация клиента, экран входа, выдача и отзыв токенов (/oauth/*). Данные (клиенты, коды, подключения) — в D1 воркера go
-// (workers/go/src/oauth.mjs, /api/oauth/* под паролем админки), общие правила — shared/oauth.mjs. Вход — только Тёма паролем админки;
-// на экране входа он выбирает, от чьего имени работает клиент: сам (владелец, все команды) или нанятая роль (её права).
-// Подробно — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
+// OAuth sign-in to the site's MCP: the authorization server HTTP on daetotyoma.com — metadata (/.well-known/*), client registration,
+// the sign-in screen, issuing and revoking tokens (/oauth/*). Data (clients, codes, connections) are in the go worker's D1
+// (workers/go/src/oauth.mjs, /api/oauth/* under the admin password), shared rules — shared/oauth.mjs. Sign-in is only Tyoma with the
+// admin password; on the sign-in screen he chooses on whose behalf the client works: himself (owner, all commands) or a hired role
+// (its rights). Details — docs/MCP.md («Доступ»), docs/SECURITY.md (MCP).
 import {
   STYLE_LINK,
   esc,
@@ -28,7 +28,7 @@ import { overRate } from "../../shared/rate.mjs";
 import { t, htmlLang } from "../../shared/phrases/admin.mjs";
 
 export const REGISTER_PER_MINUTE = 10;
-export const AUTHORIZE_PER_MINUTE = 30; // экран входа открыт без пароля и для CIMD качает чужой адрес: частоту держим до похода в воркер
+export const AUTHORIZE_PER_MINUTE = 30; // the sign-in screen is open without a password and fetches a foreign address for CIMD: the rate is limited before calling the worker
 const OWNER = "admin";
 const KIND_NAMES = {
   ceo: "oauth.kindCeo",
@@ -58,7 +58,7 @@ export const json = (data, status = 200, headers = {}) =>
     },
   });
 const oauthError = (status, error, error_description, headers) => json({ error, error_description }, status, headers);
-/** Ответ воркера go, который нельзя отдать клиенту как есть (воркер недоступен, пароль сайта и воркера разошёлся, замок перебора). */
+/** A go worker answer that cannot be passed to the client as is (worker unavailable, site and worker passwords differ, brute-force lock). */
 const goDown = (r) =>
   !r ||
   !r.status ||
@@ -76,7 +76,7 @@ const forClient = (d) => {
   return rfc;
 };
 
-/** Зов воркера go под паролем админки (как /api/team/whois у MCP). */
+/** A go worker call under the admin password (like /api/team/whois for MCP). */
 export const goCaller = (env) => (path, init) => call(env, `${goUrl(env)}${path}`, init);
 const post = (callGo, path, body, headers = {}) =>
   callGo(path, {
@@ -85,9 +85,9 @@ const post = (callGo, path, body, headers = {}) =>
     body: JSON.stringify(body),
   });
 
-// ---------- метаданные ----------
+// ---------- metadata ----------
 
-/** GET /.well-known/oauth-protected-resource[/mcp] и /.well-known/oauth-authorization-server; иное — дальше (статика сборки). */
+/** GET /.well-known/oauth-protected-resource[/mcp] and /.well-known/oauth-authorization-server; anything else — further on (build static). */
 export function wellKnown(request) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "");
@@ -104,7 +104,7 @@ export function wellKnown(request) {
 
 // ---------- /oauth/* ----------
 
-/** Маршруты /oauth/*: register, authorize (GET — экран входа, POST — решение), token, revoke. deps.callGo — для тестов. */
+/** /oauth/* routes: register, authorize (GET — the sign-in screen, POST — the decision), token, revoke. deps.callGo — for tests. */
 export async function handleOAuthHttp(request, env, deps = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "");
@@ -146,7 +146,7 @@ async function registerClient(request, callGo) {
   return goDown(r) ? unavailable() : json(forClient(r.data), r.status);
 }
 
-/** Тело формы или JSON (некоторые клиенты шлют /token JSON-ом). */
+/** Form body or JSON (some clients send /token as JSON). */
 async function formOf(request) {
   const type = request.headers.get("content-type") || "";
   if (/json/i.test(type)) {
@@ -216,7 +216,7 @@ async function revokeEndpoint(request, callGo) {
     : new Response(null, { status: 200, headers: { "Cache-Control": "no-store", ...CORS } });
 }
 
-// ---------- экран входа ----------
+// ---------- sign-in screen ----------
 
 const PARAMS = [
   "response_type",
@@ -233,7 +233,7 @@ const pick = (src) =>
     PARAMS.map((k) => [k, String((typeof src.get === "function" ? src.get(k) : src[k]) ?? "").slice(0, 2048)]),
   );
 
-/** Куда вернуть ответ: redirect_uri + code|error + state + iss (RFC 9207). */
+/** Where to return the answer: redirect_uri + code|error + state + iss (RFC 9207). */
 function back(p, issuer, fields) {
   const u = new URL(p.redirect_uri);
   for (const [k, v] of Object.entries({ ...fields, ...(p.state ? { state: p.state } : {}), iss: issuer }))
@@ -244,7 +244,7 @@ function back(p, issuer, fields) {
   });
 }
 
-/** Клиент и адрес возврата — у воркера go. До этой проверки никаких редиректов: отказ — страницей. */
+/** The client and the return address are checked at the go worker. No redirects before this check: a refusal is a page. */
 async function checkClient(p, callGo) {
   if (!p.client_id || !p.redirect_uri) return { error: t("oauth.noClient") };
   const r = await post(callGo, "/api/oauth/client", { client_id: p.client_id, redirect_uri: p.redirect_uri });
@@ -252,7 +252,7 @@ async function checkClient(p, callGo) {
   return r.ok && r.data?.client ? { client: r.data.client } : { error: r.data?.error || t("oauth.clientNotFound") };
 }
 
-/** Остальные поля после проверенного адреса возврата: ошибка уходит клиенту редиректом (RFC 6749, 4.1.2.1). */
+/** The other fields after a checked return address: an error goes to the client by redirect (RFC 6749, 4.1.2.1). */
 function paramProblem(p, origin) {
   if (p.response_type !== "code") return ["unsupported_response_type", t("oauth.codeOnly")];
   if (p.code_challenge_method !== "S256" || !CHALLENGE_RE.test(p.code_challenge))
@@ -286,8 +286,8 @@ async function authorizePost(request, env, url, callGo) {
     return back(p, url.origin, { error: "access_denied", error_description: t("oauth.denied") });
   const principal = String(f.get("principal") || OWNER).toLowerCase();
   const password = String(f.get("password") || "");
-  // Пароль в форме или вход в админку (cookie Google, тот же authorized(), что у /admin). Токен владельца — только паролем:
-  // иначе чужая ссылка /oauth/authorize при открытой сессии выдала бы права владельца одним кликом (ревью site-security #1654).
+  // The password in the form, or an admin sign-in (Google cookie, the same authorized() as /admin). An owner token only by password:
+  // otherwise a foreign /oauth/authorize link with an open session would grant owner rights in one click.
   const owner = principal === OWNER;
   const blocked = await throttle(
     env,
@@ -334,7 +334,7 @@ async function authorizePost(request, env, url, callGo) {
   return back(p, url.origin, { code: r.data.code });
 }
 
-/** Роли агентов для выбора «от имени»: нанятые и на паузе (пауза — только чтение). Список не пришёл — остаётся «я сам». */
+/** Agent roles for «on behalf of»: hired and paused (pause — read only). The list did not come — «myself» remains. */
 async function agentRoles(callGo) {
   const r = await callGo("/api/team?days=1").catch(() => null);
   const roles = r?.ok ? r.data?.roles || [] : [];
@@ -349,8 +349,8 @@ async function agentRoles(callGo) {
     }));
 }
 
-/** Документ экрана входа: без скриптов и меню админки, кадрировать нельзя, форма — на себя и на адрес возврата (иначе браузер
- *  по form-action не пустит редирект после формы). */
+/** The sign-in screen document: no scripts and no admin menu, cannot be framed, the form posts to itself and to the return address
+ *  (otherwise the browser would not allow the redirect after the form by form-action). */
 function doc(title, body, { status = 200, formTarget = null, headers = {} } = {}) {
   const csp = `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; form-action 'self'${formTarget ? ` ${formTarget}` : ""}; frame-ancestors 'none'; base-uri 'none'`;
   const html = `<!doctype html><html lang="${htmlLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} — daetotyoma.com</title>${STYLE_LINK}</head>
@@ -376,7 +376,7 @@ function errorPage(reason, status, headers) {
     { status, headers },
   );
 }
-/** Источник для form-action: origin https/http адреса возврата или схема приложения (cursor:). */
+/** The source for form-action: the https/http origin of the return address or the app scheme (cursor:). */
 function formTargetOf(uri) {
   try {
     const u = new URL(uri);
@@ -386,7 +386,7 @@ function formTargetOf(uri) {
   }
 }
 
-/** Экран входа: кто просит (имя — со слов клиента), куда вернётся код, от чьего имени, пароль админки. */
+/** Sign-in screen: who asks (the name as the client says it), where the code returns, on whose behalf, the admin password. */
 export function consentPage({
   p,
   client,

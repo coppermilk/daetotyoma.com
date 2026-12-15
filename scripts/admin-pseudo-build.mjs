@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * Псевдосборка админки (docs/ARCHITECTURE.md, фаза 3, шаг М5): страницы админки, которые рисует сборка («Видео», «Посты
- * канала», «Документы», «Что получает агент»), — на псевдоязыке, в отдельную папку. Что на них осталось кириллицей вне
- * помеченного содержимого — слова, зашитые в код.
+ * Pseudo-build of the admin (docs/ARCHITECTURE.md, phase 3, step M5): the admin pages the build renders («Видео», «Посты
+ * канала», «Документы», «Что получает агент») in the pseudo-locale, into a separate folder. Whatever Cyrillic is left on
+ * them outside the marked content is words hard-coded in code.
  *
- *   node scripts/admin-pseudo-build.mjs                  собрать в .astro/admin-qps/ и посчитать слова по страницам
- *   node scripts/admin-pseudo-build.mjs --out <папка>    своя папка
- *   node scripts/admin-pseudo-build.mjs --count          не собирать, только посчитать по готовой папке
+ *   node scripts/admin-pseudo-build.mjs                  build into .astro/admin-qps/ and count words per page
+ *   node scripts/admin-pseudo-build.mjs --out <folder>   a folder of your own
+ *   node scripts/admin-pseudo-build.mjs --count          do not build, only count over a ready folder
  *
- * Сборка — без сети (BUILD_OFFLINE=1: цифры из снимка data/truth.json) и с ADMIN_PSEUDO=1, ADMIN_BUILD_LOCALE=qps
- * (src/lib/admin-build.ts). Ленты src/data/ должны быть на месте (их пишет prebuild обычной сборки). Посмотреть страницы:
- * npm run admin:preview -- --pseudo --dist .astro/admin-qps
+ * The build runs offline (BUILD_OFFLINE=1: numbers from the data/truth.json snapshot) with ADMIN_PSEUDO=1,
+ * ADMIN_BUILD_LOCALE=qps (src/lib/admin-build.ts). The feeds in src/data/ must be in place (the prebuild of a normal build
+ * writes them). To view the pages: npm run admin:preview -- --pseudo --dist .astro/admin-qps
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

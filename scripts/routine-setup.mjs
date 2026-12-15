@@ -1,32 +1,36 @@
-// Настройка окружения рутины роли: сайт — родными инструментами MCP, а не curl'ом (решение Тёмы 29.11.2026: «native mcp критически
-// важен для уменьшения расхода токенов»; docs/MCP.md, «Рутины ролей»). Регистрирует сервер сайта в Claude Code на уровне пользователя
-// (~/.claude.json → mcpServers.daetotyoma) и разрешает его инструменты без вопросов (~/.claude/settings.json → permissions.allow).
-// Туда же — хук Stop и StopFailure счётчика токенов (scripts/usage-hook.mjs): проектный .claude/settings.json рутине не виден по той же причине.
-// Проектный .mcp.json рутине не годится: её сессия стартует в /home/user, над репозиторием (опыт 28.11.2026, тред #1239), а настройки
-// пользователя Claude Code читает из любой папки.
-// Токена здесь нет и быть не может: Authorization: Bearer dummy — настоящий токен роли подставляет прокси окружения (сетевой секрет
-// daetotyoma.com в окружении site:<id>). Права — по токену на сервере, разрешение в настройках их не расширяет.
-// Запуск — строка ROUTINE_SETUP_LINE (functions/_lib/team.mjs) в скрипте настройки окружения: она скачивает выложенную на сайт сборку
-// этого файла (/routine-setup.mjs, её делает scripts/routine-assets.mjs при сборке; клон репозитория рутине не нужен): одна на все роли; что именно
-// настраивается, меняется здесь, без правки окружений. Повторный запуск ничего не дублирует, чужие серверы и настройки не трогает.
-// node scripts/routine-setup.mjs [--home <папка>] [--print]   (--print — показать, что запишется, ничего не меняя)
+// Sets up a role routine's environment: the site through native MCP tools, not curl (it is critical for spending fewer
+// tokens; docs/MCP.md, «Рутины ролей»). Registers the site server in Claude Code at user level
+// (~/.claude.json → mcpServers.daetotyoma) and allows its tools without prompts (~/.claude/settings.json →
+// permissions.allow). The Stop and StopFailure hook of the token counter (scripts/usage-hook.mjs) goes there too: the
+// project's .claude/settings.json is not visible to the routine for the same reason.
+// A project .mcp.json does not work for the routine: its session starts in /home/user, above the repository, while
+// Claude Code reads user settings from any folder.
+// There is no token here and there cannot be one: Authorization: Bearer dummy — the real role token is injected by the
+// environment's proxy (the daetotyoma.com network secret in the site:<id> environment). Rights come from the token on
+// the server; allowing tools in the settings does not widen them.
+// Run by the ROUTINE_SETUP_LINE line (functions/_lib/team.mjs) in the environment setup script: it downloads the build
+// of this file published on the site (/routine-setup.mjs, made by scripts/routine-assets.mjs at build time; the routine
+// needs no clone of the repository): one for all roles; what exactly gets set up changes here, without editing the
+// environments. A repeated run duplicates nothing and does not touch other servers and settings.
+// node scripts/routine-setup.mjs [--home <folder>] [--print]   (--print — show what would be written, changing nothing)
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SITE_URL } from "../shared/site.mjs";
 
-/** Исходник хука токенов, вшитый в выложенную на сайт сборку (scripts/routine-assets.mjs → /routine-setup.mjs). В репозитории null:
- *  там хук лежит рядом (usage-hook.mjs). У рутины клона нет, поэтому сборка пишет хук в ~/.claude/usage-hook.mjs сама. */
+/** Source of the token hook embedded in the build published on the site (scripts/routine-assets.mjs → /routine-setup.mjs).
+ *  null in the repository: there the hook lies next to it (usage-hook.mjs). The routine has no clone, so the build
+ *  writes the hook to ~/.claude/usage-hook.mjs itself. */
 const EMBEDDED_HOOK = null;
 
-/** Имя сервера в Claude Code: инструменты роли — mcp__daetotyoma__<команда>. */
+/** Server name in Claude Code: the role's tools are mcp__daetotyoma__<command>. */
 export const SERVER_NAME = "daetotyoma";
-/** Правило разрешения: все инструменты этого сервера (права всё равно решает сервер по токену роли). */
+/** Allow rule: every tool of this server (the server decides rights by the role token anyway). */
 export const ALLOW_RULE = `mcp__${SERVER_NAME}`;
-/** Сколько Claude Code ждёт один вызов инструмента сайта, мс: вопрос на лету (ask) ждёт ответа другой роли до 540 с — с запасом. */
+/** How long Claude Code waits for one site tool call, ms: ask waits up to 540 s for another role's answer — with margin. */
 export const TOOL_TIMEOUT_MS = 600_000;
-/** Запись сервера: HTTP, адрес MCP сайта, заглушка вместо токена — её заменяет прокси окружения; таймаут вызова — TOOL_TIMEOUT_MS. */
+/** Server entry: HTTP, the site's MCP address, a placeholder instead of the token — the environment's proxy replaces it; call timeout — TOOL_TIMEOUT_MS. */
 export const serverConfig = () => ({
   type: "http",
   url: `${SITE_URL}/mcp`,
@@ -34,13 +38,13 @@ export const serverConfig = () => ({
   timeout: TOOL_TIMEOUT_MS,
 });
 
-/** ~/.claude.json с сервером сайта; остальные ключи и серверы — как были. */
+/** ~/.claude.json with the site server; other keys and servers as they were. */
 export const withServer = (cfg = {}) => ({
   ...cfg,
   mcpServers: { ...(cfg.mcpServers || {}), [SERVER_NAME]: serverConfig() },
 });
 
-/** ~/.claude/settings.json с разрешением инструментов сайта; уже есть — без изменений. */
+/** ~/.claude/settings.json with the site tools allowed; already there — unchanged. */
 export const withAllow = (settings = {}) => {
   const allow = Array.isArray(settings.permissions?.allow) ? settings.permissions.allow : [];
   return allow.includes(ALLOW_RULE)
@@ -49,15 +53,16 @@ export const withAllow = (settings = {}) => {
 };
 
 /**
- * Команда хука Stop: счётчики токенов сессии → сайт (scripts/usage-hook.mjs). NODE_USE_ENV_PROXY=1 обязателен: без него fetch Node
- * идёт мимо прокси окружения, тот не подставляет токен роли вместо заглушки, сайт отвечает 401, а хук молча ничего не делает.
+ * Stop hook command: the session's token counters → the site (scripts/usage-hook.mjs). NODE_USE_ENV_PROXY=1 is required:
+ * without it Node's fetch bypasses the environment's proxy, which then does not swap the placeholder for the role token,
+ * the site answers 401, and the hook silently does nothing.
  */
 export const hookCommand = (script) => `NODE_USE_ENV_PROXY=1 node --no-warnings "${script}"`;
 const isUsageHook = (h) => h && typeof h.command === "string" && h.command.includes("usage-hook.mjs");
 
-/** События хука: Stop — ход закончен; StopFailure — ход оборвала ошибка API (Stop тогда не срабатывает; при rate_limit хук шлёт сайту сигнал). */
+/** Hook events: Stop — the turn ended; StopFailure — an API error broke the turn (Stop does not fire then; on rate_limit the hook signals the site). */
 export const HOOK_EVENTS = ["Stop", "StopFailure"];
-/** ~/.claude/settings.json с хуком на HOOK_EVENTS: прежняя запись хука токенов заменяется (путь мог смениться), чужие хуки остаются. */
+/** ~/.claude/settings.json with the hook on HOOK_EVENTS: the previous token hook entry is replaced (the path may have changed), other hooks stay. */
 export const withHook = (settings = {}, script) => {
   const command = hookCommand(script),
     hooks = { ...(settings.hooks || {}) };
@@ -71,7 +76,7 @@ export const withHook = (settings = {}, script) => {
   return { ...settings, hooks };
 };
 
-// Нет файла — пустой объект; битый JSON — ошибка: чужой файл не перезаписываем вслепую.
+// No file — an empty object; broken JSON — an error: we do not overwrite someone else's file blindly.
 const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -82,7 +87,7 @@ const readJson = (file) => {
 };
 const writeJson = (file, obj) => writeFileSync(file, `${JSON.stringify(obj, null, 2)}\n`, { mode: 0o600 });
 
-/** Записывает оба файла в домашней папке home; возвращает их пути. */
+/** Writes both files in the home folder home; returns their paths. */
 export function setup({
   home = homedir(),
   hookScript = EMBEDDED_HOOK === null
@@ -98,7 +103,8 @@ export function setup({
   return { config, settings };
 }
 
-// Выложенная сборка (EMBEDDED_HOOK) запускается из stdin (curl … | node), у неё argv[1] нет: работает всегда; исходник — только как файл.
+// The published build (EMBEDDED_HOOK) runs from stdin (curl … | node) and has no argv[1]: it always runs; the source only
+// as a file.
 if (EMBEDDED_HOOK !== null || (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2),
     at = args.indexOf("--home");

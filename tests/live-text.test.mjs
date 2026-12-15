@@ -1,5 +1,5 @@
-// Живой текст (docs/LIVE-TEXT.md, ресурс docs://live-text, задача №192): документ на месте, отдаётся MCP,
-// на него ссылаются правила текстов канала (docs://tg-emoji) и docs://mcp. Запуск: npm test.
+// Live text (docs/LIVE-TEXT.md, the docs://live-text resource): the document is in place, MCP serves it,
+// the channel text rules (docs://tg-emoji) and docs://mcp link to it. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

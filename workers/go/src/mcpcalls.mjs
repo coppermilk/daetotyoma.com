@@ -1,8 +1,8 @@
-// Счётчик вызовов инструментов MCP (задача №342, слова Тёмы в №269: «всех mcp инструментов, кто вызвал когда»). Сайт после каждого
-// tools/call шлёт сюда { tool, actor, ok } (functions/_lib/mcp-server.mjs, без ожидания ответа: запись не тормозит инструмент), здесь —
-// сумма по дням: день × инструмент × кто → сколько, сколько с ошибкой, время последнего. Строк не больше, чем инструментов × ролей
-// в день, поэтому это сумма по дням, как traffic_daily, и хранится без срока (политика /privacy/: суммы по дням — без срока).
-// Данные человека сюда не попадают: actor — id роли команды или вид входа (owner), не IP и не токен.
+// MCP tool call counter: all MCP tools, who called them and when. After every
+// tools/call the site sends { tool, actor, ok } here (functions/_lib/mcp-server.mjs, without waiting for the answer: the write does not slow the tool), here it is
+// a daily sum: day × tool × who → how many, how many with an error, time of the last one. There are no more rows than tools × roles
+// per day, so this is a daily sum, like traffic_daily, and it is kept without a limit (/privacy/ policy: daily sums are kept without a limit).
+// No personal data gets here: actor is a team role id or a sign-in kind (owner), not an IP or a token.
 
 import { refuse } from "../../../shared/refusal.mjs";
 
@@ -13,7 +13,7 @@ export const MCP_CALLS_SCHEMA = [
 const NAME_RE = /^[a-z][a-z0-9_-]{1,39}$/;
 const MAX_DAYS = 3660;
 
-/** Тело запроса сайта → { tool, actor, ok } или null: имя инструмента и роли — только из букв реестра, не произвольный текст. */
+/** The site's request body → { tool, actor, ok } or null: tool and role names only from registry characters, not arbitrary text. */
 export function parseCall(body) {
   if (!body || typeof body !== "object") return null;
   const tool = String(body.tool ?? ""),
@@ -22,7 +22,7 @@ export function parseCall(body) {
   return { tool, actor, ok: body.ok !== false };
 }
 
-/** Прибавить вызов к сумме дня (UTC): новая строка или n + 1 (и errors + 1, если вызов с ошибкой). */
+/** Add a call to the day's sum (UTC): a new row or n + 1 (and errors + 1 if the call failed). */
 export async function recordCall(env, { tool, actor, ok }, now = new Date()) {
   const at = now.toISOString();
   const err = ok ? 0 : 1;
@@ -35,8 +35,8 @@ export async function recordCall(env, { tool, actor, ok }, now = new Date()) {
 }
 
 /**
- * Вызовы за days дней (сегодня — последний из них): по инструментам — сколько, с ошибкой, когда последний раз и кто (у каждого —
- * сколько и сколько с ошибкой); от частых к редким. Инструментов без вызовов здесь нет: список инструментов знает реестр сайта, он и дополняет нулями.
+ * Calls for days days (today is the last of them): per tool — how many, with an error, when last and by whom (for each —
+ * how many and how many with an error); from frequent to rare. Tools without calls are not here: the site registry knows the tool list and fills in zeros.
  */
 export async function callStats(env, days, now = new Date()) {
   const span = Math.min(Math.max(Math.trunc(Number(days)) || 7, 1), MAX_DAYS);
@@ -69,7 +69,7 @@ const json = (data, status = 200) =>
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
-/** POST /api/mcp-calls — записать вызов ({ tool, actor, ok }); GET /api/mcp-calls?days=7 — суммы за период. Оба — под паролем сайта. */
+/** POST /api/mcp-calls — record a call ({ tool, actor, ok }); GET /api/mcp-calls?days=7 — sums for the period. Both under the site password. */
 export async function handleMcpCalls(request, env, url) {
   if (request.method === "POST") {
     const call = parseCall(await request.json().catch(() => null));

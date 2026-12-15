@@ -1,5 +1,5 @@
-// Окно «Доска команды» к инструменту board: заметки и задачи — номер, вид, статус, исполнитель, срок, первая строка текста. Только
-// чтение: писать на доску — инструментами, с подписью роли. Текст заметок — чужой, выводится только как текст.
+// The team board window for the board tool: notes and tasks — number, kind, status, assignee, due, first line of text. Read
+// only: writing to the board goes through tools, signed by the role. Note text is foreign and is output only as text.
 import { start } from "./bridge.mjs";
 import { el, frame, chip, dataOf, date, errorBox } from "./ui.mjs";
 

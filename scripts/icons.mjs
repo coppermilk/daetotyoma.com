@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Иконки сайта из маски логотипа: favicon.ico (32), apple-touch-icon (180), PNG 192 и 512 для Android,
- * maskable-вариант и site.webmanifest.
+ * Site icons from the logo mask: favicon.ico (32), apple-touch-icon (180), PNG 192 and 512 for Android,
+ * a maskable variant and site.webmanifest.
  *
  *   npm run icons
  *
- * Два рисунка: красный круг с маской на прозрачном (как favicon.svg) для вкладок и обычных иконок,
- * и красный квадрат с маской в безопасной зоне для iOS и maskable-иконок Android (систему скругляет сама).
+ * Two drawings: a red circle with the mask on transparent (like favicon.svg) for tabs and regular icons,
+ * and a red square with the mask in the safe zone for iOS and Android maskable icons (the system rounds it itself).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -23,27 +23,27 @@ const MASK =
 const circle = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#C8202A"/><g transform="translate(8 22.4) scale(0.4)">${MASK}</g></svg>`;
 const square = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#C8202A"/><g transform="translate(11 23.6) scale(0.35)">${MASK}</g></svg>`;
 
-/** SVG с viewBox 64 → PNG нужного размера (density подбирается так, чтобы растр рисовался сразу в размер). */
+/** SVG with viewBox 64 → PNG of the needed size (density is picked so that the raster is drawn at size directly). */
 const png = (svg, size) =>
   sharp(Buffer.from(svg), { density: (72 * size) / 64 })
     .resize(size, size)
     .png()
     .toBuffer();
 
-/** ICO с одной PNG-записью (формат, который понимают все браузеры с Vista). */
+/** ICO with one PNG entry (a format every browser since Vista understands). */
 function ico(pngBuf, size) {
   const header = Buffer.alloc(6 + 16);
   header.writeUInt16LE(0, 0); // reserved
-  header.writeUInt16LE(1, 2); // тип: иконка
-  header.writeUInt16LE(1, 4); // одна картинка
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(1, 4); // one image
   header.writeUInt8(size === 256 ? 0 : size, 6);
   header.writeUInt8(size === 256 ? 0 : size, 7);
-  header.writeUInt8(0, 8); // палитра
+  header.writeUInt8(0, 8); // palette
   header.writeUInt8(0, 9); // reserved
   header.writeUInt16LE(1, 10); // planes
-  header.writeUInt16LE(32, 12); // бит на пиксель
+  header.writeUInt16LE(32, 12); // bits per pixel
   header.writeUInt32LE(pngBuf.length, 14);
-  header.writeUInt32LE(22, 18); // смещение данных
+  header.writeUInt32LE(22, 18); // data offset
   return Buffer.concat([header, pngBuf]);
 }
 

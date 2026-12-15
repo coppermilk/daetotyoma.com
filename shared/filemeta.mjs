@@ -1,14 +1,15 @@
-// Файлы переписки (задача №647): какие бывают, сколько весят и как картинка очищается от метаданных (правило 5: без GPS и данных
-// камеры). Без Buffer и Node: код идёт и в воркере go, и в тестах. Очистка — без перекодирования: сжатые данные не трогаются.
-// JPEG: убираются сегменты APP1 (Exif, XMP), APP13 (IPTC) и COM. PNG: чанки eXIf, tEXt, zTXt, iTXt. WebP: чанки EXIF и XMP
-// переписать без пересчёта флагов VP8X нельзя — такой файл отклоняется, а не правится вслепую (hasWebpMeta).
+// Conversation files: which types exist, how large they may be and how an image is stripped of metadata (rule 5: no GPS and no
+// camera data). No Buffer or Node: the code runs both in the go worker and in tests. Stripping does not re-encode: compressed
+// data is left alone. JPEG: APP1 (Exif, XMP), APP13 (IPTC) and COM segments are removed. PNG: eXIf, tEXt, zTXt, iTXt chunks.
+// WebP: EXIF and XMP chunks cannot be rewritten without recomputing the VP8X flags — such a file is rejected rather than
+// edited blindly (hasWebpMeta).
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** Размер текста файла, который отдаётся в ответе file_get целиком; больше — только короткая ссылка. */
+/** Text file size that file_get returns in full; anything larger gets only a short link. */
 export const INLINE_TEXT_BYTES = 200 * 1024;
 export const FILE_NAME_MAX = 120;
 
-/** Разрешённые типы: mime → расширение имени. */
+/** Allowed types: mime → file name extension. */
 export const FILE_MIMES = Object.freeze({
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -33,7 +34,7 @@ const concat = (parts) => {
   return out;
 };
 
-/** Какой тип у содержимого по первым байтам: mime из FILE_MIMES или null. Текстовые типы по байтам не различаются — их задаёт вызывающий. */
+/** Content type by its first bytes: a mime from FILE_MIMES or null. Text types cannot be told apart by bytes — the caller sets them. */
 export function sniffMime(b) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
   if (b.length > 8 && u32(b, 0) === 0x89504e47) return "image/png";
@@ -44,7 +45,7 @@ export function sniffMime(b) {
 
 const JPEG_DROP = new Set([0xe1, 0xed, 0xfe]); // APP1, APP13, COM
 
-/** JPEG без сегментов с метаданными; всё с началом скана (SOS) и дальше — как есть. */
+/** JPEG without metadata segments; everything from the start of scan (SOS) on stays as is. */
 export function stripJpeg(b) {
   const kept = [b.subarray(0, 2)];
   let i = 2;
@@ -55,7 +56,7 @@ export function stripJpeg(b) {
       i++;
       continue;
     }
-    if (marker === 0xda || marker === 0xd9) break; // начало скана или конец: дальше сжатые данные
+    if (marker === 0xda || marker === 0xd9) break; // start of scan or end: compressed data follows
     const end = i + 2 + ((b[i + 2] << 8) | b[i + 3]);
     if (end > b.length) throw new Error("JPEG: сегмент выходит за файл");
     if (!JPEG_DROP.has(marker)) kept.push(b.subarray(i, end));
@@ -67,7 +68,7 @@ export function stripJpeg(b) {
 
 const PNG_DROP = new Set(["eXIf", "tEXt", "zTXt", "iTXt"]);
 
-/** PNG без текстовых чанков и eXIf. */
+/** PNG without text chunks and eXIf. */
 export function stripPng(b) {
   const kept = [b.subarray(0, 8)];
   let i = 8;
@@ -80,7 +81,7 @@ export function stripPng(b) {
   return concat(kept);
 }
 
-/** Есть ли в WebP чанки EXIF или XMP (порядок байт в имени чанка RIFF — как записан, регистр важен). */
+/** Whether a WebP has EXIF or XMP chunks (RIFF chunk name bytes as written; case matters). */
 export function hasWebpMeta(b) {
   let i = 12;
   while (i + 8 <= b.length) {
@@ -93,7 +94,8 @@ export function hasWebpMeta(b) {
 }
 
 /**
- * Картинка для хранения: { bytes } — очищенная (не картинка — без правок) или { reason: "webp_has_meta" } — отказ. Бросает на битом файле: вызывающий превращает это в отказ «файл повреждён».
+ * An image for storage: { bytes } — stripped (a non-image is left unchanged) or { reason: "webp_has_meta" } — a refusal.
+ * Throws on a broken file: the caller turns that into a "file is damaged" refusal.
  */
 export function cleanForStorage(b, mime) {
   if (mime === "image/jpeg") return { bytes: stripJpeg(b) };

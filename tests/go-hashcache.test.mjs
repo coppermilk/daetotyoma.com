@@ -1,5 +1,5 @@
-// Кэш хешевых имён воркера go (workers/go/src/index.mjs → makeHashCache): промах по коду свежего ролика перечитывает фиды сразу,
-// но не чаще раза в минуту; полный набор живёт 10 минут; пустой ответ фидов не затирает прошлый. Запуск: npm test.
+// The go worker's cache of hash names (workers/go/src/index.mjs → makeHashCache): a miss on a fresh video's code rereads the feeds
+// at once, but at most once a minute; the full set lives 10 minutes; an empty feed answer does not overwrite the previous one. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeHashCache, HASH_TTL_MS, MISS_REFRESH_MS } from "../workers/go/src/index.mjs";

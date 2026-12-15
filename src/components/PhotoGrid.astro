@@ -1,7 +1,7 @@
 ---
 /**
- * Сетка фото с зазором 24px: 3 колонки («За кадром», «Премьеры», «Ивенты») или 4 («Актёрство»). На телефоне 2 или 1.
- * 1 и 2 колонки — для блоков, где кадров меньше трёх: сетка сужается и встаёт по центру, пустых ячеек нет.
+ * A photo grid with a 24px gap: 3 columns («Behind the scenes», «Premieres», «Events») or 4 («Acting»). 2 or 1 on a phone.
+ * 1 and 2 columns are for blocks with fewer than three shots: the grid narrows and centers, no empty cells.
  */
 interface Props { cols?: 1 | 2 | 3 | 4; phoneCols?: 1 | 2; class?: string }
 const { cols = 3, phoneCols = cols === 4 ? 2 : 1, class: className, ...rest } = Astro.props;

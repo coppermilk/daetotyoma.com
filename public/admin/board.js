@@ -1,8 +1,9 @@
-// Доска «Команда» (/admin/dashboard): всё, что в артефакте-образце, на живых данных — меню приоритета и исполнителя, окно правки,
-// «Отменить» после архива, фильтры, перетаскивание, клавиши — без перезагрузки страницы. Скрипт внешний (CSP админки: script-src 'self',
-// ни встроенных скриптов, ни обработчиков в атрибутах); без него всё работает обычными формами. Правила переходов, права и обязательные
-// поля плана проверяет воркер go — здесь только отправка на те же адреса, что у форм (/<id>/status/<куда>, /plan, /archive), и обновление
-// доски с сервера. Перетаскивание в колонку — цепочка допустимых переходов (например, из «Бэклога» в «Сделано» — через ревью и приёмку).
+// The team board (/admin/dashboard): everything in the reference mockup, on live data — priority and assignee menus, the edit
+// window, «Undo» after archiving, filters, drag and drop, keys — without reloading the page. An external script (admin CSP:
+// script-src 'self', no inline scripts, no handlers in attributes); without it everything works through plain forms. The go worker
+// checks transition rules, rights and required plan fields — here we only send to the same addresses as the forms
+// (/<id>/status/<to>, /plan, /archive) and refresh the board from the server. Dropping into a column runs a chain of allowed
+// transitions (for example from «Backlog» to «Done» through review and acceptance).
 (() => {
   "use strict";
   // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
@@ -15,7 +16,7 @@
   try {
     cfg = JSON.parse(root.dataset.cfg || "{}");
   } catch {
-    /* без настроек работают только формы */
+    /* without settings only the forms work */
   }
   const base = cfg.base || root.dataset.base || "/admin/dashboard";
   const roles = new Map((cfg.roles || []).map((r) => [r.id, r]));
@@ -24,7 +25,7 @@
   const toastEl = document.getElementById("kb-toast");
   const newBtn = document.querySelector(".kb-new-btn");
 
-  // ---------- мелочи ----------
+  // ---------- small helpers ----------
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -53,7 +54,7 @@
     thread: (id) => `${base}/${id}`,
     task: (no) => `/admin/team/board/task/${no}`,
   };
-  // номер задачи — свой сквозной ряд №N (#384); без номера — #id, как раньше
+  // a task number is its own running sequence №N; without a number, #id
   const lbl = (t) => (t && t.no ? `№${t.no}` : `#${t && t.id}`);
   const lblOf = (data) => (data && data.task_no ? `№${data.task_no}` : `#${data && data.id}`);
   const colName = (id) => cols.find((c) => c.id === id)?.name || id;
@@ -64,7 +65,7 @@
       return null;
     }
   };
-  // Аватарка команды — та же, что на сервере (functions/_lib/tchip.mjs): цвет, буквы, состояние и «на связи» приходят готовыми в cfg.roles / cfg.mentions
+  // The role avatar is the same as on the server (functions/_lib/tchip.mjs): color, letters, state and "online" come ready in cfg.roles / cfg.mentions
   const av = (r, size = "xs") =>
     h(
       "span",
@@ -75,7 +76,7 @@
       },
       size === "xs" ? [...String(r.glyph || "?")][0] : r.glyph || "?",
     );
-  // подпись без роли (письмо): серая плитка, буквы по тому же правилу — первые буквы двух слов или первые две буквы слова
+  // a signature without a role (an email): a grey tile, letters by the same rule — first letters of two words or the first two of one word
   const guestAv = (name, size = "xs") => {
     const w = (String(name || "").match(/\p{L}+/gu) || []).filter(
       (x) => !["по", "и", "на", "в", "с", "к", "у", "о", "а", "за", "для", "из", "от", "до"].includes(x.toLowerCase()),
@@ -84,9 +85,9 @@
     return av({ glyph: g, color: "#8b949e" }, size);
   };
 
-  // ---------- чипы вместо выпадающих списков ----------
-  // Выбор одного из немногих — ряд чипов. Под чипом настоящая радиокнопка: Tab, стрелки и экранные читалки работают сами,
-  // а значение читается как у <select>: pick.value. toggle: true — повторное нажатие снимает выбор (для необязательных полей).
+  // ---------- chips instead of dropdowns ----------
+  // A choice of one among a few is a row of chips. Under each chip is a real radio button: Tab, arrows and screen readers just work,
+  // and the value reads like a <select>: pick.value. toggle: true — a second click clears the choice (for optional fields).
   let pickSeq = 0;
   function chipPick({ label, options, value = "", toggle = false, onchange = null, cls = "" }) {
     const name = `kb-pick-${++pickSeq}`;
@@ -138,10 +139,10 @@
     api.value = value;
     return api;
   }
-  // Подпись и чипы одним блоком (не <label>: иначе нажатие по подписи выбрало бы первый чип)
+  // Label and chips as one block (not a <label>: a click on the label would pick the first chip)
   const fldGroup = (label, el, note) =>
     h("div", { class: "kb-fld", role: "group" }, h("span", null, label), el, note || null);
-  // Сдвиг даты ГГГГ-ММ-ДД на n дней: в UTC, чтобы перевод часов не сдвигал сутки
+  // Shift a YYYY-MM-DD date by n days: in UTC, so a DST change does not shift the day
   const shiftDay = (iso, n) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
     if (!m) return "";
@@ -149,7 +150,7 @@
     return t.toISOString().slice(0, 10);
   };
 
-  // Теги чипами: ввод + Enter, пробел или запятая закрывают тег, Backspace в пустом поле убирает последний; частые теги доски — подсказкой
+  // Tags as chips: Enter, space or comma close a tag, Backspace in an empty field removes the last; the board's frequent tags are suggested
   function tagInput({ max = 8, suggest = [] }) {
     const tags = [];
     const input = h("input", {
@@ -244,7 +245,7 @@
     };
   }
 
-  // Запрос к тем же адресам, что у форм, но с ответом JSON: сервер отдаёт { ok, … } или { ok: false, error }
+  // A request to the same addresses as the forms, but with a JSON answer: the server returns { ok, … } or { ok: false, error }
   async function send(action, body) {
     const res = await fetch(action, {
       method: "POST",
@@ -258,15 +259,15 @@
     try {
       data = await res.json();
     } catch {
-      /* не JSON — ниже ошибка по коду */
+      /* not JSON: the error by status code below */
     }
     if (!res.ok || !data || data.ok === false)
       throw new Error((data && data.error) || phrase("clientBoard.failed", { status: res.status }));
     return data;
   }
 
-  // ---------- очередь и обновление ----------
-  // Действия идут по одному, по порядку; доска перечитывается один раз, когда очередь опустела
+  // ---------- queue and refresh ----------
+  // Actions run one at a time, in order; the board is reloaded once when the queue is empty
   let chain = Promise.resolve();
   let pending = 0;
   let dragged = null;
@@ -284,9 +285,9 @@
   }
   const go = (job, focusId) => enqueue(job, focusId).catch((err) => toast(err.message, null, true));
 
-  // Свежая доска с сервера: подменяем только содержимое #kb (окна и набранный в них текст остаются)
+  // A fresh board from the server: only the content of #kb is replaced (windows and the text typed in them stay)
   async function refresh(focusId) {
-    // тащат карточку или набирают поиск — обновим потом, иначе пропадёт набранное
+    // a card is being dragged or search typed: refresh later, otherwise the typed text is lost
     if (dragged || document.activeElement?.closest?.(".kb-search")) {
       stale = true;
       return;
@@ -310,7 +311,7 @@
     }
   }
 
-  // ---------- «Отменить» ----------
+  // ---------- undo («Undo») ----------
   let toastTimer = 0;
   const hideToast = () => {
     if (toastEl) toastEl.hidden = true;
@@ -339,7 +340,7 @@
     toastTimer = setTimeout(hideToast, bad ? 9000 : 7000);
   }
 
-  // ---------- меню ----------
+  // ---------- menus ----------
   let menu = null;
   let menuFrom = null;
   const closeMenu = (back) => {
@@ -399,8 +400,8 @@
   window.addEventListener("scroll", () => closeMenu(), true);
   window.addEventListener("resize", () => closeMenu());
 
-  // ---------- переходы между колонками ----------
-  // Кратчайшая цепочка статусов по машине переходов воркера; через «отклонена» не ходим
+  // ---------- moves between columns ----------
+  // The shortest chain of statuses by the worker's transition machine; never through "rejected"
   function route(from, to) {
     if (from === to) return [];
     const seen = new Set([from]);
@@ -446,7 +447,7 @@
     return quiet ? job() : go(job, task.id);
   }
 
-  // ---------- действия над задачей ----------
+  // ---------- task actions ----------
   function quickPlan(task, patch, okMsg) {
     go(async () => {
       try {
@@ -454,7 +455,7 @@
         toast(okMsg);
       } catch (err) {
         openEditor(task, { patch, error: err.message });
-      } // чаще всего не хватает полей плана — их спросит окно
+      } // most often plan fields are missing: the window will ask for them
     }, task.id);
   }
   function pickPriority(task, anchor) {
@@ -520,10 +521,11 @@
     );
   }
 
-  // ---------- ссылки и «@id» в тексте: адреса, «№N», «#id» — ссылки, «@id» известной роли — чип «аватарка + имя» ----------
-  // Те же правила, что на странице треда (linkify в functions/_lib/board.mjs): только http(s), хвостовая пунктуация и непарная «)» в адрес
-  // не входят, «PR #7» не ссылка, адрес почты не упоминание. В тексте остаётся то, что написано (по «@id» воркер будит роль); чужой текст
-  // собирается только из DOM-узлов, разметкой не становится. Разбор — чистая функция между маркерами (её проверяет npm test).
+  // ---------- links and «@id» in text: addresses, «№N», «#id» become links, «@id» of a known role a chip "avatar + name" ----------
+  // The same rules as on the thread page (linkify in functions/_lib/board.mjs): only http(s), trailing punctuation and an unpaired «)»
+  // stay out of the address, «PR #7» is not a link, an email address is not a mention. The text stays as written (the worker wakes a
+  // role by «@id»); foreign text is built only from DOM nodes and never becomes markup. Parsing is a pure function between the
+  // markers (npm test checks it).
   // <tokens>
   const LINK =
     /(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_.\/@-])@([a-z][a-z0-9_-]{0,30}[a-z0-9])(?![\p{L}\p{N}_-])|(?<![\p{L}\p{N}_])№\s?(\d{1,9})(?![\p{L}\p{N}_])/giu;
@@ -590,7 +592,7 @@
       if (k.t === "id") return h("a", { href: `${base}/${k.v}`, title: `#${k.v}` }, k.raw);
       if (k.t === "no") return h("a", { href: urls.task(k.v) }, k.raw);
       const r = mentionRoles.get(k.v);
-      if (!r) return document.createTextNode(k.raw); // неизвестный id остаётся текстом
+      if (!r) return document.createTextNode(k.raw); // an unknown id stays text
       return h(
         "a",
         {
@@ -605,16 +607,16 @@
     });
   }
 
-  // Аватарка автора ответа: его роль из «Штата» (человек без роли — админ), подпись без роли — серая плитка
+  // The reply author's avatar: their role from the staff (a person without a role is admin), a signature without a role is a grey tile
   function avatarOf(n) {
     const r = mentionRoles.get(n.role) || (n.human ? mentionRoles.get("admin") : null);
     return r ? av(r) : guestAv(n.author);
   }
 
-  // ---------- текст задачи и ответа: Markdown — разметкой (заголовки, списки, жирный, код, цитаты, ссылки, таблицы) ----------
-  // Разбор — общий с сервером (/admin/md.js, window.tyomaMd): из него приходит дерево, а не разметка. Всё собирается из DOM-узлов и
-  // textContent — чужой текст ни разу не становится разметкой; адрес ссылки разбор пропускает только http(s). Обычный текст в листах
-  // идёт через inline(): адреса, «№N», «#id» и «@роль» работают, как раньше. Файл разбора не загрузился — текст как есть.
+  // ---------- task and reply text: Markdown as markup (headings, lists, bold, code, quotes, links, tables) ----------
+  // The parser is shared with the server (/admin/md.js, window.tyomaMd): it returns a tree, not markup. Everything is built from DOM
+  // nodes and textContent — foreign text never becomes markup; the parser lets through only http(s) link addresses. Plain text in
+  // leaves goes through inline(): addresses, «№N», «#id» and «@role» work. If the parser file did not load, the text is shown as is.
   function richText(text) {
     const md = window.tyomaMd;
     if (!md) return inline(text);
@@ -683,15 +685,16 @@
     return md.parse(text).map(block);
   }
 
-  // ---------- тред задачи в окне: последние ответы и форма ответа ----------
-  // Тред — корень: у задачи, поставленной ответом в треде, это тред, где её поставили (thread в данных карточки). Ответы читаются тем же
-  // адресом, что у страницы треда (.json), пишутся туда же, куда форма «Ответить» (/<id>/reply); чужой текст — только textContent.
-  // В окне — последние три ответа, остальные по кнопке «Показать все»: тред из 30+ сообщений не должен прятать саму задачу.
+  // ---------- the task thread in the window: last replies and the reply form ----------
+  // The thread is the root: for a task set as a reply in a thread, it is the thread where it was set (thread in the card data).
+  // Replies are read from the thread page's address (.json) and written where the «Reply» form writes (/<id>/reply); foreign
+  // text only as textContent. The window shows the last three replies, the rest behind «Show all»: a thread of 30+ messages
+  // must not hide the task itself.
   const PREVIEW = 3,
     LONG_REPLY = 700;
   function threadBlock(d) {
     const id = d.thread || d.id;
-    // тред на странице: корень-задача — по номеру /task/<№>, иначе /<id>; читаем .json по id — тот же тред
+    // the thread page: a task root by number /task/<№>, otherwise /<id>; .json is read by id — the same thread
     const threadUrl = d.thread_no ? urls.task(d.thread_no) : urls.thread(id),
       threadName = d.thread_no ? `№${d.thread_no}` : `#${id}`;
     const kinds = cfg.replyKinds || ["note", "report", "question"],
@@ -736,7 +739,7 @@
       return h(
         "li",
         { class: n.human ? "me" : null, id: `kb-r${n.id}` },
-        // номер — у задачи; ответ, который не задача, — ссылка «ответ» на якорь в треде (#341), тот же адрес, что на странице треда
+        // a task has a number; a reply that is not a task gets a «reply» link to its anchor in the thread, the same address as on the thread page
         h(
           "div",
           { class: "who" },
@@ -810,7 +813,7 @@
         text.value = "";
         toast(phrase("clientBoard.replySaved", { thread: threadName }));
         await load(r.id);
-        refresh(d.id); // число ответов на карточке; окно и набранное в нём остаются
+        refresh(d.id); // the reply count on the card; the window and the text typed in it stay
       } catch (ex) {
         note.textContent = ex.message || phrase("clientBoard.replyFailed");
       } finally {
@@ -837,9 +840,9 @@
     return sec;
   }
 
-  // ---------- окно задачи / новой задачи ----------
-  // Одно окно справа: сверху — что за задача и что с ней делать (кнопки следующего шага), ниже — подробности и тред, в самом низу
-  // под раскрывашкой — правка плана. Закрывается крестиком, Esc и щелчком по затемнению; всегда открывается сверху.
+  // ---------- task / new task window ----------
+  // One window on the right: on top what the task is and what to do with it (next-step buttons), below details and the thread, at
+  // the very bottom behind a disclosure the plan edit. Closes with the cross, Esc and a click on the backdrop; always opens at the top.
   let opener = null;
   const NOW_LABELS = cfg.stepLabels || {
     doing: phrase("clientBoard.stepDoing"),
@@ -847,7 +850,7 @@
     approved: phrase("clientBoard.stepApproved"),
     rejected: phrase("clientBoard.stepRejected"),
     open: phrase("clientBoard.stepOpen"),
-  }; // один словарь с сервером (board.mjs → STEP_LABELS)
+  }; // one dictionary with the server (board.mjs → STEP_LABELS)
   const NOW_MAIN = { open: "done", doing: "done", done: "approved", rejected: "open", approved: "open" };
   function closeEditor() {
     overlay.hidden = true;
@@ -856,7 +859,7 @@
     opener?.focus?.({ preventScroll: true });
     opener = null;
   }
-  // самые частые теги задач на доске — подсказка чипами в новой задаче
+  // the most frequent task tags on the board are suggested as chips in a new task
   function popularTags(limit = 8) {
     const n = new Map();
     for (const card of document.querySelectorAll(".kb-card"))
@@ -870,7 +873,7 @@
     closeMenu();
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const isNew = !task;
-    // у новой задачи «Кому» по умолчанию — ceo (cfg.assignee считает сервер: defaultAssignee в kanban.mjs), выбор можно сменить
+    // a new task's assignee defaults to ceo (the server computes cfg.assignee: defaultAssignee in kanban.mjs); it can be changed
     const d = task || {
       title: "",
       details: "",
@@ -920,7 +923,7 @@
     const fExpect = h("input", { maxlength: "300", placeholder: phrase("clientBoard.expectPlaceholder") });
     fExpect.value = patch.expect ?? d.expect;
     const known = roles.has(d.assignee) || !d.assignee;
-    // Кому — чипы агентов по отделам: цвет и буква роли те же, что на карточках доски
+    // Assignee: agent chips by department; the role's color and letter are the same as on the board cards
     const byDept = new Map();
     for (const r of roles.values()) {
       const k = r.role || "";
@@ -972,23 +975,23 @@
       value: d.column,
       options: cols.map((c) => ({ value: c.id, text: c.name })),
     });
-    // Начало работы, потом срок (решение Тёмы 26.11.2026: «логично начало работы ставить дефолтом сегодня а уже после сроки проверки»).
-    // Начало: у новой задачи — сегодня; до этого дня задача не будит исполнителя, пусто или сегодня — будит сразу.
+    // Start date first, then due. Start: today for a new task; before that day the task does not wake the assignee, empty or today
+    // wakes at once.
     const today = shiftDay(cfg.tomorrow, -1);
-    // просто дата, без быстрых кнопок (Тёма: «начало работы просто число, без кнопок»)
+    // just a date, no quick buttons
     const fStart = h("input", { type: "date", class: "kb-date" });
     fStart.value = patch.start ?? (isNew ? today : d.start || "");
-    // Срок: быстрые чипы считаются от начала работы (без начала или с прошедшим — от сегодня) и своя дата рядом; чипы и поле показывают одно и то же
+    // Due: quick chips count from the start date (with no start or a past one, from today) plus a custom date; chips and field show the same
     const DUE_STEPS = [0, 1, 3, 7, 14];
     const dmy = (day) =>
       String(day || "")
         .split("-")
         .reverse()
-        .join("."); // один формат даты админки: 08.12.2026
+        .join("."); // the one admin date format: 08.12.2026
     const daysFrom = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
     const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today);
     const fDue = h("input", { type: "date", class: "kb-date", "aria-label": phrase("clientBoard.dueOwnDate") });
-    fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // у новой задачи срок по умолчанию — завтра
+    fDue.value = patch.due ?? (isNew ? cfg.tomorrow || "" : d.due); // a new task is due tomorrow by default
     const dueChips = () => {
       const from = dueFrom(),
         later = from !== today;
@@ -1023,7 +1026,7 @@
     fDue.addEventListener("input", () => {
       fDueChips.value = fDue.value;
     });
-    // сдвинули начало — срок, выбранный чипом («через неделю»), едет вместе с ним; своя дата остаётся как есть
+    // when the start moves, a due picked by chip («in a week») moves with it; a custom date stays as is
     let lastFrom = dueFrom();
     function startMoved() {
       const from = dueFrom(),
@@ -1037,7 +1040,7 @@
     }
     fStart.addEventListener("input", startMoved);
     const fTags = isNew ? tagInput({ suggest: popularTags() }) : null;
-    // «Что создаём»: задача — кому-то и со сроком; заметка, идея и вопрос — без плана (их принимает та же команда board_post)
+    // «What to create»: a task has an assignee and a due date; a note, idea and question have no plan (the same board_post command takes them)
     const fKind = isNew
       ? chipPick({
           label: phrase("clientBoard.kind"),
@@ -1051,7 +1054,7 @@
           onchange: () => planVisible(),
         })
       : null;
-    // Структура: тип, родитель (эпик → задачи) и связи; подсказка — номера и названия задач, которые сейчас на доске
+    // Structure: type, parent (epic → tasks) and links; suggestions are numbers and titles of tasks now on the board
     const fType = chipPick({
       label: phrase("clientBoard.type"),
       value: d.type || "",
@@ -1110,7 +1113,7 @@
     );
     const fld = (label, el, note) => h("label", { class: "kb-fld" }, h("span", null, label), el, note || null);
     const req = (text) => [text, " ", h("b", { class: "req", title: phrase("clientBoard.required") }, "*")];
-    // ошибка — словами рядом с полем, до отправки: поле помечается, прежняя ошибка убирается
+    // an error is shown in words next to the field before sending: the field is marked, the previous error removed
     const clearErrors = () => {
       for (const x of frm.querySelectorAll(".kb-ferr")) x.remove();
       for (const x of frm.querySelectorAll("[aria-invalid=true]")) x.removeAttribute("aria-invalid");
@@ -1130,7 +1133,7 @@
       return false;
     };
 
-    // поля плана: у новой задачи — прямо в окне, у существующей — под раскрывашкой «Изменить»
+    // plan fields: for a new task right in the window, for an existing one behind the «Edit» disclosure
     let wExpect, wWho, wPrio, wCol, wStart, wDue, wMetric, wEst, wOwner, wStruct;
     const planFields = [
       isNew ? fldGroup(phrase("clientBoard.kind"), fKind.el) : null,
@@ -1201,7 +1204,7 @@
             )
           : null,
     ];
-    // что видно: у заметки, идеи и вопроса плана нет; задаче Тёме (владельцу) не нужны срок работнику, метрика и оценка
+    // what is shown: a note, idea and question have no plan; a task for Tyoma (the owner) needs no worker due date, metric or estimate
     const isOwner = (id) => roles.get(id)?.owner === true;
     function planVisible() {
       const isTask = !fKind || fKind.value === "task",
@@ -1216,7 +1219,7 @@
           : phrase("clientBoard.post");
     }
 
-    // что делать дальше: кнопки переходов из машины воркера (cfg.moves), главный шаг — первым и цветным
+    // what to do next: transition buttons from the worker's machine (cfg.moves), the main step first and colored
     const steps = isNew
       ? []
       : (cfg.moves?.[d.status] || []).slice().sort((a, b) => (b === NOW_MAIN[d.status]) - (a === NOW_MAIN[d.status]));
@@ -1424,7 +1427,7 @@
       const isTask = !fKind || fKind.value === "task";
       if (isNew && fTitle.value.trim().length < 3) return fieldError(fTitle, phrase("clientBoard.titleShort"));
       if (isNew && !isTask) {
-        // заметка, идея или вопрос: текст и теги, без плана
+        // a note, idea or question: text and tags, no plan
         save.disabled = true;
         try {
           const data = await enqueue(() =>
@@ -1446,7 +1449,7 @@
         }
         return;
       }
-      // правила плана — те же, что проверит сервер (cfg.hints), но словами у поля и до отправки
+      // plan rules are the ones the server checks (cfg.hints), but in words next to the field and before sending
       const own = isOwner(who),
         maxDay = shiftDay(today, H.maxDueDays),
         touched = (k, v) => isNew || v !== (start[k] ?? "");
@@ -1536,7 +1539,7 @@
     overlay.hidden = false;
     document.documentElement.classList.add("kb-lock");
     body.scrollTop = 0;
-    // фокус — на главный шаг (или на поле, которое надо заполнить), без прокрутки: окно всегда открывается сверху
+    // focus the main step (or the field to fill) without scrolling: the window always opens at the top
     const first = isNew
       ? fTitle
       : !d.assignee || !known
@@ -1557,7 +1560,7 @@
     newBtn.hidden = false;
     newBtn.addEventListener("click", () => openEditor(null));
   }
-  // «+ Создать → Задача» из шапки админки ведёт сюда с ?new=1: окно открывается сразу, параметр из адреса убирается
+  // «+ Create → Task» in the admin header leads here with ?new=1: the window opens at once and the parameter is removed
   if (new URLSearchParams(location.search).get("new") === "1") {
     const u = new URL(location.href);
     u.searchParams.delete("new");
@@ -1571,7 +1574,7 @@
     else if (!overlay.hidden) closeEditor();
   });
 
-  // ---------- клики по доске ----------
+  // ---------- clicks on the board ----------
   root.addEventListener("click", (e) => {
     const el = e.target instanceof Element ? e.target : null;
     if (!el) return;
@@ -1619,7 +1622,7 @@
     } else if (el.closest(".kb-title")) openEditor(task);
   });
 
-  // ---------- перетаскивание ----------
+  // ---------- drag and drop ----------
   let over = null;
   const clearOver = () => {
     over?.classList.remove("over");
@@ -1634,7 +1637,7 @@
     try {
       e.dataTransfer.setData("text/plain", card.dataset.id);
     } catch {
-      /* не страшно */
+      /* harmless */
     }
     requestAnimationFrame(() => card.classList.add("drag"));
   });
@@ -1683,7 +1686,7 @@
     }
   });
 
-  // ---------- клавиши: Enter/e — править, a — в архив, стрелки — навигация, Shift+← → — в соседнюю колонку ----------
+  // ---------- keys: Enter/e edit, a archive, arrows navigate, Shift+← → move to the next column ----------
   root.addEventListener("keydown", (e) => {
     const card = e.target;
     if (!(card instanceof HTMLElement) || !card.classList.contains("kb-card")) return;
@@ -1721,7 +1724,7 @@
     }
   });
 
-  // ---------- формы доски (кнопки на карточках, всё принятое в архив, форма новой задачи без окна) ----------
+  // ---------- board forms (card buttons, archive all accepted, the new task form without a window) ----------
   document.addEventListener("submit", (e) => {
     const f = e.target;
     if (!(f instanceof HTMLFormElement) || !f.hasAttribute("data-kb")) return;
@@ -1754,7 +1757,7 @@
     });
   });
 
-  // Агенты работают, пока страница открыта: при возвращении на вкладку подтягиваем свежее, если давно не обновляли
+  // Agents keep working while the page is open: on returning to the tab, fetch fresh data if the last refresh is old
   const wake = () => {
     if (!document.hidden && Date.now() - last > 30_000 && !pending && !dragged && !menu && overlay.hidden) refresh();
   };

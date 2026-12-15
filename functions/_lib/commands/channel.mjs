@@ -1,4 +1,4 @@
-// Команды реестра — канал Telegram: черновики и согласование постов, опросы, правки канала. Реестр и правила — ../commands.mjs.
+// Registry commands — the Telegram channel: drafts and post approval, polls, channel edits. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
 import {
@@ -256,15 +256,15 @@ export const commands = [
         ctx.callGo("/api/tg-edits"),
       ]);
       if (!built) return problem("tgedit_feed_missing");
-      // правки audience-head (№499) лежат в базе воркера, не в сборке: к пакетам сборки их добавляем, ломаный или с чужим id — отбрасываем.
-      // Сбой воркера не должен ронять фид: пакеты сборки отдаются как есть
+      // audience-head edits live in the worker database, not in the build: they are added to the build packages, a broken one or one with a
+      // foreign id is dropped. A worker failure must not bring down the feed: the build packages are returned as is
       const taken = new Set(built.packages.map((p) => p.id));
       const added = (own.ok ? own.data?.packages || [] : []).filter(
         (p) => p && !taken.has(p.id) && !checkPackage(p).length,
       );
       const feed = added.length ? { ...built, packages: [...built.packages, ...added] } : built;
       if (!r.ok) return workerFailed("go", r, { feed });
-      // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
+      // the inbox is still an additional source: a /api/inbox failure must not bring done packages back into the feed
       const inbox = m.ok ? m.data?.history || [] : [];
       return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
     },
@@ -294,7 +294,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
-      // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
+      // build packages may already have replaced a post line in the channel: the worker does not see them, the post text for old is checked against them (built)
       const built =
         (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];
       const r = await ctx.callGo("/api/tg-edits", {

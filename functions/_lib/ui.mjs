@@ -1,5 +1,5 @@
-// Общие кусочки страниц админки: периоды, KPI, столбики и линии SVG (широкая и узкая версии — какую показать, решает CSS
-// .chart-d / .chart-m), таблицы долей, тепловая карта, словари имён. Одна реализация на все разделы.
+// Shared pieces of admin pages: periods, KPIs, SVG bars and lines (wide and narrow versions — CSS .chart-d / .chart-m decides which
+// to show), share tables, heat map, name dictionaries. One implementation for all sections.
 // The words are phrases of shared/phrases/<language>/admin/ui.mjs, read when a piece is rendered; the dictionaries below
 // read theirs each time a name is asked for (phraseNames), so they speak the language of the page that asks.
 import { esc, fmtN, fmtDur } from "./html.mjs";
@@ -48,7 +48,7 @@ export const dm = (d) => `${String(d).slice(8, 10)}.${String(d).slice(5, 7)}`;
 export const bare = (u) =>
   String(u || "")
     .replace(/^https?:\/\//, "")
-    .replace(/\/$/, ""); // публичный вид без схемы
+    .replace(/\/$/, ""); // public view without the scheme
 export const periodLabel = (days) =>
   days >= 3660 ? t("periods.allTime") : days === 365 ? t("periods.year") : t("ui.daysShort", { days });
 export const fmtBytes = (b) => {
@@ -62,8 +62,8 @@ export const fmtBytes = (b) => {
   }
   return `${x >= 100 || i === 0 ? Math.round(x) : x.toFixed(1).replace(".", ",")} ${u[i]}`;
 };
-/** Прирост со знаком, стрелкой и цветом: ▲ +12 зелёным, ▼ −3 красным (стрелку рисует общий файл стилей у класса
- *  delta — цвет не единственный признак; просто .up и .down — только цвет текста), «—» когда истории мало. */
+/** Growth with a sign, an arrow and a colour: ▲ +12 in green, ▼ −3 in red (the shared style file draws the arrow for the delta
+ *  class — colour is not the only sign; plain .up and .down are text colour only), «—» when the history is short. */
 export const delta = (n, title = "") =>
   n == null
     ? '<span class="muted">—</span>'
@@ -71,7 +71,7 @@ export const delta = (n, title = "") =>
 
 export const periods = (base, days, extra = "", list = PERIODS) =>
   `<p class="periods">${list.map(([n, name]) => `<a href="${base}?days=${n}"${n === days ? ' class="cur"' : ""}>${name}</a>`).join("")}${extra}</p>`;
-/** Спарклайн для KPI: points — числа по порядку (история); меньше трёх точек — пусто. Украшение: числа и приросты написаны рядом. */
+/** A KPI sparkline: points — numbers in order (history); fewer than three points — empty. Decoration: the numbers and growth are written next to it. */
 export function spark(points) {
   const v = (points || [])
     .filter((x) => x != null && !Number.isNaN(+x))
@@ -87,15 +87,15 @@ export function spark(points) {
     .join(" ");
   return `<svg class="kspark ${trendOf(v)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polygon points="0,${H} ${pts} ${W},${H}" fill="url(#g-area-${trendOf(v)})"/><polyline points="${pts}"/></svg>`;
 }
-/** KPI: крупное число, подпись, заметка (приросты со стрелками — delta()); opts.spark — история для спарклайна. */
+/** KPI: a large number, a label, a note (growth with arrows — delta()); opts.spark — the history for the sparkline. */
 export const kpi = (value, label, note = "", { spark: history = null } = {}) =>
   `<div class="card kpi"><b>${value}</b><span>${esc(label)}</span>${note ? `<small>${note}</small>` : ""}${history ? spark(history) : ""}</div>`;
 
-// ---------- графики ----------
+// ---------- charts ----------
 function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
   const list = items.slice(-maxBars);
   if (!list.length) return "";
-  const narrow = width < 500; // версия для телефона: поля уже, подписей меньше
+  const narrow = width < 500; // the phone version: narrower margins, fewer labels
   const max = Math.max(1, ...list.map((d) => d.n));
   const left = narrow ? 28 : 36,
     bottom = 24,
@@ -103,7 +103,7 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
     h = narrow ? 150 : 160,
     plotH = h - top - bottom,
     bw = (width - left) / list.length;
-  const showVals = bw >= 22; // число над столбиком только когда помещается
+  const showVals = bw >= 22; // the number above a bar only when it fits
   const bar = (d, i) => {
     const bh = Math.round((plotH * d.n) / max);
     const x = left + i * bw + (bw > 6 ? 2 : 0.5),
@@ -123,7 +123,7 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
     list.length < items.length && narrow
       ? `<p class="muted">${t("ui.lastOf", { shown: list.length, total: items.length })}</p>`
       : "";
-  // пунктир медианы: с чем сравнивать столбик; меньше пяти значений или ровный ноль — линии нет
+  // the median dashed line: what to compare a bar with; fewer than five values or a flat zero — no line
   const known = list
     .filter((d) => d.has !== false)
     .map((d) => d.n)
@@ -138,13 +138,13 @@ function barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel) {
   const medLine = med > 0 ? `<line class="med" x1="${left}" y1="${medY}" x2="${width}" y2="${medY}"/>` : "";
   return `<svg class="chart" viewBox="0 0 ${width} ${h}" role="img" aria-label="${esc(ariaLabel)}${med > 0 ? `; ${t("ui.median", { median: fmtN(med) })}` : ""}"><line x1="${left}" y1="${top + plotH}" x2="${width}" y2="${top + plotH}" class="axis"/>${list.map(bar).join("")}${medLine}${ticks}</svg>${med > 0 ? `<p class="muted med-k"><i aria-hidden="true"></i>${t("ui.medianKey", { median: fmtN(med) })}</p>` : ""}${note}`;
 }
-/** Столбики: элементы { n, tick?, has? }, labelOf(элемент) — подпись оси; на телефоне не больше 31 столбика. */
+/** Bars: items { n, tick?, has? }, labelOf(item) — the axis label; on a phone at most 31 bars. */
 export function bars(items, labelOf, width = 760, maxBars = 31, titleOf = null, ariaLabel = t("ui.byDay")) {
   const wide = barsSvg(items, labelOf, width, maxBars, titleOf, ariaLabel);
   if (!wide) return `<p class="muted">${t("ui.noData")}</p>`;
   return `<div class="chart-d">${wide}</div><div class="chart-m">${barsSvg(items, labelOf, 360, Math.min(maxBars, 31), titleOf, ariaLabel)}</div>`;
 }
-/** Столбики по дням архива: days — [{ date, … }], pick(день) → число или null (нет данных за день — серый столбик). */
+/** Bars by archive day: days — [{ date, … }], pick(day) → a number or null (no data for the day — a grey bar). */
 export const dayBars = (days, pick, label, width = 1100) => {
   const list = days.map((d) => ({ d: d.date, n: pick(d) ?? 0, has: pick(d) != null }));
   if (!list.length || !list.some((d) => d.has)) return `<p class="muted">${t("ui.noDataPeriod")}</p>`;
@@ -153,7 +153,7 @@ export const dayBars = (days, pick, label, width = 1100) => {
 
 function lineSvg(points, width, height, label) {
   const vals = points.map((p) => p.v);
-  const trend = trendOf(vals); // up | down | flat: цвет линии по итогу (shared/trend.mjs)
+  const trend = trendOf(vals); // up | down | flat: the line colour by the result (shared/trend.mjs)
   const min = Math.min(...vals),
     max = Math.max(...vals),
     span = max - min || 1;
@@ -171,7 +171,7 @@ function lineSvg(points, width, height, label) {
   const area = `${left},${top + h} ${points.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} ${left + w},${top + h}`;
   return `<svg class="chart line ${trend}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}"><polygon points="${area}" fill="url(#g-area-${trend})"/><path d="${d}"><title>${esc(label)}</title></path><circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3"/><text class="val" x="${left}" y="${top - 4}">${fmtN(first.v)}</text><text class="val" x="${width - right}" y="${top - 4}" text-anchor="end">${fmtN(last.v)}</text><text class="tick" x="${left}" y="${height - 4}">${esc(dm(first.d))}</text><text class="tick" x="${width - right}" y="${height - 4}" text-anchor="end">${esc(dm(last.d))}</text></svg>`;
 }
-/** Линия по дням (подписчики, просмотры): points — [{ d, v }]; меньше двух точек — честное «данных пока нет». */
+/** A line by day (followers, views): points — [{ d, v }]; fewer than two points — an honest «no data yet». */
 export function line(points, label, { width = 760, height = 120 } = {}) {
   const pts = (points || []).filter((p) => p && p.v != null);
   if (pts.length < 2)
@@ -179,9 +179,9 @@ export function line(points, label, { width = 760, height = 120 } = {}) {
   return `<div class="chart-d">${lineSvg(pts, width, height, label)}</div><div class="chart-m">${lineSvg(pts, 360, 110, label)}</div>`;
 }
 
-// ---------- таблицы ----------
+// ---------- tables ----------
 const keyOf = (r) => (r.key !== undefined ? r.key : r.k);
-/** Таблица долей: строки { key | k, n, u? } (u — разных людей), total — знаменатель долей, limit строк; полоса — от самой большой строки (порядок строк любой). */
+/** A share table: rows { key | k, n, u? } (u — distinct people), total — the share denominator, limit rows; the bar is relative to the largest row (any row order). */
 export const topTable = (rows, nameOf, total, label, limit = 12, unit = t("ui.clicks")) =>
   rows?.length
     ? ((max) =>
@@ -193,7 +193,7 @@ export const topTable = (rows, nameOf, total, label, limit = 12, unit = t("ui.cl
           )
           .join("")}</table>`)(Math.max(...rows.map((r) => r.n || 0)) || 1)
     : `<p class="muted">${t("ui.noData")}</p>`;
-/** Таблица долей, где знаменатель — сумма строк (срезы архива Cloudflare и аудитории). */
+/** A share table where the denominator is the sum of the rows (Cloudflare archive and audience slices). */
 export const shareTable = (rows, label, unit, nameOf = (k) => k, limit = 15) =>
   topTable(
     rows,
@@ -207,7 +207,7 @@ export const listTable = (rows, label, unit = t("ui.visits")) =>
   rows?.length
     ? `<table class="share"><tr><th>${esc(label)}</th><th class="num">${esc(unit)}</th></tr>${rows.map((r) => `<tr><td class="wrap">${esc(keyOf(r))}</td><td class="num">${fmtN(r.n)}</td></tr>`).join("")}</table>`
     : `<p class="muted">${t("ui.noData")}</p>`;
-/** Тепловая карта «день недели × час» (Вена): чем темнее, тем больше. */
+/** Heat map «weekday × hour» (Vienna): the darker, the more. */
 export function heat(grid) {
   if (!grid?.length) return `<p class="muted">${t("ui.noData")}</p>`;
   const max = Math.max(1, ...grid.flat());
@@ -220,7 +220,7 @@ export function heat(grid) {
     .join("");
   return `<table class="heat" title="${t("ui.heatTitle")}">${head}${rows}</table>`;
 }
-/** Words for HTTP status codes (the Cloudflare archive's «Код ответа»). @type {Record<number, string>} */
+/** Words for HTTP status codes (the Cloudflare archive's «Response code»). @type {Record<number, string>} */
 export const STATUS = phraseNames({
   200: "ui.statusOk",
   204: "ui.statusEmpty",

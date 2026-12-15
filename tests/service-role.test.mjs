@@ -1,6 +1,6 @@
-// Служебная учётка (вид роли service, №399): программа без ИИ с токеном — читает доску и пишет только question, report, note;
-// задач, статусов, памятки, catchup, рейтинга и будильника у неё нет, начальником не бывает. Чистые правила (shared/org.mjs,
-// workers/go/src/team.mjs, wake.mjs) и проверка перед записью на настоящем SQLite. Без node:sqlite тесты на базе пропускаются.
+// A service account (role kind service): a program without AI with a token — reads the board and writes only question, report,
+// note; it has no tasks, statuses, memo, catchup, rating or wake, and is never a boss. Pure rules (shared/org.mjs,
+// workers/go/src/team.mjs, wake.mjs) and the pre-write check on real SQLite. Without node:sqlite the database tests are skipped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard } from "../workers/go/src/board.mjs";

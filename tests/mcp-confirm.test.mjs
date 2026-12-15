@@ -1,7 +1,7 @@
-// Подтверждения необратимых команд в MCP (вопрос посреди работы, MRTR протокола 2026-07-28; functions/_lib/mcp-server.mjs, поле confirm
-// в реестре): первый вызов — вопрос «да / нет» и подписанный requestState, выполняется только повтор с «да» и теми же аргументами;
-// «нет», подделанное состояние и чужие аргументы до команды не доходят; клиент без elicitation — -32021; старая эпоха — как раньше.
-// Воркер go — настоящий (team.mjs на D1 понарошку), вызовы к нему считаются. Запуск: npm test.
+// Confirmations of irreversible commands in MCP (a question mid-work, MRTR of protocol 2026-07-28; functions/_lib/mcp-server.mjs,
+// the confirm field in the registry): the first call is a yes / no question and a signed requestState, only a repeat with "yes"
+// and the same arguments runs; "no", a forged state and other arguments do not reach the command; a client without elicitation —
+// -32021; the old era — as before. The go worker is real (team.mjs on a pretend D1), calls to it are counted. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";

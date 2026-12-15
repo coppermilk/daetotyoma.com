@@ -10,60 +10,61 @@ import { viewsOf, carryViews, readIgViews, writeIgViews } from "./igviews";
 import { fetchLongAll, fetchShorts } from "./youtube";
 
 /**
- * Общий топ коротких видео для «Контента»: TikTok + YouTube Shorts + Instagram Reels (+ одно место Pinterest).
- * Самые популярные по просмотрам среди всех сетей; место сети гарантировано только сильным роликом (ниже). Один скетч, выложенный в несколько сетей, показывается один раз —
- * копией с наибольшими просмотрами (остальные копии подклеиваются к ней и на страницу не попадают).
+ * The common top of short videos for «Контент»: TikTok + YouTube Shorts + Instagram Reels (+ one Pinterest place).
+ * The most viewed across all networks; a network's place is guaranteed only to a strong video (below). A sketch posted on
+ * several networks is shown once — as the copy with the most views (the other copies are attached to it and stay off the page).
  *
- * Копии ищутся общим модулем склейки src/lib/cluster.ts (правило в docs/ANNOUNCE.md): по подписи после нормализации,
- * дате и длительности, с длинным окном для одинаковых подписей, слабой склейкой по хештегам и повторами в одной сети;
- * ручные правки — data/merge_overrides.json и решения со страницы скетча в админке. Один и тот же результат у «Постов», «Контента» и «Видео».
- * Чтобы в топе были видны и другие сети, но только сильными роликами (`prefer_other_networks`): если копия скетча в другой
- * сети не слабее `copy_min_share` (половины) просмотров лучшей копии, а её сеть в топе пока представлена меньше, показывается
- * она — так «безопасность хогвартса» идёт плеером Instagram (398 тыс.), а не TikTok (489 тыс.).
- * И общее правило «минимум одно место сети, но только сильным роликом» (`min_one_per_network`): если какой-то сети в топе
- * нет, а её лучший ещё не показанный ролик не слабее `min_one_share` (четверти) просмотров последнего места, он вытесняет
- * последний ролик той сети, у которой мест больше одного. Так в топ попадает YouTube с «угомоните эту сироту» (96 тыс.),
- * а ролики с парой сотен лайков — нет.
- * Pinterest (просмотров у пинов нет): самый свежий пин-видео; подклеен к скетчу в топе — ссылка у этого скетча, иначе занимает
- * последнее место сети, у которой мест больше одного. Отбор — чистый модуль src/lib/top.ts (тест tests/shorts-top.test.mjs).
- * Веса из data/platforms.json — множители просмотров (1 = как есть), на случай если какую-то сеть надо приподнять.
+ * Copies are found by the shared merge module src/lib/cluster.ts (the rule is in docs/ANNOUNCE.md): by normalized caption,
+ * date and duration, with a long window for identical captions, weak merging by hashtags and repeats on one network; manual
+ * overrides — data/merge_overrides.json and decisions from the admin sketch page. «Посты», «Контент» and «Видео» get the same
+ * result.
+ * So that other networks are visible in the top, but only with strong videos (`prefer_other_networks`): if a sketch's copy on
+ * another network has at least `copy_min_share` (half) of the best copy's views and its network is less represented in the
+ * top so far, that copy is shown — so «безопасность хогвартса» plays in the Instagram player (398K), not TikTok (489K).
+ * And the general rule "at least one place per network, but only for a strong video" (`min_one_per_network`): if a network is
+ * absent from the top and its best unshown video has at least `min_one_share` (a quarter) of the last place's views, it pushes
+ * out the last video of a network with more than one place. That is how YouTube gets in with «угомоните эту сироту» (96K),
+ * while videos with a couple of hundred likes do not.
+ * Pinterest (pins have no views): the newest video pin; attached to a sketch in the top — a link on that sketch, otherwise it
+ * takes the last place of a network with more than one place. The selection is the pure module src/lib/top.ts (test
+ * tests/shorts-top.test.mjs). Weights in data/platforms.json are view multipliers (1 = as is), in case a network needs a lift.
  */
-export type Platform = "tiktok" | "youtube" | "instagram" | "pinterest"; // pinterest — только место в топе «Контента», в склейку не идёт
+export type Platform = "tiktok" | "youtube" | "instagram" | "pinterest"; // pinterest — only a place in the «Контент» top, not merged
 export interface Short {
   platform: Platform;
-  kind: "short" | "long"; // короткий ролик или длинное видео YouTube (длинные участвуют только в дашборде /admin/)
+  kind: "short" | "long"; // a short video or a long YouTube video (long ones appear only in the /admin/ dashboard)
   id: string;
   title: string;
-  caption: string; // подпись целиком, как в сети: с хештегами, никами, ссылками — по ней склеиваются копии (cluster.ts)
-  key: string; // название без хештегов, упоминаний и знаков — ключ рубрики
-  tags: string[]; // хештеги без «#», в нижнем регистре, ё = е, по алфавиту
+  caption: string; // the full caption as on the network: with hashtags, handles, links — copies are merged by it (cluster.ts)
+  key: string; // title without hashtags, mentions and punctuation — the series key
+  tags: string[]; // hashtags without "#", lowercase, ё = е, sorted
   views: number;
   likes: number | null;
   comments: number | null;
   shares: number | null;
-  saved: number | null; // только Instagram
+  saved: number | null; // Instagram only
   published: string | null;
-  duration: number | null; // секунды, если сеть их отдаёт (TikTok, YouTube)
-  url: string; // страница ролика в соцсети
-  embed: string; // адрес плеера (у пина Pinterest пусто: плеера нет, карточка — обложка со ссылкой)
-  video?: boolean; // только пин Pinterest: пин-видео — на «Контенте» виджет пина (Player.astro), иначе карточка
-  thumb?: string | null; // только ролик TikTok: своя обложка на сайте (/images/tiktok/<id>.webp, fetch-feeds) — для VideoObject, плеер её не показывает
-  cover?: string | null; // только пин Pinterest: обложка на сайте (public/images/pinterest/<id>.webp, fetch-feeds)
-  score: number; // просмотры × вес сети (у показанной копии — как у лучшей, чтобы место в топе не менялось)
-  also: Platform[]; // где ещё выложен этот скетч
-  copies: Short[]; // остальные копии этого скетча (у них copies пустой)
-  pin?: string | null; // только в топе «Контента»: id пина Pinterest, подклеенного к этому скетчу (ссылка pinterest.daetotyoma.com)
+  duration: number | null; // seconds, if the network returns them (TikTok, YouTube)
+  url: string; // the video's page on the network
+  embed: string; // player address (empty for a Pinterest pin: no player, the card is a cover with a link)
+  video?: boolean; // Pinterest pin only: a video pin is shown on «Контент» as the pin widget (Player.astro), otherwise as a card
+  thumb?: string | null; // TikTok video only: our own cover on the site (/images/tiktok/<id>.webp, fetch-feeds) — for VideoObject; the player does not show it
+  cover?: string | null; // Pinterest pin only: the cover on the site (public/images/pinterest/<id>.webp, fetch-feeds)
+  score: number; // views × network weight (the shown copy gets the best copy's score so its place in the top does not change)
+  also: Platform[]; // where else this sketch is posted
+  copies: Short[]; // the other copies of this sketch (their copies are empty)
+  pin?: string | null; // only in the «Контент» top: id of the Pinterest pin attached to this sketch (link pinterest.daetotyoma.com)
 }
 export interface ShortsResult {
-  items: Short[]; // топ, самые популярные первыми
-  counts: Partial<Record<Platform, number>>; // сколько коротких роликов было в каждой сети (вместе с копиями)
-  platforms: Platform[]; // сети, из которых были ролики
-  total: number; // разных скетчей после склейки копий
+  items: Short[]; // the top, most popular first
+  counts: Partial<Record<Platform, number>>; // how many short videos each network had (copies included)
+  platforms: Platform[]; // networks the videos came from
+  total: number; // distinct sketches after merging copies
 }
 export interface SketchesResult {
-  sketches: Short[]; // все скетчи и длинные видео: лучшая копия + остальные в copies, по убыванию просмотров
-  items: Short[]; // все ролики всех сетей до склейки
-  report: ClusterReport; // спорные места склейки: два кандидата на одно место, другая нарезка, что склеилось не по тексту
+  sketches: Short[]; // all sketches and long videos: the best copy + the rest in copies, by descending views
+  items: Short[]; // all videos of all networks before the merge
+  report: ClusterReport; // doubtful merge spots: two candidates for one place, a different cut, what merged not by text
 }
 
 const cfg = platformsJson.shorts;
@@ -74,7 +75,7 @@ export { titleKey };
 
 const normTag = (t: string) => t.replace(/^#/, "").toLowerCase().replace(/ё/g, "е");
 
-/** Хештеги ролика: из готового списка сети или из текста; без «#», в нижнем регистре, без повторов, по алфавиту. */
+/** A video's hashtags: from the network's ready list or from the text; without "#", lowercase, no duplicates, sorted. */
 export function hashtags(text: string, given?: string[] | null): string[] {
   const list = given?.length
     ? given.map(normTag)
@@ -84,7 +85,7 @@ export function hashtags(text: string, given?: string[] | null): string[] {
 
 const time = (s: Short) => (s.published ? Date.parse(s.published) || 0 : 0);
 
-/** Собрать все ролики из фидов в одном формате: короткие всех сетей и длинные видео YouTube. */
+/** Collect all videos from the feeds in one format: short videos of all networks and long YouTube videos. */
 async function collect(): Promise<Short[]> {
   const weights = cfg.weights as Partial<Record<Platform, number>>;
   const weight = (p: Platform) => weights[p] ?? 1;
@@ -151,8 +152,8 @@ async function collect(): Promise<Short[]> {
   const ig = loadInstagram();
   if (ig) {
     const raw = ig.items.filter((i) => (i.type === "REELS" || i.type === "VIDEO") && i.shortcode);
-    // Просмотры Instagram — только из insights. Пришли → запомнить снимок (data/instagram-views.json); не пришли → ранжировать по
-    // последним известным из снимка, чтобы рилсы не пропадали с «Контента» (23.11.2026 Meta отвечала «(#10) нет права»)
+    // Instagram views come only from insights. Arrived → remember the snapshot (data/instagram-views.json); did not arrive → rank
+    // by the last known ones from the snapshot so reels do not vanish from «Контент» (Meta may answer "(#10) no permission")
     const fresh = viewsOf(raw);
     if (fresh) writeIgViews({ as_of: ig.fetched_at, views: fresh });
     const { items: reels, carried, as_of } = carryViews(raw, fresh ? null : readIgViews());
@@ -169,7 +170,7 @@ async function collect(): Promise<Short[]> {
         caption: i.caption || i.title,
         key: titleKey(i.title || i.caption),
         tags: hashtags(i.caption, i.hashtags),
-        views: i.views ?? 0, // без insights просмотров нет — такой ролик в топ не попадёт, но копией учтётся
+        views: i.views ?? 0, // without insights there are no views — such a video does not get into the top but still counts as a copy
         likes: i.likes,
         comments: i.comments,
         shares: i.shares,
@@ -189,7 +190,7 @@ async function collect(): Promise<Short[]> {
 
 let sketchesMemo: Promise<SketchesResult> | null = null;
 
-/** Все ролики всех сетей, склеенные в скетчи (лучшая копия + copies). Считается один раз за сборку: «Контент», /admin/, выгрузки. */
+/** All videos of all networks merged into sketches (best copy + copies). Computed once per build: «Контент», /admin/, exports. */
 export function allSketches(): Promise<SketchesResult> {
   sketchesMemo ??= collect().then((items) => {
     const { sketches, report } = cluster(items);
@@ -208,14 +209,14 @@ export function allSketches(): Promise<SketchesResult> {
   return sketchesMemo;
 }
 
-/** Имя короткой ссылки ролика без папки (n7su53s): так ролик называется в правках, отчётах и в «Постах». */
+/** A video's short link name without the folder (n7su53s): the video's name in overrides, reports and «Посты». */
 export const shortName = (s: Short) => hashName(sourceKey(s.platform, s.id, s.url)).split("/")[1]!;
 
 /**
- * Склейка копий — общий модуль src/lib/cluster.ts (правило в docs/ANNOUNCE.md), конфиг data/platforms.json → merge,
- * ручные правки data/merge_overrides.json. Длинные видео YouTube в склейке не участвуют. Представитель скетча — копия с
- * наибольшими просмотрами (bestCopy, src/lib/best.ts) (она и будет «оригиналом» в топе «Контента»); остальные в copies: сначала по одной на сеть,
- * потом повторы в той же сети (перезаливы).
+ * Merging copies — the shared module src/lib/cluster.ts (the rule is in docs/ANNOUNCE.md), config data/platforms.json → merge,
+ * manual overrides data/merge_overrides.json. Long YouTube videos are not merged. The sketch's representative is the copy with
+ * the most views (bestCopy, src/lib/best.ts) (it becomes the "original" in the «Контент» top); the rest go to copies: first
+ * one per network, then repeats on the same network (re-uploads).
  */
 function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
   const shorts = items.filter((s) => s.kind === "short");
@@ -225,7 +226,7 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     byId.set(id, s);
     return { id, net: s.platform, text: s.caption, tags: s.tags, published: s.published, duration: s.duration };
   });
-  // ручные правки: файл репозитория плюс решения со страницы скетча в админке (src/data/merge-overrides.json, шаг сборки)
+  // manual overrides: the repository file plus decisions from the admin sketch page (src/data/merge-overrides.json, a build step)
   const { groups, report } = clusterItems(
     input,
     mergeCfg,
@@ -236,7 +237,7 @@ function cluster(items: Short[]): { sketches: Short[]; report: ClusterReport } {
     const members = g.ids.map((id) => byId.get(id)!).filter(Boolean);
     const repeats = new Set(g.repeats);
     const main = members.filter((m) => !repeats.has(shortName(m)));
-    // Какую копию показывать — общая функция с «Коллаборациями» (src/lib/best.ts): больше просмотров, при равенстве — лайков
+    // Which copy to show — a function shared with «Коллаборации» (src/lib/best.ts): more views, on a tie more likes
     const best = bestCopy(main) ?? members[0]!;
     best.copies = [...main.filter((m) => m !== best), ...members.filter((m) => repeats.has(shortName(m)))];
     best.also = [...new Set(best.copies.map((c) => c.platform).filter((p) => p !== best.platform))];

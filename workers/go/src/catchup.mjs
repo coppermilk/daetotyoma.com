@@ -1,11 +1,11 @@
-// Старт запуска роли без листания доски (№151): памятка роли и «что изменилось для меня с прошлого запуска» одним ответом.
-// Роль читала team целиком (~41 КБ у ceo) и листала доску, чтобы найти, что изменилось; теперь — GET /api/board/catchup:
-// памятка, моя очередь, сданное мне на приёмку, новые ответы в моих тредах, события будильника, просрочки. Без списка ролей.
-// «Прочитано до» (team_roles.read_until) сдвигается, когда роль после catchup делает первое действие на доске (markRead),
-// а не самим чтением: запуск, который упал на чтении, при следующем увидит то же самое. Ответы и события идут от старых к новым;
-// не влезло в лимит — отметка встаёт перед первым непоказанным (readCursor), и хвост приходит следующим catchup, а не теряется.
-// Памятка — одна заметка роли (kind=note, ref memo:<id>, теги «памятка» и «памятка-<id>»): пишет только сама роль, до MEMO_MAX знаков.
-// Устройство — docs/BOARD.md («Памятка и catchup»), API — workers/go/README.md.
+// The start of a role's run without scrolling the board: the role memo and "what changed for me since the last run" in one answer.
+// A role used to read team whole (~41 KB for ceo) and scroll the board to find what changed; now — GET /api/board/catchup:
+// memo, my queue, work handed to me for review, new replies in my threads, wake events, overdue items. No role list.
+// read_until (team_roles.read_until) moves when the role makes its first action on the board after catchup (markRead),
+// not by the read itself: a run that crashed on the read sees the same thing next time. Replies and events go oldest to newest;
+// what did not fit the limit — the mark is set before the first unshown item (readCursor), and the tail comes with the next catchup instead of being lost.
+// The memo is one note of the role (kind=note, ref memo:<id>, tags «памятка» and «памятка-<id>»): only the role itself writes it, up to MEMO_MAX characters.
+// Design — docs/BOARD.md («Памятка и catchup»), API — workers/go/README.md.
 import { listRoles, getBrief } from "./team.mjs";
 import { acceptorOf, viennaDate } from "./wake.mjs";
 import { cleanText } from "./board.mjs";
@@ -15,18 +15,18 @@ import { refuse } from "../../../shared/refusal.mjs";
 import { pendingAsks } from "./ask.mjs";
 
 export const MEMO_MAX = 1500;
-/** Сколько строк каждого списка отдаёт catchup: остальное — числом (more), чтобы ответ ceo держался в ≤8 КБ. */
+/** How many rows of each list catchup returns: the rest as a number (more), so ceo's answer stays ≤8 KB. */
 export const CATCHUP_LIMITS = { queue: 20, review: 10, replies: 15, events: 20, snippet: 120, title: 90 };
-/** Потолок ответа в байтах UTF-8 (цель №151 — ≤8 КБ на старте запуска): не влезло — последние строки длинных списков уходят в more. */
+/** Answer ceiling in UTF-8 bytes (≤8 KB at the start of a run): what does not fit — the last rows of long lists go to more. */
 export const CATCHUP_BUDGET = 8000;
 /** Bytes the edge adds to the answer when it says the coded note: its phrase and note_code instead of { error, params }
  *  (catchup.note_partial, the longer one, adds 264). The budget counts what the agent reads. */
 export const NOTE_SPOKEN = 300;
-/** Первый catchup роли (read_until ещё нет) смотрит назад на сутки; дальше — с отметки «прочитано до». */
+/** A role's first catchup (no read_until yet) looks back one day; after that — from the read_until mark. */
 const FIRST_LOOK_MS = 86_400_000;
-const THREAD_DAYS = 30; // свои корневые заметки (вопросы, отчёты) — как треды «моих» за 30 дней
-const EVENT_ROWS = 200; // строк журнала будильника за один catchup: дальше — следующим (readCursor)
-const CHUNK = 90; // у D1 не больше 100 параметров в запросе
+const THREAD_DAYS = 30; // own root notes (questions, reports) — as "my" threads for 30 days
+const EVENT_ROWS = 200; // wake log rows per catchup: the rest with the next one (readCursor)
+const CHUNK = 90; // D1 allows at most 100 parameters per query
 const ROLE_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
 export const MEMO_REF = (id) => `memo:${id}`;
@@ -47,7 +47,7 @@ const firstLine = (s, n) =>
     n,
   );
 
-/** Теги памятки: общий «памятка» и личный «памятка-<id>», если он влезает в 24 знака тега доски. */
+/** Memo tags: the shared «памятка» and the personal «памятка-<id>» if it fits into the board's 24-character tag. */
 export const memoTags = (id) =>
   [MEMO_TAG, ...(TAG_RE.test(`${MEMO_TAG}-${id}`) ? [`${MEMO_TAG}-${id}`] : [])].join(",");
 
@@ -58,7 +58,7 @@ export async function getMemo(env, id) {
   return m ? { id: m.id, text: m.text, updated_at: m.updated_at } : null;
 }
 
-/** Записать памятку роли (одна на роль, правка — та же заметка). Пишет только сама роль: role в теле, отличный от actor_id, — 403. */
+/** Write a role memo (one per role, an edit is the same note). Only the role itself writes it: a role in the body different from actor_id — 403. */
 export async function saveMemo(env, body, actor) {
   if (!actor) return { status: 403, body: refuse("board.role_required") };
   const want = String(body?.role ?? actor.id)
@@ -68,7 +68,7 @@ export async function saveMemo(env, body, actor) {
   if (isService(actor)) return { status: 403, body: refuse("org.service_denied") };
   const full = cleanText(body?.text);
   if (chars(full) < 3) return { status: 400, body: refuse("catchup.memo_too_short") };
-  // слишком длинная памятка не отказ: отказ стоил бы роли ещё один ход с переписыванием того же текста; хвост обрезается, ответ говорит сколько
+  // a too long memo is not a refusal: a refusal would cost the role another turn rewriting the same text; the tail is cut, the answer says how much
   const over = chars(full) - MEMO_MAX,
     text =
       over > 0
@@ -101,7 +101,7 @@ export async function saveMemo(env, body, actor) {
   };
 }
 
-/** Первое действие роли на доске после catchup: «прочитано до» = время того catchup. Один UPDATE; не было catchup — ничего. */
+/** The role's first action on the board after catchup: read_until = the time of that catchup. One UPDATE; no catchup — nothing. */
 export async function markRead(env, roleId) {
   if (!roleId || !ROLE_RE.test(roleId)) return;
   await env.DB.prepare(
@@ -132,14 +132,14 @@ const task = (t, today) => ({
 });
 const list = (rows, n) => ({ items: rows.slice(0, n), more: Math.max(rows.length - n, 0) });
 
-/** Что изменилось для роли с её «прочитано до»: памятка, очередь, приёмка, ответы, события будильника, просрочки.
- *  mark — отметить время этого catchup (зовёт сама роль; Тёма из карточки роли смотрит без отметки). */
+/** What changed for the role since its read_until: memo, queue, review, replies, wake events, overdue items.
+ *  mark — record the time of this catchup (the role itself calls it; Tyoma views from the role card without the mark). */
 export async function catchup(env, roleId, { mark = false, now = Date.now() } = {}) {
   const me = await env.DB.prepare("SELECT id, name, kind, state, read_until, catchup_at FROM team_roles WHERE id = ?")
     .bind(roleId)
     .first();
   if (!me) return null;
-  if (isService(me)) return { denied: refuse("org.service_denied") }; // запусков у служебной учётки нет: ни очереди, ни будильника, ни брифа
+  if (isService(me)) return { denied: refuse("org.service_denied") }; // a service account has no runs: no queue, no wake, no brief
   const since = me.read_until || iso(now - FIRST_LOOK_MS),
     sinceMs = Date.parse(since),
     today = viennaDate(now);
@@ -158,8 +158,8 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
         String(a.due || "9").localeCompare(String(b.due || "9")),
     );
   const review = tasks.filter((t) => t.status === "done" && t.assignee !== roleId && acceptorOf(byId, t) === roleId);
-  const handed = tasks.filter((t) => t.assignee === roleId && t.status === "done"); // сдано мной, ждёт приёмки
-  // мои треды: задачи мне и от меня (любой статус, кроме архива), свои корневые заметки за THREAD_DAYS дней
+  const handed = tasks.filter((t) => t.assignee === roleId && t.status === "done"); // handed in by me, waiting for review
+  // my threads: tasks to me and from me (any status except archive), own root notes for THREAD_DAYS days
   const mineTasks = (
     await env.DB.prepare(
       "SELECT id, task_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND status IN ('open','doing','done','rejected','approved') AND archived_at IS NULL AND (assignee = ?1 OR role = ?1)",
@@ -215,7 +215,7 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   const nos = new Map(tasks.map((t) => [t.id, t.task_no]).concat([...threads].filter(([, no]) => no)));
   for (const e of events) if (e.id && nos.get(e.id)) e.no = nos.get(e.id);
   const q = queue.map((t) => task(t, today));
-  // note и next_since — в бюджете с самого длинного варианта: их итог известен только после среза
+  // note and next_since count against the budget at their longest: their result is known only after the cut
   const out = fit({
     role: roleId,
     since,
@@ -251,19 +251,19 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
     events: list(events, CATCHUP_LIMITS.events),
   });
   let until = readCursor({ replies, events }, out, now);
-  if (evRows.length === EVENT_ROWS) until = Math.min(until, evRows[EVENT_ROWS - 1].at - 1); // журнал дальше не читали
-  // срез в первой же миллисекунде после since (или бюджет срезал список до нуля) оставил бы отметку на месте — catchup зациклился бы;
-  // шаг в 1 мс теряет только непоказанное этой миллисекунды
+  if (evRows.length === EVENT_ROWS) until = Math.min(until, evRows[EVENT_ROWS - 1].at - 1); // the log was not read further
+  // a cut at the very first millisecond after since (or a budget cut of the list to zero) would leave the mark in place — catchup would loop;
+  // a 1 ms step loses only the unshown items of that millisecond
   until = Math.max(until, sinceMs + 1);
   if (mark && me.state === "active")
     await env.DB.prepare("UPDATE team_roles SET catchup_at = ? WHERE id = ?").bind(iso(until), roleId).run();
   out.note = noteFor(now, until);
-  // бриф роли — её инструкция (зона, метрика, расписание; решение Тёмы 28.11.2026): вне бюджета ответа, он заменяет текст рутины
+  // the role brief is its instruction (zone, metric, schedule): outside the answer budget, it replaces the routine text
   out.brief = await getBrief(env, roleId);
-  // выданные Тёмой разрешения (эпик №496): роль видит, чем располагает сверх прав по умолчанию; вне бюджета, их единицы
+  // grants given by Tyoma: the role sees what it has beyond the default rights; outside the budget, there are only a few
   const grants = await grantsForRole(env, roleId, now);
   if (grants.length) out.grants = grants;
-  // вопросы на лету к этой роли без ответа (ask.mjs): спросивший ждёт — ответить первым; вне бюджета, их не больше двадцати
+  // unanswered asks to this role (ask.mjs): the asker waits — answer first; outside the budget, at most twenty of them
   const asks = await pendingAsks(env, roleId, now);
   if (asks.length) out.waiting_on_me = asks;
   if (until < now) out.next_since = iso(until);
@@ -275,8 +275,8 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
 const noteFor = (now, until) =>
   until < now ? refuse("catchup.note_partial", { until: iso(until) }) : refuse("catchup.note_all");
 
-/** До какого времени роль прочитала этот ответ: время вызова, а если ответы или события срезаны (лимит списка или бюджет) —
- *  на миллисекунду раньше первого непоказанного. Показанное с тем же временем придёт ещё раз — лучше повтор, чем потеря. */
+/** Up to when the role has read this answer: the call time, or, if replies or events were cut (list limit or budget),
+ *  one millisecond before the first unshown item. Shown items with the same time come again — a repeat is better than a loss. */
 export function readCursor(all, out, now) {
   let until = now;
   for (const key of ["replies", "events"]) {
@@ -287,8 +287,8 @@ export function readCursor(all, out, now) {
 }
 
 const size = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
-/** Ужать ответ до CATCHUP_BUDGET: срезать по строке с конца самого длинного списка (сначала ответы и события — их видно в тредах,
- *  очередь — последней), пока не влезет; срезанное считается в more. */
+/** Shrink the answer to CATCHUP_BUDGET: cut one row at a time from the end of the longest list (replies and events first — they are visible in threads,
+ *  the queue last) until it fits; what was cut is counted in more. */
 function fit(out) {
   const order = ["replies", "events", "handed", "review", "queue"];
   while (size(out) + NOTE_SPOKEN > CATCHUP_BUDGET) {

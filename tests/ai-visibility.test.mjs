@@ -1,4 +1,4 @@
-// Видимость для ИИ-агентов (план «как ИИ и поисковые агенты найдут Тёму»): robots.txt, метатеги подтверждения, источники «ИИ-ассистенты». Запуск: npm test.
+// Visibility for AI agents: robots.txt, verification meta tags, the "AI assistants" sources. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

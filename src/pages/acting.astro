@@ -17,12 +17,12 @@ import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
 
-// Раскладка как у magicbymikaila.com/acting: интро и контакты представителей по центру, под ними шоурил
-// (свой файл public/video/showreel.mp4, собирается командой npm run showreel), дальше наше — фильм с постером и кадры со съёмок.
+// Layout as on magicbymikaila.com/acting: intro and representatives' contacts centered, the showreel below
+// (our own file public/video/showreel.mp4, built by npm run showreel), then ours: the film with its poster and shots from the set.
 const poster = resolveAsset(film.poster);
 const posterUrl = (await getImage({ src: poster, width: 600 })).src;
 const site = Astro.site ?? new URL(SITE_URL);
-// Сетка кадров: 3 колонки по ~384px на широком экране, 2 на планшете, 1 на телефоне (PhotoGrid) — иначе браузер берёт вариант в 300px и растягивает его
+// Shot grid: 3 columns of ~384px on a wide screen, 2 on a tablet, 1 on a phone (PhotoGrid) — otherwise the browser picks the 300px variant and stretches it
 const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px';
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
 const locale = localeOf(Astro.currentLocale);

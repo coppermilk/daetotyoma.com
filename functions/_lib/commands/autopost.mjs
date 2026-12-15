@@ -1,4 +1,4 @@
-// Команды реестра — автопостинг и необратимое удаление ссылки. Реестр и правила — ../commands.mjs.
+// Registry commands — autopost and the irreversible deletion of a link. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { isFull } from "../../../shared/org.mjs";
 import { NAME_RE, ok, fromGo, lower } from "./core.mjs";

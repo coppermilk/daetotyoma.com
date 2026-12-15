@@ -1,4 +1,4 @@
-// Разрешения ролей (эпик №496, дизайн №2367): по умолчанию закрыто, роль не выдаёт себе, запретное не выдаётся, срок и отзыв.
+// Role permissions: closed by default, a role does not grant itself, forbidden rights are not granted, expiry and revoking.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkGrant, decide, refusal, liveGrants, ACTIONS } from "../shared/grants.mjs";

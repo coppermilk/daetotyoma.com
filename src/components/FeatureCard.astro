@@ -1,8 +1,8 @@
 ---
 import PhotoSlot from './PhotoSlot.astro';
 /**
- * Формат сотрудничества: кадр с Тёмой (необязательно), заголовок и текст по центру, без рамок
- * (в духе текстовых блоков magicbymikaila.com).
+ * A collaboration format: a shot of Tyoma (optional), heading and text centered, no borders
+ * (in the spirit of the magicbymikaila.com text blocks).
  */
 interface Props { title: string; src?: string | null; alt?: string; position?: string }
 const { title, src = null, alt, position } = Astro.props;

@@ -1,6 +1,7 @@
-// Схема входа команды: описана один раз — zod в поле schema команды. JSON Schema (поле input: её показывают tools/list в MCP, форма
-// команды в админке и таблица /developers/) выводится отсюда, руками её не пишут. Аргументы по схеме пока не отклоняются:
-// команды сами приводят то, что шлют агенты (числа строкой — days: "7"); строгая проверка — отдельный шаг после замера.
+// A command's input schema is described once — zod in the command's schema field. The JSON Schema (field input: shown by tools/list
+// in MCP, the command form in the admin and the /developers/ table) is derived from it, never written by hand. Arguments are not yet
+// rejected by the schema: commands coerce what agents send themselves (numbers as strings — days: "7"); strict checking is a
+// separate step after measuring.
 import * as z from "zod";
 import { DEFAULT_LOCALE, fill, placeholders } from "../../../shared/i18n.mjs";
 import { ADMIN, t } from "../../../shared/phrases/admin.mjs";
@@ -68,7 +69,7 @@ export function fieldHint(text) {
 }
 
 const SAFE = Number.MAX_SAFE_INTEGER;
-// Порядок ключей в выводе — как писали руками: тип и описание первыми.
+// Key order in the output — as it was written by hand: type and description first.
 const ORDER = [
   "type",
   "description",
@@ -85,18 +86,18 @@ const ORDER = [
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Убрать из вывода zod то, что ничего не ограничивает, и расставить ключи по порядку. */
+/** Remove from zod's output what restricts nothing, and put the keys in order. */
 function tidy(node) {
   if (Array.isArray(node)) return node.map(tidy);
   if (!node || typeof node !== "object") return node;
   const s = { ...node };
   delete s.$schema;
-  // z.int() — «безопасное целое»: границы ±2^53 агенту ничего не говорят
+  // z.int() is a «safe integer»: the ±2^53 bounds tell an agent nothing
   if (s.minimum === -SAFE) delete s.minimum;
   if (s.maximum === SAFE) delete s.maximum;
-  // z.literal([7, 30]) — перечень чисел: целые называем целыми
+  // z.literal([7, 30]) is a list of numbers: integers are called integers
   if (s.type === "number" && Array.isArray(s.enum) && s.enum.every(Number.isInteger)) s.type = "integer";
-  // z.record(z.string(), …): ключи объекта JSON и так строки, «любое значение» — и так по умолчанию
+  // z.record(z.string(), …): JSON object keys are strings anyway, «any value» is the default anyway
   if (same(s.propertyNames, { type: "string" })) delete s.propertyNames;
   if (same(s.additionalProperties, {})) delete s.additionalProperties;
   const out = {};
@@ -110,5 +111,5 @@ function tidy(node) {
   return out;
 }
 
-/** JSON Schema входа команды из её схемы zod (то, что принимает команда: поле с default — необязательное). */
+/** The JSON Schema of a command's input from its zod schema (what the command accepts: a field with a default is optional). */
 export const jsonSchema = (schema) => tidy(z.toJSONSchema(schema, { io: "input" }));

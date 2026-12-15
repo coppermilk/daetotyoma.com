@@ -1,11 +1,11 @@
-// /merge-overrides.json — ручные решения по склейке роликов в скетчи, принятые на странице скетча в админке (кнопки «Склеить с…» и
-// «Разделить»; команда video_merge, KV ADMIN_KV, ключ video:merge). Открытый фид без секретов: имена — коды коротких ссылок копий.
-// Его читает шаг сборки scripts/fetch-feeds.mjs и кладёт рядом с фидами сетей; склейка (src/lib/shorts.ts) складывает его с файлом
-// репозитория data/merge_overrides.json. Формат тот же, что у файла: { merge: [[имена]], split: [[имена]] }.
+// /merge-overrides.json — manual merge overrides of videos into sketches made on the admin sketch page («Merge with…» and «Split»
+// buttons; command video_merge, KV ADMIN_KV, key video:merge). An open feed without secrets: names are short link codes of copies.
+// The build step scripts/fetch-feeds.mjs reads it and puts it next to the network feeds; the merge (src/lib/shorts.ts) adds it to
+// the repository file data/merge_overrides.json. The format is the same as the file's: { merge: [[names]], split: [[names]] }.
 import { readMerge } from "./_lib/commands.mjs";
 
 export async function onRequestGet({ env }) {
-  const d = await readMerge(env); // хранилище недоступно — пустой фид: сборка оставит прошлый файл
+  const d = await readMerge(env); // the store is unavailable — an empty feed: the build keeps the previous file
   const body = {
     generated_at: new Date().toISOString(),
     storage: !!env.ADMIN_KV,

@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Пересчитать мерки шага М5 (docs/ARCHITECTURE.md, «М5, начало») и записать их в таблицы теста tests/admin-i18n.test.mjs:
- *   tests/fixtures/admin-russian-left.json — строки с русским текстом в коде админки по файлам;
- *   tests/fixtures/admin-pseudo-left.json  — разные русские слова из кода на каждой странице предпросмотра на псевдоязыке.
+ * Recount the step M5 measures (docs/ARCHITECTURE.md, «М5, начало») and write them to the tables of
+ * tests/admin-i18n.test.mjs:
+ *   tests/fixtures/admin-russian-left.json — lines with Russian text in the admin code, per file;
+ *   tests/fixtures/admin-pseudo-left.json  — distinct Russian words from code on each preview page in the pseudo-locale.
  *
- *   node scripts/admin-i18n-left.mjs           записать, если ни одно число не выросло (иначе — список и код выхода 1, файлы не трогает)
- *   node scripts/admin-i18n-left.mjs --check   только сравнить
+ *   node scripts/admin-i18n-left.mjs           write, if no number grew (otherwise a list and exit code 1, files untouched)
+ *   node scripts/admin-i18n-left.mjs --check   only compare
  *
- * Считает так же, как тест: те же файлы, те же страницы, застывшие часы, предпросмотр без сборки, те же сторожа базы и сети.
+ * Counts the same way as the test: the same files, the same pages, frozen clock, preview without a build, the same
+ * database and network guards.
  */
 import "../tests/setup/d1-guard.mjs";
 import "../tests/setup/no-network.mjs";

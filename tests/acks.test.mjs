@@ -1,13 +1,13 @@
-// Отметки Тёмы «принято» и «закрыто» (functions/_lib/acks.mjs): одно хранилище для тревог «Сегодня» и ошибок «Очереди».
-// Число — принято до этого времени (на сутки); { closed, sig } — закрыто, пока отпечаток причины тот же и не вышел срок CLOSE_MS.
-// План упрощения админки 08.12.2026, шаг 7. Запуск: npm test.
+// Tyoma's "acknowledged" and "closed" marks (functions/_lib/acks.mjs): one store for Today alerts and Queue errors.
+// A number — acknowledged until that time (for a day); { closed, sig } — closed while the cause fingerprint stays the same
+// and CLOSE_MS has not passed. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACKS_KEY, ACK_MS, CLOSE_MS, isHidden, pruneAcks, readAcks, setMark } from "../functions/_lib/acks.mjs";
 import * as today from "../functions/_lib/today.mjs";
 
 const NOW = Date.parse("2026-12-08T16:07:00Z");
-/** Подставное хранилище сайта: Map со строками, как KV (get с типом "json" разбирает значение). */
+/** Fake site storage: a Map of strings, like KV (get with type "json" parses the value). */
 const fakeKv = (store = new Map()) => ({
   store,
   puts: [],
@@ -51,7 +51,7 @@ test("isHidden, отметка { closed, sig } («закрыто»): пряче�
     "закрыто без отпечатка — прячет строку без отпечатка",
   );
   assert.equal(isHidden({ closed: NOW, sig: "" }, "x", NOW), false);
-  // срок: забытая отметка не прячет поломку навсегда
+  // expiry: a forgotten mark does not hide a failure forever
   assert.equal(
     isHidden({ closed: NOW - CLOSE_MS + 1, sig: "s" }, "s", NOW),
     true,
@@ -63,7 +63,7 @@ test("isHidden, отметка { closed, sig } («закрыто»): пряче�
     "старше CLOSE_MS — видно, хотя причина та же",
   );
   assert.equal(isHidden({ closed: NOW - CLOSE_MS - 86_400_000, sig: "s" }, "s", NOW), false);
-  // отпечаток сравнивается так же, как пишется: не длиннее 160 знаков
+  // the fingerprint is compared the way it is written: at most 160 characters
   const long = "я".repeat(400);
   assert.equal(isHidden({ closed: NOW, sig: long.slice(0, 160) }, long, NOW), true);
   assert.equal(isHidden({ closed: NOW, sig: 7 }, "7", NOW), true, "отпечаток — строкой");
@@ -107,18 +107,18 @@ test("pruneAcks: просроченные «принято» и «закрыто
 });
 
 test("setMark и readAcks: принять на сутки, закрыть с отпечатком причины, вернуть — в одном ключе хранилища", async () => {
-  // setMark читает хранилище через readAcks, а тот отсеивает просроченное по настоящим часам: время отметок — от текущего, не фиксированное
+  // setMark reads storage through readAcks, which drops expired marks by the real clock: mark times are relative to now, not fixed
   const kv = fakeKv(),
     env = { ADMIN_KV: kv },
     t1 = Date.now();
   assert.deepEqual(await readAcks(env), {}, "пустое хранилище — отметок нет");
-  // ack: число «принято до»
+  // ack: a number, "acknowledged until"
   assert.equal(
     await setMark(env, "feed:fresh", "ack", { now: t1 }),
     "Принято к сведению на сутки: если причина останется, тревога загорится снова",
   );
   assert.deepEqual(saved(kv), { "feed:fresh": t1 + ACK_MS });
-  // close: { closed, sig }; прежняя отметка на месте
+  // close: { closed, sig }; the previous mark stays
   assert.equal(
     await setMark(env, "queue:video:a1", "close", { sig: "2026-12-03T16:00:00Z", now: t1 }),
     "Закрыто: строка вернётся сама, если причина изменится",
@@ -133,7 +133,7 @@ test("setMark и readAcks: принять на сутки, закрыть с о�
     [ACKS_KEY, { expirationTtl: CLOSE_MS / 1000 }],
     "ключ живёт не дольше срока закрытия",
   );
-  // чтение: readAcks отсеивает просроченное по настоящим часам, поэтому для чтения отметки ставим от текущего времени
+  // reading: readAcks drops expired marks by the real clock, so marks for reading are set relative to now
   const live = fakeKv(),
     liveEnv = { ADMIN_KV: live },
     t0 = Date.now();
@@ -150,18 +150,18 @@ test("setMark и readAcks: принять на сутки, закрыть с о�
       isHidden(read["queue:video:a1"], "причина", t0) &&
       !isHidden(read["queue:video:a1"], "другая причина", t0),
   );
-  // закрыть поверх «принято» и наоборот — отметка заменяется, а не копится
+  // closing over "acknowledged" and back — the mark is replaced, not accumulated
   await setMark(liveEnv, "feed:fresh", "close", { sig: "x", now: t0 });
   assert.deepEqual((await readAcks(liveEnv))["feed:fresh"], { closed: t0, sig: "x" });
   await setMark(liveEnv, "feed:fresh", "ack", { now: t0 });
   assert.equal((await readAcks(liveEnv))["feed:fresh"], t0 + ACK_MS);
-  // open: вернуть — отметка снята, соседняя цела
+  // open: undo — the mark is removed, the neighbouring one is intact
   assert.equal(await setMark(liveEnv, "queue:video:a1", "open"), "Возвращено");
   assert.deepEqual(await readAcks(liveEnv), { "feed:fresh": t0 + ACK_MS });
   assert.equal(await setMark(liveEnv, "feed:fresh", "open"), "Возвращено");
   assert.deepEqual([await readAcks(liveEnv), JSON.parse(live.store.get(ACKS_KEY))], [{}, {}]);
   assert.equal(await setMark(liveEnv, "feed:none", "open"), "Возвращено", "вернуть то, чего нет, — не ошибка");
-  // отпечаток режется до 160 знаков; без отпечатка — пустая строка
+  // the fingerprint is cut to 160 characters; no fingerprint — an empty string
   await setMark(liveEnv, "publish:a1", "close", { sig: "я".repeat(400), now: t0 });
   await setMark(liveEnv, "publish:a2", "close", { now: t0 });
   assert.deepEqual(await readAcks(liveEnv), {

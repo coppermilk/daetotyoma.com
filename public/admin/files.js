@@ -1,5 +1,6 @@
-// Блок «Файлы» (functions/_lib/files-page.mjs): выбор файла, проверка до отправки и загрузка командой file_put через адрес доски
-// (POST …/files). Скрипт внешний (CSP: script-src 'self'); без него блок показывает список, а форма загрузки остаётся скрытой.
+// The «Files» block (functions/_lib/files-page.mjs): file choice, a check before sending and upload by the file_put command through
+// the board address (POST …/files). External script (CSP: script-src 'self'); without it the block shows the list and the upload
+// form stays hidden.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
@@ -19,7 +20,7 @@
     if (!form.hidden) input.focus();
   });
 
-  /** Содержимое файла в base64 без префикса data: URL. */
+  /** File content in base64 without the data: URL prefix. */
   const read = (file) =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();

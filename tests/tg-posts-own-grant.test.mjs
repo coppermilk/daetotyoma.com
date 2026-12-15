@@ -1,6 +1,6 @@
-// Право post_own выдаётся роли через grants (№658): smm кладёт личный пост автором, а «да» ставит только audience-head или Тёма.
-// Без выдачи — 403 с тем же кодом, что раньше; выдача — строка role_grants (так её пишет страница «Права»); автор, которому
-// выдали и post_approve, своё «да» не ставит. Остальные правила постов — tg-posts*.test.mjs. Запуск: npm test.
+// The post_own right is granted to a role through grants: smm puts a personal post as author, and only audience-head or Tyoma says "yes".
+// Without a grant — 403 with the same code as before; a grant is a role_grants row (as the rights page writes it); an author who
+// was also granted post_approve does not say "yes" to their own post. Other post rules — tg-posts*.test.mjs. Run: npm test.
 import { ACTIONS, checkGrant, isForbidden } from "../shared/grants.mjs";
 import { ACTION_TITLES } from "../functions/_lib/labels.mjs";
 import { test } from "node:test";
@@ -16,9 +16,9 @@ const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
   DAY = 24 * H,
-  WED = Date.parse("2026-12-02T16:30:00Z"), // среда, 17:30 в Вене
-  THU = Date.parse("2026-12-03T16:30:00Z"), // четверг
-  MON = Date.parse("2026-12-07T16:30:00Z"); // понедельник
+  WED = Date.parse("2026-12-02T16:30:00Z"), // Wednesday, 17:30 in Vienna
+  THU = Date.parse("2026-12-03T16:30:00Z"), // Thursday
+  MON = Date.parse("2026-12-07T16:30:00Z"); // Monday
 const BASIS = "образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет";
 const OWN = "тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге";
 const msg = (msg_id, extra = {}) => ({
@@ -36,7 +36,7 @@ async function stack(now = WED) {
   const go = async (req) => {
     const url = new URL(req.url);
     if (url.pathname === "/api/tg-posts") return handleTgPosts(req, env, url, { now: state.now, rng: () => 0 });
-    // файл черновиков для команды на стороне сайта (findDraftMessage): тот же ответ, что у GET /api/inbox/tg-drafts
+    // the drafts file for the command on the site side (findDraftMessage): the same answer as GET /api/inbox/tg-drafts
     if (url.pathname === "/api/inbox/tg-drafts")
       return new Response(JSON.stringify({ history: await messageHistory(env, "tg-drafts", 1) }), { status: 200 });
     return new Response('{"error":"not found"}', { status: 404 });
@@ -46,7 +46,7 @@ async function stack(now = WED) {
     GO_URL: "https://go.test",
     ASSETS: { fetch: async () => new Response("", { status: 404 }) },
   };
-  /** Файл @draft_tg, как его кладёт NAS: сообщения в теле вида tg-drafts. */
+  /** The @draft_tg file as the NAS puts it: messages in a tg-drafts kind body. */
   const file = (messages) =>
     env.DB.raw
       .prepare("INSERT INTO inbox (kind, project, host, body, sent_at, received_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -145,7 +145,7 @@ test(
       const { id, rev } = made.data.draft;
       const approve = async (who, verdict = "yes") =>
         run("post_approve", await as(pages, who), { id, verdict, rev, reason: "не подходит" });
-      // без post_approve: команды нет в списке или отказ воркера — в любом случае «да» не ставится
+      // without post_approve: the command is not in the list or the worker refuses — either way "yes" is not given
       const bare = await approve("smm");
       assert.equal(bare.ok, false, "без выданного post_approve автор не согласует");
       await give(env, "smm", "post_approve");

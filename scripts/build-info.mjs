@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Пишет src/build-info.mjs воркера перед деплоем ([build] command в wrangler.toml): коммит и время сборки для /version.json
-// (раздел «Версии» админки). Коммит — из переменной сборки Workers Builds (WORKERS_CI_COMMIT_SHA) или CI (GITHUB_SHA); вне CI
-// файл остаётся с null, чтобы локальный wrangler dev не менял его в git. Использование: node ../../scripts/build-info.mjs src/build-info.mjs
+// Writes the worker's src/build-info.mjs before deploy ([build] command in wrangler.toml): commit and build time for
+// /version.json (the admin's «Версии» section). The commit comes from the Workers Builds variable (WORKERS_CI_COMMIT_SHA)
+// or CI (GITHUB_SHA); outside CI the file stays null so that a local wrangler dev does not change it in git.
+// Usage: node ../../scripts/build-info.mjs src/build-info.mjs
 import fs from "node:fs";
 const out = process.argv[2];
 if (!out) {

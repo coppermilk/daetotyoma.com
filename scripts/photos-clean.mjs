@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Убирает из фото GPS, камеру, XMP и IPTC до коммита (сжатые данные не трогает, поворот сохраняет): docs/SECURITY.md.
+ * Strips GPS, camera, XMP and IPTC from photos before commit (compressed data untouched, rotation kept): docs/SECURITY.md.
  *
- *   npm run photos:clean              — все JPEG в assets/ и public/
- *   npm run photos:clean -- файл.jpg  — только эти файлы
+ *   npm run photos:clean              — every JPEG in assets/ and public/
+ *   npm run photos:clean -- file.jpg  — only these files
  *
- * Что осталось нечищеным (PNG/WebP с метаданными), выводится списком; npm test (tests/photos.test.mjs) роняет проверку,
- * если в assets/ или public/ есть картинка с GPS или данными камеры.
+ * What stays uncleaned (PNG/WebP with metadata) is printed as a list; npm test (tests/photos.test.mjs) fails if assets/
+ * or public/ holds an image with GPS or camera data.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +16,7 @@ import { imageMeta, hasPrivateMeta, stripJpeg } from "./lib/image-meta.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const IMAGE_RE = /\.(jpe?g|png|webp)$/i;
 
-/** Все картинки в assets/ и public/ (пути от корня репозитория). */
+/** Every image in assets/ and public/ (paths from the repository root). */
 export function repoImages(dir = root) {
   const out = [];
   const walk = (d) => {

@@ -1,5 +1,5 @@
-// Раздел «Версии» (просьба Тёмы 23.11.2026): разбор отчёта скрипта деплоя (воркер go) и оценка проектов (функции Pages).
-// Запуск: npm test.
+// The Versions section: parsing the deploy script's report (the go worker) and project assessment (Pages functions).
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -158,13 +158,13 @@ test("ретранслятор (relay: true) не деплоится — вер�
 test("ключ отчётов: без VERSIONS_KEY страница и «Обзор» говорят об этом, с ключом молчат", () => {
   const v = summarize(PROJECTS, [], {}, NOW);
   assert.equal(keyNote({ ...v, report_key: true }), "");
-  assert.equal(keyNote(v), ""); // старые сводки без поля — без пометки
+  assert.equal(keyNote(v), ""); // old summaries without the field — no mark
   assert.match(keyNote({ ...v, report_key: false }), /VERSIONS_KEY в Pages не задан/);
 });
 
 test("связь сайта с сервисами: поле transport — строкой в «Для разработчика», без поля строки нет", async () => {
   const v = summarize(PROJECTS, [], {}, NOW);
-  assert.equal(transportNote(v), ""); // старые сводки без поля — без строки
+  assert.equal(transportNote(v), ""); // old summaries without the field — no row
   const note = transportNote({ ...v, transport: { go: "binding", social: "http" } });
   assert.match(note, /go — по привязке сервиса, без пароля; social — по адресу с паролем/);
   const html = await versionsPage({ v: { ...v, transport: { go: "binding", social: "http" } } }).text();
@@ -205,7 +205,7 @@ test("отчёт о версии снаружи: ключ только в заг
     assert.equal(res.status, 401);
     assert.doesNotMatch(await res.text(), /VERSIONS_KEY|BOARD_KEY|DASHBOARD_PASSWORD|Cloudflare|Settings|Variables/);
   }
-  // тот же ключ в заголовке проходит проверку (дальше — воркер go, которого в тесте нет)
+  // the same key in the header passes the check (next is the go worker, which the test does not have)
   assert.notEqual(
     (await put("https://daetotyoma.com/admin/versions/minion2-nas", { "X-Board-Key": env.VERSIONS_KEY })).status,
     401,

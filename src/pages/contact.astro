@@ -9,12 +9,12 @@ import { resolveAsset } from '../lib/images';
 import BriefForm from '../components/BriefForm.astro';
 import { email, emailIn, agent, manager, mailHref, nameIn } from '../lib/data';
 
-// Кому писать: на «Актёрстве» уже стоят агент и менеджер, а в media-kit.json — те же адреса; здесь они тоже (план «как ИИ найдёт Тёму», п. 5).
+// Whom to write: «Acting» already lists the agent and the manager, and media-kit.json has the same addresses; so does this page.
 const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 
-// Конверт и записка — картинка Тёмы (как конверт-ссылка у magicbymikaila.com/contact). На широком экране вся композиция
-// одной картинкой-ссылкой на почту; на телефоне конверт (ссылка) и записка одна под другой, чтобы текст записки читался.
-// Файлы из исходника делает scripts/contact-art.mjs (убирает белый фон и режет на части).
+// The envelope and note are Tyoma's picture (like the envelope link on magicbymikaila.com/contact). On a wide screen the whole composition
+// is one picture linking to email; on a phone the envelope (link) and the note are stacked so the note's text is readable.
+// scripts/contact-art.mjs makes the files from the source (removes the white background and cuts it into parts).
 const art = await getImage({ src: resolveAsset('assets/photos/contact-art.webp'), width: 1012, widths: [500, 760, 1012], sizes: '(max-width: 900px) 100vw, 700px', format: 'webp' });
 const envelope = await getImage({ src: resolveAsset('assets/photos/contact-envelope.webp'), width: 614, widths: [400, 614], sizes: '100vw', format: 'webp' });
 const note = await getImage({ src: resolveAsset('assets/photos/contact-note.webp'), width: 452, widths: [360, 452], sizes: '100vw', format: 'webp' });
@@ -25,7 +25,7 @@ const t = phrases('contact', locale);
   title={t.title}
   description={t.description}
 >
-  <!-- Раскладка как у magicbymikaila.com/contact: слева текст и почта, справа конверт с запиской; на телефоне друг под другом -->
+  <!-- Layout as on magicbymikaila.com/contact: text and email on the left, the envelope with the note on the right; stacked on a phone -->
   <section class="contact">
     <div class="text">
       <h1>{t.h1}</h1>
@@ -76,8 +76,8 @@ const t = phrases('contact', locale);
 </BaseLayout>
 
 <style>
-  /* Текст и форма — сразу друг под другом (аудит 09.12.2026: на телефоне форма начиналась на 1650 px из 3170); конверт с запиской —
-     справа на широком экране и в самом конце на телефоне. */
+  /* Text and form come right after each other (otherwise on a phone the form started far down the page); the envelope with the
+  note is on the right on a wide screen and at the very end on a phone. */
   .contact {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -107,7 +107,7 @@ const t = phrases('contact', locale);
     font-weight: 800;
     font-size: 20px;
     text-decoration: none;
-    min-height: 44px; /* область нажатия не меньше 40px (аудит №580) */
+    min-height: 44px; /* a click area of at least 40px */
   }
   .address:hover,
   .address:focus-visible { color: var(--red); }

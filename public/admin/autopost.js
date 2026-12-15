@@ -1,8 +1,9 @@
-// «Контент» → «Очередь» (/admin/content/queue/, functions/_lib/publish.mjs): выбор ролика с Google Диска через Google Picker с
-// правом drive.file. Токен доступа даёт вход Google Identity Services (окно Google, клиент — тот же, что у входа в YouTube); Picker
-// показывает Диск, выбранный файл и токен уходят скрытыми полями обычной формы — копию в хранилище делает воркер social. Время
-// считает сервер по Вене («ближайший слот», «сегодня в 17:00» или своё «ДД.ММ.ГГГГ ЧЧ:ММ»), поэтому часы телефона не важны.
-// Скрипт внешним файлом (CSP: script-src 'self' и Google только на этой странице), без обработчиков в атрибутах.
+// «Content» → «Queue» (/admin/content/queue/, functions/_lib/publish.mjs): picking a video from Google Drive with Google Picker
+// and the drive.file scope. The access token comes from a Google Identity Services sign-in (Google's window, the same client as the
+// YouTube sign-in); Picker shows Drive, the chosen file and the token go in hidden fields of a plain form, and the social worker
+// copies it to storage. The server computes the time in Vienna («ближайший слот», «сегодня в 17:00» or a custom
+// «ДД.ММ.ГГГГ ЧЧ:ММ»), so the phone clock does not matter.
+// An external script file (CSP: script-src 'self', Google only on this page), no handlers in attributes.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
@@ -88,14 +89,14 @@
     }
   });
 
-  // своё время: поле включает свой переключатель; формат проверяется до отправки, словами у кнопки
+  // custom time: the field turns on its own switch; the format is checked before sending, in words next to the button
   const AT = /^\d{1,2}\.\d{1,2}\.\d{4}[ ,]+\d{1,2}[:.]\d{2}$/;
   custom?.addEventListener("focus", () => {
     const r = form.querySelector('input[name="when"][value="custom"]');
     if (r) r.checked = true;
     check();
   });
-  /** Что мешает отправить — словами; пусто — можно. */
+  /** What prevents sending, in words; empty means it can be sent. */
   function problem() {
     if (!form.elements.file_id.value) return phrase("clientAutopost.needFile");
     if (!form.querySelector('input[name="networks"]:checked')) return phrase("clientAutopost.needNetwork");
@@ -112,7 +113,7 @@
   form.addEventListener("input", check);
   form.addEventListener("change", check);
 
-  // счётчик знаков у подписей: сколько осталось до предела сети
+  // character counter on captions: how many are left before the network's limit
   for (const ta of form.querySelectorAll("textarea[maxlength]")) {
     const note = document.createElement("small");
     note.className = "muted pb-count";

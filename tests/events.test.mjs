@@ -1,5 +1,5 @@
-// События → роли (эпик №595, №597): реестр shared/event-rules.mjs и движок workers/go/src/events.mjs. Без сети: fetch и журнал будильника
-// подменены, база — настоящий SQLite (tests/setup/d1.mjs). Запуск: npm test.
+// Events → roles: the registry shared/event-rules.mjs and the engine workers/go/src/events.mjs. No network: fetch and the wake log
+// are replaced, the database is real SQLite (tests/setup/d1.mjs). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,8 +24,8 @@ const skip = sqlite ? false : "в этой версии Node нет node:sqlite"
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const MIN = 60_000;
-const T0 = Date.parse("2026-12-10T14:00:00Z"); // 15:00 по Вене
-const NIGHT = Date.parse("2026-12-10T01:30:00Z"); // 02:30 по Вене — тихие часы
+const T0 = Date.parse("2026-12-10T14:00:00Z"); // 15:00 Vienna time
+const NIGHT = Date.parse("2026-12-10T01:30:00Z"); // 02:30 Vienna time — quiet hours
 const role = (id, kind = "worker", extra = {}) => [
   id,
   { id, name: id, kind, state: "active", mode: "agent", reports_to: null, last_seen_at: null, ...extra },
@@ -39,7 +39,7 @@ const VIDEO = (o = {}) => ({
   ...o,
 });
 
-/** Воркер понарошку: настоящая база, журнал будильника в памяти, fetch считает запуски роли. */
+/** A pretend worker: a real database, the wake log in memory, fetch counts role runs. */
 async function stack(envExtra = {}) {
   const env = {
     ...(await migratedEnv()),
@@ -195,7 +195,7 @@ test("тихие часы ночью не держат срочное: сигн�
 
 test("пауза между запусками, «роль на связи» и потолок роли в час не глушат свежий ролик", { skip }, async () => {
   const s = await stack();
-  // недавний запуск роли, роль сейчас на связи, потолок роли в час выбран
+  // a recent run of the role, the role is online now, the role's hourly ceiling is used up
   for (let i = 0; i < 6; i++)
     await s.store.record({
       role: "audience-head",
@@ -255,7 +255,7 @@ test(
       s.env,
       { tiktok: "https://www.tiktok.com/@da_eto_tyoma/video/7400000000000000001" },
       new Date(T0 - 60 * MIN).toISOString(),
-    ); // вышел раньше, но с этой ссылкой
+    ); // published earlier, but with this link
     assert.deepEqual(await s.tick(T0 + 11 * MIN), { checked: 1, done: 1, escalated: 0 });
     assert.equal(rows(s.env)[0].state, "done");
     assert.equal(s.fires.length, 1);
@@ -267,7 +267,7 @@ test(
 
     const u = await stack();
     await u.emit("video_fresh", VIDEO({ id: "c3" }));
-    publish(u.env, { youtube: "https://youtu.be/other" }, new Date(T0 - 60 * MIN).toISOString()); // старый пост о другом
+    publish(u.env, { youtube: "https://youtu.be/other" }, new Date(T0 - 60 * MIN).toISOString()); // an old post about something else
     assert.equal((await u.tick(T0 + 11 * MIN)).escalated, 1, "старый пост о другом ролике не закрывает");
   },
 );

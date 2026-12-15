@@ -1,8 +1,10 @@
-// Выписывает из .github/agents.json в shared/agents.gen.mjs только то, что нужно сайту: id агента, роль на доске, модель по умолчанию
-// и список models (из чего руководитель может выбирать модель роли). Провайдеры и зоны записи на сайт не попадают.
-// Зачем отдельный файл: сборщик Pages Functions (wrangler 3) не понимает `import … with { type: "json" }`, обычный .mjs понимают все
-// (так же устроен shared/links.gen.mjs, scripts/site-gen.mjs). Единственный источник — .github/agents.json: prebuild пересобирает
-// файл при каждой сборке сайта, а тест tests/role-model.test.mjs не даёт закоммитить расхождение. Запуск: npm run agents:gen.
+// Writes from .github/agents.json to shared/agents.gen.mjs only what the site needs: the agent id, the role on the board,
+// the default model and the models list (what a lead may choose a role's model from). Providers and write zones do not
+// reach the site.
+// Why a separate file: the Pages Functions bundler (wrangler 3) does not understand `import … with { type: "json" }`, a
+// plain .mjs works everywhere (shared/links.gen.mjs and scripts/site-gen.mjs work the same way). The one source is
+// .github/agents.json: prebuild rebuilds the file on every site build, and tests/role-model.test.mjs does not let a
+// mismatch be committed. Run: npm run agents:gen.
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 

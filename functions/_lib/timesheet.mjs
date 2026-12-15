@@ -1,8 +1,9 @@
-// «Команда» → «Расход», блок «Активность» (бывш. «Табель» → «Время»): табель команды. Сутки по часам слева направо (Вена), роли — строками, имя справа; квадрат — час, цвет — сколько
-// роль в этот час сделала на доске за период (заметки и голоса), как клетки вклада на GitHub: чем ярче, тем больше. Запуски будильника —
-// в подсказке квадрата. Снизу — сколько ролей работало в каждый час, сверху — кто на связи сейчас, покрытие суток и пик.
-// Только факт из базы (воркер go, src/timesheet.mjs → команда team_time); плана смен на сайте нет: расписание роли — cron её
-// рутины и строка в брифе роли (решение Тёмы 28.11.2026). Страница без скриптов: всё рисует сервер, подсказки — атрибутом title.
+// Team → Usage, the «Activity» block: the team timesheet. The day by hour from left to right (Vienna), roles as rows, the name on
+// the right; a square is an hour, its colour — how much the role did on the board in that hour over the period (notes and votes), like
+// GitHub contribution cells: the brighter, the more. Wake runs are in the square's tooltip. Below — how many roles worked in each hour,
+// above — who is online now, day coverage and the peak.
+// Only facts from the database (the go worker, src/timesheet.mjs → command team_time); there is no shift plan on the site: a role's
+// schedule is the cron of its routine and a line in its brief. The page has no scripts: the server draws everything, tooltips are a title attribute.
 import { PERIOD_NAMES } from "./periods.mjs";
 import { viewHref, href, roleHref } from "./nav.mjs";
 import { esc } from "./html.mjs";
@@ -10,7 +11,7 @@ import { chip, look } from "./tchip.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const TIME_DAYS = [1, 7, 30];
-/** Периоды страницы «Активность»: табель по часам — сегодня, 7 и 30 дней; вызовы MCP по ролям — те же и ещё 90. */
+/** Periods of the Activity page: the hourly timesheet — today, 7 and 30 days; MCP calls by role — the same plus 90. */
 export const ACTIVITY_DAYS = [1, 7, 30, 90];
 const DAYS_LABEL = PERIOD_NAMES;
 /** The kind of a role under its name, in the language of the request. */
@@ -28,11 +29,11 @@ const actions = (n) => t("timesheet.actions", { n, count: n });
 const rolesN = (n) => t("timesheet.roles", { n, count: n });
 const pad2 = (n) => String(n).padStart(2, "0");
 const hh = (h) => `${pad2(((h % 24) + 24) % 24)}:00`;
-/** Время суток для полоски под часами: ночь, рассвет, день, вечер. */
+/** Time of day for the strip under the hours: night, dawn, day, evening. */
 const tone = (h) => (h <= 5 || h >= 22 ? "night" : h <= 7 ? "dawn" : h <= 17 ? "day" : "eve");
-/** Уровень квадрата 0–4, как на GitHub: доля от самого яркого часа во всём табеле. */
+/** Square level 0–4, as on GitHub: a share of the brightest hour in the whole timesheet. */
 export const levelOf = (n, max) => (!n || !max ? 0 : Math.min(4, Math.max(1, Math.ceil((4 * n) / max))));
-/** Подряд идущие часы, где выполнено pred, → [[от, до)], с переходом через полночь. */
+/** Consecutive hours where pred holds → [[from, to)], wrapping over midnight. */
 export function ranges(pred) {
   const on = Array.from({ length: 24 }, (_, h) => !!pred(h));
   if (on.every(Boolean)) return [[0, 24]];
@@ -46,7 +47,7 @@ export function ranges(pred) {
   return out;
 }
 const span = ([a, b]) => `${hh(a)}–${b === 24 ? "24:00" : hh(b)}`;
-/** Первый рабочий час роли, считая от утра (05:00): так ночная смена встаёт в конец, а не в начало. */
+/** A role's first working hour counting from morning (05:00): so a night shift goes to the end, not the beginning. */
 const firstHour = (actions) => {
   for (let k = 0; k < 24; k++) {
     const h = (5 + k) % 24;
@@ -62,7 +63,7 @@ function ago(iso, now) {
   return h < 48 ? t("timesheet.hoursAgo", { h }) : t("timesheet.daysAgo", { d: Math.round(h / 24) });
 }
 
-/** Табель для страницы и команды: строки ролей с уровнями квадратов, покрытие по часам, пробелы, пик, кто на связи. */
+/** The timesheet for the page and the command: role rows with square levels, coverage by hour, gaps, peak, who is online. */
 export function timeModel(data, now = Date.now()) {
   const days = TIME_DAYS.includes(Number(data?.days)) ? Number(data.days) : 7;
   const roles = (data?.roles || []).map((r) => ({
@@ -73,7 +74,7 @@ export function timeModel(data, now = Date.now()) {
   }));
   const max = Math.max(0, ...roles.flatMap((r) => r.actions));
   const nowHour = Number.isInteger(data?.now_hour) ? data.now_hour : null;
-  // «сегодня»: часы позже текущего (Вена) ещё не наступили — не пробел и не ноль, а пусто
+  // «today»: hours later than the current one (Vienna) have not come yet — not a gap and not zero, but empty
   const hours = days === 1 && nowHour != null ? nowHour + 1 : 24,
     future = (h) => h >= hours;
   const coverage = Array.from({ length: 24 }, (_, h) => roles.filter((r) => r.actions[h] > 0).length);
@@ -125,7 +126,7 @@ export function timeModel(data, now = Date.now()) {
   };
 }
 
-/** Одна строка для команды MCP и подписи: сколько работало, покрытие, пик, кто на связи. */
+/** One line for the MCP command and the caption: how many worked, coverage, peak, who is online. */
 export function timeSummary(m) {
   const parts = [
     t("timesheet.summary", {
@@ -150,7 +151,7 @@ export function timeSummary(m) {
   return parts.join("; ");
 }
 
-/** Разметка вкладки: сводка, табель, легенда. base — адрес «Команды». */
+/** Tab markup: summary, timesheet, legend. base — the Team address. */
 export function timeBody({
   m,
   base = "/admin/dashboard",
@@ -204,8 +205,8 @@ ${callsBlock({ calls, roles, period, error: callsError })}`;
 }
 
 /**
- * Вызовы MCP по ролям за период (переехали из «Использования», этап 6в плана рефакторинга админки): calls — callsByRole() из
- * команды usage, total — всего вызовов. Роль — чипом, рядом число и её пять самых частых инструментов. undefined — блока нет.
+ * MCP calls by role over the period: calls — callsByRole() from the usage command, total — all calls. A role as a chip, next to it the
+ * number and its five most frequent tools. undefined — no block.
  */
 export function callsBlock({ calls, roles = [], period = 1, error = "" }) {
   if (calls === undefined) return "";

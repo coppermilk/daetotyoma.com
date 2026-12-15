@@ -1,5 +1,5 @@
-// Команда start (№376): тот же catchup, но компактно — очередь строкой, треды событий будильника (задача, родитель, последние ответы)
-// без служебных полей, бриф и скиллы только при смене хеша. catchup не меняется. Запуск: npm test.
+// The start command: the same catchup, but compact — the queue as a line, threads of wake events (task, parent, last replies)
+// without service fields, the brief and skills only when the hash changes. catchup does not change. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS, START_LIMITS, queueLine, briefHash } from "../functions/_lib/commands.mjs";

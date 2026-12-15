@@ -1,7 +1,7 @@
-// Опрос в постах Telegram (parseTgPoll в workers/social/src/lib.mjs, эпик №501, задача №520).
-// ВНИМАНИЕ: tests/fixtures/telegram-poll.html собран по образцу разметки t.me/s (tgme_widget_message_poll*), а не снят с живого опроса:
-// в канале опросов ещё не было. После первого опроса заменить фикстуру снимком страницы и сверить доли и «voters».
-// Запуск: npm test.
+// Polls in Telegram posts (parseTgPoll in workers/social/src/lib.mjs).
+// NOTE: tests/fixtures/telegram-poll.html is built after the t.me/s markup (tgme_widget_message_poll*), not captured from a live poll:
+// the channel had no polls yet. After the first poll, replace the fixture with a page capture and check the shares and "voters".
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

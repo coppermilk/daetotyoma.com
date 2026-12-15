@@ -3,9 +3,9 @@ import { pinRows, sketchRows } from "../../lib/admin";
 import overridesJson from "../../../data/merge_overrides.json";
 
 /**
- * Те же данные, что в /admin/videos.csv, но JSON — для скриптов и ноутбуков. pins — все пины всех досок Pinterest: у каждого
- * скетч и причина совпадения (sketch, sketch_reason) — по ним команда video находит скетч и по id пина. merge_file — ручные решения
- * по склейке из файла репозитория (data/merge_overrides.json): страница скетча показывает их рядом с решениями, принятыми на сайте.
+ * The same data as /admin/videos.csv, but JSON — for scripts and notebooks. pins — all pins of all Pinterest boards, each with
+ * its sketch and match reason (sketch, sketch_reason) — the video command uses them to find a sketch by pin id too. merge_file —
+ * merge overrides from the repository file (data/merge_overrides.json): the sketch page shows them next to those made on the site.
  */
 export const GET: APIRoute = async () => {
   const [rows, pins] = await Promise.all([sketchRows(), pinRows()]);

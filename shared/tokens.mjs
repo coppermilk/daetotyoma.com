@@ -1,11 +1,13 @@
-// Токены сессий Claude Code: разбор транскрипта (jsonl) и цена по прайсу API. Одни и те же функции — у хука scripts/usage-hook.mjs
-// (считает на стороне сессии, наружу уходят только счётчики, текста переписки нет) и у воркера go (workers/go/src/tokens.mjs).
-// Цена — оценка «если бы платили по API»: подписка токены в доллары не переводит, но по ней видно, кто дороже и почему.
+// Claude Code session tokens: transcript (jsonl) parsing and cost by the API price list. The same functions serve the
+// scripts/usage-hook.mjs hook (counts on the session side; only counters leave it, no conversation text) and the go worker
+// (workers/go/src/tokens.mjs). The cost is an estimate "as if paid by API": a subscription does not turn tokens into dollars,
+// but it shows who is more expensive and why.
 
-/** Доллары за 1 млн токенов: вход, выход, чтение кэша, запись кэша. Прайс API на 2026-11-03 (skills/claude-api, «Current Models»).
- *  В прайсе названы только цены чтения кэша Fable 5.2 (0,2), Opus 5.5 (0,2) и Sonnet 5.5 (0,1). Остальное — допущения, каждое
- *  правится одной цифрой: запись кэша 1,25 × цена входа, чтение кэша 0,1 × цена входа (Sonnet 5 — вдвое дороже, чем у 5.5, как
- *  следует из «те же цены, кроме чтения кэша»). Модель, которой нет в списке, цены не имеет: в сумме она помечается partial.
+/** Dollars per 1M tokens: input, output, cache read, cache write. API price list as of 2026-11-03 (skills/claude-api, "Current
+ *  Models"). The list names only the cache read prices of Fable 5.2 (0.2), Opus 5.5 (0.2) and Sonnet 5.5 (0.1). The rest are
+ *  assumptions, each fixed by one number: cache write 1.25 × input price, cache read 0.1 × input price (Sonnet 5 — twice that of
+ *  5.5, as follows from "the same prices except cache read"). A model missing from the list has no price: it is marked partial
+ *  in the sum.
  *  @type {Array<[string, number[]]>} */
 export const PRICES = [
   ["claude-fable-5-2", [8, 40, 0.2, 10]],
@@ -19,7 +21,7 @@ export const PRICES = [
   ["claude-haiku-4", [1, 5, 0.1, 1.25]],
 ];
 
-/** Цены модели по id: самое длинное совпадение начала, чтобы «claude-sonnet-5-5» не стала «claude-sonnet-5». */
+/** Model prices by id: the longest prefix match, so that "claude-sonnet-5-5" does not become "claude-sonnet-5". */
 export function priceOf(model) {
   const id = String(model || "");
   /** @type {[string, number[]] | null} */
@@ -32,7 +34,7 @@ export function priceOf(model) {
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
 const FIELDS = ["input", "output", "cache_read", "cache_create"];
 
-/** models = { id: { turns, input, output, cache_read, cache_create } } → { usd, partial }: сумма по прайсу, partial — у какой-то модели цены нет. */
+/** models = { id: { turns, input, output, cache_read, cache_create } } → { usd, partial }: the sum by price list, partial — some model has no price. */
 export function costUsd(models) {
   let usd = 0,
     partial = false;
@@ -49,10 +51,10 @@ export function costUsd(models) {
 }
 
 /**
- * Транскрипт сессии (текст jsonl) → счётчики. Один ответ модели пишется в транскрипт несколько раз (по блоку контента), и в каждой
- * копии те же usage, поэтому считаем по message.id, последней копией: иначе сумма удваивается. Служебные ответы (model «<synthetic>»)
- * и строки без usage пропускаются. Подагенты (isSidechain) считаются: токены потрачены.
- * → { session_id, started_at, ended_at, turns, effort, ctx_max, models } или null, если ответов модели нет.
+ * Session transcript (jsonl text) → counters. One model response is written to the transcript several times (once per content
+ * block), each copy with the same usage, so we count by message.id using the last copy: otherwise the sum doubles. Service
+ * responses (model "<synthetic>") and lines without usage are skipped. Subagents (isSidechain) count: the tokens were spent.
+ * → { session_id, started_at, ended_at, turns, effort, ctx_max, models } or null if there are no model responses.
  */
 export function summarizeTranscript(text) {
   const byId = new Map();
@@ -107,7 +109,7 @@ export function summarizeTranscript(text) {
   };
 }
 
-/** Сумма счётчиков по моделям → { turns, input, output, cache_read, cache_create }. */
+/** Sum of counters over models → { turns, input, output, cache_read, cache_create }. */
 export function totals(models) {
   const t = { turns: 0, input: 0, output: 0, cache_read: 0, cache_create: 0 };
   for (const m of Object.values(models || {})) {

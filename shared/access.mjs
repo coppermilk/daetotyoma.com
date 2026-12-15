@@ -1,21 +1,22 @@
-// Правки прав ролей на инструменты MCP (план рефакторинга админки, этап 6в, решение Тёмы 01.12.2026). Что роль может по умолчанию,
-// решает реестр команд (functions/_lib/commands.mjs: чтение — все, запись — все, кроме ролей на паузе, scope admin — только Тёма);
-// здесь — только ПРАВКИ Тёмы поверх этого: «выключить команду для вида ролей» и «исключение для одной роли». Правки лежат в
-// хранилище админки, а не в коде, и меняются только со страницы «Команда» → «Доступы» из сессии Тёмы: команды реестра, которая их
-// пишет, нет нарочно — иначе роль могла бы выдать права себе. Чистые функции без сети: их же проверяют тесты.
+// Edits of role rights on MCP tools. What a role may do by default is decided by the command registry
+// (functions/_lib/commands.mjs: read — everyone, write — everyone except paused roles, scope admin — Tyoma only); here are only
+// Tyoma's EDITS on top of that: "turn a command off for a role kind" and "an exception for one role". The edits live in the
+// admin store, not in code, and change only from the «Команда» → «Доступы» page in Tyoma's session: there is deliberately no
+// registry command that writes them — otherwise a role could grant rights to itself. Pure functions without network; tests
+// check them.
 
-/** Виды ролей, у которых есть общий переключатель. Владельца (Тёму) правки не касаются. */
+/** Role kinds that have a shared switch. The edits never apply to the owner (Tyoma). */
 export const ACCESS_KINDS = Object.freeze(["ceo", "lead", "worker", "controller", "service"]);
 // a kind of role in words (KIND_WORDS) — functions/_lib/labels.mjs, phrases of the admin catalog
-/** Сколько строк журнала правок хранится. */
+/** How many lines of the edit log are kept. */
 export const ACCESS_LOG_MAX = 300;
 
 const ROLE_ID = /^[a-z][a-z0-9_-]{1,31}$/;
 const own = (o) => (o && typeof o === "object" && !Array.isArray(o) ? o : {});
 
 /**
- * Сохранённое → { rev, roles: { id роли: { команда: true|false } }, kinds: { вид: { команда: false } } }. Чужие ключи, неизвестные
- * команды (names — имена реестра) и значения не того типа отбрасываются: испорченная запись не должна ни дать, ни отнять право.
+ * Stored → { rev, roles: { role id: { command: true|false } }, kinds: { kind: { command: false } } }. Foreign keys, unknown
+ * commands (names — registry names) and values of the wrong type are dropped: a corrupt record must neither grant nor take a right.
  */
 export function cleanRules(raw, names = null) {
   const known = names ? new Set(names) : null;
@@ -37,12 +38,13 @@ export function cleanRules(raw, names = null) {
   };
 }
 
-/** Что вид роли говорит о команде: «выключено для вида» или «можно» по умолчанию. */
+/** What a role kind says about a command: "off for the kind" or "allowed" by default. */
 export const kindAllows = (rules, kind, cmd) => rules?.kinds?.[kind]?.[cmd] !== false;
 
 /**
- * Решение правок для роли: её исключение, иначе её вид, иначе «можно». rules.locked — правки не прочитаны (хранилище не ответило и
- * прежней копии нет): на это время роли только читают. Это не всё право: паузу и «только Тёма» решает реестр (access.mjs, visible).
+ * The edits' decision for a role: its exception, else its kind, else "allowed". rules.locked — the edits were not read (the
+ * store did not answer and there is no earlier copy): meanwhile roles only read. This is not the whole right: pause and
+ * "Tyoma only" are decided by the registry (access.mjs, visible).
  */
 export function allows(rules, who, c) {
   if (rules?.locked) return c.scope === "read";
@@ -50,15 +52,15 @@ export function allows(rules, who, c) {
   return typeof mine === "boolean" ? mine : kindAllows(rules, who?.kind, c.name);
 }
 
-/** Исключение роли, которое расходится с её видом: такую клетку матрица отмечает точкой. */
+/** A role exception that differs from its kind: the matrix marks such a cell with a dot. */
 export const isException = (rules, role, cmd) =>
   typeof rules?.roles?.[role?.id]?.[cmd] === "boolean" &&
   rules.roles[role.id][cmd] !== kindAllows(rules, role.kind, cmd);
 
 /**
- * Применить изменения: changes — [{ level: "kind" | "role", id, cmd, now }], kindOf(id) — вид роли. Сначала виды, потом роли: клетка
- * роли, которая после правки вида совпала с видом, исключением не становится. Возвращает новые правки (rev + 1) и строки журнала —
- * только там, где запись в хранилище действительно изменилась.
+ * Apply changes: changes — [{ level: "kind" | "role", id, cmd, now }], kindOf(id) — the role's kind. Kinds first, then roles: a
+ * role cell that matches its kind after the kind edit does not become an exception. Returns the new edits (rev + 1) and log
+ * lines — only where the stored record actually changed.
  * @param {any} rules
  * @param {any[]} changes
  * @param {{ kindOf?: (id: string) => string | null, by?: string, at?: string, reason?: string, undoOf?: number | null }} [opts]
@@ -111,10 +113,10 @@ export function applyChanges(
   return { rules: entries.length ? next : { ...next, rev: rules?.rev || 0 }, entries };
 }
 
-/** Изменения, которым нужна причина: включение команды записи (роли или виду) — «Дать роли X право на Y?». */
+/** Changes that need a reason: turning on a write command (for a role or a kind) — «Дать роли X право на Y?». */
 export const needReason = (changes, scopeOf) => changes.filter((ch) => ch.now && scopeOf(ch.cmd) === "write");
 
-/** Журнал после записи: новые строки сверху, откат помечает исходную строку, хвост обрезается. */
+/** The log after a write: new lines on top, an undo marks the original line, the tail is trimmed. */
 export function appendLog(log, entries) {
   const undone = new Set(entries.map((e) => e.undo_of).filter(Boolean));
   const old = (Array.isArray(log) ? log : []).map((e) => (undone.has(e.id) ? { ...e, undone: true } : e));

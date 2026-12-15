@@ -1,8 +1,8 @@
-// MCP сайта на двух эпохах протокола (functions/mcp.js — входная дверь, functions/_lib/mcp-server.mjs — сервер на официальном SDK;
-// решения Тёмы 28.11.2026 «сразу на последнюю версию» и «на основе гитхаба с MCP»): запрос с _meta.io.modelcontextprotocol/protocolVersion
-// идёт по 2026-07-28 (server/discover, resultType, кэш, заголовки, коды -32020/-32022, 404 на неизвестный метод), запрос без него —
-// по старым версиям через initialize, ответ JSON, как до SDK. Тест — договор: что видит клиент, а не как это устроено внутри SDK.
-// Воркер go — настоящий (team.mjs на D1 понарошку), сайт зовёт его через подменённый fetch. Запуск: npm test.
+// The site's MCP on two protocol eras (functions/mcp.js — the front door, functions/_lib/mcp-server.mjs — the server on the official
+// SDK): a request with _meta.io.modelcontextprotocol/protocolVersion goes by 2026-07-28 (server/discover, resultType, cache, headers,
+// codes -32020/-32022, 404 for an unknown method), a request without it — by old versions through initialize, a JSON answer, as
+// before the SDK. The test is a contract: what the client sees, not how the SDK works inside.
+// The go worker is real (team.mjs on a pretend D1), the site calls it through a replaced fetch. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -79,7 +79,7 @@ beforeEach(async () => {
   forgetRoles();
 });
 
-/** Запрос новой эпохи: _meta в теле и заголовки, как шлёт SDK v2; over — правки тела, headers — правки заголовков. */
+/** A new-era request: _meta in the body and headers, as SDK v2 sends them; over — body edits, headers — header edits. */
 async function modern(method, params = {}, { headers = {}, token = "dt_analyst", id = 1, meta = META() } = {}) {
   const name = params.name ?? params.uri;
   const h = {
@@ -144,7 +144,7 @@ test("старая эпоха — как раньше: initialize договар
   assert.equal(list.body.result.resultType, undefined);
   assert.equal(list.body.result.ttlMs, undefined);
   assert.deepEqual((await legacy("ping")).body.result, {});
-  // «нет ресурса» — -32602 в обеих эпохах (SDK; старый код -32002 клиенты принимают как запасной, а этот — по спецификации 2026-07-28)
+  // "no resource" is -32602 in both eras (SDK; clients accept the old code -32002 as a fallback, this one is per spec 2026-07-28)
   assert.equal((await legacy("resources/read", { uri: "docs://nope" })).body.error.code, -32602);
   assert.equal(
     (await legacy("server/discover")).body.error.code,

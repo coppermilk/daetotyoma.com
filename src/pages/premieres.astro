@@ -9,9 +9,9 @@ import Caption from '../components/Caption.astro';
 import Cta from '../components/Cta.astro';
 import { film, BRIEF_HREF } from '../lib/data';
 
-// На странице остаётся один блок — премьера фильма с постером; пересказы и вторая фотография сняты
-// по решению Тёмы 23.11.2026 (docs/DECISIONS.md), поэтому в названии нет слова «пересказы» (аудит 09.12.2026).
-// Пересказы — на /collabs/recaps/.
+// The page keeps one block — the film premiere with its poster; the recaps and the second photo were removed
+// (docs/DECISIONS.md), so the title has no word «пересказы».
+// Recaps are on /collabs/recaps/.
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
 const t = phrases('premieres', localeOf(Astro.currentLocale));
 ---

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { RESOURCES } from "../../../functions/_lib/commands.mjs";
 
-/** Документы для ресурсов MCP (functions/mcp.js → resources/read): файлы docs/ по списку RESOURCES реестра, как JSON сборки под паролем админки. */
+/** Documents for MCP resources (functions/mcp.js → resources/read): docs/ files by the registry's RESOURCES list, as build JSON behind the admin password. */
 export const GET: APIRoute = async () => {
   const docs: Record<string, { uri: string; title: string; file: string; text: string }> = {};
   for (const r of RESOURCES as Array<{ uri: string; key: string; file: string; title: string }>) {

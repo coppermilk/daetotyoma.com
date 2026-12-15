@@ -1,27 +1,28 @@
 #!/usr/bin/env node
 /**
- * Снимки страниц админки на демо-данных: поднимает предпросмотр (scripts/admin-preview.mjs) в этом же процессе на свободном порту
- * и снимает каждую страницу в Chromium на 1440 и на телефоне 390×844 (касание, мобильный User-Agent).
+ * Screenshots of the admin pages on demo data: starts the preview (scripts/admin-preview.mjs) in this same process on a
+ * free port and captures each page in Chromium at 1440 and on a 390×844 phone (touch, mobile User-Agent).
  *
- *   node scripts/admin-shots.mjs                          все страницы, обе ширины → shots/admin/<ключ>-<ширина>.png
- *   node scripts/admin-shots.mjs --only board,today       только страницы, чей ключ содержит «board» или «today»; «/system/» — кусок адреса
- *   node scripts/admin-shots.mjs --widths 390 --dpr 2     одна ширина; плотность пикселей телефона 2 (по умолчанию 1)
- *   node scripts/admin-shots.mjs --out /куда/сложить      своя папка
- *   node scripts/admin-shots.mjs --viewport               только первый экран (по умолчанию страница целиком; --full — то же, что по умолчанию)
- *   node scripts/admin-shots.mjs --axe                    ещё и axe-core (WCAG 2.2 AA) на каждой странице и ширине; нарушения — код выхода 1
- *   node scripts/admin-shots.mjs --list                   только напечатать ключи и адреса
- *   node scripts/admin-shots.mjs --net | --empty          как у предпросмотра: внешняя сеть, без демо-данных
- *   node scripts/admin-shots.mjs --pseudo [--dist <папка>]  на псевдоязыке (?lang=qps, шаг М5): после скриптов страницы считает русские
- *                                                         слова из кода в тексте, подсказках и подписях (title, aria-label,
- *                                                         placeholder, alt) и в том, что рисуют стили (::before, ::after), — и в
- *                                                         окне задачи доски; найденные — код
- *                                                         выхода 1. Страницы сборки на псевдоязыке — из псевдосборки (--dist
- *                                                         .astro/admin-qps, node scripts/admin-pseudo-build.mjs)
+ *   node scripts/admin-shots.mjs                          all pages, both widths → shots/admin/<key>-<width>.png
+ *   node scripts/admin-shots.mjs --only board,today       only pages whose key contains "board" or "today"; "/system/" — part of an address
+ *   node scripts/admin-shots.mjs --widths 390 --dpr 2     one width; phone pixel density 2 (default 1)
+ *   node scripts/admin-shots.mjs --out /where/to/put      a folder of your own
+ *   node scripts/admin-shots.mjs --viewport               only the first screen (default is the whole page; --full is the same as default)
+ *   node scripts/admin-shots.mjs --axe                    also axe-core (WCAG 2.2 AA) on every page and width; violations — exit code 1
+ *   node scripts/admin-shots.mjs --list                   only print the keys and addresses
+ *   node scripts/admin-shots.mjs --net | --empty          as in the preview: external network, no demo data
+ *   node scripts/admin-shots.mjs --pseudo [--dist <dir>]  in the pseudo-locale (?lang=qps, step M5): after the page scripts counts
+ *                                                         Russian words from code in text, hints and labels (title, aria-label,
+ *                                                         placeholder, alt) and in what styles draw (::before, ::after) — and in
+ *                                                         the board task window; any found — exit code 1. Build pages in the
+ *                                                         pseudo-locale come from the pseudo-build (--dist .astro/admin-qps,
+ *                                                         node scripts/admin-pseudo-build.mjs)
  *
- * Всегда проверяется: на 390 нет горизонтальной прокрутки (ширина документа не больше окна) и страница ответила без ошибки сервера.
- * Заодно — состояние доски: board-task-<ширина>.png, окно задачи после нажатия на первую карточку (первый экран, не вся страница).
- * На телефоне страница целиком снимается в окне, растянутом на её высоту: нижняя панель оказывается внизу снимка, а не посреди него.
- * Запросы наружу браузеру закрыты (шрифты, плееры, Google): снимки не зависят от сети. Playwright — как в scripts/shots.mjs.
+ * Always checked: at 390 there is no horizontal scroll (document width not above the window) and the page answered
+ * without a server error. Also the board state: board-task-<width>.png, the task window after clicking the first card
+ * (first screen, not the whole page). On a phone the whole page is captured in a window stretched to its height: the
+ * bottom bar ends up at the bottom of the shot, not in the middle. Outbound browser requests are closed (fonts, players,
+ * Google): the shots do not depend on the network. Playwright — as in scripts/shots.mjs.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -59,7 +60,7 @@ const dist = typeof flag(argv, "dist") === "string" ? path.resolve(flag(argv, "d
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const PHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
-/** Ширина до 600 — телефон: высота 844, касание, мобильный User-Agent; шире — окно 900 в высоту. */
+/** Width up to 600 is a phone: height 844, touch, mobile User-Agent; wider — a window 900 high. */
 const PHONE_HEIGHT = 844;
 const viewportOf = (w) =>
   w <= 600
@@ -79,7 +80,7 @@ const urlOf = (p) => {
   if (pseudo) url.searchParams.set("lang", PSEUDO);
   return url.href;
 };
-// --only: кусок ключа («board» — board, board-me, board-archive…) или кусок адреса, если начинается с «/» («/system/»)
+// --only: part of a key ("board" — board, board-me, board-archive…) or part of an address if it starts with "/" ("/system/")
 const pages = preview.pages.filter(
   (p) => !only.length || only.some((s) => (s.startsWith("/") ? p.path.includes(s) : p.key.includes(s))),
 );
@@ -96,7 +97,7 @@ const rows = [],
   problems = [],
   violations = [];
 
-/** Снимок и проверки открытой страницы: имя файла, ширина документа, нарушения axe. */
+/** Screenshot and checks of the open page: file name, document width, axe violations. */
 async function capture(page, key, w, route, { full = fullPage } = {}) {
   const file = path.join(outDir, `${key}-${w}.png`);
   await page.evaluate(() => document.fonts.ready);
@@ -104,8 +105,9 @@ async function capture(page, key, w, route, { full = fullPage } = {}) {
     scrollWidth: document.documentElement.scrollWidth,
     scrollHeight: document.documentElement.scrollHeight,
   }));
-  // Телефон, страница целиком: окно на время снимка растягивается на всю высоту страницы — иначе нижняя панель (position: fixed)
-  // попадает на снимок посреди страницы, на уровне первого экрана, и закрывает собой содержимое. Первый экран как есть — --viewport.
+  // Phone, whole page: for the shot the window stretches to the page's full height — otherwise the bottom bar
+  // (position: fixed) lands in the middle of the shot, at the first screen's level, and covers the content. The first
+  // screen as is — --viewport.
   const tall = full && w <= 600 && scrollHeight > PHONE_HEIGHT;
   if (tall) {
     await page.setViewportSize({ width: w, height: Math.min(scrollHeight, 12_000) });
@@ -170,7 +172,7 @@ async function capture(page, key, w, route, { full = fullPage } = {}) {
 }
 
 for (const w of widths) {
-  // bypassCSP: axe подключается вставленным скриптом, а CSP админки (script-src 'self') его бы не пустила
+  // bypassCSP: axe is injected as a script, which the admin CSP (script-src 'self') would not let in
   const ctx = await browser.newContext({
     ...viewportOf(w),
     bypassCSP: axe,
@@ -191,7 +193,7 @@ for (const w of widths) {
       if (!res || res.status() >= 500) problems.push(`${p.key} @${w}: ответ ${res?.status() ?? "нет"} (${p.path})`);
       await capture(page, p.key, w, p.path);
       if (p.key === "board") {
-        // окно задачи: нажатие на название первой карточки доски (public/admin/board.js открывает окно по .kb-title)
+        // task window: click on the title of the board's first card (public/admin/board.js opens the window on .kb-title)
         const title = page.locator(".kb-card .kb-title").first();
         if (await title.count()) {
           await title.click().catch(() => {});
@@ -201,7 +203,7 @@ for (const w of widths) {
               () => false,
             )
           )
-            await capture(page, "board-task", w, `${p.path} → карточка`, { full: false }); // окно поверх страницы — снимается первый экран
+            await capture(page, "board-task", w, `${p.path} → карточка`, { full: false }); // the window is above the page — the first screen is captured
           else problems.push(`board-task @${w}: окно задачи не открылось по нажатию на название карточки`);
         }
       }

@@ -1,16 +1,16 @@
-// MCP-сервер для ИИ-маркетологов — те же инструменты, что админка, из того же реестра (решения Тёмы: «все инструменты должны быть
-// доступны как MCP для ИИ-маркетологов», «и MCP, и админка стучатся в один реестр команд, никаких двух параллельных реализаций»).
-// Инструменты — COMMANDS из functions/_lib/commands.mjs, ресурсы — RESOURCES (документы из сборки /admin/docs.json), промпты — PROMPTS,
-// скиллы — SKILLS. Протокол обеих эпох (2026-07-28 и 2025-11-25 и раньше) — официальный SDK, functions/_lib/mcp-server.mjs (решение
-// Тёмы 28.11.2026); этот файл — входная дверь: Origin, вход, перебор и понятные отказы, которых SDK не знает.
-// Доступ — Authorization: Bearer, два входа (functions/_lib/mcp-tokens.mjs): токен роли dt_… (роль из команды, workers/go/src/team.mjs;
-// найм — раздел «Команда» админки, токен выдаётся один раз, гаснет при увольнении) и токен OAuth dto_… (решение Тёмы 28.11.2026:
-// claude.ai и другие клиенты входят через /oauth/authorize паролем админки — от имени Тёмы-владельца или роли; functions/_lib/oauth.mjs).
-// Запасной MCP_TOKENS убран 23.11.2026. Право read видит и вызывает только команды чтения, write — ещё и запись; роль на паузе — только
-// чтение; команды scope admin (найм, карточка роли, удаление ссылок) — только владельцу через OAuth, агентам недоступны. Подпись на
-// доске — имя роли (у владельца — «админ»), её не подменить параметром. Ответ 401 называет метаданные входа (resource_metadata,
-// RFC 9728): по ним клиент сам находит сервер авторизации. Перебор токенов — тот же счётчик на IP, что у пароля админки (10 неверных →
-// 429 на час). Подробно — docs/MCP.md.
+// MCP server for AI marketers — the same tools as the admin, from the same registry: MCP and the admin both call one command registry,
+// no two parallel implementations. Tools are COMMANDS from functions/_lib/commands.mjs, resources — RESOURCES (documents from the
+// build /admin/docs.json), prompts — PROMPTS, skills — SKILLS. The protocol of both eras (2026-07-28 and 2025-11-25 and earlier) is the
+// official SDK, functions/_lib/mcp-server.mjs; this file is the front door: Origin, sign-in, brute force and clear refusals the SDK
+// does not know.
+// Access — Authorization: Bearer, two ways in (functions/_lib/mcp-tokens.mjs): a role token dt_… (a role from the team,
+// workers/go/src/team.mjs; hiring — the admin's Team section, the token is issued once and revoked on firing) and an OAuth token
+// dto_… (claude.ai and other clients sign in through /oauth/authorize with the admin password — on behalf of Tyoma the owner or a
+// role; functions/_lib/oauth.mjs). The read right sees and calls only read commands, write — writes too; a paused role only reads;
+// scope admin commands (hiring, role card, deleting links) are only for the owner through OAuth, unavailable to agents. The board
+// signature is the role name (for the owner — «админ»), a parameter cannot replace it. A 401 answer names the sign-in metadata
+// (resource_metadata, RFC 9728): from it the client finds the authorization server itself. Token brute force — the same per-IP counter
+// as the admin password (10 wrong → 429 for an hour). Details — docs/MCP.md.
 import { text, throttle, call, goUrl } from "./_lib/html.mjs";
 import { context, command } from "./_lib/commands.mjs";
 import { resolveRole, canReview, refusalOf } from "./_lib/mcp-tokens.mjs";
@@ -34,7 +34,7 @@ const respond = (body, status = 200) =>
     headers: { "Content-Type": "application/json; charset=utf-8", ...HEADERS },
   });
 
-/** Ответ SDK с заголовками сайта: CORS, без кэша и индексации; у JSON — charset, как у всех ответов сайта (кириллица). */
+/** The SDK response with the site's headers: CORS, no cache and no indexing; JSON gets a charset like every site response (Cyrillic). */
 function withHeaders(res) {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
@@ -44,8 +44,8 @@ function withHeaders(res) {
 }
 
 export async function onRequest({ request, env, waitUntil }) {
-  // Origin браузерного клиента (спецификация MCP: проверять, на чужой — 403): вход и так только по Bearer без кук, правило
-  // отсекает «null» и не-https страницы, не мешая серверным клиентам (без Origin), Inspector на localhost и claude.ai
+  // Origin of a browser client (MCP spec: check it, a foreign one — 403): sign-in is by Bearer only, without cookies anyway; the rule
+  // cuts off «null» and non-https pages without bothering server clients (no Origin), Inspector on localhost and claude.ai
   if (badOrigin(request.headers.get("origin")))
     return respond(rpcError(null, -32600, t("mcp.badOrigin", { origin: request.headers.get("origin") })), 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
@@ -59,11 +59,11 @@ export async function onRequest({ request, env, waitUntil }) {
   const found = await resolveRole(env, (path, init) => call(env, `${go}${path}`, init), auth, {
     resource: meta.resource,
   });
-  // правки прав Тёмы («Команда» → «Команды» → «Матрица прав») — к роли, не к владельцу: по ним visible() и refusal() решают, что роль может вызвать
+  // Tyoma's rights edits (the rights matrix) apply to a role, not the owner: visible() and refusal() decide by them what the role may call
   const who =
     found && found.right != null && found.kind !== "owner" ? { ...found, access: await loadAccess(env) } : found;
   const right = who?.right ?? null;
-  // 401 называет метаданные входа (RFC 9728): клиент без токена или с погасшим токеном OAuth сам находит /oauth/authorize
+  // 401 names the sign-in metadata (RFC 9728): a client without a token or with a revoked OAuth token finds /oauth/authorize itself
   const challenge = `Bearer realm="daetotyoma-mcp", resource_metadata="${meta.resourceMetadata}", scope="mcp"${auth ? ', error="invalid_token"' : ""}`;
   const blocked = await throttle(
     env,
@@ -76,7 +76,7 @@ export async function onRequest({ request, env, waitUntil }) {
         "Access-Control-Expose-Headers": "WWW-Authenticate",
       }),
     () => !!auth && !who?.expired,
-  ); // просроченный или погашенный токен OAuth — не перебор
+  ); // an expired or revoked OAuth token is not brute force
   if (blocked) return blocked;
   let body;
   try {
@@ -84,7 +84,7 @@ export async function onRequest({ request, env, waitUntil }) {
   } catch {
     return respond(rpcError(null, -32700, t("mcp.parseError")), 400);
   }
-  // Подпись на доске и права — по роли (author / by из запроса не действуют); роль на паузе читает, но не пишет
+  // Board signature and rights go by role (author / by from the request do not count); a paused role reads but does not write
   const ctx = context(env, request, {
     actor: "mcp",
     agent: who.name,
@@ -93,9 +93,9 @@ export async function onRequest({ request, env, waitUntil }) {
     role: who.id ? who : null,
   });
   ctx.paused = who.state === "paused" ? who.pause_note || "" : null;
-  // фоновая работа после ответа (счётчик вызовов MCP): у Pages — waitUntil, в тестах его нет — промис просто идёт сам
+  // background work after the response (the MCP call counter): Pages has waitUntil, tests do not — the promise just runs on its own
   ctx.defer = (p) => (waitUntil ? waitUntil(p) : p);
-  // Команда есть, но этой роли недоступна: SDK ответил бы «нет инструмента» — говорим почему (пауза, только Тёме, право)
+  // The command exists but this role may not use it: the SDK would answer «no such tool» — we say why (pause, owner only, right)
   if (body && !Array.isArray(body) && body.method === "tools/call" && body.id != null) {
     const no = refusal(command(String(body.params?.name || "")), who, ctx);
     if (no) return respond(rpcError(body.id, -32602, no));

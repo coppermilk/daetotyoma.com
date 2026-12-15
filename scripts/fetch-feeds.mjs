@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Шаг сборки (prebuild, на Cloudflare Pages и локально): фиды всех сетей от воркера social.daetotyoma.com → src/data/<сеть>.json.
-// TikTok приходит в сыром формате Display API и нормализуется здесь (заголовок без хештегов, хештеги, цифры, временная обложка);
-// Instagram, Pinterest, YouTube и Telegram кладутся как есть; картинки пинов скачиваются в public/images/pinterest/<id>.webp
-// (у Pinterest ссылки временные); обложки роликов TikTok — в public/images/tiktok/<id>.webp, для VideoObject. Сборку никогда не валит: если воркер недоступен, остаются прошлые данные.
-// Адрес воркера — SOCIAL_URL из shared/site.mjs (data/links.json); фиды открытые, ключей не нужно. Что с данными делают страницы —
-// src/lib/feeds.ts и docs/FEEDS.md.
+// Build step (prebuild, on Cloudflare Pages and locally): the feeds of all networks from the social.daetotyoma.com worker
+// → src/data/<network>.json. TikTok comes in the raw Display API format and is normalized here (title without hashtags,
+// hashtags, numbers, temporary cover); Instagram, Pinterest, YouTube and Telegram are stored as they are; pin images are
+// downloaded to public/images/pinterest/<id>.webp (Pinterest links are temporary); TikTok video covers go to
+// public/images/tiktok/<id>.webp, for VideoObject. Never fails the build: if the worker is down, the previous data stays.
+// The worker address is SOCIAL_URL from shared/site.mjs (data/links.json); the feeds are open, no keys needed. What the
+// pages do with the data — src/lib/feeds.ts and docs/FEEDS.md.
 import { buildAuth } from "./build-auth.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,9 +13,9 @@ import { SOCIAL_URL } from "../shared/site.mjs";
 
 const BASE = SOCIAL_URL;
 const DATA_DIR = path.resolve("src/data");
-// covers — обложки качаются только у стольких самых свежих пинов (как было до полного фида: 50 свежих), у остальных image.src
-// null, если файла ещё нет: на сайте показывается один пин (топ «Контента», пин-видео — виджетом без обложки), а 180+ обложек по
-// 1200px раздули бы сборку; уже скачанные остаются из кэша
+// covers — covers are downloaded only for this many of the freshest pins (50), the others get image.src null if the file
+// is not there yet: the site shows one pin (the «Контент» top, a video pin as a widget without a cover), and 180+ covers
+// at 1200px would bloat the build; those already downloaded stay from the cache
 const PIN = {
   dir: path.resolve("public/images/pinterest"),
   url: "/images/pinterest",
@@ -23,8 +24,9 @@ const PIN = {
   budget: 300,
   covers: 50,
 };
-// обложки роликов TikTok для JSON-LD (VideoObject.thumbnailUrl): ссылки cover_image_url временные, поэтому качаем свои картинки
-// в public/images/tiktok/<id>.webp (кэш сборки); не скачалась — thumb null, и ролик в разметку не идёт (src/lib/seo.ts)
+// TikTok video covers for JSON-LD (VideoObject.thumbnailUrl): cover_image_url links are temporary, so we download our own
+// images to public/images/tiktok/<id>.webp (build cache); not downloaded — thumb null, and the video does not go into
+// the markup (src/lib/seo.ts)
 const TT = { dir: path.resolve("public/images/tiktok"), url: "/images/tiktok", width: 480, quality: 78, budget: 300 };
 const FEEDS = ["tiktok", "instagram", "pinterest", "youtube", "telegram"];
 
@@ -38,7 +40,7 @@ const EMPTY = {
   telegram: { fetched_at: null, channel: null, subscribers: null, posts: [] },
 };
 
-// ---------- TikTok: сырой формат Display API → ролики для страниц ----------
+// ---------- TikTok: raw Display API format → videos for the pages ----------
 const norm = (s) =>
   String(s || "")
     .toLowerCase()
@@ -49,7 +51,7 @@ const stripTags = (s) =>
   String(s || "")
     .replace(TAG_RE, "")
     .replace(/[ \t]{2,}/g, " ")
-    .trim(); // в TikTok title — вся подпись вместе с #тегами
+    .trim(); // in TikTok, title is the whole caption together with the #tags
 const firstLine = (s) =>
   s
     .split("\n")
@@ -70,7 +72,7 @@ const tiktokVideo = (v) => {
     duration: v.duration ?? null,
     url: v.share_url || null,
     embed: v.embed_link || null,
-    cover: v.cover_image_url || null, // временная ссылка TikTok: обложка поста в фиде постов, на страницах не используется
+    cover: v.cover_image_url || null, // temporary TikTok link: the post cover in the posts feed, not used on the pages
   };
 };
 const tiktokData = (feed) => {
@@ -140,7 +142,7 @@ async function saveTikTokCovers(data) {
   log(`обложки TikTok: скачано ${fetched}, из кэша ${cached}, не вышло ${failed}, всего роликов ${data.videos.length}`);
 }
 
-// ---------- Pinterest: картинки пинов скачать, сжать в webp, подставить адрес на сайте; уже скачанные — кэш сборки ----------
+// ---------- Pinterest: download pin images, compress to webp, put in the site address; downloaded ones — build cache ----------
 async function savePinImages(feed) {
   const all = (feed.boards || []).flatMap((b) => (b.pins || []).filter((p) => p.image?.url));
   if (!all.length) return;
@@ -227,7 +229,7 @@ async function savePinImages(feed) {
   );
 }
 
-// ---------- инсайты аккаунта Instagram: закрытый адрес воркера под паролем админки (его же сборка использует для постов и ссылок) ----------
+// ---------- Instagram account insights: a closed worker address behind the admin password (the build uses it for posts and links too) ----------
 async function igAccount() {
   const auth = buildAuth();
   if (!auth) {
@@ -239,7 +241,7 @@ async function igAccount() {
       headers: { Authorization: auth },
       signal: AbortSignal.timeout(20000),
     });
-    if (res.status === 404) return null; // ещё не синхронизированы
+    if (res.status === 404) return null; // not synced yet
     if (!res.ok) throw new Error(`воркер ответил ${res.status}`);
     return (await res.json()).account ?? null;
   } catch (err) {
@@ -248,7 +250,7 @@ async function igAccount() {
   }
 }
 
-// ---------- все фиды ----------
+// ---------- all feeds ----------
 // BUILD_OFFLINE=1 (CI, src/lib/snapshot.ts): no network at all — every request below fails at once, so the script keeps what is
 // already on disk or writes the empty placeholders, and the build renders from the committed snapshot data/truth.json.
 if (process.env.BUILD_OFFLINE === "1") {
@@ -277,7 +279,7 @@ for (const platform of FEEDS) {
       data = tiktokData(data);
       await saveTikTokCovers(data);
     }
-    if (platform === "instagram") data.account = await igAccount(); // закрытые инсайты аккаунта — по паролю, только для /admin/data.json
+    if (platform === "instagram") data.account = await igAccount(); // closed account insights — by password, only for /admin/data.json
     if (platform === "pinterest") await savePinImages(data);
     await fs.writeFile(file, JSON.stringify(data, null, 2));
     log(`${platform}: ${count(platform, data)} элементов, данные от ${data.fetched_at}`);
@@ -291,10 +293,10 @@ for (const platform of FEEDS) {
   }
 }
 
-// ---------- субтитры YouTube: запасной источник текста роликов (docs/SUBTITLES.md) ----------
-// Воркер раз в ночь скачивает субтитры публичных роликов (/youtube/captions.json); здесь они режутся на реплики по тем же правилам,
-// что текст с NAS (scripts/subtitles.mjs), и кладутся в src/data/youtube-captions.json. Сайт берёт их только для роликов, у которых
-// нет текста в data/subtitles/. Воркер недоступен — остаются прошлые.
+// ---------- YouTube subtitles: the fallback source of video text (docs/SUBTITLES.md) ----------
+// The worker downloads the subtitles of public videos once a night (/youtube/captions.json); here they are cut into lines
+// by the same rules as the NAS text (scripts/subtitles.mjs) and stored in src/data/youtube-captions.json. The site uses
+// them only for videos that have no text in data/subtitles/. Worker down — the previous ones stay.
 {
   const file = path.join(DATA_DIR, "youtube-captions.json");
   try {
@@ -311,7 +313,7 @@ for (const platform of FEEDS) {
         ]),
       );
     } catch {
-      /* нет фида — без длительности */
+      /* no feed — no duration */
     }
     const items = {};
     for (const [id, it] of Object.entries(raw.items || {}))
@@ -331,10 +333,11 @@ for (const platform of FEEDS) {
   }
 }
 
-// ---------- ручные решения по склейке со страницы скетча (docs/ANNOUNCE.md, «Ручные правки») ----------
-// Кнопки «Склеить с…» и «Разделить» в админке пишут решения в хранилище сайта; сайт отдаёт их открытым /merge-overrides.json.
-// Здесь они кладутся в src/data/merge-overrides.json, а склейка (src/lib/shorts.ts) складывает их с файлом репозитория
-// data/merge_overrides.json. Сайт недоступен — остаётся прошлый файл: решения не теряются из-за одной неудачной сборки.
+// ---------- merge overrides from the sketch page (docs/ANNOUNCE.md, «Ручные правки») ----------
+// The «Склеить с…» and «Разделить» buttons in the admin write decisions to the site's storage; the site serves them openly
+// as /merge-overrides.json. Here they are stored in src/data/merge-overrides.json, and the merge (src/lib/shorts.ts) adds
+// them to the repository file data/merge_overrides.json. Site down — the previous file stays: decisions are not lost to
+// one failed build.
 {
   const file = path.join(DATA_DIR, "merge-overrides.json");
   try {

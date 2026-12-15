@@ -1,6 +1,6 @@
-// Читаемые имена коротких ссылок на ролики (№321, решение Тёмы 01.12.2026): tiktok.daetotyoma.com/chernyy-pidzhak.
-// Правило имени (shared/linknames.mjs) только предлагает имя; выданное имя воркер go закрепляет в link_names (names.mjs) и больше
-// не меняет: правка подписи, удаление более раннего ролика и пустой фид не ломают адрес из поста (приёмка №321).
+// Readable names of short links to videos: tiktok.daetotyoma.com/chernyy-pidzhak.
+// The name rule (shared/linknames.mjs) only suggests a name; the go worker pins an issued name in link_names (names.mjs) and never
+// changes it: a caption edit, deleting an earlier video and an empty feed do not break the address from a post.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nameCandidates, assignNames, translit, NAME_RE } from "../shared/linknames.mjs";
@@ -57,7 +57,7 @@ test("выданные имена не меняются и заняты навс
     ["tiktok:1", "chernyy-pidzhak"],
     ["tiktok:2", "chernyy-pidzhak-opyat"],
   ]);
-  // tiktok:1 удалён (его нет в items), у tiktok:2 поправили подпись, пришёл новый ролик с тем же началом
+  // tiktok:1 is deleted (not in items), tiktok:2's caption was edited, a new video came with the same beginning
   const names = assignNames(
     [
       { source: "tiktok:2", titles: ["Совсем другая подпись"], published: "2026-11-02" },
@@ -70,8 +70,8 @@ test("выданные имена не меняются и заняты навс
   assert.equal(names.get("tiktok:5"), "chernyy-pidzhak-opyat-snova");
 });
 
-// ---------- воркер go: разбор адреса ----------
-/** Фиды воркера social из фикстуры; feed.tiktok можно подменить в тесте (правка подписи, удаление), feed.down — social не отвечает. */
+// ---------- the go worker: parsing the address ----------
+/** The social worker's feeds from the fixture; feed.tiktok can be replaced in a test (caption edit, deletion), feed.down — social does not answer. */
 function stubFeeds(feed = { tiktok: feeds.tiktok_raw, down: false }) {
   const real = globalThis.fetch;
   globalThis.fetch = async (input) => {
@@ -256,7 +256,7 @@ test("пустой фид (social не отвечает): читаемые ад�
     const env = await syncedEnv();
     const before = pinned(env);
     const name = before[`tiktok:${first.id}`];
-    env.DB.raw.prepare("DELETE FROM links").run(); // худший случай: и строки ссылки нет — имя держит адрес ролика само
+    env.DB.raw.prepare("DELETE FROM links").run(); // worst case: no link row either — the name holds the video's address by itself
     feed.down = true;
     await api(env, "/api/sync", { method: "POST" });
     assert.deepEqual(pinned(env), before);

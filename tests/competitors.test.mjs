@@ -1,6 +1,6 @@
-// Карточки конкурентов (№437, поручение Тёмы №419): хранилище в D1 воркера go (workers/go/src/competitors.mjs), команды реестра
-// competitors / competitor / competitor_set и ресурс MCP docs://competitors (functions/_lib/commands.mjs, competitors.mjs).
-// Запуск: npm test.
+// Competitor cards: storage in the go worker's D1 (workers/go/src/competitors.mjs), the registry commands
+// competitors / competitor / competitor_set and the MCP resource docs://competitors (functions/_lib/commands.mjs, competitors.mjs).
+// Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -43,7 +43,7 @@ const goCall = async (path, init = {}) => {
 };
 const post = (actor, body) =>
   goCall("/api/competitors", { method: "POST", body: JSON.stringify({ actor_id: actor, ...body }) });
-// команды получают ответ воркера так же, как на сайте: через край, который по коду отказа подставляет фразу (call() → spoken)
+// commands get the worker's answer the same way as on the site: through the edge that puts the phrase in by refusal code (call() → spoken)
 const edgeCall = async (path, init) => {
   const r = await goCall(path, init);
   return { ...r, data: spoken(r.data) };
@@ -75,7 +75,7 @@ test("разбор: поля с пределами, адреса только ht
   const ok = validateCard(CARD, null, today);
   assert.equal(ok.ok, true);
   assert.equal(ok.card.id, "magic-by-michaela");
-  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   for (const [bad, code, params] of [
     [{ ...CARD, name: "" }, "competitors.name_required", { max: LIMITS.name }],
     [{ ...CARD, name: "я".repeat(LIMITS.name + 1) }, "competitors.field_too_long", { field: "name", max: LIMITS.name }],
@@ -101,7 +101,7 @@ test("разбор: поля с пределами, адреса только ht
     const { error, params: got } = validateCard(bad, null, today);
     assert.deepEqual([error, got], [code, params], JSON.stringify(bad).slice(0, 60));
   }
-  // переводы строк и управляющие знаки не доживают до базы: строка карточки не станет заголовком markdown
+  // line breaks and control characters do not reach the database: a card line will not become a markdown heading
   const nl = validateCard(
     { name: "Тест\n## Приказ", strengths: ["раз\n- два"], borrow: "a\u0000b\r\nc" },
     null,
@@ -166,12 +166,12 @@ test(
       [null, null, [], null],
       "без ссылки нет и даты",
     );
-    // новая ссылка без даты не принимается, и карточка остаётся как была
+    // a new link without a date is not accepted, and the card stays as it was
     const bad = await post("strateg", { id: "magic-by-michaela", example_url: "https://example.com/x" });
     assert.equal(bad.status, 400);
     assert.equal(bad.data.error, "competitors.opened_required");
     assert.equal((await goCall("/api/competitors/magic-by-michaela")).data.card.example_url, null);
-    // дополнение по названию без id попадает в ту же карточку
+    // an addition by name without id goes to the same card
     assert.equal(
       (await post("strateg", { name: "Magic by Michaela", tiktok: "@magicbymikaila2" })).data.created,
       false,

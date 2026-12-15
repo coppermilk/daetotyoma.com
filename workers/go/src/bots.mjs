@@ -1,20 +1,20 @@
-// Кто робот: одно правило для переходов по коротким ссылкам (index.mjs) и событий маячка (behavior.mjs).
-// Тест — tests/bots.test.mjs; описание поля `bot` — README воркера, раздел «Что записывается о переходе».
+// Who is a robot: one rule for short-link clicks (index.mjs) and beacon events (behavior.mjs).
+// Test — tests/bots.test.mjs; the `bot` field is described in the worker README, section «Что записывается о переходе».
 //
-// 1. По User-Agent: роботы предпросмотра, поисковики, инструменты командной строки и библиотеки.
-// 2. По заголовку Accept-Language: настоящий браузер (и встроенные браузеры TikTok, Instagram, Telegram) шлёт его всегда,
-//    сканеры и загрузчики ссылок, которые подделывают User-Agent под Chrome с серверов хостингов, — почти никогда.
-//    20.11.2026 из 404 «переходов людей» за сутки у 208 не было языка; все — с адресов дата-центров и без referrer.
+// 1. By User-Agent: preview robots, search engines, command-line tools and libraries.
+// 2. By the Accept-Language header: a real browser (and the in-app browsers of TikTok, Instagram, Telegram) always sends it,
+//    scanners and link fetchers that fake a Chrome User-Agent from hosting servers almost never do.
+//    In one day's sample, 208 of 404 "human clicks" had no language; all from data-centre addresses and without a referrer.
 export const BOT_RE =
   /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|facebookcatalog|telegrambot|whatsapp|twitterbot|discordbot|slackbot|skypeuripreview|bytespider|yandexbot|googlebot|adsbot|bingbot|duckduckbot|applebot|curl\/|wget\/|python|java\/|okhttp|node-fetch|go-http-client|headlesschrome|lighthouse|pingdom|uptimerobot/i;
 
-/** Языки из Accept-Language по порядку, без весов: "de-AT,de;q=0.9,en;q=0.8" → ["de-AT", "de", "en"]. */
+/** Languages from Accept-Language in order, without weights: "de-AT,de;q=0.9,en;q=0.8" → ["de-AT", "de", "en"]. */
 export const acceptLanguages = (header) =>
   String(header || "")
     .split(",")
     .map((x) => x.split(";")[0].trim())
     .filter(Boolean);
 
-/** 1 — робот, 0 — человек. ua — User-Agent, acceptLanguage — заголовок Accept-Language (пустой или отсутствующий = робот). */
+/** 1 — robot, 0 — person. ua — User-Agent, acceptLanguage — the Accept-Language header (empty or missing = robot). */
 export const botOf = (ua, acceptLanguage) =>
   BOT_RE.test(String(ua || "")) || acceptLanguages(acceptLanguage).length === 0 ? 1 : 0;

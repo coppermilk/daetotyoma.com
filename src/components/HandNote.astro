@@ -1,5 +1,5 @@
 ---
-/** Рукописная строка (Caveat): приписки под вступлением (32), слоган (58), футер (36), «Ссылки» (30). */
+/** A handwritten line (Caveat): notes under the intro (32), slogan (58), footer (36), «Links» (30). */
 interface Props {
   size?: number;
   weight?: 500 | 600 | 700;
@@ -7,7 +7,7 @@ interface Props {
   color?: 'red' | 'ink';
   lineHeight?: number;
   as?: 'p' | 'span' | 'h1';
-  scale?: boolean;   // false — не уменьшать на телефоне
+  scale?: boolean;   // false — do not shrink on a phone
   class?: string;
 }
 const { size = 32, weight = 600, rotate = 0, color = 'red', lineHeight = 1.15, as = 'p', scale = true, class: className, ...rest } = Astro.props;
