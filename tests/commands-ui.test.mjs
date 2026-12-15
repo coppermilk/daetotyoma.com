@@ -57,8 +57,10 @@ test("паритет: 10 команд без страницы выполняют
     "post_revoke",
     "post_text",
     "telegram",
+    "tg_about",
     "tg_comments",
     "tg_drafts",
+    "tg_pin",
     "tgedit_edit",
     "youtube_analytics",
   ]);

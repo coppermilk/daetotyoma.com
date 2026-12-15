@@ -3,8 +3,11 @@
 // читает фид, каждый пакет по id выполняет один раз и по своим правилам: сухая сверка old с постом, лимиты, журнал.
 // Схема — та же, что у движка (minions/userbot/core/tgedit.py): ошибка в пакете роняет сборку, а не доходит до канала.
 
-export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new"];
-export const CHANNEL_ACTIONS = ["desc", "pin_new"];
+export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about"];
+export const CHANNEL_ACTIONS = ["desc", "pin_new", "about"];
+/** pin: new — on (закрепить существующий пост без уведомления) или off (снять закреп); about: описание канала целиком, до лимита Telegram. */
+export const PIN_STATES = ["on", "off"];
+export const ABOUT_LIMIT = 255;
 export const RULES = { max_deletes: 15, min_pause_sec: 10, apply_once: true, old_must_match_once: true };
 const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to"]);
 /** Адрес, на который правка ставит ссылку (link_to): один https-адрес без пробелов, кавычек и угловых скобок — та же проверка у движка (`_ADDRESS`). */
@@ -52,8 +55,11 @@ export function checkPackage(pkg, file = "") {
     }
     const onChannel = CHANNEL_ACTIONS.includes(e.action);
     if (onChannel !== (e.post === 0)) at(`${n}: ${e.action} — post ${onChannel ? "0" : "> 0"}`);
-    if (["edit", "link"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
-    if (["link", "desc", "pin_new"].includes(e.action) && !e.new) at(`${n}: ${e.action} — нужен new`);
+    if (["edit", "link", "about"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
+    if (["link", "desc", "pin_new", "pin", "about"].includes(e.action) && !e.new) at(`${n}: ${e.action} — нужен new`);
+    if (e.action === "pin" && !PIN_STATES.includes(e.new)) at(`${n}: pin — new это ${PIN_STATES.join(" или ")}`);
+    if (e.action === "about" && (String(e.old ?? "").length > ABOUT_LIMIT || String(e.new ?? "").length > ABOUT_LIMIT))
+      at(`${n}: about — old и new до ${ABOUT_LIMIT} знаков`);
     if (e.action === "delete") deletes++;
   });
   if (deletes > RULES.max_deletes) at(`удалений ${deletes}, можно не больше ${RULES.max_deletes}`);

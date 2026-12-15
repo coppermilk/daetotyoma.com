@@ -46,11 +46,11 @@ const as = async (pages, role) => {
 };
 
 /** Выдача Тёмы: действие tgedit.edit роли в области (так её пишет страница «Права» через воркер go). */
-const give = (env, role, scope = "own") =>
+const give = (env, role, scope = "own", action = "tgedit.edit") =>
   env.DB.prepare(
-    "INSERT INTO role_grants (role_id, action, scope, granted_at, granted_by) VALUES (?1, 'tgedit.edit', ?2, '2026-12-01T00:00:00Z', 'admin')",
+    "INSERT INTO role_grants (role_id, action, scope, granted_at, granted_by) VALUES (?1, ?3, ?2, '2026-12-01T00:00:00Z', 'admin')",
   )
-    .bind(role, scope)
+    .bind(role, scope, action)
     .run();
 
 /** Воркер go и сайт понарошку: пост согласован («да»), вышел в канал под номером 1182. */
@@ -274,6 +274,80 @@ test(
     }
   },
 );
+
+test(
+  "tg_pin (№692): закреп существующего поста встаёт пакетом action=pin; нужен grant tg.pin, пост — в снимке канала, state — on или off",
+  { skip },
+  async () => {
+    const { ah, env, state, done } = await published();
+    try {
+      state.channel.posts.push({ id: 1190, date: "2026-12-03T19:00:00Z", text: "кот" });
+      const base = { post: 1190, state: "on", basis: BASIS };
+      assert.match((await run("tg_pin", ah, base)).error, /не может tg\.pin/, "без grant — отказ с заявкой");
+      await give(env, "audience-head", "all", "tgedit.edit");
+      assert.match((await run("tg_pin", ah, base)).error, /не может tg\.pin/, "tgedit.edit закреп не даёт");
+      await give(env, "audience-head", "all", "tg.pin");
+      assert.match((await run("tg_pin", ah, { ...base, state: "yes" })).error, /state/);
+      assert.match((await run("tg_pin", ah, { ...base, post: 999 })).error, /поста 999 нет в снимке канала/);
+      assert.match((await run("tg_pin", ah, { ...base, basis: "коротко" })).error, /basis/);
+      const r = await run("tg_pin", ah, base);
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.edit.action, "pin");
+      const off = await run("tg_pin", ah, { ...base, state: "off" });
+      assert.equal(off.ok, true, off.error);
+      const feed = (await run("tgedit", ah)).data.feed.packages;
+      const pkg = feed.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [{ post: 1190, action: "pin", new: "on" }]);
+      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.match(pkg.why, /закреп или открепление поста 1190/);
+      // закреп не мешает правке текста того же поста: прежние правки считаются только среди edit
+      const edit = await run("tgedit_edit", ah, { post: 1190, old: "кот", new: "кот и пёс", basis: BASIS });
+      assert.equal(edit.ok, true, edit.error);
+    } finally {
+      done();
+    }
+  },
+);
+
+test(
+  "tg_about (№692): описание канала целиком — action=about, post 0; нужен grant tg.about; old и new обязательны, до 255 знаков, без премиум-эмодзи",
+  { skip },
+  async () => {
+    const { ah, env, done } = await published();
+    try {
+      const base = { old: "Скетчи Тёмы", new: "Скетчи Тёмы из Вены. Смотри, где удобно", basis: BASIS };
+      assert.match((await run("tg_about", ah, base)).error, /не может tg\.about/);
+      await give(env, "audience-head", "all", "tg.about");
+      assert.match((await run("tg_about", ah, { ...base, old: "" })).error, /old/);
+      assert.match((await run("tg_about", ah, { ...base, new: "x".repeat(256) })).error, /255/);
+      assert.match((await run("tg_about", ah, { ...base, new: base.old })).error, /совпадает/);
+      assert.match((await run("tg_about", ah, { ...base, new: `ну ${PREMIUM}` })).error, /tg-emoji/);
+      const r = await run("tg_about", ah, base);
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.edit.post, 0);
+      const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [{ post: 0, action: "about", old: base.old, new: base.new }]);
+      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.match(pkg.why, /замена описания канала/);
+      assert.equal((await run("tg_about", ah, { ...base, new: "x".repeat(255) })).ok, true, "ровно 255 — можно");
+    } finally {
+      done();
+    }
+  },
+);
+
+test("схема пакета: pin — new on или off и пост > 0; about — old и new до 255 знаков, пост 0", () => {
+  const pkg = (edits) => ({ id: "692-test", author: "senior-dev", why: "проверка", edits });
+  assert.deepEqual(checkPackage(pkg([{ post: 5, action: "pin", new: "on" }])), []);
+  assert.deepEqual(checkPackage(pkg([{ post: 0, action: "about", old: "a", new: "b" }])), []);
+  const bad = (e) => checkPackage(pkg([e])).join(";");
+  assert.match(bad({ post: 5, action: "pin", new: "yes" }), /on или off/);
+  assert.match(bad({ post: 5, action: "pin" }), /нужен new/);
+  assert.match(bad({ post: 0, action: "pin", new: "on" }), /post > 0/);
+  assert.match(bad({ post: 3, action: "about", old: "a", new: "b" }), /post 0/);
+  assert.match(bad({ post: 0, action: "about", new: "b" }), /нужен old/);
+  assert.match(bad({ post: 0, action: "about", old: "a", new: "b".repeat(256) }), /до 255/);
+});
 
 test("checkLinkTo (№672): только https-адрес сайта — сам сайт или его поддомен", () => {
   for (const ok of [

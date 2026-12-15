@@ -15,6 +15,8 @@ export const SCOPES = Object.freeze(["own", "dept", "all"]);
  */
 export const ACTIONS = Object.freeze({
   "tgedit.edit": { scopes: ["own", "all"] },
+  "tg.pin": { scopes: ["all"] },
+  "tg.about": { scopes: ["all"] },
   post_text: { scopes: ["all"] },
   post_own: { scopes: ["all"] },
   post_approve: { scopes: ["all"] },

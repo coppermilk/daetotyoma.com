@@ -112,6 +112,10 @@ export default {
   "tgedit.reported": "итог движка от {at}",
   "tgedit.notReported": "итога движка ещё не было",
   "tgedit_edit.summary": "пакет {id}: правка поста {post} встала в фид, юзербот применит её один раз (итог — в tgedit)",
+  "tg_pin.summary":
+    "пакет {id}: пост {post}, закреп {state} встал в фид, юзербот применит его один раз (итог — в tgedit)",
+  "tg_about.summary":
+    "пакет {id}: новое описание канала встало в фид, юзербот применит его один раз (итог — в tgedit; прежнее остаётся в журнале движка)",
   // analytics.mjs
   "audience.youtubeOff": "YouTube не подключён к воркеру фидов",
   "audience.instagramPending": "воркер фидов ещё не синхронизировал инсайты аккаунта Instagram",

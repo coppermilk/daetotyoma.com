@@ -69,6 +69,8 @@ export const KIND_WORDS = phraseNames({
 /** What an action that can be granted does (ACTIONS of shared/grants.mjs: the id is the key). */
 export const ACTION_TITLES = phraseNames({
   "tgedit.edit": "labels.actionTgeditEdit",
+  "tg.pin": "labels.actionTgPin",
+  "tg.about": "labels.actionTgAbout",
   post_text: "labels.actionPostText",
   post_own: "labels.actionPostOwn",
   post_approve: "labels.actionPostApprove",

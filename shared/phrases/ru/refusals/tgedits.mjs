@@ -39,4 +39,11 @@ export default {
   // Строка «зачем» пакета правки в /tgedit.json: её пишет воркер (WORKER_EDGES в tests/refusals.test.mjs)
   why_own: "правка своего анонса {draft} (пост {post}) без тимлида сайта · {basis}",
   why_channel: "правка поста {post} канала командой, без пакета в PR · {basis}",
+  why_pin: "закреп или открепление поста {post} канала командой, без пакета в PR · {basis}",
+  why_about: "замена описания канала командой, без пакета в PR · {basis}",
+  pin_state: "state: on (закрепить) или off (открепить) — одно из {states}",
+  about_old_required: "old: текущее описание канала целиком, точно как в Telegram",
+  about_old_too_long: "old: описание канала не длиннее {max} знаков",
+  about_too_long: "new: описание канала не длиннее {max} знаков",
+  about_markup: "new: описание — обычный текст, без тегов <tg-emoji> (Telegram не принимает в нём премиум-эмодзи)",
 };
