@@ -1,4 +1,4 @@
-// Команды реестра — штат: найм, отделы, состояние и карточка роли, конкуренты, скиллы, будильник. Реестр и правила — ../commands.mjs.
+// Registry commands — staff: hiring, departments, role state and card, competitors, skills, wake. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { isFull, isService } from "../../../shared/org.mjs";
 import { wakeRows } from "../wake.mjs";
@@ -9,10 +9,10 @@ import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
-/** Предложение правки брифа лежит в заметке доски (до 4000 знаков на заметку): текст брифа и основание делят этот запас. */
+/** A brief edit proposal lives in a board note (up to 4000 characters per note): the brief text and the reason share this budget. */
 export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
 
-/** Кого уведомить о правке брифа: начальник цели и ближайший ceo над ней (без повторов; Тёма читает историю брифа сам). */
+/** Whom to notify about a brief edit: the target's boss and the nearest ceo above it (no repeats; Tyoma reads the brief history himself). */
 async function briefWatchers(ctx, role) {
   const found = [];
   let up = role.reports_to;
@@ -26,7 +26,7 @@ async function briefWatchers(ctx, role) {
   return found;
 }
 
-/** Дифф брифа кратко: сколько знаков и какие строки убраны и добавлены (до 6 каждых, по 160 знаков). */
+/** A short brief diff: how many characters and which lines were removed and added (up to 6 of each, 160 characters each). */
 export function briefDiff(before, after) {
   const lines = (s) =>
     s
@@ -401,9 +401,9 @@ export const commands = [
       `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
   },
   {
-    // Правка брифа без ожидания (решение Тёмы 15.12.2026): роль пишет свой бриф и бриф прямого подчинённого сама (воркер go проверяет
-    // то же правило — mayEditBrief), прежняя версия уходит в историю. Начальнику цели и ceo — заметка-уведомление (kind=note, без тега
-    // «заявка»): кто, что изменилось, основание. Бриф ceo правит он сам через team_brief.
+    // A brief edit without waiting: a role writes its own brief and the brief of a direct subordinate itself (the go worker checks the
+    // same rule — mayEditBrief), the previous version goes to history. The target's boss and ceo get a notification note (kind=note,
+    // without the «заявка» tag): who, what changed, the reason. ceo edits its own brief through team_brief.
     name: "brief_propose",
     scope: "write",
     ui: { caller: "agent" },
@@ -533,8 +533,8 @@ export const commands = [
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok)
         return problem("wake_nothing_to_change");
-      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
-      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      // An agent in GitHub Actions: the runner reads the model from the card itself, no click in a routine is needed. Only the agent's
+      // models list (.github/agents.json, edited by PR) or «default» (empty) can be chosen. The server sets the flag by the list, not the caller.
       const agent = agentForRole(id);
       if (agent && body.model !== undefined) {
         if (!modelAllowed(agent, body.model.trim()))
@@ -567,7 +567,7 @@ export const commands = [
       const [t, w] = await Promise.all([ctx.callGo("/api/team?days=30"), ctx.callGo("/api/wake")]);
       if (!t.ok)
         return t.status === 404 ? problem("route_unknown", { path: "/api/team" }, t.data) : workerFailed("go", t);
-      const wake = w.ok && w.data && !w.data.error ? w.data : null; // не ответил — признаки токена «неизвестно», остальное видно
+      const wake = w.ok && w.data && !w.data.error ? w.data : null; // no answer — token signs are «unknown», the rest is visible
       const rows = wakeRows({ roles: t.data.roles || [], wake });
       const hired = rows.filter((r) => r.hired).length;
       return ok({

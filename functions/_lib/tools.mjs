@@ -1,7 +1,7 @@
-// «Команда» → «Доска» → «Заявки» (бывш. «Табель» → «Инструменты»): заявки ролей «нужен инструмент» (слова Тёмы 29.11.2026, №269 п.12: «запрос на инсрументы,
-// у агентов иногда нету интернета/скилов знаний, нужно сделать простую систему автоматической настройки этого.»; задачи №298, №344).
-// Заявка — корневая заметка доски с тегом TOOL_TAG; своей таблицы нет: список — та же выборка доски по тегу (команда tool_requests),
-// поля заявки — строки текста «НЕТ: …» и «ТЁМЕ: …» (docs/BOARD.md, «Заявки на инструменты»). Страница без скриптов: всё рисует сервер.
+// Team → Board → requests: role «need a tool» requests (agents sometimes lack internet or skills; a simple system to set that up).
+// A request is a root board note with the TOOL_TAG tag; there is no table of its own: the list is the same board query by tag
+// (command tool_requests), the request fields are the text lines «НЕТ: …» and «ТЁМЕ: …» (docs/BOARD.md, «Заявки на инструменты»).
+// The page has no scripts: the server draws everything.
 import { esc, whenDay } from "./html.mjs";
 import { t, asContent } from "../../shared/phrases/admin.mjs";
 
@@ -13,7 +13,7 @@ const lackKind = (id, name, re) => {
   const kind = [id, "", re];
   return Object.defineProperty(kind, 1, { get: name, enumerable: true });
 };
-/** Чего нет у роли: id — для фильтров и MCP, слова — для страницы. Первое слово строки «НЕТ:» или слово в тексте решает вид.
+/** What the role lacks: id — for filters and MCP, words — for the page. The first word of the «НЕТ:» line or a word in the text decides the kind.
  *  @type {Array<[string, string, RegExp]>} */
 export const LACKS = [
   lackKind(
@@ -45,13 +45,13 @@ const clip = (s, n) => {
   return a.length > n ? `${a.slice(0, n - 1).join("")}…` : a.join("");
 };
 
-/** Вид нехватки: по строке «НЕТ:», без неё — по всему тексту; ничего не подошло — other. */
+/** The lack kind: by the «НЕТ:» line, without it — by the whole text; nothing matched — other. */
 export function lackOf(need, text = "") {
   for (const src of [need, text]) for (const [id, , re] of LACKS) if (src && re.test(src)) return id;
   return "other";
 }
 
-/** Заявка из заметки доски: кто просит, чего нет, что сделать Тёме, есть ли ответ. Закрыта — в архиве или задача сделана. */
+/** A request from a board note: who asks, what is missing, what Tyoma should do, whether there is an answer. Closed — archived or the task done. */
 export function toolRequest(n) {
   const need = line(n.text, NEED_RE),
     fix = line(n.text, FIX_RE);
@@ -74,7 +74,7 @@ export function toolRequest(n) {
   };
 }
 
-/** Список заявок по выборке доски: новые сверху, сначала ждущие ответа; счётчики по состоянию и виду. */
+/** The request list from a board query: newest first, waiting ones first; counters by state and kind. */
 export function toolRequests(notes = []) {
   const ORDER = { waiting: 0, answered: 1, closed: 2 };
   const rows = (notes || [])
@@ -108,9 +108,9 @@ const STATE_NAME = {
   },
 };
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id || "—";
-const day = (iso) => (iso ? whenDay(iso) : ""); // один формат даты: html.mjs
+const day = (iso) => (iso ? whenDay(iso) : ""); // one date format: html.mjs
 
-/** Разметка подраздела «Инструменты»: строка-итог, как подать заявку, таблица (на телефоне — карточки строк). */
+/** Markup of the tools subsection: a summary line, how to file a request, a table (cards of rows on a phone). */
 export function toolsBody({ m, base = "/admin/dashboard", roles = [], error = "" }) {
   const head = `<p class="muted tl-intro">${t("tools.introHtml", { tag: esc(asContent(TOOL_TAG)) })}</p>`;
   if (!m) return `${error ? `<p class="msg">${esc(error)}</p>` : ""}${head}`;

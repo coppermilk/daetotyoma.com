@@ -1,6 +1,6 @@
-// Блок «Аудитория» страницы «Аналитика → Рост»: кто смотрит, из всех источников рядом — зрители YouTube за 28 дней (аналитика канала),
-// подписчики Instagram (демография из инсайтов аккаунта) и ручной снимок TikTok Studio (у TikTok нет API для аудитории).
-// Данные — команда audience реестра. Не зеркало кабинетов сетей: только то, что отвечает на вопрос «кто эти люди».
+// The «Audience» block of Analytics → Growth: who watches, from all sources side by side — YouTube viewers over 28 days (channel
+// analytics), Instagram followers (demographics from account insights) and a manual TikTok Studio snapshot (TikTok has no audience API).
+// Data — the registry command audience. Not a mirror of the networks' dashboards: only what answers «who these people are».
 import { esc, fmtN, fmtPct, when, whenDay, countryName, page } from "./html.mjs";
 import { shareTable } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";

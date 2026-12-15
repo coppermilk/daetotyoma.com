@@ -1,6 +1,6 @@
-// Подраздел «Аналитика → Рост»: подписчики и суммарные просмотры по сетям во времени — главные цифры по решению Тёмы
-// («сначала количество подписчиков и темпы прироста, остальное детали»). Данные — команда growth реестра: история точек
-// { d, n, v } из синхронизаций воркера social, приросты за 7/30/90 дней, подписчики Instagram по дням из инсайтов аккаунта.
+// Analytics → Growth: followers and total views by network over time — the main numbers (followers and growth rate first, the rest
+// is detail). Data — the registry command growth: the history of points { d, n, v } from the social worker's syncs, growth over
+// 7/30/90 days, Instagram followers by day from the account insights.
 import { esc, fmtN, when, whenDay, page } from "./html.mjs";
 import { delta, kpi, line, bars, dm, periods, periodList } from "./ui.mjs";
 import { pageHead, jsonLink } from "./components.mjs";
@@ -25,7 +25,7 @@ export function growthPage({ g, days, msg, error = "", wrap = page }) {
     });
   const T = g.totals || {};
   const nets = (g.networks || []).filter((n) => n.followers != null || n.history?.length);
-  const viewsTotal = T.views ?? null; // единый источник истины сборки (то же число, что на сайте)
+  const viewsTotal = T.views ?? null; // the build's single source of truth (the same number as on the site)
   const viewsGrowth = (d) => {
     const parts = nets.map((n) => n.growth?.[d]?.views).filter((x) => x != null);
     return parts.length ? parts.reduce((s, x) => s + x, 0) : null;
@@ -62,8 +62,7 @@ ${nets
   )
   .join("")}
 </div>`;
-  // колонка прироста есть, только когда хоть у одной сети истории хватает на её окно: на 19 днях истории «+30 д» и «+90 д» были
-  // сплошными прочерками (шаг 4 плана упрощения админки)
+  // a growth column exists only when at least one network has enough history for its window: otherwise «+30 д» and «+90 д» are solid dashes
   const has = (d, key) =>
     nets.some((n) => n.growth?.[d]?.[key] != null) || (key === "followers" ? gt(d) != null : viewsGrowth(d) != null);
   const fw = [7, 30, 90].filter((d) => has(d, "followers")),
@@ -95,7 +94,7 @@ ${nets.map((n) => `<tr><td><b>${esc(n.name)}</b></td><td class="num">${n.followe
   const a = g.instagram_account;
   const daily = (metric) =>
     (a?.daily?.[metric] || []).map((x) => ({ d: x.d, n: x.n ?? 0, has: x.n != null, tick: dm(x.d) }));
-  // reach и новые подписчики Meta отдаёт по дням, просмотры профиля и клики по ссылке в био — только итогом за 30 дней
+  // Meta gives reach and new followers by day, profile views and bio link clicks only as a 30-day total
   const ig = a
     ? `<h2>${t("growth.igHeading", { since: esc(whenDay(a.since)), until: esc(whenDay(a.until)) })}</h2>
 <div class="grid">

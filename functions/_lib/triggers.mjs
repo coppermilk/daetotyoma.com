@@ -1,5 +1,5 @@
-// «Триггеры» — блок страницы «Штат» (/admin/team/staff/#triggers) и команда реестра triggers: какие события будят роли (таблица из
-// shared/event-rules.mjs, не руками) и последние строки журнала event_log воркера go (GET /api/signals). Только чтение.
+// Triggers — a block of the staff page (/admin/team/staff/#triggers) and the registry command triggers: which events wake roles (a
+// table from shared/event-rules.mjs, not by hand) and the last lines of the go worker's event_log (GET /api/signals). Read only.
 import { EVENT_RULES } from "../../shared/event-rules.mjs";
 import { esc, when } from "./html.mjs";
 import { block } from "./components.mjs";
@@ -31,7 +31,7 @@ const condition = (r) =>
     ...(r.maxAgeMin ? [t("triggers.maxAge", { min: r.maxAgeMin })] : []),
   ].join("; ");
 
-/** Правила для страницы и MCP: поля реестра словами, без шаблонов сообщений. */
+/** Rules for the page and MCP: registry fields in words, without message templates. */
 export const rulesView = (rules = EVENT_RULES) =>
   rules.map((r) => ({
     id: r.id,
@@ -47,7 +47,7 @@ export const rulesView = (rules = EVENT_RULES) =>
     cap: { hour: r.capHour, day: r.capDay },
   }));
 
-/** Строка журнала для людей: время — миллисекунды → ISO, состояние — как есть и словами. */
+/** A log line for people: time — milliseconds → ISO, state — as is and in words. */
 export const logView = (rows = []) =>
   rows.map((x) => ({
     rule: x.rule,
@@ -75,7 +75,7 @@ const logTable = (log) =>
         .join("")}</table></div></div>`
     : `<p class="muted">${t("triggers.logEmpty")}</p>`;
 
-/** Блок «Триггеры» под графом штата. data — ответ команды triggers; error — почему её нет. */
+/** The «Triggers» block under the staff graph. data — the triggers command answer; error — why there is none. */
 export function triggersBlock({ data, error = "" }) {
   const body = data
     ? `${rulesTable(data.rules)}<h3>${t("triggers.last", { count: data.log.length })}</h3>${data.log_error ? `<p class="msg">${t("triggers.logFailed", { error: esc(data.log_error) })}</p>` : logTable(data.log)}`

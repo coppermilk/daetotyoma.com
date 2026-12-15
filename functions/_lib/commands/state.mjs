@@ -1,4 +1,4 @@
-// Команды реестра — состояние: ленты сетей, подключения, версии проектов, входящие. Реестр и правила — ../commands.mjs.
+// Registry commands — state: network feeds, connections, project versions, inbox. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { socialUrl, goUrl, workerProblem, workerTransport, GO_NAME } from "../html.mjs";
 import { summarize as summarizeVersions } from "../versions.mjs";
@@ -9,7 +9,7 @@ import { t, adminLocale } from "../../../shared/phrases/admin.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const commands = [
-  // ---------- главное: фиды, рост, аудитория, сайт ----------
+  // ---------- main: feeds, growth, audience, site ----------
   {
     name: "feeds",
     scope: "read",
@@ -33,16 +33,16 @@ export const commands = [
           origin: n.origin ?? null,
           feed_url: `${ctx.social}/${n.id}/feed.json`,
           built_file: `src/data/${n.id}.json`,
-          login_url: n.id === "telegram" ? null : loginUrl(n.id), // Telegram без входа
+          login_url: n.id === "telegram" ? null : loginUrl(n.id), // Telegram has no sign-in
           built_from: n.at ?? null,
           summary: n.summary ?? null,
           links: n.links ?? null,
           warning: st?.warning ?? null,
-          ms: st?.ms ?? null, // предупреждение последней синхронизации (например, insights Instagram) и её длительность
+          ms: st?.ms ?? null, // the warning of the last sync (e.g. Instagram insights) and its duration
           scopes: st?.scopes ?? null,
-          hint: hintOf(n.id, st), // права токена и подсказка словами, что делать (например, «(#10)» → войти заново)
+          hint: hintOf(n.id, st), // token rights and a hint in words what to do (e.g. «(#10)» → sign in again)
           monthly_views: n.monthly_views ?? null,
-          analytics: n.analytics ?? null, // Pinterest: показы профиля за 30 дней и итог аналитики пинов
+          analytics: n.analytics ?? null, // Pinterest: profile impressions over 30 days and the pin analytics total
           followers: n.followers ?? null,
           growth7: growthOf(n.history, 7),
           growth30: growthOf(n.history, 30),
@@ -53,14 +53,14 @@ export const commands = [
           history_since: n.history?.[0]?.d ?? null,
         };
       });
-      // Последний ночной прогон — самая свежая отметка синхронизации по крону среди сетей
+      // The last nightly run — the freshest cron sync mark among the networks
       const nightly =
         Object.values(statuses || {})
           .map((s) => (s && s.source === "daily" && s.at ? s.at : null))
           .filter(Boolean)
           .sort()
           .pop() ?? null;
-      // Статус сети хранит только последнюю синхронизацию: если после ночного прогона жали «Обновить», ночной отметки уже нет
+      // A network status keeps only the last sync: if «Refresh» was pressed after the nightly run, the nightly mark is gone
       const lastAny =
         Object.values(statuses || {})
           .filter((s) => s && s.at && s.source)
@@ -99,11 +99,11 @@ export const commands = [
           page: "/admin/analytics/site/",
         },
       ];
-      // Сводка журнала синхронизаций за 7 дней (команда feeds_log и «Настройки» → «Состояние», журнал — подробно): чтобы сбой был виден сразу
+      // Summary of the sync log over 7 days (command feeds_log and Settings → Status, the log in detail): so a failure is visible at once
       const events = log?.events ?? [];
       const errs = events.filter((e) => !e.ok);
-      // Ошибка «открыта», пока после неё у того же источника не было удачной синхронизации: тревога гаснет сама, когда причина ушла
-      // (события — новые сверху). open_errors — сколько источников сломано сейчас, last_error.resolved — устранена ли последняя.
+      // An error is «open» until the same source had a successful sync after it: the alert goes out by itself when the cause is gone
+      // (events — newest first). open_errors — how many sources are broken now, last_error.resolved — whether the last one is fixed.
       const fixed = (e) => events.some((x) => x.ok && x.platform === e.platform && x.at > e.at);
       const open = errs.filter((e) => !fixed(e));
       const log_summary = log
@@ -226,7 +226,7 @@ export const commands = [
         ...projects.filter((p) => p.live).map((p) => ctx.fetchJson(p.live).then((j) => [p.id, j])),
       ]);
       if (!r.ok) return workerFailed("go", r, r.data);
-      // report_key: задан ли в Pages секрет VERSIONS_KEY — без него отчёты NAS и Windows отвергаются (401), и страница должна сказать это прямо
+      // report_key: whether the VERSIONS_KEY secret is set in Pages — without it NAS and Windows reports are rejected (401), and the page must say so plainly
       return ok({
         ...summarizeVersions(
           projects,
@@ -348,7 +348,7 @@ export const commands = [
         kind = lower(input.kind);
       if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(project)) return problem("project_invalid_example", {}, { code: 400 });
       if (!/^[a-z0-9-]{1,32}$/.test(kind)) return problem("kind_invalid", {}, { code: 400 });
-      // отправитель — только по ключу входа (ctx.actor), не из тела: иначе токен роли записал бы письмо за IFTTT
+      // the sender only by the sign-in key (ctx.actor), not from the body: otherwise a role token could write a mail on behalf of IFTTT
       const sender = ctx.actor === "ifttt" ? "ifttt" : "machine";
       const r = await ctx.callGo(`/api/inbox/${project}/${kind}`, {
         method: "PUT",

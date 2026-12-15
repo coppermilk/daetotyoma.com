@@ -1,4 +1,4 @@
-// Команды реестра — страницы сайта и контент-план. Реестр и правила — ../commands.mjs.
+// Registry commands — site pages and the content plan. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { isFull } from "../../../shared/org.mjs";
 import { PAGES, HIDEABLE, HIDDEN_KEY, cleanHidden, pagePath } from "../../../shared/pages.mjs";

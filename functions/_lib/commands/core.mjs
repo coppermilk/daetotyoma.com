@@ -1,5 +1,5 @@
-// Общее для команд реестра: контекст вызова, обращения к воркерам, помощники доменов. Сами команды — в соседних файлах,
-// собирает их реестр ../commands.mjs.
+// Shared parts of the registry commands: call context, calls to the workers, domain helpers. The commands themselves are in the
+// neighbouring files; the registry ../commands.mjs assembles them.
 import * as z from "zod";
 import { cleanDecisions } from "../../../shared/sketch.mjs";
 import { FEED_NETWORKS } from "../../../shared/networks.mjs";
@@ -19,7 +19,7 @@ import { t, inPseudo } from "../../../shared/phrases/admin.mjs";
 import { markContent } from "../../../shared/pseudo.mjs";
 import { EVENT_RULES } from "../../../shared/event-rules.mjs";
 
-/** Собранный список команд: его наполняет реестр (../commands.mjs), когда загружены все домены. Команды читают его при вызове. */
+/** The assembled command list: the registry (../commands.mjs) fills it once all domains are loaded. Commands read it when called. */
 export const COMMANDS = [];
 
 export const PERIOD_DAYS = [7, 30, 90, 365, 3660];
@@ -30,12 +30,12 @@ export const clampDays = (d) => {
 };
 export const VISITOR_BATCH = 10;
 export const NAME_RE = /^[a-z0-9-]+(?:\/[a-z0-9]+)?$/;
-// короткий адрес ссылки, как он стоит в посте: [https://]слово.daetotyoma.com[/код-или-имя]
+// a link's short address as it appears in a post: [https://]word.daetotyoma.com[/code-or-name]
 export const SHORT_ADDRESS_RE = new RegExp(
   `^(?:https?://)?[a-z0-9-]+\\.${LINK_DOMAIN.replace(/\./g, "\\.")}(?:/[a-z0-9/-]*)?(?:\\?.*)?$`,
 );
 export const ok = (data) => ({ ok: true, data });
-/** Последний файл @draft_tg из входящих (вид tg-drafts): { messages, generated_at, received_at } или { error } с причиной. */
+/** The last @draft_tg file from the inbox (kind tg-drafts): { messages, generated_at, received_at } or { error } with the reason. */
 export async function lastDrafts(ctx) {
   const r = await ctx.callGo("/api/inbox/tg-drafts?limit=1");
   if (!(r.ok && r.data)) return { failed: workerFailed("go", r) };
@@ -48,7 +48,7 @@ export async function lastDrafts(ctx) {
   };
 }
 
-/** Сообщение с медиа в последнем файле @draft_tg: пост с draft_msg_id публикует то же вложение, чужого или пустого id быть не должно. */
+/** A message with media in the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign or empty id must not occur. */
 export async function findDraftMessage(ctx, msgId) {
   const last = await lastDrafts(ctx);
   if (last.failed) return last;
@@ -66,13 +66,13 @@ export const fromGo = (r) =>
       : workerFailed("go", r);
 export const fromSocial = (r) => (r.ok && r.data ? ok(r.data) : workerFailed("social", r));
 
-// Счёт комментариев под постами канала шлёт юзербот minion2 во входящие (вид tg-comments): на t.me/s/ его нет.
+// The comment count under channel posts is sent by the minion2 userbot to the inbox (kind tg-comments): t.me/s/ does not have it.
 export const TG_COMMENTS = "tg-comments";
-/** Последний tg-comments → { counts: { id: число } | null, source: { discussion, changed_at, received_at, posts, note } }; note — почему
- *  у постов null (счёт не приходил, у канала нет чата обсуждения, входящие недоступны), иначе null.
- *  changed_at — когда счёт последний раз ИЗМЕНИЛСЯ, а не когда его читали: nas-update шлёт файл, только когда изменились числа
- *  (generated_at в его отпечаток не входит), поэтому тихий канал и упавший юзербот выглядят здесь одинаково — жив ли счётчик,
- *  видно по heartbeat minion2-nas в versions. */
+/** The last tg-comments → { counts: { id: number } | null, source: { discussion, changed_at, received_at, posts, note } }; note — why
+ *  posts have null (no count came, the channel has no discussion chat, the inbox is unavailable), else null.
+ *  changed_at is when the count last CHANGED, not when it was read: nas-update sends the file only when the numbers change
+ *  (generated_at is not part of its fingerprint), so a quiet channel and a dead userbot look the same here — whether the counter is
+ *  alive is seen from the minion2-nas heartbeat in versions. */
 export function commentCounts(inbox) {
   const none = (note, extra = {}) => ({
     counts: null,
@@ -88,7 +88,7 @@ export function commentCounts(inbox) {
   return { counts: posts, source: { ...meta, posts: Object.keys(posts).length, note: null } };
 }
 
-/** Контекст исполнения команды: запросы к воркерам под паролем админки, JSON сборки сайта, окружение. */
+/** Command execution context: requests to the workers under the admin password, site build JSON, environment. */
 export function context(env, request, extra = {}) {
   const go = goUrl(env),
     social = socialUrl(env),
@@ -100,17 +100,17 @@ export function context(env, request, extra = {}) {
     go,
     social,
     surface,
-    // кэш страниц (cache.mjs): копии старше своей последней записи свежими не считаются; timings — замеры для Server-Timing
+    // page cache (cache.mjs): copies older than one's last write are not fresh; timings — measurements for Server-Timing
     freshAfter: writtenAt(request),
     timings: [],
-    /** run() сообщает сюда каждый вызов: роутер сбрасывает набранное в счётчик поверхностей (admin-usage.mjs); MCP считает воркер go */
+    /** run() reports every call here: the router flushes what was collected into the surface counter (admin-usage.mjs); the go worker counts MCP */
     note: (name, ok) => noteCommand(request, name, surface, ok),
-    // Кто вызывает (admin — пароль админки, public — открытая доска, key — ключ доски команды, mcp — токен MCP) и клиент за
-    // ним: IP и User-Agent человека уходят воркеру заголовками, чтобы код голосующего на доске считался по ним, а не по Pages
+    // Who calls (admin — admin password, public — the open board, key — the team board key, mcp — an MCP token) and the client behind
+    // it: the human's IP and User-Agent go to the worker as headers, so the voter code on the board is counted by them, not by Pages
     actor: extra.actor || "admin",
     agent: extra.agent || null,
-    // role — роль из команды (workers/go/src/team.mjs): пароль админки — владелец (OWNER), токен MCP — роль по токену
-    // (functions/_lib/mcp-tokens.mjs → resolveRole). Подпись на доске и права — только по роли; author / by из запроса не действуют.
+    // role — the role from the team (workers/go/src/team.mjs): admin password — the owner (OWNER), MCP token — the role by token
+    // (functions/_lib/mcp-tokens.mjs → resolveRole). Board signature and rights only by role; author / by from the request do not count.
     role: extra.role || ((extra.actor || "admin") === "admin" ? OWNER : null),
     agentVerified: !!(extra.agentVerified && extra.agent),
     canReview: !!extra.canReview,
@@ -121,7 +121,7 @@ export function context(env, request, extra = {}) {
     },
     callGo: (path, init) => call(env, `${go}${path}`, init),
     callSocial: (path, init) => call(env, `${social}${path}`, init),
-    /** JSON, собранный при сборке сайта (/admin/data.json, videos.json, posts.json, links.json, audience.json) */
+    /** JSON collected at site build (/admin/data.json, videos.json, posts.json, links.json, audience.json) */
     assets: async (path) => {
       try {
         const r = await env.ASSETS.fetch(new URL(path, origin));
@@ -130,7 +130,7 @@ export function context(env, request, extra = {}) {
         return null;
       }
     },
-    /** открытый JSON без пароля (например /status воркера фидов) */
+    /** open JSON without a password (e.g. /status of the feeds worker) */
     // coded words in it (a warning of a status, the note of a journal: { error, params }) get their phrase, as in call(),
     // and on a pseudo-locale page what it sent is content
     fetchJson: async (url) =>
@@ -141,7 +141,7 @@ export function context(env, request, extra = {}) {
 }
 
 export const text = (s) => String(s ?? "").trim();
-/** «ГГГГ-ММ-ДДTЧЧ:ММ» из поля datetime-local — время по Вене → ISO с зоной; остальное (ISO с зоной, пусто) — как есть. */
+/** «YYYY-MM-DDTHH:MM» from a datetime-local field — Vienna time → ISO with a zone; the rest (ISO with a zone, empty) as is. */
 export function viennaIso(v) {
   const m = String(v ?? "")
     .trim()
@@ -161,12 +161,12 @@ export function viennaIso(v) {
       .formatToParts(asUtc)
       .map((p) => [p.type, p.value]),
   );
-  const offset = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - asUtc; // смещение Вены в этот момент
+  const offset = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - asUtc; // Vienna offset at this moment
   return new Date(asUtc - offset).toISOString();
 }
-// Письма на почту сайта — главная цель воронки: их считает апплет IFTTT (вид mail-in во входящих воркера go, №184)
+// Mail to the site address is the main goal of the funnel: counted by an IFTTT applet (kind mail-in in the go worker inbox)
 export const MAIL_KIND = "mail-in";
-/** Письма за days дней из истории вида mail-in (новые сверху): сколько и с каких доменов; counted_since — самое старое в истории. */
+/** Mail over days from the mail-in history (newest first): how many and from which domains; counted_since — the oldest in the history. */
 export function mailCount(history, days, now = Date.now()) {
   const from = new Date(now - days * 86_400_000).toISOString();
   const rows = history.filter((m) => m.received_at >= from);
@@ -175,7 +175,7 @@ export function mailCount(history, days, now = Date.now()) {
   return { source: "IFTTT", letters: rows.length, by_domain, counted_since: history.at(-1)?.received_at ?? null };
 }
 export const lower = (s) => text(s).toLowerCase();
-// ---------- доска агентов: команды ходят в /api/board* воркера go (workers/go/src/board.mjs) ----------
+// ---------- agent board: commands call /api/board* of the go worker (workers/go/src/board.mjs) ----------
 export const BOARD_KINDS = ["note", "task", "idea", "report", "question"];
 export const BOARD_STATUSES = ["open", "doing", "done", "approved", "rejected"];
 export const clientHeaders = (ctx) => ({
@@ -185,26 +185,26 @@ export const clientHeaders = (ctx) => ({
     .slice(0, 300),
   "X-Client-Country": ctx.client?.country || "",
 });
-/** Роль вызывающего для воркера: actor_id (роль из команды); без роли — пусто, воркер ответит 403: на доске пишут только роли.
- *  Воркер по роли ставит подпись и проверяет цепочку. */
+/** The caller's role for the worker: actor_id (role from the team); without a role — empty, the worker answers 403: only roles write
+ *  on the board. The worker sets the signature and checks the chain by role. */
 export const actorBody = (ctx) => ({ actor_id: ctx.role?.id || "" });
-/** Голосующий для доски — agent:<id роли>; без роли голосовать нельзя. */
+/** Board voter — agent:<role id>; without a role voting is impossible. */
 export const agentVoter = (ctx) =>
   ctx.role?.id || ctx.role?.name ? `agent:${[...String(ctx.role.id || ctx.role.name)].slice(0, 60).join("")}` : null;
-/** Ожидание ответа на вопрос на лету (команда ask): по умолчанию и не дольше (воркер go отдаёт свой предел — wait_max_s, он главнее),
- *  как часто спрашивать воркер и слать прогресс клиенту. Правила вопроса (кого, сколько в час) — в workers/go/src/ask.mjs. */
+/** Waiting for an answer to an ask (command ask): default and maximum (the go worker returns its own limit — wait_max_s, it wins),
+ *  how often to poll the worker and send progress to the client. Ask rules (whom, how many per hour) — workers/go/src/ask.mjs. */
 export const ASK_WAIT = { defaultS: 300, maxS: 540, pollMs: 10_000, progressMs: 20_000 };
 // NO_ROLE, REVIEW_ONLY, ARCHIVE_ONLY: the phrases in the default language, read when the module loads — for comparison only
 // (tests/errors.test.mjs); a command refuses with problem(code), which speaks the language of the request.
 export const NO_ROLE = ERRORS.no_role();
-/** Принимать и отклонять задачи — тимлид, ceo и владелец (чья задача — решает воркер: задачи тимлида принимает ceo или поставивший их руководитель).
- *  Убирать в архив — руководство (shared/org.mjs → mayArchive: Тёма, ceo, руководители отделов). */
+/** Accepting and rejecting tasks — lead, ceo and owner (whose task it is the worker decides: a lead's tasks are accepted by ceo or the
+ *  boss who posted them). Archiving — management (shared/org.mjs → mayArchive: Tyoma, ceo, department leads). */
 export const REVIEW = ["approved", "rejected"];
 export const mayReview = (ctx) => ["owner", "lead", "ceo"].includes(ctx.role?.kind);
 export const REVIEW_ONLY = ERRORS.review_only();
 export const mayArchive = (ctx) => kindMayArchive(ctx.role?.kind);
 export const ARCHIVE_ONLY = ERRORS.archive_only();
-/** Номер задачи №N (#384) или id заметки из входа команды: no главнее id; путь к заметке у воркера — /api/board/task/<№> или /api/board/<id>. */
+/** Task number №N or a note id from the command input: no wins over id; the worker's note path is /api/board/task/<№> or /api/board/<id>. */
 export function noteRef(input = {}) {
   const no = Number(input.no),
     id = Number(input.id);
@@ -212,9 +212,9 @@ export function noteRef(input = {}) {
   if (Number.isInteger(id) && id > 0) return { path: String(id), label: `#${id}` };
   return null;
 }
-/** Статусы задачи словами — для итогов команд (сообщение после действия читает человек). */
-export const STATUS_WORDS = STATUS_NAMES; // один словарь со страницами (board.mjs)
-/** Как показать заметку в итогах команд: задача — №N, остальное — #id. */
+/** Task statuses in words — for command summaries (a human reads the message after the action). */
+export const STATUS_WORDS = STATUS_NAMES; // one dictionary with the pages (board.mjs)
+/** How to show a note in command summaries: a task — №N, the rest — #id. */
 export const noteLabel = (n) => (n?.task_no ? `№${n.task_no}` : `#${n?.id}`);
 export async function boardAction(ctx, input, action, body) {
   const ref = noteRef(input);
@@ -233,7 +233,7 @@ export async function boardAction(ctx, input, action, body) {
       : workerError("go", r);
 }
 export const NO_PROP = z.int().describe(t("fields.no")).optional();
-// Тип и связи задачи (№338): правила и проверка — в воркере go (board.mjs → linkFields, linksProblem), здесь только схема входа
+// Task type and links: rules and the check are in the go worker (board.mjs → linkFields, linksProblem), here only the input schema
 export const LINK_PROPS = {
   type: z
     .enum([...TASK_TYPES, ""])
@@ -243,7 +243,7 @@ export const LINK_PROPS = {
   related: z.string().describe(t("fields.related")).optional(),
 };
 export const roleOk = (ctx) => (ctx.role ? null : problem("no_role"));
-// Код короткой ссылки ролика — та же формула, что hashName в src/lib/golinks.ts и videoSlug в воркере go: 7 знаков SHA-256 от «сеть:id»
+// A video's short link code — the same formula as hashName in src/lib/golinks.ts and videoSlug in the go worker: 7 chars of SHA-256 of «network:id»
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 export async function linkCode(source) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)));
@@ -253,9 +253,9 @@ export const sourceOf = (platform, b) =>
   platform === "instagram"
     ? `instagram:${String(b?.url || "").match(/\/(?:reels?|p|tv)\/([\w-]+)/)?.[1] ?? b?.id}`
     : `${platform}:${b?.id}`;
-/** Ключ KV с ручными решениями по склейке (страница скетча; открытый фид — functions/merge-overrides.json.js). */
+/** KV key with manual merge overrides (sketch page; open feed — functions/merge-overrides.json.js). */
 export const MERGE_KEY = "video:merge";
-/** Решения по склейке, принятые на сайте: { merge: [{ names, at }], split: [...] }; хранилища нет или оно молчит — пусто. */
+/** Merge overrides made on the site: { merge: [{ names, at }], split: [...] }; no store or it is silent — empty. */
 export async function readMerge(env) {
   try {
     return cleanDecisions((await env?.ADMIN_KV?.get(MERGE_KEY, "json")) || {});
@@ -263,7 +263,7 @@ export async function readMerge(env) {
     return { merge: [], split: [] };
   }
 }
-/** Текст ролика для строки скетча (video): запись /admin/subtitles.json — основная дорожка (реплики, сплошной текст, адреса файлов) и other — остальные дорожки; null — текста нет. */
+/** A video's text for a sketch row (video): the /admin/subtitles.json record — main track (cues, plain text, file addresses) and other — the remaining tracks; null — no text. */
 export async function transcriptOf(ctx, row) {
   const id = row?.subtitles?.id;
   if (!id) return null;
@@ -296,7 +296,7 @@ export async function transcriptOf(ctx, row) {
   };
 }
 
-/** Рост за N дней по истории точек { d, n, v }: разница между последней точкой и точкой не моложе N дней назад; null — истории мало. */
+/** Growth over N days by the history of points { d, n, v }: the difference between the last point and a point at least N days old; null — too little history. */
 export function growthOf(history, days = 7, field = "n") {
   const pts = (history || []).filter((h) => h && h[field] != null);
   if (pts.length < 2) return null;
@@ -305,12 +305,13 @@ export function growthOf(history, days = 7, field = "n") {
   const base = [...pts].reverse().find((h) => h.d <= cutoff);
   return base ? last[field] - base[field] : null;
 }
-export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // сети с лентой — справочник shared/networks.mjs
+export const NET_NAMES = Object.fromEntries(FEED_NETWORKS.map((n) => [n.id, n.name])); // networks with a feed — the shared/networks.mjs reference
 export const GROWTH_DAYS = [7, 30, 90];
 
-// Последний коммит ветки деплоя на GitHub: сначала через воркер go (его секрет GITHUB_TOKEN, право Contents: Read), затем напрямую — публичные
-// репозитории без токена, приватные (сайт) с необязательным секретом GITHUB_TOKEN проекта Pages (без обоих у приватного репозитория сравнения с main нет). Ответ
-// кэшируется на 10 минут через Cache API, чтобы не упираться в лимит GitHub; «Версии» сравнивают с ним живую или отчётную версию
+// The last commit of the deploy branch on GitHub: first through the go worker (its secret GITHUB_TOKEN, Contents: Read), then directly —
+// public repositories without a token, private ones (the site) with the optional GITHUB_TOKEN secret of the Pages project (without
+// either, a private repository has no comparison with main). The answer is cached for 10 minutes through the Cache API so as not to
+// hit the GitHub limit; «Versions» compares the live or reported version with it
 export async function upstreamCommit(repo, branch = "main", token = "", callGo = null) {
   try {
     const url = `https://api.github.com/repos/${repo}/commits/${branch}`;
@@ -318,7 +319,7 @@ export async function upstreamCommit(repo, branch = "main", token = "", callGo =
     const key = new Request(`https://cache.daetotyoma.com/upstream/${repo}/${branch}`);
     const hit = cache ? await cache.match(key) : null;
     if (hit) return await hit.json();
-    // Сначала воркер go: у него есть токен GitHub (секрет GITHUB_TOKEN воркера), у Pages своего может не быть. Не вышло — напрямую, как раньше.
+    // First the go worker: it has a GitHub token (the worker's GITHUB_TOKEN secret), Pages may not have its own. If that fails — directly.
     const viaGo = callGo
       ? await callGo(`/api/upstream?repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`).catch(
           () => null,
@@ -362,14 +363,14 @@ export async function upstreamCommit(repo, branch = "main", token = "", callGo =
   }
 }
 
-// Подсказка к состоянию сети словами: по ответу сервиса в статусе понять, что делать (пока одна — пропажа права Instagram на insights)
+// A hint to a network's state in words: from the service's answer in the status, tell what to do (so far one — Instagram lost the insights right)
 export function hintOf(id, st) {
   const txt = `${st?.warning || ""} ${st?.error || ""}`;
   if (id === "instagram" && txt.includes("(#10)")) return t("registry.hint.instagramInsights");
   return null;
 }
 
-/** catchup целиком (обёртка Pages над воркером go): им же пользуется start. */
+/** The whole catchup (a Pages wrapper over the go worker): start uses it too. */
 export async function catchupRun(ctx, input = {}) {
   const no = roleOk(ctx);
   if (no) return no;
@@ -383,19 +384,19 @@ export async function catchupRun(ctx, input = {}) {
     return problem("route_unknown", { path: "/api/board/catchup" });
   const res = fromGo(r);
   if (!res.ok) return res;
-  // версия шаблона и хеш регламента считаются здесь, в Pages: текст team://rules — тот же /admin/docs.json, что отдаёт resources/read
+  // the template version and the rules hash are computed here, in Pages: the team://rules text is the same /admin/docs.json resources/read returns
   const rules = RESOURCES.find((x) => x.uri === "team://rules");
   const docs = ctx.assets ? await ctx.assets("/admin/docs.json") : null;
   const body = docs?.docs?.[rules.key]?.text;
   const hash = body ? await rulesHash(body) : null;
   const sent = text(input.rules_hash);
-  // справочник docs://map (№629): хеш по тексту документа тем же способом, текст в ответ не вклеивается; роль читает его, когда map_changed
+  // the docs://map reference: hash of the document text the same way, the text is not put into the answer; the role reads it when map_changed
   const mapRes = RESOURCES.find((x) => x.uri === "docs://map");
   const mapBody = docs?.docs?.[mapRes.key]?.text;
   const mhash = mapBody ? await rulesHash(mapBody) : null;
   const mapSent = text(input.map_hash);
-  // skills — скиллы, назначенные роли в её карточке: их читать до первого решения (resources/read skill://<имя>/SKILL.md);
-  // transport — чем роль пришла (по User-Agent): curl у роли значит, что в окружении нет строки ROUTINE_SETUP_LINE
+  // skills — the skills assigned to the role in its card: read them before the first decision (resources/read skill://<name>/SKILL.md);
+  // transport — how the role came (by User-Agent): curl means the environment lacks the ROUTINE_SETUP_LINE line
   return ok({
     ...res.data,
     ...(own && ctx.role.kind !== "owner" ? { skills: roleSkillsOf(ctx.role) } : {}),
@@ -408,13 +409,13 @@ export async function catchupRun(ctx, input = {}) {
   });
 }
 
-/** Пределы ответа start (№376): сколько тредов событий раскрыть, ответов в треде и знаков текста. */
+/** Limits of the start answer: how many event threads to expand, replies per thread and text characters. */
 export const START_LIMITS = { threads: 3, replies: 3, text: 700, parent: 300, reply: 400 };
 const clip = (s, n) => {
   const a = [...String(s ?? "")];
   return a.length > n ? `${a.slice(0, n - 1).join("")}…` : a.join("");
 };
-/** Задача очереди одной строкой: «№376 doing до 2026-12-03» (+ просрочка, начало, возвраты). */
+/** A queue task in one line: «№376 doing до 2026-12-03» (+ overdue, start, returns). */
 export const queueLine = (q) =>
   [
     `№${q.no}`,
@@ -426,7 +427,7 @@ export const queueLine = (q) =>
   ]
     .filter(Boolean)
     .join(" ");
-/** Заметка треда без служебных полей: только то, по чему роль работает. */
+/** A thread note without service fields: only what the role works by. */
 const minute = (iso) => String(iso ?? "").slice(0, 16);
 const lean = (n, max, me) => {
   /** @type {Record<string, any>} */
@@ -455,11 +456,11 @@ const lean = (n, max, me) => {
   o.text = clip(n.text, max);
   return o;
 };
-/** Хеш брифа и скиллов роли: тот же короткий SHA-256, что у регламента. Меняется бриф или список скиллов — меняется хеш. */
+/** Hash of the role's brief and skills: the same short SHA-256 as for the rules. The brief or the skill list changes — the hash changes. */
 export const briefHash = (brief, skills) =>
   rulesHash(JSON.stringify([brief?.text ?? null, [...(skills || [])].sort()]));
 
-/** Тред одного события: заметка (обычно задача), её родитель и последние ответы — один вызов воркера на тред и один на родителя. */
+/** The thread of one event: the note (usually a task), its parent and the last replies — one worker call per thread and one for the parent. */
 async function eventThread(ctx, id) {
   const me = ctx.role.id;
   const r = await ctx.callGo(`/api/board/${id}?board=admin`);
@@ -477,12 +478,13 @@ async function eventThread(ctx, id) {
   return out;
 }
 
-/** start: catchup + треды событий будильника + компактная очередь; бриф и скиллы — только при смене хеша (№376). */
-/** Роли, которых будит новый черновик Тёмы (правило tg-draft-new): им start показывает строку про черновики. */
+/** start: catchup + wake event threads + a compact queue; brief and skills only when the hash changes. */
+/** Roles woken by a new draft of Tyoma (rule tg-draft-new): start shows them a line about drafts. */
 const DRAFT_WATCHERS = EVENT_RULES.find((r) => r.id === "tg-draft-new")?.wake ?? [];
 
-/** Черновики Тёмы для start (№645): «черновиков Тёмы: N, новых: M» — N сообщений в последнем файле @draft_tg, M из них ещё не стали постом
- *  (их msg_id нет в draft.msg_id у постов post_drafts: ждущих и решённых). Файла с NAS нет или воркер не ответил — «нет данных: …», без чисел. */
+/** Tyoma's drafts for start: «черновиков Тёмы: N, новых: M» — N messages in the last @draft_tg file, M of them not yet a post
+ *  (their msg_id is not in draft.msg_id of post_drafts posts: pending and decided). No file from the NAS or the worker did not answer —
+ *  «нет данных: …», without numbers. */
 export async function draftsDigest(ctx) {
   const last = await lastDrafts(ctx);
   if (last.failed)
@@ -518,7 +520,7 @@ export async function startRun(ctx, input = {}) {
   const skills = d.skills || [];
   const bhash = await briefHash(d.brief, skills);
   const briefSame = text(input.brief_hash) === bhash;
-  // треды событий: уникальные id заметок, от новых к старым (будильник назвал последним — самое свежее), не больше START_LIMITS.threads
+  // event threads: unique note ids, newest first (the wake named the freshest last), at most START_LIMITS.threads
   const ids = [];
   for (const e of [...(d.events?.items || [])].reverse()) if (e.id && !ids.includes(e.id)) ids.push(e.id);
   const threads = await Promise.all(ids.slice(0, START_LIMITS.threads).map((id) => eventThread(ctx, id)));

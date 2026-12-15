@@ -1,12 +1,12 @@
-// Реестр команд админки — единственное место, где описано, что умеет система (архитектурное решение Тёмы: админка и MCP для
-// ИИ-маркетологов стучатся в один реестр, никаких двух параллельных реализаций). Команда = имя, заголовок, описание, схема входа
-// (zod; JSON Schema выводится из неё), право (read | write | admin) и исполнитель run(ctx, input) → { ok, data, error }. HTML-страница админки и
-// MCP-инструмент — два представления одной команды: роутер functions/admin/[[path]].js превращает маршрут в команду и отдаёт
-// результат отрисовщику, выгрузки /admin/*.json и /admin/api/<команда> — та же команда как JSON, MCP (functions/mcp.js) —
-// тот же список как tools/list и tools/call. Новая возможность = новая команда в файле её домена.
+// The admin command registry — the only place that describes what the system can do: the admin and MCP for AI marketers call one
+// registry, no two parallel implementations. A command = name, title, description, input schema (zod; JSON Schema is derived from it),
+// right (read | write | admin) and the executor run(ctx, input) → { ok, data, error }. The admin HTML page and the MCP tool are two
+// views of one command: the router functions/admin/[[path]].js turns a route into a command and passes the result to a renderer,
+// the /admin/*.json exports and /admin/api/<command> are the same command as JSON, MCP (functions/mcp.js) is the same list as
+// tools/list and tools/call. A new capability = a new command in its domain file.
 //
-// Файл — только сборка списка: команды лежат по доменам в commands/<домен>.mjs (порядок доменов ниже — порядок инструментов MCP
-// и таблицы /developers/), общее для них — commands/core.mjs, ресурсы, промпты и скиллы — commands/resources.mjs.
+// This file only assembles the list: commands live by domain in commands/<domain>.mjs (the domain order below is the order of MCP
+// tools and of the /developers/ table), their shared parts — commands/core.mjs, resources, prompts and skills — commands/resources.mjs.
 import { cachedRun } from "./cache.mjs";
 import { COMMANDS } from "./commands/core.mjs";
 import { jsonSchema, SIGNS } from "./commands/schema.mjs";
@@ -121,9 +121,9 @@ for (const c of COMMANDS) {
 }
 
 /**
- * Долгие команды (поле task: refresh, traffic_sync, sync_links): call(input) — какой вызов воркера сделать, finish(r, input) — как оформить
- * его ответ. Обычный вызов — сразу; у клиента MCP, объявившего задачи, тот же вызов выполняет Workflow воркера go (workers/go/src/tasks.mjs),
- * а finish применяется к итогу задачи (functions/_lib/mcp-server.mjs). Одна реализация на оба пути.
+ * Long commands (task field: refresh, traffic_sync, sync_links): call(input) — which worker call to make, finish(r, input) — how to
+ * shape its answer. A plain call runs at once; for an MCP client that declared tasks the go worker's Workflow runs the same call
+ * (workers/go/src/tasks.mjs), and finish is applied to the task result (functions/_lib/mcp-server.mjs). One implementation for both paths.
  */
 export const callWorker = (ctx, spec) =>
   (spec.worker === "social" ? ctx.callSocial : ctx.callGo)(spec.path, {
@@ -137,9 +137,9 @@ for (const c of COMMANDS)
 
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 
-/** Выполнить команду: всегда { ok, data, error, summary }, исключения — тоже в error; у отказа есть code и params
- *  (commands/errors.mjs): code — что случилось, error — та же причина фразой. */
-/** Команда чтения через короткий кэш страниц (cache.mjs): только для отрисовки страниц админки; MCP и /admin/api/ зовут run(). */
+/** Run a command: always { ok, data, error, summary }, exceptions go to error too; a refusal has code and params
+ *  (commands/errors.mjs): code — what happened, error — the same reason as a phrase. */
+/** A read command through the short page cache (cache.mjs): only for rendering admin pages; MCP and /admin/api/ call run(). */
 export const cached = (name, ctx, input = {}, opts = {}) => cachedRun(run, name, ctx, input, opts);
 export async function run(name, ctx, input = {}) {
   const c = command(name);

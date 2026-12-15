@@ -1,5 +1,5 @@
-// /links/ на основном домене → link.daetotyoma.com (решение Тёмы: одна версия страницы «Ссылки», на сайте только переход туда).
-// На самом поддомене link. корень отдаёт эту страницу (functions/index.js), а этот путь — ту же сборку как есть.
+// /links/ on the main domain → link.daetotyoma.com (one version of the «Links» page; the site only links there).
+// On the link. subdomain itself the root serves this page (functions/index.js), and this path serves the same build as is.
 import { LINKS_URL } from "../../shared/site.mjs";
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);

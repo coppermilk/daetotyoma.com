@@ -1,14 +1,15 @@
-// «Контент» → «Очередь» (/admin/content/queue/) — всё, что уходит в сети, в одной модели «скетч × сеть × время × статус» (план
-// рефакторинга, этап 4). Раньше «автопост» был четырьмя несвязанными системами без общего места: очередь роликов на восемь сетей,
-// Telegram-постер с черновиками и согласованием, автокомментарий под новым роликом и правки канала. Здесь они — один список с одним
-// набором статусов: черновик · ждёт согласования · в очереди · опубликовано · ошибка. Данные — существующие команды autopost_queue,
-// post_drafts, autocomment, tgedit и connections; записи — autopost_add, autopost_cancel, autopost_check, autopost_settings,
-// post_approve (формы — таблица FORMS роутера). Ролики с Диска встают в очередь и сами: блок «Подхват с Диска» (driveHtml) — папка,
-// слоты и сети; правило слотов — shared/slots.mjs, расписание отдаёт воркер social (поле schedule очереди).
-// Публикация в сети (№427): включается галочкой в тех же настройках; у ролика — ссылки на вышедшие посты и причина по каждой
-// сети, где не вышло; в какие сети сервис умеет и есть ли у входа право публикации — столбец «Публикация» в «Подключениях».
-// Выбор файла — Google Picker с правом drive.file: его ведёт внешний скрипт public/admin/autopost.js (CSP: скрипты только файлами;
-// Google — только на этой странице). Время — всегда по Вене, «ДД.ММ.ГГГГ, ЧЧ:ММ» (when из html.mjs); подпись — общая и своя для сети с её пределом.
+// Content → Queue (/admin/content/queue/) — everything that goes to the networks in one model «sketch × network × time × status».
+// It joins four former systems: the video queue for eight networks, the Telegram poster with drafts and approval, the auto-comment
+// under a new video, and channel edits. Here they are one list with one set of statuses: draft · awaiting approval · queued ·
+// published · error. Data — the existing commands autopost_queue, post_drafts, autocomment, tgedit and connections; writes —
+// autopost_add, autopost_cancel, autopost_check, autopost_settings, post_approve (forms — the router's FORMS table). Videos from Drive
+// enter the queue by themselves: the «Drive pickup» block (driveHtml) — folder, slots and networks; the slot rule is
+// shared/slots.mjs, the social worker returns the schedule (the queue's schedule field).
+// Publishing to networks is turned on by a checkbox in the same settings; a video shows links to published posts and the reason per
+// network where it failed; which networks the service supports and whether the sign-in has the publish right is the «Publishing»
+// column in «Connections». File choice is Google Picker with the drive.file right, run by the external script public/admin/autopost.js
+// (CSP: scripts as files only; Google only on this page). Time is always Vienna, «ДД.ММ.ГГГГ, ЧЧ:ММ» (when from html.mjs); the caption
+// is shared and per network with its limit.
 import { esc, plain, fmtN, when, whenDay, shell, ARROW, TZ } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { pageHead, jsonLink, alertBox, empty, st, tabs, staleNote } from "./components.mjs";
@@ -19,8 +20,8 @@ import { loginUrl } from "../../shared/connections.mjs";
 import { isHidden } from "./acks.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
-// Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
-// Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
+// Only this page allows Google scripts and windows (Picker and Google Identity Services sign-in); the rest of the admin does not.
+// Referrer carries the site address: the Picker key is restricted by HTTP referrer, without it Google answers «key not accepted».
 export const PUBLISH_CSP =
   "default-src 'none'; script-src 'self' https://apis.google.com https://accounts.google.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src https: data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const HEADERS = {
@@ -33,7 +34,7 @@ const HEADERS = {
   "Content-Security-Policy": PUBLISH_CSP,
 };
 
-/** Статусы публикации — одни для всех каналов: [подпись, тон чипа]. closed — снято или отклонено: в списке только в «истории». */
+/** Publication statuses — one set for all channels: [label, chip tone]. closed — withdrawn or rejected: in the list only in history. */
 // the label is a phrase read when it is asked for (the language of the request), the tone is data
 export const STATUSES = {
   get approval() {
@@ -55,7 +56,7 @@ export const STATUSES = {
     return [t("publish.statusClosed"), "off"];
   },
 };
-/** Порядок показа: сначала то, что требует действия. */
+/** Display order: what needs action first. */
 export const STATUS_ORDER = ["approval", "error", "queued", "draft", "published"];
 export const CHANNELS = {
   get video() {
@@ -80,19 +81,19 @@ export const PICKER_PARTS = {
     return t("publish.oauthClient");
   },
 };
-/** Слоты публикаций, пока воркер не отдал свои: понедельник и четверг 17:00–19:00 по Вене (shared/slots.mjs). */
+/** Publishing slots until the worker returns its own: Monday and Thursday 17:00–19:00 Vienna time (shared/slots.mjs). */
 export const SLOTS = DEFAULT_SCHEDULE;
-/** Расписание слотов из ответа очереди (его меняют в «Подхвате с Диска»); очередь не ответила — расписание по умолчанию. */
+/** The slot schedule from the queue answer (changed in «Drive pickup»); the queue did not answer — the default schedule. */
 export const slotsOf = (q) => (q?.schedule?.days?.length ? q.schedule : SLOTS);
 const RECENT_MS = 14 * 86_400_000;
-/** Сколько опубликованного видно сразу в общем списке. */
+/** How many published items are visible at once in the common list. */
 export const PUBLISHED_SHOWN = 5;
 
-// ---------- время по Вене ----------
+// ---------- Vienna time ----------
 const parts = (ms) => zonedParts(ms, TZ);
-/** Момент (мс) для времени на часах Вены (перевод — shared/slots.mjs). */
+/** The moment (ms) for a Vienna wall-clock time (conversion — shared/slots.mjs). */
 export const viennaMs = (y, mo, d, h = 0, mi = 0) => zonedMs(TZ, y, mo, d, h, mi);
-/** «03.12.2026 17:00» (по Вене) → ISO; не разобралось или даты нет в календаре — null. */
+/** «03.12.2026 17:00» (Vienna) → ISO; not parsed or the date is not in the calendar — null. */
 export function parseVienna(text) {
   const m = String(text ?? "")
     .trim()
@@ -105,7 +106,7 @@ export function parseVienna(text) {
   return p.d === d && p.mo === mo && p.y === y ? new Date(ms).toISOString() : null;
 }
 const pad = (n) => String(n).padStart(2, "0");
-/** День по Вене: { y, mo, d, wd (0 — вс), day: «ГГГГ-ММ-ДД» }. */
+/** A Vienna day: { y, mo, d, wd (0 — Sun), day: «YYYY-MM-DD» }. */
 export const viennaDay = (ms) => {
   const p = parts(ms);
   return { ...p, day: `${p.y}-${pad(p.mo)}-${pad(p.d)}` };
@@ -119,9 +120,9 @@ const dayMs = (day, h = 0, mi = 0) => {
   const [y, mo, d] = day.split("-").map(Number);
   return viennaMs(y, mo, d, h, mi);
 };
-/** Начало ближайшего слота публикации (ISO): идущий слот — первый, как при подхвате с Диска (shared/slots.mjs). */
+/** Start of the nearest publishing slot (ISO): a running slot comes first, as in the Drive pickup (shared/slots.mjs). */
 export const nextSlot = (now = Date.now(), slots = SLOTS) => nextSlotStart(slots, now, TZ);
-/** «Сегодня в 17:00»; если уже прошло — завтра в 17:00: { iso, label }. */
+/** «Today at 17:00»; if it has passed — tomorrow at 17:00: { iso, label }. */
 export function todayAt(now = Date.now(), hour = 17) {
   const today = viennaDay(now).day,
     ms = dayMs(today, hour);
@@ -132,22 +133,22 @@ export function todayAt(now = Date.now(), hour = 17) {
         label: t("publish.tomorrowAt", { time: `${pad(hour)}:00` }),
       };
 }
-/** Время публикации из формы: when — slot · today · custom (at_text «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене); прежние поля at_iso и at — как были. */
+/** Publishing time from the form: when — slot · today · custom (at_text «ДД.ММ.ГГГГ ЧЧ:ММ» Vienna); the former at_iso and at fields as before. */
 export function publishAt(form, now = Date.now()) {
   const kind = form?.get?.("when");
-  // слот посчитан страницей по расписанию очереди (slot_iso); без него — по расписанию по умолчанию
+  // the slot was computed by the page from the queue schedule (slot_iso); without it — by the default schedule
   if (kind === "slot") return form.get("slot_iso") || nextSlot(now) || "";
   if (kind === "today") return todayAt(now).iso;
   if (kind === "custom") return parseVienna(form.get("at_text")) || "";
   return form?.get?.("at_iso") || form?.get?.("at") || "";
 }
-/** Своя подпись для сети из полей caption_<сеть>: только непустые. */
+/** A network's own caption from the caption_<network> fields: non-empty ones only. */
 export const ownCaptions = (form) =>
   Object.fromEntries(
     PUBLISH_IDS.map((id) => [id, String(form?.get?.(`caption_${id}`) ?? "").trim()]).filter(([, text]) => text),
   );
 
-// ---------- модель ----------
+// ---------- model ----------
 // weekdays by Date#getDay (0 — Sunday): phrase keys, read where the day is written
 const WD = [
   "publish.wdSun",
@@ -161,7 +162,7 @@ const WD = [
 const weekday = (n) => t(WD[n]);
 const dmy = whenDay;
 const tm = (iso) => when(iso, { hour: "2-digit", minute: "2-digit" });
-/** Причина ошибки по-человечески: разметка вычищена, пусто — так и сказано. */
+/** The error reason in human terms: markup stripped, empty is said so. */
 const why = (text) => plain(text || "").trim() || t("publish.noReason");
 // the state of a post in a network (stored value → phrase key)
 const POST_STATE = {
@@ -171,14 +172,14 @@ const POST_STATE = {
   error: "publish.postError",
   skipped: "publish.postSkipped",
 };
-/** Вышедшие посты ролика: [[сеть, адрес]] — для ссылок в строке очереди. */
+/** A video's published posts: [[network, address]] — for links in a queue row. */
 const postLinks = (x) =>
   (x.networks || [])
     .filter((n) => x.posts?.[n]?.status === "published" && /^https:\/\//.test(x.posts[n].url || ""))
     .map((n) => [n, x.posts[n].url]);
 /**
- * Выходы поста Telegram: адреса постов канала (id из post_drafts → decided → posts) и ссылки на ролик в сетях (post_drafts → links) —
- * только то, что команда уже вернула; адрес не выдумывается. Порядок: Telegram, затем сети из справочника.
+ * Outputs of a Telegram post: channel post addresses (id from post_drafts → decided → posts) and links to the video on networks
+ * (post_drafts → links) — only what the command returned; an address is never made up. Order: Telegram, then networks from the reference.
  */
 export const draftLinks = (d, channel = TELEGRAM_CHANNEL) => {
   const own = channel
@@ -191,7 +192,7 @@ export const draftLinks = (d, channel = TELEGRAM_CHANNEL) => {
     .map(([n, url]) => [n, String(url)]);
   return [...own, ...nets];
 };
-/** Ход публикации по сетям одной строкой: «YouTube — вышел; Facebook — ошибка (причина)». */
+/** Publishing progress per network in one line: «YouTube — вышел; Facebook — ошибка (причина)». */
 const postStates = (x) =>
   (x.networks || [])
     .filter((n) => x.posts?.[n])
@@ -202,8 +203,8 @@ const postStates = (x) =>
     .join("; ");
 
 /**
- * Единый список публикаций из четырёх источников. Строка: { id, channel, title, networks, at (ISO или null), status, note,
- * actions: [...] }. Каждый источник необязателен: не ответил — его строк нет, а страница говорит, чего не хватает.
+ * One publication list from four sources. A row: { id, channel, title, networks, at (ISO or null), status, note, actions: [...] }.
+ * Each source is optional: if it did not answer, its rows are absent and the page says what is missing.
  */
 export function publications({
   autopost = null,
@@ -231,7 +232,7 @@ export function publications({
         note: why(x.error),
         links: postLinks(x),
         actions: postLinks(x).length ? [["cancel", x.id]] : [["retry"], ["cancel", x.id]],
-      }); // часть сетей уже вышла — «Повторить» выложило бы ролик туда второй раз
+      }); // some networks are already out — «Retry» would post the video there a second time
     else if (x.status === "published")
       rows.push({ ...base, status: "published", note: postStates(x), links: postLinks(x) });
     else if (x.status === "publishing")
@@ -257,7 +258,7 @@ export function publications({
         actions: [["cancel", x.id]],
       });
   }
-  // посты канала о новых роликах: ждущие решения и последние решения (команда post_drafts); показываем текст глазами читателя
+  // channel posts about new videos: awaiting decision and recent decisions (command post_drafts); the text is shown as a reader sees it
   for (const d of [...(drafts?.drafts || []), ...(drafts?.decided || [])]) {
     const base = {
       id: `telegram:${d.id}`,
@@ -342,8 +343,8 @@ export function publications({
         link: a.preview?.video?.url || null,
       });
   }
-  // правки канала — пакетами по десяткам постов: в общем списке по строке на статус (сколько ждёт, пропущено, выполнено за две
-  // недели), построчно — страница «Правки канала»
+  // channel edits come in batches of tens of posts: in the common list one row per status (how many wait, skipped, done in two
+  // weeks), line by line — the «Channel edits» page
   const editsHref = `${href("settings.status")}?log=edits#log`,
     recent = (r) => !r.at || now - Date.parse(r.at) <= RECENT_MS;
   const waiting = tgedit?.feed?.packages || [],
@@ -394,7 +395,7 @@ export function publications({
       note: t("publish.packages", { packages: [...new Set(applied.map((r) => r.package))].slice(0, 6).join(", ") }),
       page: editsHref,
     });
-  // опубликованное и снятое старше двух недель — уже история: её показывают страницы каналов
+  // published and withdrawn older than two weeks are history: the channel pages show it
   const fresh = rows.filter(
     (r) => !["published", "closed"].includes(r.status) || !r.at || now - Date.parse(r.at) <= RECENT_MS,
   );
@@ -407,24 +408,24 @@ export function publications({
         : String(a.at || "9").localeCompare(String(b.at || "9"))),
   );
 }
-/** Ключ и отпечаток причины строки для отметки «закрыто» (acks.mjs): ошибка закрыта, пока её время или текст те же. */
+/** Key and fingerprint of a row's cause for the «closed» mark (acks.mjs): an error stays closed while its time or text are the same. */
 export const closeKey = (r) =>
   `queue:${String(r.id)
     .replace(/[^\w.:-]/g, "_")
     .slice(0, 110)}`;
 export const closeSig = (r) => String(r.at || r.note || "");
-/** Ошибки, которые Тёма закрыл, уходят в «снято» и в счётчики не входят — одинаково в «Очереди» и на «Сегодня». */
+/** Errors Tyoma closed go to «withdrawn» and are not counted — the same in Queue and on Today. */
 export const applyClosed = (rows, acks = {}, now = Date.now()) =>
   rows.map((r) =>
     r.status === "error" && isHidden(acks?.[closeKey(r)], closeSig(r), now)
       ? { ...r, status: "closed", closed_error: true }
       : r,
   );
-/** Сколько строк в каждом статусе (для вкладок-фильтров). */
+/** How many rows per status (for filter tabs). */
 export const countByStatus = (rows) =>
   Object.fromEntries(STATUS_ORDER.map((s) => [s, rows.filter((r) => r.status === s).length]));
 
-/** Неделя календаря: понедельник недели дня from (или текущей) и семь дней со слотами и публикациями, у которых есть время. */
+/** A calendar week: Monday of the week of day from (or the current one) and seven days with slots and publications that have a time. */
 export function weekModel(rows, { now = Date.now(), from = "", slots = SLOTS } = {}) {
   const base = /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : viennaDay(now).day;
   const wd = new Date(`${base}T12:00:00Z`).getUTCDay(),
@@ -455,7 +456,7 @@ export function weekModel(rows, { now = Date.now(), from = "", slots = SLOTS } =
   };
 }
 
-// ---------- разметка ----------
+// ---------- markup ----------
 const nets = (ids = []) => ids.map(networkName).map(esc).join(", ");
 const post = (action, inner, cls = "") =>
   `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
@@ -477,7 +478,7 @@ function actionsHtml(r, { connections = {} } = {}) {
     })
     .join("");
 }
-/** Выходы опубликованной записи: ссылки по сетям; у ролика и поста канала без известных адресов — серая метка, без выдумки. */
+/** Outputs of a published record: links per network; a video or channel post without known addresses gets a grey mark, nothing made up. */
 export const outputsHtml = (r) => {
   if (r.links?.length)
     return `<div class="pb-note muted pb-out">${t("publish.outputs", { links: r.links.map(([n, url]) => `<a class="pb-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" ") })}</div>`;
@@ -495,7 +496,7 @@ function rowHtml(r, opts) {
     : r.caption
       ? `<details class="pb-text"><summary>${t("publish.caption")}${r.own?.length ? ` · ${t("publish.ownFor", { nets: nets(r.own) })}` : ""}</summary><p>${esc(r.caption)}</p></details>`
       : "";
-  // ошибку можно закрыть: строка уйдёт из списка и счётчиков и вернётся сама, если причина изменится (acks.mjs)
+  // an error can be closed: the row leaves the list and counters and comes back by itself if the cause changes (acks.mjs)
   const close =
     r.status === "error"
       ? post(
@@ -512,7 +513,7 @@ function rowHtml(r, opts) {
 export function listHtml(rows, opts = {}) {
   if (!rows.length) return "";
   const groups = STATUS_ORDER.map((s) => [s, rows.filter((r) => r.status === s)]).filter(([, list]) => list.length);
-  // опубликованное — справка: видно первые PUBLISHED_SHOWN, остальное — за «ещё N» (если статус не выбран фильтром)
+  // published items are for reference: the first PUBLISHED_SHOWN are visible, the rest behind «N more» (unless the status is filtered)
   const cut = (s, list) =>
     s === "published" && !opts.full && list.length > PUBLISHED_SHOWN
       ? [list.slice(0, PUBLISHED_SHOWN), list.slice(PUBLISHED_SHOWN)]
@@ -524,7 +525,7 @@ export function listHtml(rows, opts = {}) {
     })
     .join("");
 }
-// the heading of a group of the list (status → phrase key); a tab names the published ones without «за две недели»
+// the heading of a group of the list (status → phrase key); a tab names the published ones without «over two weeks»
 const GROUP_TITLES = {
   approval: "publish.groupApproval",
   error: "publish.groupError",
@@ -534,7 +535,7 @@ const GROUP_TITLES = {
 };
 const TAB_TITLES = { ...GROUP_TITLES, published: "publish.tabPublished" };
 
-/** Дни слотов словами, с понедельника: «пн, чт». */
+/** Slot days in words, from Monday: «пн, чт». */
 const slotDays = (slots) =>
   [1, 2, 3, 4, 5, 6, 0]
     .filter((d) => slots.days.includes(d))
@@ -542,10 +543,10 @@ const slotDays = (slots) =>
     .join(", ");
 
 /**
- * «Подхват с Диска»: новые ролики папки сами встают в очередь. Состояние одной строкой, «Проверить сейчас» и настройки —
- * папка, дни и окно слота, сети. Очередь не ответила — блока нет.
+ * «Drive pickup»: new videos in the folder join the queue by themselves. State in one line, «Check now» and settings —
+ * folder, days and slot window, networks. The queue did not answer — no block.
  */
-/** Вход Google с правом Диска: адрес из «Подключений», а если их нет (источник не ответил) — прямой адрес входа воркера social. */
+/** Google sign-in with the Drive right: the address from «Connections», and if there are none (the source did not answer) — the social worker's direct sign-in address. */
 export const driveLogin = (conn = {}) => {
   const base = conn.youtube?.login_url || loginUrl("youtube");
   return `${base}${base.includes("?") ? "&" : "?"}drive=1`;
@@ -557,7 +558,7 @@ const DRIVE_LOGIN_CODES = new Set([
   "autopost.drive_read_denied",
   "autopost.google_token_rejected",
 ]);
-/** Нужен ли вход с правом Диска: права нет или последняя проверка упёрлась в него. Одно определение — для строки сети и для блока.
+/** Whether a sign-in with the Drive right is needed: no right, or the last check hit it. One definition for the network row and the block.
  *  By the code: of the check itself or of the copy of one of its files (failed). */
 export const driveNeed = (d) =>
   d?.access === false ||
@@ -582,7 +583,7 @@ export function driveHtml({ q, conn = {} }) {
         : last && !last.ok
           ? alertBox("bad", t("publish.driveCheckFailed"), esc(why(last.error)))
           : "";
-  // Кнопка входа с правом Диска — в строке «Google Диск» таблицы сетей («Подключения»); здесь она только в плашке о неудачной проверке.
+  // The Drive sign-in button is in the «Google Drive» row of the networks table («Connections»); here only in the failed-check banner.
   const checked = last
     ? t("publish.checkedHtml", {
         date: when(last.at),
@@ -628,7 +629,7 @@ export function weekHtml(w, base) {
   return `<section class="pb-week" id="week" aria-label="${t("publish.weekLabel")}"><div class="pb-week-h"><h2>${t("publish.week", { from: dm(w.days[0]), to: dm(w.days[6]) })}</h2><p class="periods">${link(w.prev, t("publish.earlier"))}${w.monday === w.current ? "" : link(w.current, t("publish.thisWeek"))}${link(w.next, t("publish.later"))}</p></div><p class="muted">${t("publish.weekNote", { days: esc(slotDays(w.slots)), from: w.slots.from, to: w.slots.to })}</p><div class="pb-days">${w.days.map(day).join("")}</div></section>`;
 }
 
-/** Форма «Поставить публикацию»: файл с Диска → сети → подпись → время. conn — строки команды connections по id сети. */
+/** The «Schedule a publication» form: file from Drive → networks → caption → time. conn — rows of the connections command by network id. */
 export function formHtml({ q, conn = {}, now = Date.now() }) {
   const slots = slotsOf(q);
   const p = q?.picker || {};
