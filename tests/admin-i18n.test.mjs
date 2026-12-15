@@ -286,6 +286,8 @@ test("содержимое из данных помечается по слов�
   assert.equal(withoutContent(`<b>${marked.title}</b> зашито`), "<b>  </b> зашито");
   // a page cut a title short: the run lost its end mark, the letters still go with it
   assert.equal(withoutContent(`${marked.title.slice(0, 12)}…`), " …");
+  // a snippet of search began inside a word: the run lost its start mark, the letters before the end mark still go with it
+  assert.equal(withoutContent(`…${marked.title.slice(3)} зашито`), "…   зашито");
 });
 
 // ---------- the language of a request ----------
@@ -372,6 +374,19 @@ test("русского текста в коде админки не прибав
     ADMIN_RUSSIAN_LEFT,
     "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — фраза должна уйти в каталог",
   );
+});
+
+// Words drawn by the styles (content of ::before and ::after) reach neither measure: the pages' HTML lacks them and the build
+// moves a page's <style> into a file. They come from the catalog like any word: attr(data-…) the page fills, or a variable a
+// script sets from a phrase (--wide-hint, public/admin/assets/admin.js).
+test("стили админки не пишут слов: в content нет русского текста", () => {
+  const styled = ["public/admin/assets/admin.css", ...adminFiles(ROOT).filter((f) => f.endsWith(".astro"))];
+  const found = styled.flatMap((f) =>
+    [...read(f).matchAll(/content:\s*([^;}]*)/g)]
+      .filter((m) => /[А-Яа-яЁё]/.test(m[1]))
+      .map((m) => `${f}: content: ${m[1].trim()}`),
+  );
+  assert.deepEqual(found, [], "слово — в каталог: attr(data-…) со словом из t() или переменная из phrase()");
 });
 
 // Distinct Russian words on each page of the preview (scripts/admin-preview.mjs: demo data, no build) rendered in the

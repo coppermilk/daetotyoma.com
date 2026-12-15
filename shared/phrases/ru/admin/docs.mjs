@@ -31,5 +31,5 @@ export default {
   mcpTitle: "Инструкция MCP-сервера",
   mcpVia: "MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена",
   rightsTitle: "Права по видам",
-  rightsVia: "RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер",
+  rightsVia: "RIGHTS: их же отдаёт команда team (поле rights); права проверяет воркер — по виду роли (shared/org.mjs)",
 };

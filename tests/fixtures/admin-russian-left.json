@@ -22,6 +22,5 @@
   "public/admin/board.js": 4,
   "public/admin/docs.js": 1,
   "src/lib/admin.ts": 23,
-  "src/pages/admin/content/video/posts.astro": 1,
   "src/pages/admin/mcp-apps.json.ts": 1
 }
