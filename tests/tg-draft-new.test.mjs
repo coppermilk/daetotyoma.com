@@ -1,5 +1,5 @@
-// Новый черновик Тёмы в @draft_tg (№645): событие tg_draft_new будит audience-head, start показывает «черновиков Тёмы: N, новых: M».
-// Запуск: npm test.
+// A new draft from Tyoma in @draft_tg: the tg_draft_new event wakes audience-head, start shows «черновиков Тёмы: N, новых: M».
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newDraftEvents, handleInbox } from "../workers/go/src/inbox.mjs";
@@ -32,15 +32,15 @@ test("newDraftEvents: новые — только сообщения, котор
   );
   assert.deepEqual(newDraftEvents(file(M(1)), file(M(1)), "r"), [], "тот же файл — нового нет");
   assert.deepEqual(newDraftEvents(file(M(1)), file(), "r"), [], "пустой канал — нового нет");
-  // альбом из трёх кадров: одно событие, msg_id — первого кадра
+  // an album of three frames: one event, msg_id — of the first frame
   const album = [M(11, { grouped_id: "5" }), M(12, { grouped_id: "5" }), M(13, { grouped_id: "5" })];
   assert.deepEqual(
     newDraftEvents(file(M(1)), file(M(1), ...album), "r").map((e) => e.msg_id),
     ["11"],
   );
-  // кадр альбома дошёл позже: альбом уже объявляли — не новый
+  // an album frame arrived later: the album was already announced — not new
   assert.deepEqual(newDraftEvents(file(M(11, { grouped_id: "5" })), file(...album), "r"), []);
-  // прежнего файла нет — новыми считаются все; без времени в сообщении — время получения файла
+  // no previous file — all count as new; no time in the message — the file's receive time
   assert.deepEqual(newDraftEvents(null, file(M(7, { at: null })), "2026-12-14T12:00:01.000Z"), [
     { msg_id: "7", at: "2026-12-14T12:00:01.000Z" },
   ]);

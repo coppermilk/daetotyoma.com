@@ -1,5 +1,5 @@
-// Автопостинг, этап 1 (№374, план #1546): разбор входа, очередь, копия с Диска в R2, страница админки и команды реестра.
-// Запуск: npm test.
+// Autopost, stage 1: parsing input, the queue, the copy from Drive to R2, the admin page and registry commands.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -37,7 +37,7 @@ test("parseAdd: id Диска, токен, сети без повторов в �
     caption: "подпись",
     captions: {},
   });
-  // своя подпись для сети: только выбранным сетям, обрезается по пределу сети (справочник сетей), пустая — общая
+  // a network's own caption: only for the chosen networks, cut to the network's limit (the networks list), empty — the shared one
   const own = parseAdd(
     { ...good, networks: ["x", "youtube"], captions: { x: "я".repeat(400), youtube: "  ", tiktok: "не выбрана" } },
     NOW,

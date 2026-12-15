@@ -1,5 +1,5 @@
-// «Сегодня» (/admin/today/, functions/_lib/today.mjs) — первый экран админки: что ждёт Тёму, что сломалось, цели, что вышло и выйдет.
-// Этап 3 плана рефакторинга (решение Тёмы 01.12.2026). Запуск: npm test.
+// Today (/admin/today/, functions/_lib/today.mjs) is the admin's first screen: what waits for Tyoma, what broke, goals,
+// what came out and what will. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -54,12 +54,12 @@ test("«Ждёт Тёму»: его задачи к действию — сро�
   const tasks = [
     task({ level: "week", estimate: "5 мин", expect: "письмо отправлено" }),
     task({ level: "urgent", due: "2026-11-30" }),
-    task({ start: "2026-12-05", due: "2026-12-06" }), // отложена до своего дня
-    task({ status: "done" }), // сам сдал — ждать нечего
-    task({ assignee: "site-lead" }), // чужая
-    task({ assignee: "strateg", status: "done", expect: "таблица в треде" }), // на приёмке у Тёмы
-    task({ assignee: "site-lead", status: "done" }), // принимает ceo, не Тёма
-    task({ assignee: "mail", status: "done" }), // человек — не агент на приёмке
+    task({ start: "2026-12-05", due: "2026-12-06" }), // deferred until its day
+    task({ status: "done" }), // handed in by himself — nothing to wait for
+    task({ assignee: "site-lead" }), // someone else's
+    task({ assignee: "strateg", status: "done", expect: "таблица в треде" }), // awaiting Tyoma's acceptance
+    task({ assignee: "site-lead", status: "done" }), // ceo accepts, not Tyoma
+    task({ assignee: "mail", status: "done" }), // a human is not an agent awaiting acceptance
     task({ archived: true, level: "urgent" }),
   ];
   const w = waitingModel({ tasks, roles: ROLES, drafts: { counts: { pending: 2 } }, now: NOW });
@@ -145,7 +145,8 @@ test("тревоги: сломанное — раньше «скоро»; у к�
   );
   assert.ok(list.slice(0, 5).every((a) => a.tone === "bad") && list.slice(5).every((a) => a.tone === "warn"));
   assert.ok(!list.some((a) => /<code>/.test(a.text)), "разметка из чужих ошибок вычищена");
-  // отпечаток причины (sig): по нему «закрыто» держится, пока причина та же, — время ошибки синхронизации, коммит (нет — время отчёта), текст ошибки публикации
+  // the cause fingerprint (sig): "closed" holds while the cause is the same — the sync error time, the commit (none — the report
+  // time), the publishing error text
   assert.deepEqual(
     list.map((a) => a.sig),
     [undefined, undefined, "2026-12-01T14:00:00Z", "abc1234", "файл больше 2 ГБ", undefined, "2026-11-29T09:00:00Z"],
@@ -195,7 +196,7 @@ test("«принять к сведению»: на сутки тревога у�
     "просроченная отметка не действует",
   );
   assert.equal(acked[0].until, NOW + 1000, "принятая на сутки несёт срок");
-  // «закрыть»: отметка { closed, sig } прячет тревогу, пока отпечаток причины тот же; новая причина — тревога горит снова
+  // "close": a { closed, sig } mark hides the alert while the cause fingerprint is the same; a new cause — the alert lights up again
   const withSig = [
     { key: "feed:fresh", sig: "2026-12-01T14:00:00Z", tone: "bad", title: "Свежие" },
     { key: "publish:a1", sig: "файл больше 2 ГБ", tone: "bad", title: "x.mp4" },
@@ -310,7 +311,7 @@ test("что вышло: пять последних скетчей против
     [yearMedian(videos, NOW).median, yearMedian(videos, NOW).count],
     "одно определение медианы — shared/metrics.mjs",
   );
-  // момент отсчёта — сборка данных (asOf), а не «сейчас»: окно 365 дней считается от asOf
+  // the reference moment is the data build (asOf), not "now": the 365-day window counts from asOf
   const later = shippedModel({ videos, now: NOW, asOf: Date.parse("2027-10-15T00:00:00Z") });
   assert.deepEqual(
     [later.median, later.year_count],
@@ -382,7 +383,7 @@ test("разметка: блоки независимы, чужой текст �
     "действия в строке: сделано, ответить, отложить до завтра",
   );
   assert.equal(html.split("status/approved?back=today").length - 1, 6, "у каждой сданной работы — «Принять»");
-  // один словарь статусов и действий — board.mjs: «На ревью», «Принять», «Вернуть»; номера задач — с «№»; ссылки на задачу — под доску
+  // one dictionary of statuses and actions — board.mjs: «На ревью», «Принять», «Вернуть»; task numbers with «№»; task links go under the board
   assert.deepEqual([STEP_LABELS.done, STEP_LABELS.approved, STEP_LABELS.rejected], ["На ревью", "Принять", "Вернуть"]);
   assert.ok(!html.includes("${"), "в разметке нет неподставленных шаблонов");
   assert.ok(
@@ -530,7 +531,7 @@ test("страница: открывается, когда воркеры мол
       body: "key=feed%3Afresh",
     });
     assert.equal(foreign.status, 403, "чужая форма не принимается");
-    // «закрыть»: отметка { closed, sig } тем же ключом хранилища; «вернуть в тревоги» снимает её
+    // "close": a { closed, sig } mark under the same storage key; "back to alerts" removes it
     const t0 = Date.now();
     const close = await hit("/admin/today/close", {
       method: "POST",
@@ -573,7 +574,7 @@ test("страница: открывается, когда воркеры мол
 });
 
 test("«Сегодня» и «Очередь» считают одно: shippedModel().queue — тот же подсчёт, что countByStatus(applyClosed(publications(…))) страницы «Очередь»", () => {
-  // все четыре источника очереди и закрытая ошибка: раньше «Сегодня» считало только ролики и писало «пусто», когда «Очередь» показывала «2»
+  // all four queue sources and a closed error: Today used to count only videos and say "empty" when Queue showed "2"
   const input = {
     autopost: {
       items: [
@@ -642,7 +643,7 @@ test("«Сегодня» и «Очередь» считают одно: shippedM
   );
   const a1 = rows.find((r) => r.id === "video:a1"),
     a2 = rows.find((r) => r.id === "video:a2");
-  // a1 закрыта с той же причиной (уходит из счётчика), a2 закрыта, но причина уже другая (остаётся ошибкой)
+  // a1 is closed with the same cause (leaves the counter), a2 is closed but the cause is already different (stays an error)
   const acks = {
     [closeKey(a1)]: { closed: NOW - 3_600_000, sig: closeSig(a1) },
     [closeKey(a2)]: { closed: NOW - 3_600_000, sig: "2026-11-20T16:00:00Z" },
@@ -671,7 +672,7 @@ test("«Сегодня» и «Очередь» считают одно: shippedM
       ["копия.mp4", "copying"],
     ],
   );
-  // строка счётчиков под «Ближайшими публикациями»: каждое число ведёт на свой фильтр «Очереди»
+  // the counter row under the upcoming publications: each number leads to its own Queue filter
   const html = todayBody({
     waiting: waitingModel({ tasks: [], roles: ROLES, now: NOW }),
     alerts: { live: [], acked: [] },
@@ -689,7 +690,7 @@ test("«Сегодня» и «Очередь» считают одно: shippedM
     html.includes('<b class="mono">03.12.2026, 17:00</b>') && html.includes('<b class="mono">04.12.2026, 17:00</b>'),
     "время публикации — ДД.ММ.ГГГГ, ЧЧ:ММ по Вене",
   );
-  // роликов по расписанию нет, а посты и комментарии есть — блок не говорит «пусто»
+  // no scheduled videos, but there are posts and comments — the block does not say "empty"
   const noVideo = shippedModel({ videos: [], drafts: input.drafts, now: NOW });
   assert.deepEqual(noVideo.queue, countByStatus(publications({ drafts: input.drafts, now: NOW })));
   const quiet = todayBody({
@@ -715,13 +716,13 @@ test("медиана года — одно определение (yearMedian): 
   const rows = [
     { kind: "short", published: "2026-11-26T10:00:00Z", views: 4000 },
     { kind: "short", published: "2026-06-01T10:00:00Z", views: 1000 },
-    { kind: "short", published: new Date(asOf - YEAR).toISOString(), views: 9000 }, // ровно 365 дней назад — ещё входит
-    { kind: "long", published: "2026-11-20T10:00:00Z", views: 5_000_000 }, // длинное видео — не скетч
-    { published: "2026-11-21T10:00:00Z", views: 7_000_000 }, // вид не назван — не считается
-    { kind: "short", published: new Date(asOf - YEAR - 1).toISOString(), views: 8_000_000 }, // на миллисекунду старше окна
+    { kind: "short", published: new Date(asOf - YEAR).toISOString(), views: 9000 }, // exactly 365 days ago — still in
+    { kind: "long", published: "2026-11-20T10:00:00Z", views: 5_000_000 }, // a long video is not a sketch
+    { published: "2026-11-21T10:00:00Z", views: 7_000_000 }, // kind not named — not counted
+    { kind: "short", published: new Date(asOf - YEAR - 1).toISOString(), views: 8_000_000 }, // a millisecond older than the window
     { kind: "short", published: "2024-01-01T10:00:00Z", views: 900_000 },
-    { kind: "short", published: null, views: 6_000_000 }, // без даты
-    { kind: "short", published: "2026-11-01T10:00:00Z", views: "нет" }, // без числа
+    { kind: "short", published: null, views: 6_000_000 }, // no date
+    { kind: "short", published: "2026-11-01T10:00:00Z", views: "нет" }, // no number
   ];
   assert.deepEqual(
     yearMedian(rows, asOf),
@@ -753,7 +754,7 @@ test("медиана года — одно определение (yearMedian): 
       { median: null, count: 0 },
     ],
   );
-  // «Сегодня» берёт то же определение с тем же моментом отсчёта
+  // Today takes the same definition with the same reference moment
   const s = shippedModel({ videos: rows.map((r, i) => ({ key: `k${i}`, title: `t${i}`, ...r })), now: NOW, asOf });
   assert.deepEqual([s.median, s.year_count], [4000, 3]);
 });

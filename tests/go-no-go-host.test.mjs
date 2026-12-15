@@ -1,5 +1,5 @@
-// Правило Тёмы 08.12.2026: первое слово адреса, который видят люди, — место, куда ведёт ссылка; служебный хост (go., link., short., l.)
-// не выдаётся и не показывается, но старые go.-адреса продолжают работать. Запуск: npm test.
+// The first word of an address people see is where the link leads; a service host (go., link., short., l.)
+// is not issued or shown, but old go. addresses keep working. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { publicUrl } from "../workers/go/src/index.mjs";
@@ -22,7 +22,7 @@ const api = async (env, path, init = {}) =>
   });
 const makeEnv = async () => Object.assign(await migratedEnv(), { DASHBOARD_PASSWORD: "secret" });
 
-// Разрешённые хосты показа: корень сайта, хосты сетей и профилей, слово бренда чужого адреса (amazon., revolut.). Всё остальное — отказ.
+// Allowed display hosts: the site root, network and profile hosts, the brand word of a foreign address (amazon., revolut.). Everything else — refusal.
 const SERVICE = new Set(["go", "link", "short", "l", "www", "social"]);
 const ALLOWED = new Set([
   LINK_DOMAIN,
@@ -123,7 +123,7 @@ test(
       .run("tg-collabs", "https://daetotyoma.com/collabs/", "", "2026-11-01T10:00:00.000Z");
     const res = await worker.fetch(new Request("https://go.daetotyoma.com/tg-collabs?s=tg-post"), env, {
       waitUntil: (p) => p,
-    }); // старые посты и закреп
+    }); // old posts and the pinned one
     assert.equal(res.status, 302);
     assert.match(res.headers.get("location"), /^https:\/\/daetotyoma\.com\/collabs\//);
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM links").get().n, 1, "новой строки не появилось");
@@ -131,7 +131,7 @@ test(
 );
 
 test("в посте канала нет строки сотрудничества и адресов на виду: только заголовок, ссылки словами и текст автора", () => {
-  // решение Тёмы 08.12.2026: вид поста — по образцу, прежний стиль канала (в том числе строка «сотрудничество») не сохраняется
+  // the post's look follows the template; the channel's old style (including the «сотрудничество» line) is not kept
   const text = composePost(
     {
       title: "Ролик",

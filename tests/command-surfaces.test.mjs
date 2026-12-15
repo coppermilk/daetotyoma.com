@@ -1,5 +1,5 @@
-// Счёт вызовов команд по поверхностям (admin-usage.mjs, этап 2 плана реорганизации 08.12.2026): форма, страница, JSON и машина
-// считаются в run() реестра; MCP остаётся у воркера go. Запуск: npm test.
+// Command calls counted by surface (admin-usage.mjs): form, page, JSON and machine are counted
+// in the registry's run(); MCP stays with the go worker. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

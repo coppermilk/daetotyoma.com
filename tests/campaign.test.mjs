@@ -1,4 +1,4 @@
-// Метка размещения (workers/go/src/campaign.mjs): мусор из шаблона сообщения не делает из одного источника два.
+// The placement tag (workers/go/src/campaign.mjs): junk from a message template does not turn one source into two.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { campaignOf, cleanTag } from "../workers/go/src/campaign.mjs";

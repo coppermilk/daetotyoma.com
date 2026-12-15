@@ -1,5 +1,5 @@
-// Адреса в тексте автора поста (№516/№539): хост go. и адрес ролика с кодом вместо читаемого имени — отказ с причиной.
-// Запуск: npm test.
+// Addresses in a post author's text: the go. host and a video address with a code instead of a readable name — a refusal with a reason.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -8,7 +8,7 @@ import { NAME_RE } from "../shared/linknames.mjs";
 import { checkPackage } from "../shared/tgedit.mjs";
 
 test("хост go. в тексте — отказ", () => {
-  // отказ правила — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a rule refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   const [e] = checkAddresses("сотрудничество: go.daetotyoma.com/tg-collabs?s=tg-post");
   assert.deepEqual(e, { error: "tgtext.address_go_host", params: { address: "go.daetotyoma.com/tg-collabs" } });
 });

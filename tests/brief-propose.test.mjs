@@ -1,4 +1,4 @@
-// brief_propose: роль правит свой бриф и бриф прямого подчинённого сразу, руководству — заметка-уведомление (решение Тёмы 15.12.2026, №676). Запуск: npm test.
+// brief_propose: a role edits its own brief and the brief of a direct subordinate at once, management gets a notice note. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";

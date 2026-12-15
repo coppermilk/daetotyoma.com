@@ -1,5 +1,5 @@
-// Вход в админку и меню (план рефакторинга, решения Тёмы 01.12.2026): шесть разделов, логотип и /admin/ ведут на первый экран карты
-// разделов (functions/_lib/nav.mjs), у каждой страницы один раздел. Запуск: npm test.
+// Admin entry and menu: the sections, the logo and /admin/ lead to the first screen of the section map
+// (functions/_lib/nav.mjs), each page belongs to one section. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SECTIONS, header, bottomNav, sectionOf, HOME } from "../functions/_lib/html.mjs";
@@ -11,9 +11,9 @@ const auth = { authorization: `Basic ${Buffer.from(`tema:${PASSWORD}`).toString(
 async function withRouter(fn) {
   const { onRequest } = await import("../functions/admin/[[path]].js");
   const real = globalThis.fetch;
-  globalThis.fetch = async () => new Response("{}", { status: 503 }); // воркеры недоступны: страницы всё равно рисуются
+  globalThis.fetch = async () => new Response("{}", { status: 503 }); // workers unreachable: pages are drawn anyway
   try {
-    const env = { DASHBOARD_PASSWORD: PASSWORD, ADMIN_KV: { get: async () => null, put: async () => {} } }; // счётчик неверных паролей — в памяти
+    const env = { DASHBOARD_PASSWORD: PASSWORD, ADMIN_KV: { get: async () => null, put: async () => {} } }; // the wrong-password counter — in memory
     return await fn((path, headers = auth) =>
       onRequest({
         request: new Request(`https://daetotyoma.com${path}`, { headers: { accept: "text/html", ...headers } }),
@@ -127,7 +127,7 @@ test("/admin/ после пароля перенаправляет на перв
   });
 });
 
-// Общие файлы оболочки (/admin/assets/*) открыты без пароля: их подключают экран входа и публичная /developers/.
+// Shared shell files (/admin/assets/*) are open without a password: the sign-in screen and the public /developers/ load them.
 test("общий файл стилей отдаётся без пароля, с версией в адресе — с долгим кэшем; чужие файлы — 404", async () => {
   const { onRequest } = await import("../functions/admin/[[path]].js");
   const asked = [];
@@ -156,8 +156,9 @@ test("общий файл стилей отдаётся без пароля, с 
   assert.equal((await get("/admin/assets/secret.json")).status, 404);
 });
 
-// Скрипты админки (public/admin/*.js) отдаёт роутер после пароля по списку STATIC: новый файл без строки в списке на боевом сайте
-// отвечает 404 (так не открывалась подсказка «@», mention.js). Здесь — каждый файл папки: пароль нужен, дальше — отдача из ASSETS.
+// Admin scripts (public/admin/*.js) are served by the router after the password from the STATIC list: a new file without a line
+// in the list answers 404 on the live site (the "@" hint, mention.js, broke that way). Here — every file of the folder: password
+// required, then served from ASSETS.
 test("каждый скрипт в public/admin/ отдаётся роутером после пароля, а без пароля — 401", async () => {
   const { readdirSync } = await import("node:fs");
   const files = readdirSync(new URL("../public/admin/", import.meta.url)).filter((f) => f.endsWith(".js"));

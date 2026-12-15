@@ -1,4 +1,4 @@
-// Вход Threads для автопостинга (№427): адрес входа, обмен кода на долгий токен, продление. Запуск: npm test.
+// Threads sign-in for autopost: the sign-in address, exchanging the code for a long-lived token, renewal. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,7 +13,7 @@ const ENV = { THREADS_APP_ID: "app-1", THREADS_APP_SECRET: "shh" };
 const REDIRECT = "https://social.example/callback/threads";
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 const DAY = 86_400_000;
-/** Поддельная сеть: routes — [[кусок адреса, ответ]], calls — что спросили. */
+/** A fake network: routes — [[address piece, answer]], calls — what was asked. */
 function net(routes) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {

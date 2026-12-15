@@ -1,5 +1,5 @@
-// Правило канала «о содержании ролика судят по расшифровке речи» (регламент, «Сайт и Telegram»): команды video и videos
-// отдают no_text: true у скетча без расшифровки (functions/_lib/commands.mjs). Запуск: npm test.
+// The channel rule "judge a video's content by its speech transcript" (team rules, «Сайт и Telegram»): the video and videos
+// commands return no_text: true for a sketch without a transcript (functions/_lib/commands.mjs). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { command } from "../functions/_lib/commands.mjs";

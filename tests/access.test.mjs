@@ -1,5 +1,5 @@
-// «Команда» → «Команды» → матрица прав (/admin/team/commands/access/, бывш. «Табель» → «Доступы»; №330, просьба Тёмы №272): таблица роль × инструмент MCP строится из той же проверки, что делает
-// сервер (visible / refusal в mcp-server.mjs, право роли — вход resolveRole в mcp-tokens.mjs), а не второй копией прав.
+// Team → Commands → rights matrix (/admin/team/commands/access/): the role × MCP tool table is built from the same check the
+// server makes (visible / refusal in mcp-server.mjs, the role's right — resolveRole in mcp-tokens.mjs), not from a second copy of rights.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accessModel, accessBody, whoOfRole } from "../functions/_lib/access.mjs";
@@ -29,7 +29,7 @@ const ROLES = [
   { id: "mail", name: "Почта", kind: "human", mode: "human", state: "active" },
 ];
 
-/** Кто за ролью так, как его увидит сервер: роль — по токену через resolveRole, Тёма — по OAuth владельца. */
+/** Who is behind a role as the server sees it: a role — by token through resolveRole, Tyoma — by the owner's OAuth. */
 async function serverWho(role) {
   forgetRoles();
   if (role.kind === "owner")
@@ -92,7 +92,7 @@ test("доступы: колонки — Тёма и нанятые агенты
 test("доступы: разметка — таблица в .scroll.wide, клетки-флажки с подписью «роль · команда», отделы шапкой, права словами из RIGHTS", () => {
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   const html = accessBody({ m });
-  // без правок различий нет, роль не выбрана, ничего не раскрыто: пустую матрицу не рисуем — тихий блок и ссылка «Показать матрицу»
+  // no edits means no differences, no role chosen, nothing expanded: an empty matrix is not drawn — a quiet block and a «Показать матрицу» link
   assert.ok(
     html.includes(
       '<div class="empty"><b>Различий нет</b><span>Каждая роль может всё, кроме команд, которые делает только Тёма.</span><br><a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a></div>',
@@ -155,7 +155,7 @@ test("доступы: разметка — таблица в .scroll.wide, кл�
     "у вида ролей свой переключатель",
   );
   const tema = accessBody({ m, open: ["owner"] });
-  // матрица открыта, а «Есть у всех ролей» свёрнуто: различий нет — сказано строкой, строки «у всех да» не рисуются, флажков нет
+  // the matrix is open but "Every role has it" is collapsed: no differences — said in one line, "yes for all" rows and checkboxes are not drawn
   assert.ok(
     tema.includes("Различий нет: каждая роль может всё, кроме команд Тёмы.") &&
       tema.includes("Есть у всех ролей · ") &&
@@ -276,7 +276,7 @@ test("«Доступы» — матрица прав внутри «Команд
     assert.equal(res.status, 200);
     assert.ok(res.headers.get("content-security-policy").includes("script-src 'self'"));
     assert.ok(html.includes("<title>Матрица прав — админка daetotyoma.com</title>"));
-    // правок нет — страница открывается тихим блоком: матрица по ссылке «Показать матрицу», журнал и скрипт на месте
+    // no edits — the page opens with a quiet block: the matrix behind «Показать матрицу», the log and the script in place
     assert.ok(
       html.includes(
         '<a class="btn ghost" href="/admin/team/commands/access/?open=same#ac-same">Показать матрицу</a>',

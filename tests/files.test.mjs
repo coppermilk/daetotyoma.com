@@ -1,5 +1,5 @@
-// Файлы переписки (задача №647): воркер go (workers/go/src/files.mjs), очистка картинок (shared/filemeta.mjs) и команды реестра
-// file_put · file_get · file_list · file_delete. R2 — в памяти, D1 — поверх node:sqlite (tests/setup/d1.mjs).
+// Conversation files: the go worker (workers/go/src/files.mjs), image cleaning (shared/filemeta.mjs) and the registry commands
+// file_put · file_get · file_list · file_delete. R2 in memory, D1 over node:sqlite (tests/setup/d1.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sqlite from "node:sqlite";
@@ -20,7 +20,7 @@ const ORIGIN = "https://go.daetotyoma.com";
 const enc = new TextEncoder();
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 
-/** R2 понарошку: put, get (body, text, arrayBuffer), delete. */
+/** A pretend R2: put, get (body, text, arrayBuffer), delete. */
 function bucket() {
   const store = new Map();
   return {
@@ -287,9 +287,9 @@ test("сбой записи в базу не оставляет байты в б
   assert.equal(env.FILES.store.size, 0);
 });
 
-// ---------- команды реестра ----------
+// ---------- registry commands ----------
 
-/** Контекст команд: вызовы callGo идут прямо в обработчик воркера. */
+/** Command context: callGo calls go straight to the worker's handler. */
 function ctxOf(env, role = { id: "senior-dev" }) {
   return {
     role,

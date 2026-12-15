@@ -1,4 +1,4 @@
-// Права в карточке роли (эпик №496, часть 3; с шага 8 плана 08.12.2026 «Права» и «Отдел и права» — одна вкладка ?tab=org): рендер, запись только со страницы под паролем, подпись «admin» ставит страница.
+// Rights in the role card (one tab ?tab=org): rendering, writes only from the page behind the password, the page sets the «admin» label.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { roleBody } from "../functions/_lib/role.mjs";

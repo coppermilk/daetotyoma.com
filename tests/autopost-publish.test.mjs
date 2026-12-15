@@ -1,5 +1,5 @@
-// Автопостинг, публикация в сети (№427, настройки — описание Тёмы в №409): движок очереди, YouTube, Instagram, Facebook, Threads,
-// длина ролика, выдача файла сетям, слот вышедшего ролика, блок админки. Запуск: npm test.
+// Autopost, publishing to networks: the queue engine, YouTube, Instagram, Facebook, Threads,
+// video length, serving the file to networks, the slot of a published video, the admin block. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -32,12 +32,12 @@ import { connectionsBody } from "../functions/_lib/connections.mjs";
 import { loginUrl } from "../shared/connections.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 
-const NOW = Date.parse("2026-12-03T16:00:30Z"); // четверг, 17:00 по Вене — начало слота
+const NOW = Date.parse("2026-12-03T16:00:30Z"); // Thursday, 17:00 Vienna time — the start of a slot
 const AT = "2026-12-03T16:00:00.000Z";
 const bytes = (...parts) => Uint8Array.from(parts.flat());
 const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const box = (type, body) => [...u32(8 + body.length), ...[...type].map((c) => c.charCodeAt(0)), ...body];
-/** Маленький MP4: ftyp, mdat, moov с mvhd — длина seconds при timescale 1000; v1 — 64-битные поля. */
+/** A small MP4: ftyp, mdat, moov with mvhd — length in seconds at timescale 1000; v1 — 64-bit fields. */
 function mp4(seconds, { v1 = false } = {}) {
   const ms = Math.round(seconds * 1000);
   const mvhd = v1
@@ -98,7 +98,7 @@ const ready = (id, networks, extra = {}) => ({
   ...extra,
 });
 
-/** Запуск движка с поддельными сетями: routes — [[проверка адреса, ответ(url, init)]], первый подошедший отвечает. */
+/** Run the engine with fake networks: routes — [[address check, answer(url, init)]], the first match answers. */
 function run(ctx, routes, { now = NOW, access = {}, failPatchAt = 0 } = {}) {
   let patches = 0;
   const calls = [],
@@ -624,7 +624,7 @@ test("файл для сети: только по ключу записи и т�
 });
 
 test("слоты: вышедший ролик держит свой слот — новый файл в тот же слот не встанет", () => {
-  const now = Date.parse("2026-12-03T16:30:00Z"); // четверг 17:30 по Вене: слот ещё идёт
+  const now = Date.parse("2026-12-03T16:30:00Z"); // Thursday 17:30 Vienna time: the slot is still going
   const fresh = { id: "n1", status: "ready", source: "drive", at: now, file_at: "2026-12-03T16:20:00Z" };
   const alone = planSlots([fresh], DEFAULT_SCHEDULE, now);
   assert.equal(alone[0].at, "2026-12-03T16:00:00.000Z", "слот свободен — встаёт в идущий");
@@ -764,7 +764,7 @@ test("админка: ссылки на посты и ход по сетям —
     html.includes('href="https://www.youtube.com/shorts/YT123" target="_blank" rel="noopener">YouTube') &&
       !html.includes("javascript:"),
   );
-  // «Очередь» больше не показывает блок «Публикация в сети»: право публикации — столбец «Публикация» в строке сети на «Подключениях»
+  // Queue no longer shows the "publishing to networks" block: the publishing right is the «Публикация» column in the network's row on Connections
   assert.ok(
     !html.includes('id="h-publish"') &&
       !html.includes('id="publish"') &&
@@ -773,7 +773,7 @@ test("админка: ссылки на посты и ход по сетям —
     "на «Очереди» ни блока прав, ни галочки включения",
   );
   const page = connectionsBody({ c: conn, q });
-  const cell = (id) => page.split(`<tr id="net-${id}">`)[1].split("</tr>")[0].split("<td>")[2].split("</td>")[0]; // столбец «Публикация» (виден и на телефоне)
+  const cell = (id) => page.split(`<tr id="net-${id}">`)[1].split("</tr>")[0].split("<td>")[2].split("</td>")[0]; // the «Публикация» column (visible on the phone too)
   assert.ok(page.includes("<th>Публикация</th>"));
   assert.equal(cell("youtube"), '<span class="st ok">право есть</span>', "право есть — кнопки входа нет");
   assert.equal(
@@ -793,7 +793,7 @@ test("админка: ссылки на посты и ход по сетям —
     );
   assert.equal(page.split("Дать право публикации</a>").length - 1, 2, "кнопка — только там, где права нет");
   assert.ok(!page.includes("Дать доступ"), "один словарь: «право публикации», а не «доступ»");
-  // вход — отдельное слово: «Войти» — входа не было, «Войти заново» — обновить вход
+  // sign-in is a separate word: «Войти» — never signed in, «Войти заново» — renew the sign-in
   assert.ok(
     page.includes('<a class="btn ghost" href="https://social.example/login/youtube">Войти заново</a>') &&
       page.includes('<a class="btn" href="https://social.example/login/instagram">Войти</a>') &&
@@ -872,7 +872,7 @@ test("админка: ссылки на посты и ход по сетям —
 test("сбой записи после первой сети: ролик на YouTube уже записан, второй раз в эту сеть не уходит (ревью #246, п. 1)", async () => {
   const ctx = fakeEnv({ items: [ready("v1", ["youtube", "instagram"])] });
   const igFail = [["/media", () => new Response('{"error":{"message":"x"}}', { status: 500 })]];
-  // запись 1 — «публикуется», запись 2 — итог YouTube, запись 3 (после Instagram) падает
+  // record 1 — "publishing", record 2 — the YouTube result, record 3 (after Instagram) fails
   await assert.rejects(run(ctx, [...YT_OK, ...igFail], { failPatchAt: 3 }), /сбой записи/);
   assert.equal(ctx.queue()[0].posts.youtube.status, "published", "итог YouTube записан до шага Instagram");
   ctx.kv.delete(LOCK_KEY);

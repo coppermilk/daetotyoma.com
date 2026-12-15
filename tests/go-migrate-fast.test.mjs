@@ -1,6 +1,6 @@
-// Быстрый путь migrate() (workers/go/src/schema.mjs) и 503 вместо кода 1101 (workers/go/src/index.mjs), логи в wrangler.toml.
-// Зачем: на актуальной базе каждый холодный старт воркера гонял ~43 запроса (37 «ALTER … ADD COLUMN» падают с «duplicate column»),
-// а сбой D1 в этой миграции ронял все ждавшие запросы кодом 1101 (25.11.2026). Запуск: npm test.
+// The fast path of migrate() (workers/go/src/schema.mjs) and 503 instead of code 1101 (workers/go/src/index.mjs), logs in wrangler.toml.
+// Why: on an up-to-date database every cold start of the worker ran ~43 queries (37 "ALTER … ADD COLUMN" fail with "duplicate column"),
+// and a D1 failure in this migration failed every waiting request with code 1101. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
 const versionRow = (db) => db.prepare("SELECT v FROM meta WHERE k = 'schema:version'").get();
 
-/** Все SQL, которые код выполнил на env.DB, пока шёл fn. */
+/** Every SQL the code ran on env.DB while fn was running. */
 async function recorded(env, fn) {
   const seen = [];
   const real = env.DB.prepare;
@@ -141,7 +141,7 @@ test("необработанное исключение воркера — 503 �
     assert.deepEqual(body, refuse("go.unavailable"));
     const phrase = refusalPhrase(body.error);
     assert.match(phrase, /Временный сбой воркера/);
-    // админка (functions/_lib/html.mjs: platformLimit) считает такие слова лимитом Cloudflare и советует не то: ни в коде, ни во фразе их нет
+    // the admin (functions/_lib/html.mjs: platformLimit) takes such words for a Cloudflare limit and gives the wrong advice: neither the code nor the phrase has them
     for (const said of [body.error, phrase]) assert.ok(!/\bD1\b|D1_|SQLITE_|exceeded|limit/i.test(said), said);
 
     const link = await worker.fetch(new Request("https://go.daetotyoma.com/abc123"), env, ctx);

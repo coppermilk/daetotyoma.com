@@ -1,6 +1,6 @@
-// Роботы в маячке (№353): событие из сети дата-центра (hosting.mjs, тот же список, что у переходов) пишется с bot = 1, а сводка
-// behavior считает людей без роботов — и без кодов, у которых в те же сутки был переход-робот по короткой ссылке (так делятся и
-// строки до колонки bot). Роботы — отдельным полем robots.
+// Robots in the beacon: an event from a data-center network (hosting.mjs, the same list as for clicks) is written with bot = 1, and
+// the behavior summary counts people without robots — and without codes that had a robot click on a short link the same day
+// (rows from before the bot column are split this way too). Robots are a separate field, robots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -9,7 +9,7 @@ import { handleEvents, behaviorStats } from "../workers/go/src/behavior.mjs";
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
 const HOSTING_ASN = 16509; // Amazon (AWS) — Boardman
-const HOME_ASN = 8447; // A1 Telekom Austria — домашний провайдер
+const HOME_ASN = 8447; // A1 Telekom Austria — a home provider
 
 const memoryCache = () => {
   const m = new Map();
@@ -102,7 +102,7 @@ test(
       "INSERT INTO links (slug, url, note, created_at) VALUES ('tg-post', 'https://daetotyoma.com/', '', ?)",
     ).run(now);
     const click = db.prepare("INSERT INTO clicks (ts, slug, bot, visitor, asn) VALUES (?, ?, ?, ?, ?)");
-    click.run(now, "tg-post", 1, "preview", 32934); // Meta — загрузчик предпросмотра
+    click.run(now, "tg-post", 1, "preview", 32934); // Meta — the preview fetcher
     click.run(now, "tg-post", 0, "reader", HOME_ASN);
     const event = db.prepare(
       "INSERT INTO events (ts, visitor, host, path, type, session) VALUES (?, ?, 'daetotyoma.com', '/', 'view', ?)",
@@ -120,7 +120,7 @@ test(
   },
 );
 
-// ---------- заходы владельца и цель «бриф отправлен» ----------
+// ---------- owner visits and the "brief sent" goal ----------
 
 async function beaconWith(env, { ip, visitor, o, events }) {
   globalThis.caches = globalThis.caches || { default: memoryCache() };

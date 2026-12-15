@@ -1,5 +1,5 @@
-// Готовые письма (data/links.json → mail): у каждого — тема и бриф; письма — по языкам ({ ru, en, de }, схема —
-// shared/localized.mjs); блок «In English» на «Коллаборациях» открывает английское (№128).
+// Ready-made emails (data/links.json → mail): each has a subject and a brief; emails are per language ({ ru, en, de }, schema —
+// shared/localized.mjs); the In English block on Collaborations opens the English one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,8 +7,8 @@ import { LOCALES } from "../shared/i18n.mjs";
 import { MailData } from "../shared/localized.mjs";
 
 const links = JSON.parse(readFileSync(new URL("../data/links.json", import.meta.url), "utf8"));
-const mail = MailData.parse(links.mail); // схема: русское письмо есть у каждого, лишних ключей и языков нет
-/** Все письма: [назначение, язык, письмо]. */
+const mail = MailData.parse(links.mail); // schema: every email has Russian, no extra keys or languages
+/** All emails: [purpose, language, email]. */
 const letters = Object.entries(mail)
   .filter(([kind]) => !kind.startsWith("_"))
   .flatMap(([kind, byLang]) => Object.entries(byLang).map(([lang, letter]) => [kind, lang, letter]));

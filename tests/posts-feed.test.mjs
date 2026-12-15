@@ -1,5 +1,5 @@
-// /posts.json — открытая копия /admin/posts.json для движка grid юзербота (docs/ANNOUNCE.md). Сайт статический: заголовок
-// из Response эндпоинта в сборку не попадает, поэтому noindex — только строкой в public/_headers.
+// /posts.json is an open copy of /admin/posts.json for the userbot's grid engine (docs/ANNOUNCE.md). The site is static: a header
+// from the endpoint's Response does not reach the build, so noindex is only a line in public/_headers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,7 +7,7 @@ import path from "node:path";
 
 const read = (p) => fs.readFileSync(p, "utf8");
 
-/** public/_headers → { путь: [строки заголовков] } в формате Cloudflare Pages: путь с начала строки, заголовки с отступом. */
+/** public/_headers → { path: [header lines] } in the Cloudflare Pages format: the path from the line start, headers indented. */
 function headerRules(text) {
   const rules = {};
   let current = null;

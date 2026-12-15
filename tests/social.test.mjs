@@ -1,5 +1,5 @@
-// Воркер social: честные insights Instagram и журнал синхронизаций (просьба Тёмы 23.11.2026: ошибки не глотать, а показывать).
-// Чистые функции из workers/social/src/lib.mjs. Запуск: npm test.
+// The social worker: honest Instagram insights and the sync log (errors are shown, not swallowed).
+// Pure functions from workers/social/src/lib.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -159,8 +159,8 @@ test("Pinterest: разбор аналитики пина — итоги, дне
   );
   assert.equal(pinStats({ all: {} }), null);
   assert.equal(pinStats(null), null);
-  // Схема PinAnalyticsResponse: цифры периода — summary_metrics; lifetime_metrics — только комментарии и реакции (или пуст)
-  // и раньше заслонял итоги: так 25.11 вышло «asked 25 · got 0 · errors []»
+  // The PinAnalyticsResponse schema: period numbers are summary_metrics; lifetime_metrics holds only comments and reactions (or is
+  // empty) and used to shadow the totals, which produced «asked 25 · got 0 · errors []»
   assert.deepEqual(
     pinStats({
       all: {
@@ -234,7 +234,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
     phraseOf(pinEmptyReason({ items: [] }, 2)),
     "/v5/pins/…/analytics: 200 без чисел: ключи ответа items ×2",
   );
-  // pin_metrics списка пинов (boards/{id}/pins?pin_metrics=true) — запасной источник за 90 дней
+  // pin_metrics of the pin list (boards/{id}/pins?pin_metrics=true) — a fallback source for 90 days
   assert.deepEqual(
     pinMetrics90d({ "90d": { pin_click: 7, impression: 2, clickthrough: 3 }, lifetime_metrics: { impression: 9 } }),
     { impressions: 2, saves: null, clicks: 7, outbound_clicks: 3, video_views: null },
@@ -305,7 +305,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
   );
 });
 
-// Полный фид Pinterest (просьба Тёмы 26.11, №156/№164): все страницы списка по bookmark, lifetime из pin_metrics, очередь аналитики
+// The full Pinterest feed: all pages of the list by bookmark, lifetime from pin_metrics, the analytics queue
 const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/pinterest-pages.json", import.meta.url), "utf8"));
 
 test("Pinterest: пагинация по bookmark — все три страницы, параметры повторяются, bookmark передаётся", async () => {
@@ -327,7 +327,7 @@ test("Pinterest: пагинация по bookmark — все три страни
     r.items.some((p) => p.id === "1010354497667136634"),
     "пин «Бедный дракончик» с третьей страницы в фиде",
   );
-  // предел страниц: дальше не идём, more = true
+  // the page limit: no further, more = true
   const capped = await pinPages(async () => ({ items: [{ id: "x" }], bookmark: "again" }), "boards", {}, 4);
   assert.deepEqual([capped.items.length, capped.pages, capped.more], [4, 4, true]);
 });
@@ -387,7 +387,7 @@ test("Pinterest: очередь аналитики — сначала без ц�
     ["never-new", "never-old"],
     "не больше limit за прогон",
   );
-  // 181 пин, по 25 за ночь: за 8 ночей цифры у всех
+  // 181 pins, 25 a night: after 8 nights all have numbers
   const many = Array.from({ length: 181 }, (_, k) => ({
     id: String(k),
     created_at: new Date(now - k * 86_400_000).toISOString(),

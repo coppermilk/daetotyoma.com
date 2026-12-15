@@ -1,5 +1,5 @@
-// Справочник сетей (shared/networks.mjs): один список на все экраны и воркеры — раньше их было три (8 сетей в автопостинге, 9 в
-// «Подключениях», 5 в «Обзоре» и «Фидах»; этап 3 плана рефакторинга админки). Запуск: npm test.
+// The networks list (shared/networks.mjs): one list for all screens and workers — there used to be three (8 networks in autopost,
+// 9 in Connections, 5 in Overview and Feeds). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -63,7 +63,7 @@ test("вторых списков сетей в коде нет: названи�
     for (const f of fs.readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((x) => x.endsWith(".mjs"))) {
       if (f === "networks.mjs") continue;
       const src = fs.readFileSync(new URL(`../${dir}/${f}`, import.meta.url), "utf8");
-      // словарь или массив, где подряд названы TikTok, YouTube и Instagram с id — это ещё один список сетей
+      // a dictionary or array naming TikTok, YouTube and Instagram with ids in a row is one more network list
       if (
         /tiktok: ?"TikTok"[^\n]*youtube: ?"YouTube"|id: ?"tiktok", name: ?"TikTok"/.test(src) &&
         !/APP_NAMES/.test(src.match(/[^\n]*tiktok: ?"TikTok"[^\n]*/)?.[0] || "")

@@ -1,5 +1,5 @@
-// Правило канала «0 реакций через 24 ч — плохой пост» проверяет воркер go (workers/go/src/tgreact.mjs): отбор постов из фида
-// и заметка на доске один раз на пост, на настоящем SQLite (node:sqlite; нет его — тесты пропускаются). Запуск: npm test.
+// The channel rule "0 reactions after 24 h — a bad post" is checked by the go worker (workers/go/src/tgreact.mjs): picking posts
+// from the feed and a board note once per post, on real SQLite (node:sqlite; without it the tests are skipped). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { zeroReactionPosts, zeroReactionText, checkTelegramReactions, TG_REACT } from "../workers/go/src/tgreact.mjs";

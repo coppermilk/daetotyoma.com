@@ -1,5 +1,5 @@
-// Сторона social для реестра событий (№598): ролик вышел → один POST video_fresh в go; сбой go → очередь fresh:pending, повтор позже.
-// Запуск: npm test. Воркер go и KV — моки; сеть не нужна.
+// The social side of the event registry: a video came out → one POST video_fresh to go; a go failure → the fresh:pending queue, retry later.
+// Run: npm test. The go worker and KV are mocks; no network needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -107,7 +107,7 @@ test("пустая проверка — ни одного запроса; зап
   const r = await flushFresh(env, k, { fetchImpl: go.fetchImpl, now: NOW });
   assert.equal(go.calls.length, 0);
   assert.equal(r.sent, 0);
-  // не ушло → в этот же запуск второй раз не пытаемся (skip), в очереди остаётся
+  // not sent → not retried in the same run (skip), stays in the queue
   await queueFresh(k, videoEvents("tiktok", tiktokFeed, ["111"], NOW), NOW);
   const bad = goMock([500]);
   const first = await flushFresh(env, k, { fetchImpl: bad.fetchImpl, now: NOW });

@@ -1,7 +1,7 @@
-// Окна в чате (MCP Apps, расширение io.modelcontextprotocol/ui; поле app в реестре, src/mcp-apps/, src/pages/admin/mcp-apps.json.ts,
-// functions/_lib/mcp-server.mjs): сборка кладёт по одному HTML на окно со скриптом и стилями внутри, без внешних файлов и сети;
-// инструменты с окном несут _meta.ui.resourceUri (и старый ключ ui/resourceUri) в обеих эпохах; ui://daetotyoma/<имя>.html читается
-// с MIME text/html;profile=mcp-app и в resources/list не попадает. Запуск: npm test.
+// MCP app windows (MCP Apps, the io.modelcontextprotocol/ui extension; the app field in the registry, src/mcp-apps/,
+// src/pages/admin/mcp-apps.json.ts, functions/_lib/mcp-server.mjs): the build puts one HTML per window with the script and styles
+// inside, no external files or network; tools with a window carry _meta.ui.resourceUri (and the old key ui/resourceUri) in both
+// eras; ui://daetotyoma/<name>.html is read with MIME text/html;profile=mcp-app and is not in resources/list. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -1,5 +1,5 @@
-// Формы админки принимаются только со своих страниц, но без ложных отказов: при Referrer-Policy: no-referrer браузеры шлют
-// Origin: null даже на свою форму (23.11.2026 «Обновить» отвечало голым «origin»), главный признак — Sec-Fetch-Site. Запуск: npm test.
+// Admin forms are accepted only from their own pages, but without false refusals: with Referrer-Policy: no-referrer browsers send
+// Origin: null even for their own form; the main signal is Sec-Fetch-Site. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foreignForm } from "../functions/_lib/html.mjs";

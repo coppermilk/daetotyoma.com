@@ -1,5 +1,5 @@
-// Будильник ролей (workers/go/src/wake.mjs): кого будить на каком событии, защита от петель и расходов, текст запуска без чужого
-// текста, обход. Без сети и базы: fetch и журнал подменены. Запуск: npm test.
+// The role wake (workers/go/src/wake.mjs): whom to wake on which event, protection from loops and spending, the run text without
+// others' text, the sweep. No network or database: fetch and the log are replaced. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -22,7 +22,7 @@ import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from "../share
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const TOK = (c = "a") => "sk-ant-oat01-" + c.repeat(24);
-// Роли этого теста — не из схемы команды: даём им рутины в реестре (каждый тестовый файл живёт в своём процессе) и токены запуска секретами
+// The roles of this test are not from the team schema: we give them routines in the registry (each test file lives in its own process) and run tokens as secrets
 Object.assign(ROUTINES, {
   "lead-site": "trig_aaaaaa",
   dev: "trig_bbbbbb",
@@ -31,7 +31,7 @@ Object.assign(ROUTINES, {
   writer: "trig_iiiiii",
   sleeper: "trig_hhhhhh",
 });
-// Файл токенов — один секрет WAKE_TOKENS с JSON-объектом {id роли: токен}
+// The tokens file is one WAKE_TOKENS secret with a JSON object {role id: token}
 const file = (obj) => ({ [TOKENS_VAR]: JSON.stringify(obj) });
 const secrets = (...ids) => file(Object.fromEntries(ids.map((id) => [id, TOK("x")])));
 
@@ -278,7 +278,7 @@ test("eventsFor: ответ в треде будит исполнителя и �
 });
 
 test("eventsFor: задача ответом в треде будит своего исполнителя, а не только участников корня (#110 → #111)", () => {
-  // ceo поставил задачу тимлиду, тимлид раскладывает её на работника ответом в треде
+  // ceo set a task for the lead, the lead splits it to a worker with a reply in the thread
   const root = task({ id: 110, assignee: "lead-site", role: "ceo" });
   const sub = task({ id: 111, parent_id: 110, role: "lead-site", assignee: "dev", due: "2026-12-03" });
   assert.deepEqual(
@@ -314,7 +314,7 @@ test("wakeText: только указатели, текста заметок и 
 
 test("quietNow: тихие часы по Вене", () => {
   const night = Date.parse("2026-11-24T23:30:00Z"),
-    noon = Date.parse("2026-11-24T10:00:00Z"); // зимой Вена = UTC+1
+    noon = Date.parse("2026-11-24T10:00:00Z"); // in winter Vienna = UTC+1
   assert.equal(quietNow({}, night), true);
   assert.equal(quietNow({}, noon), false);
   assert.equal(quietNow({ WAKE_QUIET: "off" }, night), false);
@@ -384,24 +384,24 @@ test("dispatch: пауза между запусками, потолки, рол
   assert.equal(f.calls.length, 1);
   assert.equal(store.rows.at(-1).state, "deferred");
   assert.equal(store.rows.at(-1).detail.error, "wake.row_cooldown");
-  // через пересменку пауза прошла, а прошлый сигнал роль уже взяла (заходила по токену) — уходит
+  // after the shift change the pause has passed and the role already took the previous signal (came in by token) — it goes
   const later = now + POLICY.cooldownMs.default + 1;
   const picked = new Map(roles);
   picked.set("dev", { ...roles.get("dev"), last_seen_at: new Date(now + 60_000).toISOString() });
   assert.equal((await dispatch(env(), [E("dev")], { store, fetchFn: f, byId: picked, now: later }))[0].state, "sent");
-  // потолок роли в час
+  // the role's hourly ceiling
   const s2 = memoryStore();
   const f2 = fakeFetch();
   for (let i = 0; i < POLICY.perRoleHour; i++)
     s2.rows.push({ role: "dev", event: "x", note_id: null, at: now - 20 * 60_000 - i * 1000, state: "sent" });
   assert.equal((await run([E("dev")], { fetchFn: f2, store: s2, now }))[0].state, "deferred");
   assert.equal(f2.calls.length, 0);
-  // общий потолок
+  // the shared ceiling
   const s3 = memoryStore();
   for (let i = 0; i < POLICY.globalHour; i++)
     s3.rows.push({ role: "ceo", event: "x", note_id: null, at: now - 15 * 60_000, state: "sent" });
   assert.equal((await run([E("dev")], { fetchFn: fakeFetch(), store: s3, now }))[0].state, "deferred");
-  // роль ходила по токену минуту назад — сессия идёт
+  // the role came in by token a minute ago — the session is running
   const busy = new Map(roles);
   busy.set("dev", { ...roles.get("dev"), last_seen_at: new Date(now - 60_000).toISOString() });
   const f4 = fakeFetch();
@@ -523,14 +523,14 @@ test("sweep: просрочено, сдано без приёмки, застр�
   assert.match(devText, /срок проверки прошёл · #1/);
   const siteText = JSON.parse(f.calls.find((c) => c.url.includes("trig_aaaaaa")).init.body).text;
   assert.match(siteText, /ждёт приёмки больше суток · #2/);
-  // тот же обход через час — повторов нет (уже будили сегодня)
+  // the same sweep an hour later — no repeats (already woken today)
   const f2 = fakeFetch();
   assert.deepEqual(
     await sweep(env(), { store, fetchFn: f2, now: now + 3_600_000, roles: [...roles.values()], tasks }),
     [],
   );
   assert.equal(f2.calls.length, 0);
-  // отложенное: роль не получила сигнал — обход дожимает
+  // deferred: the role did not get the signal — the sweep pushes it through
   const st = memoryStore();
   st.rows.push({ role: "writer", event: "task_assigned", note_id: 9, at: now - 3_600_000, state: "deferred" });
   const f3 = fakeFetch();
@@ -566,7 +566,7 @@ test("sweep: отложенное не плодит строк — одна за
   for (let i = 0; i < 4; i++)
     await sweep(e, { store, fetchFn: fakeFetch(), now: night + i * 15 * 60_000, roles: [...roles.values()], tasks });
   assert.equal(store.rows.filter((r) => r.state === "deferred").length, 1, "четыре обхода ночью — одна строка");
-  // утром (тихие часы кончились) отложенное уходит одним запуском
+  // in the morning (quiet hours over) the deferred goes as one run
   const f = fakeFetch(),
     morning = Date.parse("2026-11-25T06:05:00Z");
   const res = await sweep(e, { store, fetchFn: f, now: morning, roles: [...roles.values()], tasks });
@@ -577,7 +577,7 @@ test("sweep: отложенное не плодит строк — одна за
   assert.equal(f.calls.length, 1);
 });
 
-// ---------- токены запуска — один JSON-файл в секрете WAKE_TOKENS (shared/wake.mjs): адрес из репозитория, токен — из файла ----------
+// ---------- run tokens are one JSON file in the WAKE_TOKENS secret (shared/wake.mjs): the address from the repository, the token from the file ----------
 import { wakeStatus, tokensFile } from "../workers/go/src/wake.mjs";
 
 test("wakeConfig: токен роли из файла + адрес из репозитория; пробелы вокруг токена отрезаются, короткий, пустой и чужая роль не принимаются", () => {
@@ -617,7 +617,7 @@ test("tokensFile: что с файлом, без самих токенов", () 
 test("wakeStatus: есть ли токен и похож ли он на токен платформы; последний настоящий запуск — без сухих и отложенных; самих токенов в ответе нет", () => {
   const cfg = wakeConfig(file({ analyst: TOK("a"), smm: "x".repeat(30) }));
   const rows = [
-    // от новых к старым, как отдаёт журнал
+    // newest to oldest, as the log returns them
     { role: "analyst", event: "manual", state: "dry", http: 0, at: 9 },
     { role: "analyst", event: "manual", state: "failed", http: 401, at: 8 },
     { role: "analyst", event: "reply", state: "sent", http: 200, at: 7 },
@@ -653,7 +653,7 @@ test("wakeConfig(env, roles): адрес из карточки роли важн
   assert.deepEqual(tokensFile(env).unknown, ["brand-new"], "без адреса в карточке такая роль в файле лишняя");
 });
 
-// ---------- №160: будить реже и не дважды ----------
+// ---------- wake less often and not twice ----------
 
 test("cooldownOf: пауза по виду роли из одного места — ceo 60 мин, руководитель 30, остальные 10", () => {
   assert.equal(cooldownOf(roles.get("ceo")), 60 * 60_000);
@@ -673,7 +673,7 @@ test("dispatch: пауза руководителя 30 мин и ceo 60 мин �
       f = fakeFetch(),
       go = (at) => dispatch(env(), [E(id)], { store, fetchFn: f, byId: seen, now: at });
     assert.equal((await go(now))[0].state, "sent");
-    seen.set(id, { ...roles.get(id), last_seen_at: new Date(now + 60_000).toISOString() }); // сессия пришла через минуту: сигнал взят
+    seen.set(id, { ...roles.get(id), last_seen_at: new Date(now + 60_000).toISOString() }); // the session came a minute later: the signal is taken
     assert.equal((await go(now + (min - 1) * 60_000))[0].state, "deferred", `${id}: через ${min - 1} мин — ещё пауза`);
     assert.equal((await go(now + min * 60_000 + 1))[0].state, "sent", `${id}: через ${min} мин — уходит`);
     assert.equal(f.calls.length, 2);
@@ -820,7 +820,7 @@ test("начало работы: задача с start в будущем не б
 });
 
 test("sweep: в день начала работы будит исполнителя «сегодня начало работы» — один раз и только если задачу поставили раньше этого дня", async () => {
-  const now = Date.parse("2026-11-28T08:00:00Z"); // 09:00 по Вене
+  const now = Date.parse("2026-11-28T08:00:00Z"); // 09:00 Vienna time
   const T = (o) => ({
     role: "lead-site",
     assignee: "dev",
@@ -885,7 +885,7 @@ test("sweep: в день начала работы будит исполните
   );
 });
 
-// ---------- №252: прочитанное роль не будит второй раз (read_until — «прочитано до» после catchup, catchup.mjs) ----------
+// ---------- what a role has read does not wake it a second time (read_until — "read until" after catchup, catchup.mjs) ----------
 const readBy = (id, iso) => {
   const m = new Map(roles);
   m.set(id, { ...roles.get(id), read_until: iso });
@@ -927,13 +927,13 @@ test("dispatch: копилка не старше «прочитано до» в 
     f = fakeFetch();
   await run([E("dev", "reply", { note: 20, hold: true })], { fetchFn: f, store, now });
   await run([E("dev", "mention", { note: 21, hold: true })], { fetchFn: f, store, now: now + 2 * 60_000 });
-  const byId = readBy("dev", new Date(now + 60_000).toISOString()); // catchup между #20 и #21, потом действие
+  const byId = readBy("dev", new Date(now + 60_000).toISOString()); // catchup between #20 and #21, then an action
   await dispatch(env(), [E("dev", "task_assigned", { note: 30 })], { store, fetchFn: f, byId, now: now + 5 * 60_000 });
   const text = JSON.parse(f.calls[0].init.body).text;
   assert.match(text, /#30/);
   assert.match(text, /#21/);
   assert.doesNotMatch(text, /#20/, "прочитанное в catchup второй раз не приходит");
-  // роль сама прочитала доску после сигнала, а обход дожимает «отложено» — будить не с чем
+  // the role read the board itself after the signal, and the sweep pushes a "deferred" — nothing to wake with
   const later = now + 5 * 60_000 + POLICY.cooldownMs.default + 1;
   const res = await dispatch(env(), [{ role: "dev", event: "deferred", note: null, from: null, urgent: false }], {
     store,
@@ -1000,8 +1000,8 @@ test("агент Actions: с токеном GitHub будится запуско
   assert.equal(body.inputs.agent, "coding-agent");
   assert.match(body.inputs.task, /БУДИЛЬНИК доски команды/);
   assert.equal(body.inputs.model, undefined, "модель не передаётся: раннер читает её из карточки роли");
-  // токен отозван: 401 — не повторять, видно в журнале
-  // default (модель в карточке пусто) и модель вне списка — подписка Anthropic: Actions не запускается и токены не тратятся
+  // the token is revoked: 401 — do not retry, visible in the log
+  // default (the model in the card is empty) and a model outside the list — the Anthropic subscription: Actions does not run and tokens are not spent
   for (const model of [null, "", "cloudflare/dynamic/other"]) {
     const sub = new Map([...agentRoles, R("coding-agent", "worker", { reports_to: "lead-site", model })]);
     assert.equal(
@@ -1064,7 +1064,7 @@ test("агент Actions: ручной запуск при стопе не ух�
     "второй ручной запуск за полторы минуты — не новый раннер",
   );
   assert.equal(f2.calls.length, 1);
-  // рутина (не Actions): ручной запуск стопом не держится, как раньше
+  // a routine (not Actions): a manual run is not held by the stop, as before
   const f3 = fakeFetch();
   const r = await dispatch(env(), [E("dev")], {
     store: memoryStore(),

@@ -1,5 +1,5 @@
-// «Извне» (№584): свой телефон, проверки из облака и дата-центры читаются по хранящимся полям (правила audience-head, заметка №1580)
-// и не входят в людей, цели и конверсию; everyone = outside + own + checks + robots.
+// "Outside": Tyoma's own phone, cloud checks and data centers are read from stored fields (audience-head rules)
+// and are not counted in people, goals and conversion; everyone = outside + own + checks + robots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -59,7 +59,7 @@ test("люди делятся на извне, своих, проверки и �
   seed(env, "check", { os: "Windows", browser: "Edge 158", lang: "en-US", screen: "1920x1080@1", city: "Myyrmäki" });
   seed(env, "dc", { city: "Boardman" });
   seed(env, "bot", { bot: 1, city: null });
-  seed(env, "other-vienna-phone", { os: "iOS", lang: "de-AT", screen: "390x844@3", city: "Vienna" }); // чужой человек из Вены — извне
+  seed(env, "other-vienna-phone", { os: "iOS", lang: "de-AT", screen: "390x844@3", city: "Vienna" }); // a stranger from Vienna — outside
   const b = await behaviorStats(env, 7);
   assert.deepEqual(b.outside, { visitors: 2, views: 2, clicks: 1 });
   assert.equal(b.totals.visitors, 2);

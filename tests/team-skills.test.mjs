@@ -1,7 +1,7 @@
-// Скиллы ролей в карточке роли, а не в коде (решения Тёмы 28.11.2026: «точно не в коде», «руководить скиллами — команда админа и CEO»):
-// колонка skills в team_roles воркера go, права mayAssignSkills (Тёма — любой роли, ceo — руководителям и работникам, себе и
-// независимой проверке — нет), POST /api/team/<id>/skills, перенос прежних назначений из реестра (TEAM_FIXUPS), команда team_skills
-// и что видит роль по MCP: skills/list, инструкция сервера, catchup. Запуск: npm test.
+// Role skills are in the role card, not in code (managing skills is a command for the admin and CEO):
+// the skills column in the go worker's team_roles, the mayAssignSkills rights (Tyoma — any role, ceo — bosses and workers, not itself
+// and not the independent controller), POST /api/team/<id>/skills, moving former assignments from the registry (TEAM_FIXUPS), the
+// team_skills command and what a role sees over MCP: skills/list, the server instruction, catchup. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -167,7 +167,7 @@ test("перенос из реестра: прежние назначения �
   );
   assert.equal((await role("analyst")).skills, null, "кому в реестре ничего не было — ничего");
   const moved = TEAM_FIXUPS.join(" ");
-  // перенос касается только скиллов, которые были назначены в реестре на 28.11.2026; добавленные позже назначает team_skills
+  // the move covers only skills assigned in the registry at the time of the move; later ones are assigned by team_skills
   const migrated = [
     "tinkov-management",
     "clean-code-martin",
@@ -191,7 +191,7 @@ test("MCP: ceo назначает руководителю скилл коман
   );
   assert.ok(!call.isError, call.content?.[0]?.text);
   assert.match(call.content[0].text, /Тимлид сайта: скиллы — tinkov-management/);
-  forgetRoles(); // в бою — кэш роли до минуты
+  forgetRoles(); // in production — the role cache for up to a minute
   assert.ok((await listed("dt_site-lead")).includes("tinkov-management"));
   assert.match(
     (await modern("server/discover", {}, "dt_site-lead")).instructions,

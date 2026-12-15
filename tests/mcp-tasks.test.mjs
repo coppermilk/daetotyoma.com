@@ -1,7 +1,8 @@
-// Задачи MCP на Workflows (расширение io.modelcontextprotocol/tasks; workers/go/src/tasks.mjs, functions/_lib/mcp-server.mjs, поле task
-// в реестре): воркер go заводит задачу и выполняет разрешённый вызов, чужую задачу не показывает, ночью убирает старые; MCP новой эпохи
-// у клиента с расширением отвечает задачей и отдаёт итог через tasks/get тем же оформлением, что обычный вызов; без расширения — сразу.
-// Workflow — поддельный (в Node его нет): create/get/status/terminate как у привязки. Запуск: npm test.
+// MCP tasks on Workflows (the io.modelcontextprotocol/tasks extension; workers/go/src/tasks.mjs, functions/_lib/mcp-server.mjs, the
+// task field in the registry): the go worker creates a task and runs the allowed call, does not show another's task, removes old
+// ones at night; new-era MCP for a client with the extension answers with a task and returns the result through tasks/get in the
+// same format as a normal call; without the extension — at once. The Workflow is fake (Node has none): create/get/status/terminate
+// as on the binding. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -247,7 +248,7 @@ test("worker go: a task call reaches go through its own internal entry without a
 
 test("воркер go: задача видна только тому, кто завёл; итог — сырой ответ; отмена; уборка через 3 дня; без привязки — 503", async () => {
   const call = { worker: "go", method: "POST", path: "/api/sync" };
-  const early = Date.now() - TASK_TTL_MS + 60_000; // заведена почти 3 дня назад: срок выйдет через минуту
+  const early = Date.now() - TASK_TTL_MS + 60_000; // created almost 3 days ago: it expires in a minute
   const made = await createTask(goEnv, { who: "analyst", command: "sync_links", call }, early);
   assert.equal(made.status, 201);
   const id = made.body.task.id;

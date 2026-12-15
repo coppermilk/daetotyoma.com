@@ -1,6 +1,6 @@
-// Остальное из протокола 2026-07-28 на сервере MCP (functions/_lib/mcp-server.mjs): подсказки аргументов промптов (completion/complete) —
-// периоды, лимиты и имена ссылок роликов; прогресс долгой команды потоком SSE, когда клиент дал progressToken и задачу не просил;
-// аргументы промптов в списке — те же, что в реестре. Воркер go — подменённый fetch. Запуск: npm test.
+// The rest of protocol 2026-07-28 on the MCP server (functions/_lib/mcp-server.mjs): prompt argument completion (completion/complete) —
+// periods, limits and video link names; progress of a long command as an SSE stream when the client gave a progressToken and did not
+// ask for a task; prompt arguments in the list are the same as in the registry. The go worker is a replaced fetch. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";

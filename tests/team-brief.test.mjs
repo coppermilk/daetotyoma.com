@@ -1,7 +1,7 @@
-// Бриф роли вместо своего текста в каждой рутине (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они
-// специализируются по роли»; бриф — в базе, правит только Тёма, Стратег предлагает): колонка brief и история team_briefs воркера go,
-// GET/POST /api/team/<id>/brief, бриф в catchup, команды
-// role_brief и team_brief, блок «Бриф роли» в «Штате». Запуск: npm test.
+// A role brief instead of each routine's own text (one instruction for all roles, then they specialise by role; the brief is in
+// the database, only Tyoma edits, the Strategist proposes): the brief column and the team_briefs history of the go worker,
+// GET/POST /api/team/<id>/brief, the brief in catchup, the commands
+// role_brief and team_brief, the role brief block in Staff. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -10,7 +10,7 @@ import { catchup } from "../workers/go/src/catchup.mjs";
 import { run, COMMANDS } from "../functions/_lib/commands.mjs";
 import { tokenPrompt } from "../functions/_lib/team.mjs";
 import { roleBody } from "../functions/_lib/role.mjs";
-/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+/** The role card is a page (role.mjs); in tests — all tabs in a row. */
 const rolePanel = (o) => roleBody({ tab: "all", tasks: [], ...o });
 
 const GO = "https://go.test";

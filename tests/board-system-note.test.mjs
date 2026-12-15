@@ -1,5 +1,5 @@
-// Системная запись доски (долг из ревью architect #1635, задача №384): крон go пишет заметки и задачи через insertSystemNote
-// (board.mjs) — тот же INSERT, что у createNote, номер задачи MAX+1 в одном месте. На настоящем SQLite (node:sqlite; нет — пропуск).
+// A system board record: the go cron writes notes and tasks through insertSystemNote (board.mjs) — the same INSERT
+// as createNote, the task number MAX+1 in one place. On real SQLite (node:sqlite; without it — skipped).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, insertSystemNote } from "../workers/go/src/board.mjs";

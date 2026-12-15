@@ -1,6 +1,6 @@
-// Страница скетча (/admin/content/video/<id>/, functions/_lib/video.mjs) и склейка кнопками (shared/sketch.mjs, команда video_merge,
-// открытый /merge-overrides.json, шаг сборки) — этап 5 плана рефакторинга: вопрос о ролике закрывается на одной странице, а
-// data/merge_overrides.json больше не правится руками. Запуск: npm test.
+// The sketch page (/admin/content/video/<id>/, functions/_lib/video.mjs) and merging with buttons (shared/sketch.mjs, the video_merge
+// command, the open /merge-overrides.json, a build step): a question about a video is settled on one page, and
+// data/merge_overrides.json is no longer edited by hand. Run: npm test.
 import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -369,7 +369,7 @@ test("страница скетча: шапка, пять вкладок с со
     noQueue.includes("В очереди нет публикаций этого скетча") && noQueue.includes('href="/admin/content/queue/#new"'),
   );
   assert.ok(sketchBody({ v: V, tab: "<x>" }).includes("оригинал"), "незнакомая вкладка — «Сети»");
-  // медиана года — одно определение с «Сегодня» и библиотекой (shared/metrics.mjs): короткие ролики за 365 дней до момента сборки данных
+  // the year's median has one definition with Today and the library (shared/metrics.mjs): short videos over 365 days before the data build moment
   const year = [
     { kind: "short", published: "2026-11-01T00:00:00Z", views: 10 },
     { kind: "short", published: "2026-10-01T00:00:00Z", views: 30 },
@@ -512,7 +512,7 @@ test("маршруты: /admin/content/video/<id>/ — живая страниц
       ).status,
       403,
     );
-    // прежние адреса отвечают редиректом на новые (nav.mjs, moved()), запрос сохраняется
+    // old addresses answer with a redirect to the new ones (nav.mjs, moved()), the query is kept
     for (const [old, to] of [
       ["/admin/video/", "/admin/content/video/"],
       ["/admin/video/7649040867092696342/", "/admin/content/video/7649040867092696342/"],
@@ -546,7 +546,7 @@ test("библиотека «Видео» и «Посты канала»: ста
     more = read("../public/admin/more.js");
   for (const gone of ["../src/pages/admin/video/index.astro", "../src/pages/admin/publish/telegram.astro"])
     assert.ok(!fs.existsSync(new URL(gone, import.meta.url)), `прежней страницы нет: ${gone}`);
-  // карта меню: «Видео» — пункт раздела «Контент», «Посты канала» — страница внутри него
+  // the menu map: Video is an item of the Content section, Channel posts is a page inside it
   assert.deepEqual(
     PAGES.filter((p) => p.section === "content").map((p) => [p.id, p.name, p.href]),
     [
@@ -575,8 +575,8 @@ test("библиотека «Видео» и «Посты канала»: ста
     ),
     "«Посты канала» — страница внутри «Видео»: своего пункта нет, в меню подсвечено «Видео»",
   );
-  // порции: размер — одна константа; страница отдаёт первую порцию, остальное — частями рядом
-  // сам модуль данных тянет фиды сборки, поэтому правило порций берём из его текста: три строки-определения без типов — как модуль
+  // portions: the size is one constant; the page serves the first portion, the rest — in parts next to it
+  // the data module itself pulls the build's feeds, so the portion rule is taken from its text: three definition lines without types — as a module
   const rule = data.split("\n").filter((l) => /^export const (STEP|partsOf|partRows) = /.test(l));
   assert.equal(rule.length, 3, "STEP, partsOf и partRows объявлены по одному разу");
   const { STEP, partsOf, partRows } = await import(
@@ -632,7 +632,7 @@ test("библиотека «Видео» и «Посты канала»: ста
       lib.includes("{t('videos.kpiMedianOf', { n: yearCount })}"),
     "медиана и число скетчей — из общего расчёта",
   );
-  // части: rows-N и pins-N — строки без шапки; номера строк продолжаются
+  // parts: rows-N and pins-N — rows without a header; row numbers continue
   assert.ok(
     part.includes("export const partial = true;") &&
       part.includes(
@@ -669,7 +669,7 @@ test("библиотека «Видео» и «Посты канала»: ста
       ) &&
       postsPart.includes("<PostRows posts={partRows(posts, k)} />"),
   );
-  // строки: ссылка на страницу скетча — новый адрес; номер строки считается от начала списка
+  // rows: the link to the sketch page is the new address; the row number counts from the start of the list
   assert.ok(
     rows.includes("return id ? `/admin/content/video/${encodeURIComponent(id)}/` : '/admin/content/video/';") &&
       rows.includes('<td class="n">{from + i + 1}</td>') &&
@@ -690,7 +690,7 @@ test("библиотека «Видео» и «Посты канала»: ста
       `${name}: без встроенных скриптов и обработчиков в атрибутах`,
     );
   }
-  // клиент порций: адрес части — data-more + номер; кнопка прячется, когда всё на странице; фильтрам — window.adminMore
+  // the portion client: a part's address — data-more + number; the button hides when everything is on the page; for filters — window.adminMore
   assert.ok(
     more.includes("html(`${tb.dataset.more}${k}/`)") &&
       more.includes("const partsOf = (tb) => Number(tb.dataset.parts) || 1;") &&

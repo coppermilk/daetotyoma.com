@@ -1,7 +1,7 @@
-// Кто ответил 429/5xx на вызов сайт→воркер (#285, 25.11.2026): call() у не-JSON ответа кладёт приметы Cloudflare (тип тела,
-// cf-mitigated, retry-after, код ошибки из тела), workerProblem дописывает их одной скобкой. Секреты, IP и cf-ray в текст не попадают.
-// Код 1015 (правило WAF Rate limiting) — своя причина: повтор через retry-after, без «00:00 UTC» и D1 (#315).
-// Запуск: npm test.
+// Who answered 429/5xx to a site→worker call: call() on a non-JSON answer records Cloudflare signs (body type,
+// cf-mitigated, retry-after, the error code from the body), workerProblem appends them in one parenthesis. Secrets, IPs and cf-ray do not reach the text.
+// Code 1015 (the WAF Rate limiting rule) is its own reason: retry after retry-after, without «00:00 UTC» and D1.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { call, workerProblem, LOCK_ERROR } from "../functions/_lib/html.mjs";

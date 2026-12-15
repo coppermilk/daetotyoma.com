@@ -1,6 +1,6 @@
-// Вопрос на лету (решение Тёмы 29.11.2026: «агенты должны уметь уточнять друг у друга на лету»): воркер go — заметка-вопрос, будильник
-// адресату без паузы между запусками, ответ в треде, «кого ждут», защита от петель (workers/go/src/ask.mjs, wake.mjs); обёртка Pages —
-// команда ask ждёт ответа в том же вызове и шлёт прогресс (functions/_lib/commands.mjs, mcp-server.mjs). Запуск: npm test.
+// Ask: the go worker — a question note, a wake for the addressee without the pause between runs, the answer in the thread,
+// "who is waited on", loop protection (workers/go/src/ask.mjs, wake.mjs); the Pages wrapper — the ask command waits for the
+// answer in the same call and sends progress (functions/_lib/commands.mjs, mcp-server.mjs). Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -20,7 +20,7 @@ const GO = "https://go.test";
 let env;
 beforeEach(async () => {
   env = await migratedEnv();
-  env.WAKE_DRY_RUN = "1"; // будильник пишет журнал, но никого не запускает
+  env.WAKE_DRY_RUN = "1"; // the wake writes the log but starts no one
   env.WAKE_QUIET = "off";
   const at = new Date().toISOString();
   for (const [id, name, kind, state] of [
@@ -91,7 +91,7 @@ test("на лету — без паузы между запусками (у ти
     text: "обычная заявка",
     tags: "заявка,для-site-lead",
   });
-  assert.equal(plain.status, 201); // обычная заявка будит через waitUntil — здесь без ctx, сигнала нет
+  assert.equal(plain.status, 201); // a normal request wakes through waitUntil — no ctx here, no signal
   const live = await ask("analyst", "site-lead", "вопрос на лету через 5 минут после прошлого запуска");
   assert.equal(live.body.waitable, true, "пауза 30 минут вопрос на лету не держит");
   await env.DB.prepare(
@@ -127,7 +127,7 @@ test("ответ: первая заметка адресата в треде п�
   assert.equal(got.to, "site-lead");
   assert.deepEqual(await pendingAsks(env, "site-lead"), []);
   assert.equal((await catchup(env, "site-lead")).waiting_on_me, undefined);
-  // вопрос ответом в треде: ответ адресата уходит в корень того же треда
+  // a question as a thread reply: the addressee's answer goes to the root of the same thread
   const root = (await reply("strateg", null, "тред про релиз")).body.note;
   const q2 = (await ask("analyst", "site-lead", "А релиз когда?", { parent: root.id })).body.note;
   assert.equal(q2.parent_id, root.id);
@@ -184,7 +184,7 @@ test("будильник: «вопрос на лету» — первым в т�
   assert.match(EVENT_NAMES.ask, /parent=#id/);
 });
 
-// ---------- обёртка Pages: команда ask ----------
+// ---------- the Pages wrapper: the ask command ----------
 
 const fakeCtx = ({
   waitable = true,
@@ -309,7 +309,7 @@ test("MCP: ask с progressToken отвечает потоком — прогре
     if (parts[1] === "board") {
       const res = await handleBoard(req, env, url, parts);
       if (parts[2] === "ask" && parts.length === 3) {
-        // адресат отвечает сразу — первый же опрос находит ответ
+        // the addressee answers at once — the first poll finds the answer
         const q = (await res.clone().json()).note;
         await reply("site-lead", q.id, "ответ на лету");
       }
@@ -366,7 +366,7 @@ test("MCP: ask с progressToken отвечает потоком — прогре
   }
 });
 
-// ---------- адресат сейчас работает: вопрос — в его идущую сессию, вторую не запускаем ----------
+// ---------- the addressee is working now: the question goes into its running session, a second one is not started ----------
 
 const onAir = async (id) =>
   env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();

@@ -1,5 +1,5 @@
-// «Команда» в админке: корзины таймлайна по срокам (Вена), задачи Тёме по уровням, строка «Обзора», секции страницы
-// (functions/_lib/team.mjs). Запуск: npm test.
+// Team in the admin: timeline buckets by due (Vienna), tasks for Tyoma by level, the Overview row, page sections
+// (functions/_lib/team.mjs). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -14,7 +14,7 @@ import {
 } from "../functions/_lib/team.mjs";
 import { SECTIONS } from "../functions/_lib/html.mjs";
 
-const NOW = Date.parse("2026-11-23T22:30:00Z"); // в Вене уже 23:30 23.11 — а в UTC ещё 22:30
+const NOW = Date.parse("2026-11-23T22:30:00Z"); // in Vienna it is already 23:30 on 23.11 — in UTC still 22:30
 const task = (id, over) => ({
   id,
   kind: "task",
@@ -174,7 +174,7 @@ test("цифры роли; ключ роли показывается с про�
       tok.includes("значение — ключ выше (только ключ, без слова Bearer)"),
     "страница выдачи: «ключ роли», а не «токен»",
   );
-  // инструкция рутины одна на все роли (решение Тёмы 28.11.2026): ни id, ни имени роли, ни токена; своё — бриф и скиллы из start
+  // the routine instruction is one for all roles: no role id, name or token; its own part — the brief and skills from start
   const p = tokenPrompt({ role: roles[1] });
   assert.equal(p, tokenPrompt({ role: roles[2] }), "текст одинаковый у всех ролей");
   assert.ok(

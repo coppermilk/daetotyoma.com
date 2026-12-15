@@ -1,5 +1,5 @@
-// Почта на доску выключена (решение Тёмы 26.11.2026, #609, задача #613): воркер go отклоняет любое письмо сразу —
-// без разбора и без записи в D1; заметки, пришедшие письмами раньше, остаются. Запуск: npm test.
+// Mail to the board is off: the go worker rejects any email at once —
+// without parsing and without writing to D1; notes that came by email earlier stay. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -1,5 +1,5 @@
-// «Подключения» (просьба Тёмы №275, задача №329): даты токена в /status воркера social, правило состояний shared/connections.mjs
-// и задача Тёме от крона воркера go — одна на сбой, на настоящем SQLite (node:sqlite; нет его — тест пропускается). Запуск: npm test.
+// Connections: token dates in the social worker's /status, the state rule shared/connections.mjs
+// and a task for Tyoma from the go worker's cron — one per failure, on real SQLite (node:sqlite; without it the test is skipped). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tokenDates } from "../workers/social/src/lib.mjs";
