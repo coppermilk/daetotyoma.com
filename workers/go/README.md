@@ -826,6 +826,16 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   полгода не занимает окно в 20 постов. «Не вышел» (`stuck_at`) считается от позднего из `decided_at` и `publish_at`. `post_revoke`
   запланированного поста снимает «да» без снимка канала (выйти он не мог). Без поля всё как раньше: пост выходит сразу после «да».
   Индекс `tg_posts_publish` — на дневной лимит и выборки запланированных.
+- **Окно на правку до выхода** (задача №705; `setText`, `decide`; константы `EDIT_WINDOW_MS` = 10 минут и `OWN_LEAD_MS` = 2 часа в `shared/schedule.mjs`).
+  `post_text` принимает пост со `status = 'yes'`, если `published_at` пуст, `publish_at` задан и до него больше `EDIT_WINDOW_MS`: `UPDATE … SET status =
+'pending', reason/by/decided_at/stuck_at = NULL, text, picks, title … WHERE status = 'yes' AND published_at IS NULL AND publish_at > сейчас + окно AND text = <прочитанный>`
+  (параллельная сверка с каналом или правка ничего не перепишут — `409` `tgposts.changed_while_editing`), `publish_at` остаётся, `rev` меняется, в ответе
+  `reopened: true`; новый «yes» — `post_approve` на новый `rev`. Отказы `409`: `posts.edit_window_closed` (≤ 10 минут, включая время, что уже прошло),
+  `posts.edit_published`, `posts.edit_no_window` («да» без `publish_at`). Личный пост (`kind = 'text'`) правится по правилам `createTextPost` (адреса и
+  длина 1000 знаков, без лимита 800 и хронометража ролика), и в ждущем, и в согласованном состоянии; другой `publish_at` в правке —
+  `409` `posts.edit_publish_at_fixed`. Опросу `post_text` по-прежнему отказывает (`tgposts.text_of_poll`).
+  `post_approve` с `yes` для `kind = 'text'`: итоговый `publish_at` (из тела или заданный при `post_own`) обязателен и не ближе `OWN_LEAD_MS` к «сейчас» (ровно 2 часа проходит),
+  иначе `409` `posts.window_required`; `kind = 'post'` и `'poll'` окна не требуют. Схема D1 не менялась.
 - `POST /api/tg-posts` с `{ id, rev, text, basis, actor_id }` → `201 { ok, draft, author_html }` (команда `post_text`): текст поста блоками (первая строка — заголовок, остальные — тело; пост — ровно этот текст, строку ссылок сайт не ставит: роль пишет её сама «[подпись](адрес)», адреса только из `links` ролика (`checkLinks`, чужой или сырой адрес — `400`), адреса ссылок в лимит знаков не идут; до 800 знаков и 16 строк, пост целиком до 1000 знаков — иначе `400`; эмодзи — токеном `{eN}` (номер карточки `docs/TG-EMOJI.md`, сервер собирает `<tg-emoji>`; `author_html` — итоговый текст) или прежним тегом `<tg-emoji>` с id набора `data/tg-emoji/core.json`, не больше 12, обычный эмодзи — `400` с подсказкой «используй {eN}», ⬇️ — `400`; `basis` — обязательное основание от 20 знаков, хранится в `picks.basis` и видно в `post_drafts`; правила — `shared/tgtext.mjs`, транскрипт ролика проверяет команда на стороне сайта; `403` — не из `POST_APPROVERS`, `400` — пусто или длиннее, `404`/`409` — как у решения; строка хранится в `picks.announce`, пересборка её сохраняет, `rev` меняется).
 - `POST /api/tg-posts` с `{ archive: true, id, basis, actor_id }` → `201 { ok, draft }` (команда `post_archive`, задача №522): ролик со статусом
   `baseline` (записан в первый обход, текст пустой) → `pending`: `title`, `links`, `cover` берутся из свежего `/posts.json`, текст — `composePost`
@@ -850,7 +860,7 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   длиннее 1000 знаков, основание короче 20; `429` — больше `TEXT_POSTS_PER_DAY` (1) в сутки (считаются `pending` и `yes`): с `publish_at` — по дню выхода по Вене
   (`posts.day_taken`, второй пост на другой день при лежащем первом принимается), без него — сутки от создания, как раньше, и пост, назначенный
   на сегодняшний день по Вене, занимает и это место. Дальше как у
-  опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` отказывает (`409`).
+  опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` правит его по правилам `post_own` (задача №705; окно на правку — выше); «да» — только с `publish_at` не ближе 2 часов.
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`) и без выданного `post_approve`, а также `tgposts.approve_own` (№658) — пост положила эта же роль (`picks.by`), если она не из `POST_APPROVERS`; `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
   `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —

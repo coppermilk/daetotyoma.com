@@ -85,6 +85,22 @@ async function approvedOwn(pages, at) {
   return id;
 }
 
+/** A video post (kind post, no window rule): the site feed brings NEW, the sweep builds it, audience-head says "yes" (publish_at if given). */
+async function approvedVideo({ state, tick, pages }, at) {
+  await tick(state.now); // the first pass only records the baseline
+  state.posts = [NEW, OLD];
+  await tick(state.now);
+  const [draft] = (await drafts(pages)).drafts;
+  const ok = await run("post_approve", await as(pages, "audience-head"), {
+    id: draft.id,
+    verdict: "yes",
+    rev: draft.rev,
+    ...(at ? { publish_at: at } : {}),
+  });
+  assert.equal(ok.ok, true, ok.error);
+  return draft.id;
+}
+
 // ---------- parsing publish_at ----------
 
 test("publish_at: empty — no timed publication; Vienna time in winter (UTC+1) and summer (UTC+2) → UTC; with a zone — as is", () => {
@@ -301,9 +317,10 @@ test(
 );
 
 test("a post without publish_at is in the feed as before: an item without the publish_at field", { skip }, async () => {
-  const { go, pages } = await stack();
+  const st = await stack();
+  const { go, pages } = st;
   await withGo(go, async () => {
-    const id = await approvedOwn(pages);
+    const id = await approvedVideo(st);
     const f = await feed(pages);
     assert.deepEqual(
       f.posts.map((p) => [p.id, "publish_at" in p]),
@@ -317,7 +334,8 @@ test(
   "scheduled posts do not take the feed window: FEED_LIMIT posts with a future time do not block an ordinary «yes»",
   { skip },
   async () => {
-    const { env, go, pages } = await stack();
+    const st = await stack();
+    const { env, go, pages } = st;
     await withGo(go, async () => {
       for (let i = 0; i < FEED_LIMIT + 5; i++)
         env.DB.raw
@@ -325,7 +343,7 @@ test(
             "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, decided_at, kind, publish_at) VALUES (?1, 't', 't', '{}', NULL, '{}', 'yes', ?2, ?2, 'text', ?3)",
           )
           .run(`own-p${i}`, new Date(T0).toISOString(), new Date(T0 + (i + 2) * DAY).toISOString());
-      const now = await approvedOwn(pages);
+      const now = await approvedVideo(st);
       assert.deepEqual(
         (await feed(pages)).posts.map((p) => p.id),
         [now],
@@ -378,16 +396,15 @@ test(
 );
 
 test(
-  "post_approve without publish_at and none set before — «yes» as before: status yes, the post is in the feed at once",
+  "post_approve of a video post without publish_at and none set before — «yes» as before: status yes, the post is in the feed at once",
   { skip },
   async () => {
-    const { go, pages } = await stack();
-    await withGo(go, async () => {
-      const { id, rev } = (await own(pages)).data.draft;
-      const ok = await run("post_approve", await as(pages, "audience-head"), { id, verdict: "yes", rev });
-      assert.equal(ok.data.review.status, "yes");
+    const st = await stack();
+    await withGo(st.go, async () => {
+      const id = await approvedVideo(st);
+      assert.equal((await drafts(st.pages)).decided.find((d) => d.id === id).status, "yes");
       assert.deepEqual(
-        (await feed(pages)).posts.map((p) => p.id),
+        (await feed(st.pages)).posts.map((p) => p.id),
         [id],
       );
     });
@@ -529,5 +546,211 @@ test("№641: the descriptions of post_own, post_text, post_approve, post_drafts
     assert.match(d, /scheduled/, `${name}: no scheduled status`);
     assert.match(d, /post_revoke/, `${name}: no rescheduling`);
     assert.match(d, /по дню publish_at/, `${name}: no per-day limit`);
+  }
+});
+
+// ---------- №705: the edit window before the post goes out, the minimum window of a personal post ----------
+
+const OUT = "2026-12-20T18:00"; // Sunday, 17:00Z
+const OUT_MS = Date.parse("2026-12-20T17:00:00Z");
+const row = (env, id) => env.DB.raw.prepare("SELECT * FROM tg_posts WHERE id = ?").get(id);
+
+test(
+  "№705: post_text edits an approved scheduled personal post: text and rev change, back to pending with the same publish_at, off the feed; a new «yes» on the new rev",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const before = row(env, id);
+      assert.equal(before.status, "yes");
+      assert.equal((await drafts(pages)).decided.find((d) => d.id === id).status, "scheduled");
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const edited = await run("post_text", ah, {
+        id,
+        rev,
+        text: "edited title\n\nedited body",
+        basis: BASIS,
+      });
+      assert.equal(edited.ok, true, edited.error);
+      assert.equal(edited.data.reopened, true);
+      assert.notEqual(edited.data.draft.rev, rev);
+      const after = row(env, id);
+      assert.deepEqual(
+        [after.status, after.publish_at, after.by, after.decided_at, after.published_at, after.title],
+        ["pending", before.publish_at, null, null, null, "edited title"],
+      );
+      assert.equal(JSON.parse(after.picks).basis, BASIS);
+      assert.deepEqual((await feed(pages)).posts, [], "a pending post is not in the feed");
+      const d = await drafts(pages);
+      assert.equal(d.drafts[0].id, id);
+      assert.equal(d.drafts[0].publish_at, before.publish_at, "the publish time is kept");
+      // the old «yes» (old rev) does not apply to the new text
+      assert.equal((await run("post_approve", ah, { id, verdict: "yes", rev })).code, "tgposts.rev_mismatch");
+      const again = await run("post_approve", ah, { id, verdict: "yes", rev: edited.data.draft.rev });
+      assert.equal(again.ok, true, again.error);
+      assert.equal(again.data.review.status, "scheduled");
+      assert.equal(again.data.review.publish_at, before.publish_at);
+      assert.match(edited.summary, /post_approve/);
+    });
+  },
+);
+
+test(
+  "№705: the edit window closes 10 minutes before publish_at (exactly 10 — closed, a millisecond more — open); a published post and a «yes» without publish_at are refused with codes",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const rev = (await drafts(pages)).decided.find((d) => d.id === id).rev;
+      const edit = (text = "edit\n\nbody") => run("post_text", ah, { id, rev, text, basis: BASIS });
+      state.now = OUT_MS - 10 * 60_000;
+      const closed = await edit();
+      assert.equal(closed.code, "posts.edit_window_closed");
+      assert.equal(row(env, id).status, "yes", "a refusal changes nothing");
+      state.now = OUT_MS + 1;
+      assert.equal((await edit()).code, "posts.edit_window_closed", "the time has passed, the post may be on its way");
+      state.now = OUT_MS - 10 * 60_000 - 1;
+      const open = await edit();
+      assert.equal(open.ok, true, open.error);
+      assert.equal(row(env, id).status, "pending");
+      // published: the mark of the channel check — a refusal even when the window is far
+      const done = await approvedOwn(pages, "2026-12-25T18:00");
+      env.DB.raw.prepare("UPDATE tg_posts SET published_at = ? WHERE id = ?").run("2026-12-02T10:00:00.000Z", done);
+      state.now = T0 + H;
+      const r2 = (await drafts(pages)).decided.find((d) => d.id === done).rev;
+      assert.equal(
+        (await run("post_text", ah, { id: done, rev: r2, text: "edit\n\nbody", basis: BASIS })).code,
+        "posts.edit_published",
+      );
+    });
+  },
+);
+
+test(
+  "№705: «yes» of a video post without publish_at cannot be edited (code), with publish_at it can: the video post returns to pending with the same time",
+  { skip },
+  async () => {
+    const st = await stack();
+    const { env, go, pages } = st;
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedVideo(st, OUT);
+      const before = row(env, id);
+      assert.equal(before.kind, "post");
+      const rev = (await drafts(pages)).decided.find((d) => d.id === id).rev;
+      const edited = await run("post_text", ah, { id, rev, text: "cat is out\n\nwatch in the profile", basis: BASIS });
+      assert.equal(edited.ok, true, edited.error);
+      const after = row(env, id);
+      assert.deepEqual([after.status, after.publish_at, after.title], ["pending", before.publish_at, before.title]);
+      assert.equal(edited.data.reopened, true);
+      // without a window: out at once, nothing to edit
+      const st2 = await stack();
+      await withGo(st2.go, async () => {
+        const id2 = await approvedVideo(st2);
+        const rev2 = (await drafts(st2.pages)).decided.find((d) => d.id === id2).rev;
+        assert.equal(
+          (
+            await run("post_text", await as(st2.pages, "audience-head"), {
+              id: id2,
+              rev: rev2,
+              text: "late\n\nbody",
+              basis: BASIS,
+            })
+          ).code,
+          "posts.edit_no_window",
+        );
+        assert.equal(row(st2.env, id2).status, "yes");
+      });
+    });
+  },
+);
+
+test(
+  "№705: a personal post keeps its publish time on an edit; an edit of a waiting personal post and the rules of post_own (video links are not a thing, length of the whole post)",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const made = await own(pages, OUT);
+      const { id, rev } = made.data.draft;
+      const same = (extra) => run("post_text", ah, { id, rev, text: "title\n\nbody", basis: BASIS, ...extra });
+      assert.equal((await same({ publish_at: "2026-12-21T18:00" })).code, "posts.edit_publish_at_fixed");
+      assert.equal(
+        (await run("post_text", ah, { id, rev, text: "x".repeat(1001), basis: BASIS })).code,
+        "tgposts.own_too_long",
+      );
+      assert.equal(
+        (await run("post_text", ah, { id, rev, text: "post\n⬇️ below", basis: BASIS })).code,
+        "tgposts.text_rules",
+      );
+      assert.equal(row(env, id).status, "pending");
+      const ok = await same({ publish_at: OUT });
+      assert.equal(ok.ok, true, ok.error);
+      assert.equal(row(env, id).publish_at, "2026-12-20T17:00:00.000Z");
+      assert.equal(ok.data.reopened, undefined);
+    });
+  },
+);
+
+test(
+  "№705: «yes» of a personal post needs publish_at at least 2 hours from now (exactly 2 h passes, a millisecond less — posts.window_required); a post about a video and a poll need no window",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const { id, rev } = (await own(pages)).data.draft;
+      const yes = (extra) => run("post_approve", ah, { id, verdict: "yes", rev, ...extra });
+      const none = await yes();
+      assert.equal(none.code, "posts.window_required");
+      assert.match(none.error, /\b2\b/);
+      const soon = new Date(state.now + 2 * H - 1).toISOString();
+      assert.equal((await yes({ publish_at: soon })).code, "posts.window_required");
+      assert.equal(row(env, id).status, "pending", "a refusal changes nothing");
+      const exact = await yes({ publish_at: new Date(state.now + 2 * H).toISOString() });
+      assert.equal(exact.ok, true, exact.error);
+      assert.equal(exact.data.review.status, "scheduled");
+      // publish_at set at post_own counts too: a post put 1 h ahead cannot be approved without a new time
+      const own2 = await run("post_own", await as(pages, "admin"), {
+        text: "one more\n\npost",
+        basis: BASIS,
+        publish_at: new Date(state.now + 30 * H).toISOString(),
+      });
+      assert.equal(own2.ok, true, own2.error);
+      state.now += 29 * H; // 1 h left before its publish_at
+      assert.equal(
+        (await run("post_approve", ah, { id: own2.data.draft.id, verdict: "yes", rev: own2.data.draft.rev })).code,
+        "posts.window_required",
+      );
+      // a poll without a window goes out at once, as before
+      const poll = await run("poll", ah, { question: "cat or dog?", options: ["cat", "dog"], basis: BASIS });
+      assert.equal(poll.ok, true, poll.error);
+      const py = await run("post_approve", ah, { id: poll.data.draft.id, verdict: "yes", rev: poll.data.draft.rev });
+      assert.equal(py.ok, true, py.error);
+      assert.equal(py.data.review.status, "yes");
+    });
+  },
+);
+
+test("№705: refusal phrases of the edit window and the minimum window carry their parameters", () => {
+  const at = "2026-12-20T17:00:00.000Z";
+  assert.ok(refusalPhrase("posts.window_required", { hours: 2 }).includes("2"));
+  const closed = refusalPhrase("posts.edit_window_closed", { id: "own-1", at, minutes: 10 });
+  assert.ok(closed.includes("own-1") && closed.includes("10") && closed.includes(at));
+  for (const code of ["posts.edit_no_window", "posts.edit_published", "posts.edit_publish_at_fixed"])
+    assert.ok(refusalPhrase(code, { id: "own-1" }).includes("own-1"), code);
+});
+
+test("№705: the descriptions of post_approve, post_text, post_own and post_drafts teach the edit window and the 2-hour window", async () => {
+  const { COMMANDS } = await import("../functions/_lib/commands.mjs");
+  for (const name of ["post_approve", "post_text", "post_own", "post_drafts"]) {
+    const d = COMMANDS.find((c) => c.name === name)?.description ?? "";
+    assert.match(d, /posts\.edit_window_closed/, `${name}: no edit window`);
+    assert.match(d, /posts\.window_required/, `${name}: no minimum window`);
   }
 });

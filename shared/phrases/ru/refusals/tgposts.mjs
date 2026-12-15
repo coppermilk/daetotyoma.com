@@ -17,8 +17,6 @@ export default {
   text_head_required: "text: первая строка — заголовок поста, она не пустая",
   text_rules: "text: {problems}",
   text_of_poll: "{id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll",
-  text_of_own:
-    "{id} — текстовый пост без ролика: его текст не правится, отклони его (post_approve → no) и положи новый командой post_own",
   post_too_long: "text: пост целиком выходит {now} знаков, а подпись к обложке — не длиннее {max}: сократи текст",
   changed_while_editing: "пост {id} изменился, пока шла правка: перечитай post_drafts",
   posts_feed_status: "фид постов: ответ {status}",
