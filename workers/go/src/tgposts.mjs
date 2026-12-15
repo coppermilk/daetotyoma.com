@@ -208,8 +208,16 @@ export async function decide(env, input, now = Date.now()) {
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
   if (when.at && verdict !== "yes") return { status: 400, ...refuse("posts.publish_at_needs_yes") };
-  const row = await env.DB.prepare("SELECT status, text, by, decided_at FROM tg_posts WHERE id = ?1").bind(id).first();
+  const row = await env.DB.prepare("SELECT status, text, by, decided_at, picks FROM tg_posts WHERE id = ?1")
+    .bind(id)
+    .first();
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
+  // Автор не согласует свой пост (№658): роль с выданным post_own, которой выдали и post_approve, своё «да» не поставит; admin и audience-head — как раньше.
+  if (!POST_APPROVERS.includes(by) && parse(row.picks, {}).by === by)
+    return {
+      status: 403,
+      ...refuse("tgposts.approve_own", { id, first: POST_APPROVERS[0], second: POST_APPROVERS[1] }),
+    };
   if (row.status !== "pending")
     return {
       status: 409,
@@ -669,7 +677,7 @@ const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
  */
 export async function createTextPost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
-  if (!TEXT_CREATORS.includes(by))
+  if (!(TEXT_CREATORS.includes(by) || (await mayAct(env, by, "post_own", { scope: "all" })).ok))
     return { status: 403, ...refuse("tgposts.own_denied", { first: TEXT_CREATORS[0], second: TEXT_CREATORS[1] }) };
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, ...refuse("tgposts.own_text_required") };

@@ -44,7 +44,7 @@ test("вкладка «Права»: выданное, форма выдать, 
   assert.match(html, /action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/);
   assert.match(html, /name="reason"[^>]*required/);
   assert.ok(!html.includes("<b>для</b>"), "причина из журнала — только экранированной");
-  for (const id of ["tgedit.edit", "post_text", "post_approve"])
+  for (const id of ["tgedit.edit", "post_text", "post_own", "post_approve"])
     assert.ok(html.includes(`value="${id}"`), `${id} есть в форме`);
   assert.ok(!html.includes("team_hire") && !html.includes('value="grants"'), "запретного в форме нет");
 });
