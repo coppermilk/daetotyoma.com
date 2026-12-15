@@ -27,6 +27,7 @@ const ACTION_KEYS = {
   delete: "status.actionDelete",
   desc: "status.actionDesc",
   pin_new: "status.actionPinNew",
+  drop_emoji: "status.actionDropEmoji",
 };
 
 /**
