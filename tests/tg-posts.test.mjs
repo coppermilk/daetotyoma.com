@@ -50,7 +50,7 @@ const skip = sqlite ? false : "в этой версии Node нет node:sqlite"
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
-  T0 = Date.parse("2026-12-03T16:30:00Z");
+  T0 = Date.parse("2026-12-02T16:30:00Z");
 const OLD = {
   id: "old1111",
   title: "Старый ролик",

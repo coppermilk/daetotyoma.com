@@ -12,7 +12,7 @@ const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
   DAY = 24 * H,
-  T0 = Date.parse("2026-12-03T16:30:00Z"); // 17:30 в Вене, зима (UTC+1)
+  T0 = Date.parse("2026-12-02T16:30:00Z"); // 17:30 в Вене, зима (UTC+1)
 const BASIS = "образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет";
 const OWN = "тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге";
 const NEW = {
@@ -185,10 +185,10 @@ test(
       assert.match(made.summary, /не раньше 2026-12-20T17:00:00.000Z/);
       assert.equal((await drafts(pages)).drafts[0].publish_at, "2026-12-20T17:00:00.000Z");
       assert.match((await own(pages, "послезавтра")).error, /publish_at: дата и время выхода по Вене/);
-      assert.match((await own(pages, "2026-12-03T10:00")).error, /уже прошло/);
+      assert.match((await own(pages, "2026-12-02T10:00")).error, /уже прошло/);
       assert.match(
         (await own(pages, "2027-12-20T18:00")).error,
-        /не дальше 180 дней вперёд \(до 2027-06-0\d по Вене\)/,
+        /не дальше 180 дней вперёд \(до 2027-0[56]-\d\d по Вене\)/,
       );
       assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 1, "отказы ничего не кладут");
     });
@@ -210,7 +210,7 @@ test(
     await withGo(go, async () => {
       const a = await own(pages, "2026-12-20T18:00");
       assert.equal(a.ok, true, a.error);
-      const b = await own(pages, "2026-12-21T18:00");
+      const b = await own(pages, "2026-12-23T18:00");
       assert.equal(b.ok, true, "второй — на другой день, при лежащем первом");
       const c = await own(pages, "2026-12-20T09:00");
       assert.equal(c.ok, false);
@@ -231,14 +231,14 @@ test(
   async () => {
     const { go, pages } = await stack();
     await withGo(go, async () => {
-      // 10.12 00:30 Вены = 09.12 23:30Z; 10.12 23:30 Вены = 10.12 22:30Z — разные дни по UTC, один по Вене
-      assert.equal((await own(pages, "2026-12-10T00:30")).ok, true);
-      assert.equal((await own(pages, "2026-12-10T23:30")).status ?? (await own(pages, "2026-12-10T23:30")).ok, false);
-      // 10.12 23:30 Вены = 22:30Z и 11.12 00:30 Вены = 23:30Z — один день по UTC, два по Вене
+      // 11.12 00:30 Вены = 10.12 23:30Z; 11.12 23:30 Вены = 11.12 22:30Z — разные дни по UTC, один по Вене
       assert.equal((await own(pages, "2026-12-11T00:30")).ok, true);
-      assert.equal((await own(pages, "2026-12-10T23:30")).ok, false, "10.12 занято первым постом");
-      assert.equal((await own(pages, "2026-12-11T23:30")).ok, false, "11.12 занято");
-      assert.equal((await own(pages, "2026-12-12T00:00")).ok, true);
+      assert.equal((await own(pages, "2026-12-11T23:30")).status ?? (await own(pages, "2026-12-11T23:30")).ok, false);
+      // 11.12 23:30 Вены = 22:30Z и 12.12 00:30 Вены = 23:30Z — один день по UTC, два по Вене
+      assert.equal((await own(pages, "2026-12-12T00:30")).ok, true);
+      assert.equal((await own(pages, "2026-12-11T23:30")).ok, false, "11.12 занято первым постом");
+      assert.equal((await own(pages, "2026-12-12T23:30")).ok, false, "12.12 занято");
+      assert.equal((await own(pages, "2026-12-13T00:00")).ok, true);
     });
   },
 );
@@ -255,13 +255,13 @@ test(
       const again = await own(pages);
       assert.equal(again.ok, false);
       assert.match(again.error, /не больше 1 текстового поста в сутки: сегодня уже own-/);
-      // сутки спустя «сразу» снова можно
-      state.now += DAY + H;
+      // сутки спустя «сразу» снова можно (через двое суток: на четверг по Вене «сразу» нельзя, №646)
+      state.now += 2 * DAY + H;
       assert.equal((await own(pages)).ok, true);
     });
     const today = await stack();
     await withGo(today.go, async () => {
-      assert.equal((await own(today.pages, "2026-12-03T21:00")).ok, true, "сегодня вечером по Вене");
+      assert.equal((await own(today.pages, "2026-12-02T21:00")).ok, true, "сегодня вечером по Вене");
       const r = await own(today.pages);
       assert.equal(r.ok, false, "стоящий на сегодня пост занимает и «сразу»");
       assert.match(r.error, /сегодня уже own-/);
@@ -351,14 +351,14 @@ test(
       const made = await own(pages, "2026-12-20T18:00");
       const { id, rev } = made.data.draft;
       const ah = await as(pages, "audience-head");
-      const no = await run("post_approve", ah, { id, verdict: "no", reason: "нет", publish_at: "2026-12-21T18:00" });
+      const no = await run("post_approve", ah, { id, verdict: "no", reason: "нет", publish_at: "2026-12-23T18:00" });
       assert.match(no.error, /назначается только вместе с verdict yes/);
       assert.match(
         (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "вчера" })).error,
         /publish_at: дата и время/,
       );
       assert.match(
-        (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "2026-12-03T10:00" })).error,
+        (await run("post_approve", ah, { id, verdict: "yes", rev, publish_at: "2026-12-02T10:00" })).error,
         /уже прошло/,
       );
       assert.equal(env.DB.raw.prepare("SELECT status FROM tg_posts WHERE id = ?").get(id).status, "pending");
@@ -459,8 +459,8 @@ test(
       assert.deepEqual((await feed(pages)).posts, [], "время пришло, но «да» снято");
       // у поста, чьё время пришло, снимок нужен как раньше
       state.now = T0 + H;
-      const id2 = await approvedOwn(pages, "2026-12-21T18:00");
-      state.now = Date.parse("2026-12-21T17:30:00Z");
+      const id2 = await approvedOwn(pages, "2026-12-23T18:00");
+      state.now = Date.parse("2026-12-23T17:30:00Z");
       assert.match(
         (await run("post_revoke", await as(pages, "audience-head"), { id: id2, reason: "поздно" })).error,
         /снимок канала недоступен/,
@@ -478,8 +478,8 @@ test(
     const { env, go, pages, tick } = await stack();
     await tick(T0);
     await withGo(go, async () => {
-      const id = await approvedOwn(pages, "2026-12-10T18:00"); // 17:00Z, «да» 03.12
-      const at = Date.parse("2026-12-10T17:00:00Z");
+      const id = await approvedOwn(pages, "2026-12-11T18:00"); // 17:00Z, «да» 02.12
+      const at = Date.parse("2026-12-11T17:00:00Z");
       // снимок канала снят через неделю после «да», но до времени выхода — пост ждёт даты, а не «не вышел»
       const early = { fetched_at: new Date(at - H).toISOString(), posts: [] };
       const fetchFn = async () => new Response(JSON.stringify(early));
