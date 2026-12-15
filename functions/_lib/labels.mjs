@@ -70,6 +70,7 @@ export const KIND_WORDS = phraseNames({
 export const ACTION_TITLES = phraseNames({
   "tgedit.edit": "labels.actionTgeditEdit",
   post_text: "labels.actionPostText",
+  post_own: "labels.actionPostOwn",
   post_approve: "labels.actionPostApprove",
 });
 

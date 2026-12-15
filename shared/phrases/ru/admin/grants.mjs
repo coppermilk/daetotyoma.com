@@ -15,7 +15,7 @@ export default {
   action: "Действие",
   scope: "Область",
   narrowest: "самая узкая допустимая",
-  scopeHint: "у поста нет автора-роли: для post_text и post_approve годится только «любые»",
+  scopeHint: "у поста нет автора-роли: для post_text, post_own и post_approve годится только «любые»",
   untilDate: "До какой даты",
   untilHint: "пусто — без срока; право перестаёт действовать само",
   whyHtml: "Зачем <b>*</b>",
