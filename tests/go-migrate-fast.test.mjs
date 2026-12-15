@@ -12,7 +12,7 @@ import { refuse } from "../shared/refusal.mjs";
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const versionRow = (db) => db.prepare("SELECT v FROM meta WHERE k = 'schema:version'").get();
 
 /** Every SQL the code ran on env.DB while fn was running. */
@@ -32,7 +32,7 @@ async function recorded(env, fn) {
 }
 
 test(
-  "первая миграция (даже без таблицы meta) пишет отпечаток схемы; на такой базе migrate — три запроса, без ALTER, CREATE и записи",
+  "the first migration (even without the meta table) writes the schema fingerprint; on such a database migrate is three queries, no ALTER, CREATE or writes",
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -43,13 +43,13 @@ test(
     assert.equal(
       sqls.length,
       3,
-      `ждали проверку отпечатка, backfillTaskNo и seedTeam, а было ${sqls.length}: ${sqls.join(" | ")}`,
+      `expected the fingerprint check, backfillTaskNo and seedTeam, got ${sqls.length}: ${sqls.join(" | ")}`,
     );
   },
 );
 
 test(
-  "другой отпечаток (схема изменилась или записи нет) — миграция идёт полностью и записывает текущий",
+  "a different fingerprint (schema changed or no record) runs the full migration and writes the current one",
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -58,46 +58,46 @@ test(
     assert.equal(
       sqls.filter((s) => /^\s*ALTER TABLE/i.test(s)).length,
       Object.values(LATE_COLUMNS).flat().length,
-      "все поздние колонки проверены заново",
+      "all late columns are checked again",
     );
     assert.equal(versionRow(env.DB.raw).v, SCHEMA_VERSION);
 
     env.DB.raw.prepare("DELETE FROM meta WHERE k = 'schema:version'").run();
     assert.ok(
       (await recorded(env, () => migrate(env))).some((s) => /^\s*ALTER TABLE/i.test(s)),
-      "без записи — тоже полная миграция",
+      "no record also means a full migration",
     );
     assert.equal(versionRow(env.DB.raw).v, SCHEMA_VERSION);
   },
 );
 
-test("отпечаток считается из определений схемы и меняется вместе с ними", () => {
+test("the fingerprint is computed from the schema definitions and changes with them", () => {
   assert.equal(SCHEMA_VERSION, fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]));
   assert.match(SCHEMA_VERSION, /^[0-9a-f]{8}-\d+$/);
   const base = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
   assert.notEqual(
     fingerprint([[...SCHEMA, "CREATE TABLE x (a)"], LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]),
     base,
-    "новая таблица",
+    "new table",
   );
   assert.notEqual(
     fingerprint([SCHEMA, { ...LATE_COLUMNS, links: [...LATE_COLUMNS.links, "z TEXT"] }, LATE_INDEXES, TEAM_FIXUPS]),
     base,
-    "новая колонка",
+    "new column",
   );
   assert.notEqual(
     fingerprint([SCHEMA, LATE_COLUMNS, [...LATE_INDEXES, "CREATE INDEX i ON links (url)"], TEAM_FIXUPS]),
     base,
-    "новый индекс",
+    "new index",
   );
   assert.notEqual(
     fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, [...TEAM_FIXUPS, "UPDATE team_roles SET state = state"]]),
     base,
-    "новая правка данных",
+    "new data fixup",
   );
 });
 
-test("сбой D1 при проверке отпечатка не превращается в полную миграцию: ошибка идёт наверх одним запросом", async () => {
+test("a D1 failure during the fingerprint check does not turn into a full migration: the error goes up after one query", async () => {
   const calls = [];
   const DB = {
     prepare: (sql) => {
@@ -112,14 +112,14 @@ test("сбой D1 при проверке отпечатка не превращ
       };
     },
     batch: async () => {
-      throw new Error("migrate не должен дойти до batch");
+      throw new Error("migrate must not reach batch");
     },
   };
   await assert.rejects(migrate({ DB }), /Network connection lost/);
   assert.equal(calls.length, 1, calls.join(" | "));
 });
 
-test("необработанное исключение воркера — 503 с понятным текстом и строка в лог, а не код 1101", async () => {
+test("an unhandled worker exception is a 503 with clear text and a log line, not code 1101", async () => {
   const boom = () => {
     throw new Error("D1_ERROR: boom");
   };
@@ -152,13 +152,13 @@ test("необработанное исключение воркера — 503 �
     const text = logged.join("\n");
     assert.match(text, /go: GET \/api\/links: .*boom/);
     assert.match(text, /go: GET \/abc123: .*boom/);
-    for (const leak of ["секрет-пароль-42", "c2VjcmV0"]) assert.ok(!text.includes(leak), `в логе ${leak}`);
+    for (const leak of ["секрет-пароль-42", "c2VjcmV0"]) assert.ok(!text.includes(leak), `${leak} in the log`);
   } finally {
     console.error = realError;
   }
 });
 
-test("wrangler.toml держит логи и Issues включёнными: иначе деплой из git их выключит и при сбое снова останется «код 1101» без текста", () => {
+test("wrangler.toml keeps logs and Issues on: otherwise a deploy from git turns them off and a failure is again a bare code 1101", () => {
   const toml = readFileSync(new URL("../workers/go/wrangler.toml", import.meta.url), "utf8");
   assert.match(toml, /^\[observability\.logs\]\s*\nenabled = true/m);
   assert.match(toml, /^\[observability\.issue_detection\]\s*\nenabled = true/m);

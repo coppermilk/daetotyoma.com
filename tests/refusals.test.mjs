@@ -23,7 +23,7 @@ const filesOf = (dir) =>
 const SERVICES = [...filesOf("workers/go/src"), ...filesOf("workers/social/src"), ...filesOf("shared")];
 const WORKERS = SERVICES.filter((f) => f.startsWith("workers/"));
 
-test("отказ — код вида «область.имя» и параметры; код лежит в error", () => {
+test("a refusal is a code of the form «area.name» plus params; the code sits in error", () => {
   assert.deepEqual(refuse("board.text_too_long", { max: 2000 }), {
     error: "board.text_too_long",
     params: { max: 2000 },
@@ -47,7 +47,7 @@ test("отказ — код вида «область.имя» и парамет
     assert.ok(!isRefusalCode(text), String(text));
 });
 
-test("отказ, брошенный в глубине: Refused несёт код и параметры, refusalOf — тело ответа; чужая ошибка остаётся словами", () => {
+test("a refusal thrown deep inside: Refused carries the code and params, refusalOf gives the response body; a foreign error stays words", () => {
   const thrown = new Refused("competitors.cards_full", { max: 200 });
   assert.ok(thrown instanceof Error);
   assert.deepEqual(refusalOf(thrown), { error: "competitors.cards_full", params: { max: 200 } });
@@ -55,7 +55,7 @@ test("отказ, брошенный в глубине: Refused несёт ко�
   assert.deepEqual(refusalOf("plain"), { error: "plain" });
 });
 
-test("фраза по коду: подстановки, формы числа, нет кода или параметра — null", () => {
+test("phrase by code: substitutions, plural forms; a missing code or param gives null", () => {
   assert.equal(refusalPhrase("competitors.field_too_long", { field: "name", max: 80 }), "name: не длиннее 80 знаков");
   assert.equal(refusalPhrase("competitors.not_found"), "Такой карточки нет: список — команда competitors");
   assert.equal(refusalPhrase("competitors.no_such_code"), null);
@@ -63,20 +63,20 @@ test("фраза по коду: подстановки, формы числа, �
   assert.equal(
     refusalPhrase("competitors.field_too_long", { field: "name" }),
     null,
-    "параметра нет — фразы нет, а не дыра в ней",
+    "a missing param means no phrase, not a hole in it",
   );
-  assert.equal(refusalPhrase("competitors.constructor"), null, "свойства прототипа — не коды");
+  assert.equal(refusalPhrase("competitors.constructor"), null, "prototype properties are not codes");
   assert.equal(refusalPhrase("too many attempts"), null);
 });
 
-test("край: в ответе воркера у каждого отказа с кодом появляется фраза, код остаётся в code", () => {
+test("edge: every coded refusal in a worker's answer gets a phrase, the code stays in code", () => {
   const body = refuse("competitors.cards_full", { max: 200 });
   assert.deepEqual(spoken(body), {
     error: "Карточек уже 200: сначала дополните существующие",
     code: "competitors.cards_full",
     params: { max: 200 },
   });
-  assert.deepEqual(spoken(spoken(body)), spoken(body), "второй проход ничего не меняет");
+  assert.deepEqual(spoken(spoken(body)), spoken(body), "a second pass changes nothing");
   // a refusal inside an answer: in a list, in a nested field
   const nested = {
     ok: true,
@@ -86,8 +86,8 @@ test("край: в ответе воркера у каждого отказа с
   const out = spoken(nested);
   assert.equal(out.items[1].error, "Такой карточки нет: список — команда competitors");
   assert.equal(out.items[1].code, "competitors.not_found");
-  assert.equal(out.items[2].code, "competitors.cards_full", "в списке слова с кодом остаются объектом");
-  assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
+  assert.equal(out.items[2].code, "competitors.cards_full", "coded words in a list stay an object");
+  assert.equal(out.items[0], nested.items[0], "what is not a refusal stays the same object");
   // words with a code under their own field (a warning, a reason in a log) — a string, as before codes, and the code next to it
   assert.equal(out.last.result, "Карточек уже 200: сначала дополните существующие");
   assert.equal(out.last.result_code, "competitors.cards_full");
@@ -127,7 +127,7 @@ test("край: в ответе воркера у каждого отказа с
   );
 });
 
-test("слова отказа для воркера, который сам пишет человеку: фраза кода, прежний текст как есть", () => {
+test("refusal words for a worker that writes to a person itself: the code's phrase, old text as is", () => {
   assert.equal(
     phraseOf(refuse("competitors.cards_full", { max: 200 })),
     "Карточек уже 200: сначала дополните существующие",
@@ -136,10 +136,14 @@ test("слова отказа для воркера, который сам пи�
   assert.equal(phraseOf("plain"), "plain");
   assert.equal(phraseOf(null), null);
   assert.equal(say("competitors.cards_full", { max: 200 }), "Карточек уже 200: сначала дополните существующие");
-  assert.equal(say("competitors.no_such_code"), "competitors.no_such_code", "нет фразы — сам код, а не пустота");
+  assert.equal(
+    say("competitors.no_such_code"),
+    "competitors.no_such_code",
+    "no phrase: the code itself, not emptiness",
+  );
 });
 
-test("слова с кодом в текстовой колонке базы: JSON кода и параметров туда, отказ обратно; прежний текст как есть", () => {
+test("coded words in a text database column: JSON of code and params in, the refusal back out; old text as is", () => {
   const said = refuse("competitors.cards_full", { max: 200 });
   const text = asText(said);
   assert.equal(text, '{"error":"competitors.cards_full","params":{"max":200}}');
@@ -149,7 +153,7 @@ test("слова с кодом в текстовой колонке базы: JS
     detail_code: "competitors.cards_full",
   });
   for (const old of ["будильник выключен", "", null, "{не json", '{"error":"Слова, а не код"}'])
-    assert.equal(fromText(old), old, `строка до кодов: ${old}`);
+    assert.equal(fromText(old), old, `a pre-code row: ${old}`);
   assert.equal(asText("слова"), "слова");
   assert.equal(asText(null), null);
   assert.equal(asText({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
@@ -227,7 +231,7 @@ function calls() {
   return found;
 }
 
-test("каталог и код: у каждого названного кода есть фраза ровно с этими параметрами, у каждой фразы — место в коде", () => {
+test("catalog and code: every named code has a phrase with exactly these params, every phrase has a place in the code", () => {
   const ru = REFUSALS.ru;
   const used = new Set();
   const problems = [];
@@ -237,11 +241,11 @@ test("каталог и код: у каждого названного кода 
       const [area, name] = code.split(".");
       const phrase = ru[area] && Object.hasOwn(ru[area], name) ? ru[area][name] : undefined;
       if (phrase === undefined)
-        problems.push(`${where}: у кода ${code} нет фразы в shared/phrases/ru/refusals/${area}.mjs`);
+        problems.push(`${where}: code ${code} has no phrase in shared/phrases/ru/refusals/${area}.mjs`);
       else if (keys === null)
-        problems.push(`${where}: параметры кода ${code} — не перечень полей, тест не может их сверить`);
+        problems.push(`${where}: the params of code ${code} are not a list of fields, the test cannot check them`);
       else if (needs(phrase).join() !== keys.join())
-        problems.push(`${where}: ${code} ждёт {${needs(phrase).join(", ")}}, а получает {${keys.join(", ")}}`);
+        problems.push(`${where}: ${code} expects {${needs(phrase).join(", ")}} but gets {${keys.join(", ")}}`);
     }
   }
   // a code outside a refuse() call (a comparison, a table) must be in the catalog too
@@ -251,42 +255,46 @@ test("каталог и код: у каждого названного кода 
       const [area, name] = m[1].split(".");
       if (!ru[area]) continue; // not an area of the catalog: a file name, a host
       used.add(m[1]);
-      if (!Object.hasOwn(ru[area], name)) problems.push(`${file}:${lineOf(src, m.index)}: нет фразы для ${m[1]}`);
+      if (!Object.hasOwn(ru[area], name)) problems.push(`${file}:${lineOf(src, m.index)}: no phrase for ${m[1]}`);
     }
   }
   for (const [area, catalog] of Object.entries(ru))
     for (const name of Object.keys(catalog))
       if (!used.has(`${area}.${name}`))
-        problems.push(`shared/phrases/ru/refusals/${area}.mjs: фразу ${name} никто не называет`);
+        problems.push(`shared/phrases/ru/refusals/${area}.mjs: nobody names the phrase ${name}`);
   assert.deepEqual(problems, []);
 });
 
-test("каталог — только фразы: строка или формы числа; коды в snake_case; языки несут те же коды и подстановки", () => {
+test("the catalog holds phrases only: a string or plural forms; codes in snake_case; locales carry the same codes and substitutions", () => {
   for (const [area, catalog] of Object.entries(REFUSALS.ru)) {
-    assert.ok(fs.existsSync(path.join(ROOT, `shared/phrases/ru/refusals/${area}.mjs`)), `файл области ${area}`);
+    assert.ok(fs.existsSync(path.join(ROOT, `shared/phrases/ru/refusals/${area}.mjs`)), `area file ${area}`);
     for (const [name, phrase] of Object.entries(catalog)) {
       const code = `${area}.${name}`;
       assert.match(code, REFUSAL_CODE, code);
-      if (typeof phrase === "string") assert.ok(phrase.trim(), `${code}: пустая фраза`);
+      if (typeof phrase === "string") assert.ok(phrase.trim(), `${code}: empty phrase`);
       else {
         assert.ok(
           phrase && typeof phrase === "object" && typeof phrase.other === "string",
-          `${code}: строка или формы числа`,
+          `${code}: a string or plural forms`,
         );
         for (const [form, text] of Object.entries(phrase)) {
-          assert.match(form, /^(zero|one|two|few|many|other)$/, `${code}: форма ${form}`);
-          assert.ok(typeof text === "string" && text.trim(), `${code}.${form}: пустая фраза`);
+          assert.match(form, /^(zero|one|two|few|many|other)$/, `${code}: form ${form}`);
+          assert.ok(typeof text === "string" && text.trim(), `${code}.${form}: empty phrase`);
         }
       }
     }
   }
   for (const locale of Object.keys(REFUSALS)) {
-    assert.ok(LOCALES.includes(locale), `язык ${locale}`);
+    assert.ok(LOCALES.includes(locale), `locale ${locale}`);
     for (const [area, catalog] of Object.entries(REFUSALS.ru)) {
       const other = REFUSALS[locale][area];
-      assert.deepEqual(Object.keys(other ?? {}).sort(), Object.keys(catalog).sort(), `${locale}/${area}: те же коды`);
+      assert.deepEqual(
+        Object.keys(other ?? {}).sort(),
+        Object.keys(catalog).sort(),
+        `${locale}/${area}: the same codes`,
+      );
       for (const name of Object.keys(catalog))
-        assert.deepEqual(needs(other[name]), needs(catalog[name]), `${locale}/${area}.${name}: те же подстановки`);
+        assert.deepEqual(needs(other[name]), needs(catalog[name]), `${locale}/${area}.${name}: the same substitutions`);
     }
   }
 });
@@ -296,14 +304,15 @@ test("каталог — только фразы: строка или формы
 /** @type {Record<string, string>} */
 const WORKER_EDGES = {
   "workers/go/src/brief.mjs":
-    "the answer of the public brief form (a visitor and a brand's agent read it as it comes) and the task for Тёма it posts on the board",
+    "the answer of the public brief form (a visitor and a brand's agent read it as it comes) and the task for Tyoma it posts on the board",
   "workers/go/src/connections.mjs":
-    "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text, its author and estimate are phrases",
-  "workers/go/src/events.mjs": "the note of an event rule that hit its cap, signed by the board, for Тёма and the role",
-  "workers/go/src/hiring.mjs": "the task for Тёма when a role is hired: its text, expectation and estimate",
-  "workers/go/src/limit.mjs": "the task for Тёма when launches stop: what stopped them and when they come back",
+    "the task for Tyoma when a connection breaks: the reason of the failed sync of the worker social is in its text, its author and estimate are phrases",
+  "workers/go/src/events.mjs":
+    "the note of an event rule that hit its cap, signed by the board, for Tyoma and the role",
+  "workers/go/src/hiring.mjs": "the task for Tyoma when a role is hired: its text, expectation and estimate",
+  "workers/go/src/limit.mjs": "the task for Tyoma when launches stop: what stopped them and when they come back",
   "workers/go/src/team.mjs":
-    "the task for Тёма when the model of a role changes: where to switch it, expectation and estimate",
+    "the task for Tyoma when the model of a role changes: where to switch it, expectation and estimate",
   "workers/go/src/index.mjs":
     "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
   "workers/go/src/grants.mjs": "the note to the boss of a role about a right given or taken away, signed by the board",
@@ -317,24 +326,25 @@ const WORKER_EDGES = {
   "workers/social/src/autopost.mjs":
     "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal, and the line about the Drive right on the page of a Google login",
   "workers/social/src/index.mjs":
-    "the pages of a login, the message of «Обновить», the lines of the journal it composes from several reasons and the warning of a sync it composes from several warnings",
+    "the pages of a login, the message of the Refresh button, the lines of the journal it composes from several reasons and the warning of a sync it composes from several warnings",
   "workers/social/src/lib.mjs":
     "the warning of an Instagram sync about views, when the list of errors it quotes holds words of the worker",
   "workers/social/src/publish.mjs":
     "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
 };
 
-test("воркеры не знают фраз: каталог импортирует только тот, кто сам пишет человеку, и он назван в списке", () => {
+test("workers know no phrases: only a worker that writes to a person imports the catalog, and it is named in the list", () => {
   for (const file of WORKERS) {
     const speaks = /shared\/phrases\//.test(read(file));
-    assert.equal(speaks, file in WORKER_EDGES, `${file}: фразу в ответе API собирает край, а не воркер`);
+    assert.equal(speaks, file in WORKER_EDGES, `${file}: the edge builds the phrase in an API answer, not the worker`);
   }
-  for (const [file, what] of Object.entries(WORKER_EDGES)) assert.ok(what.trim(), `${file}: что он пишет человеку`);
+  for (const [file, what] of Object.entries(WORKER_EDGES))
+    assert.ok(what.trim(), `${file}: what it writes to a person`);
 });
 
 // Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moved every word for a person out (refusals,
 // warnings, journals, notes, pages); what stays is not said to anyone: SQL scan comments, logs, board tags, the grammar of
-// input and values stored in data (docs/ARCHITECTURE.md, «М4, последний заход»). The number of a file may only go down:
+// input and values stored in data (docs/ARCHITECTURE.md, the last pass of step M4). The number of a file may only go down:
 // lower it here when a line leaves, never raise it.
 const RUSSIAN_LEFT = {
   "workers/go/src/ask.mjs": 4,
@@ -370,11 +380,11 @@ const russianLines = (file) =>
     .map((line) => line.replace(/\s+\/\/\s.*$/, ""))
     .filter((line) => /[А-Яа-яЁё]/.test(line)).length;
 
-test("русского текста в коде воркеров не прибавляется: счёт по файлам может только уменьшаться", () => {
+test("Russian text in workers' code does not grow: the per-file count may only go down", () => {
   const now = Object.fromEntries(WORKERS.map((f) => [f, russianLines(f)]).filter(([, n]) => n > 0));
   assert.deepEqual(
     now,
     RUSSIAN_LEFT,
-    "стало меньше — уменьшите число в таблице; стало больше — фраза должна уйти в каталог",
+    "fewer: lower the number in the table; more: the phrase must move to the catalog",
   );
 });

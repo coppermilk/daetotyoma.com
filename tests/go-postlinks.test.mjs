@@ -17,9 +17,10 @@ import { command } from "../functions/_lib/commands.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
 import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 // the Cloudflare data-center cache (click rate counter) — in memory
 const store = new Map();
 globalThis.caches = {
@@ -89,7 +90,7 @@ const lastClick = (env) =>
 const videoRow = (env) =>
   env.DB.raw.prepare("SELECT slug, created_at FROM links WHERE source = ?").get(`tiktok:${VIDEO_ID}`);
 
-test("postPlacement: меняется только переход без источника — по метке tg-… или по ссылке из поста", () => {
+test("postPlacement: only a click without a source changes — by a tg-… tag or by a link from a post", () => {
   assert.deepEqual(postPlacement({ app: "direct", campaign: null }, true), { app: "telegram", campaign: POST_LABEL });
   assert.deepEqual(postPlacement({ app: "direct", campaign: null }, false), { app: "direct", campaign: null });
   assert.deepEqual(postPlacement({ app: "direct", campaign: "tg-pin" }, false), {
@@ -103,16 +104,16 @@ test("postPlacement: меняется только переход без ист�
   assert.deepEqual(
     postPlacement({ app: "direct", campaign: "ig-bio" }, true),
     { app: "direct", campaign: "ig-bio" },
-    "чужая метка главнее догадки",
+    "a foreign tag beats a guess",
   );
   assert.deepEqual(
     postPlacement({ app: "tiktok", campaign: null }, true),
     { app: "tiktok", campaign: null },
-    "известный источник не трогаем",
+    "a known source is left alone",
   );
 });
 
-test("postHrefs: только короткие ссылки, у повторной — самый свежий пост", () => {
+test("postHrefs: short links only, a repeated one gets the freshest post", () => {
   const feed = {
     posts: [
       {
@@ -130,7 +131,7 @@ test("postHrefs: только короткие ссылки, у повторно
   assert.deepEqual([...postHrefs(null)], []);
 });
 
-test("поиск ссылки: адрес из поста находит имя, которого в запросе нет", () => {
+test("link lookup: an address from a post finds a name that is not in the query", () => {
   const l = {
     slug: "youtube-ajjd",
     note: "Telegram, пост 1160",
@@ -150,7 +151,7 @@ test("поиск ссылки: адрес из поста находит имя,
   assert.ok(!linkMatches({ slug: "a", note: "", url: "https://x", short: null }, "нет"));
 });
 
-test("checkLine: числа обхода; без фида канала — так и сказано", () => {
+test("checkLine: the crawl numbers; without the channel feed it says so", () => {
   const c = {
     at: "2026-12-02T03:45:00.000Z",
     links: 202,
@@ -186,24 +187,28 @@ test("checkLine: числа обхода; без фида канала — та�
   );
 });
 
-test("дефект №418: ссылка ролика из поста есть в базе до первого перехода, с датой ролика", { skip }, async () => {
-  const t = await setup([]);
-  try {
-    assert.equal(videoRow(t.env), undefined, "до обхода записи нет — раньше её заводил только первый переход");
-    const first = await linksUpkeep(t.env);
-    const row = videoRow(t.env);
-    assert.match(row.slug, /^tiktok\/[a-z0-9]{7}$/);
-    assert.equal(row.created_at, new Date(PUBLISHED * 1000).toISOString());
-    assert.equal(first.created, 1);
-    assert.equal(t.env.DB.raw.prepare("SELECT COUNT(*) n FROM clicks").get().n, 0, "обход переходов не пишет");
-    assert.equal((await linksUpkeep(t.env)).created, 0, "повторный обход ничего не плодит");
-  } finally {
-    t.done();
-  }
-});
+test(
+  "defect №418: a video link from a post is in the database before the first click, with the video's date",
+  { skip },
+  async () => {
+    const t = await setup([]);
+    try {
+      assert.equal(videoRow(t.env), undefined, "no record before the crawl: earlier only the first click created it");
+      const first = await linksUpkeep(t.env);
+      const row = videoRow(t.env);
+      assert.match(row.slug, /^tiktok\/[a-z0-9]{7}$/);
+      assert.equal(row.created_at, new Date(PUBLISHED * 1000).toISOString());
+      assert.equal(first.created, 1);
+      assert.equal(t.env.DB.raw.prepare("SELECT COUNT(*) n FROM clicks").get().n, 0, "the crawl writes no clicks");
+      assert.equal((await linksUpkeep(t.env)).created, 0, "a repeated crawl creates nothing new");
+    } finally {
+      t.done();
+    }
+  },
+);
 
 test(
-  "сверка «ссылки постов × база»: 0 отсутствующих после обхода; неизвестный код и неверный адрес названы",
+  "post links × database check: 0 missing after the crawl; an unknown code and a wrong address are named",
   { skip },
   async () => {
     const t = await setup([]);
@@ -223,7 +228,7 @@ test(
       const { check } = await linksUpkeep(t.env, { now: Date.parse("2026-12-02T03:45:00Z") });
       assert.deepEqual(check.missing, []);
       assert.deepEqual(check.broken, []);
-      assert.equal(check.post_links, 3, "страницы сайта — не короткие ссылки");
+      assert.equal(check.post_links, 3, "site pages are not short links");
       assert.equal(check.ok, true);
       assert.deepEqual(
         t.env.DB.raw
@@ -255,10 +260,10 @@ test(
       assert.equal(
         t.env.DB.raw.prepare("SELECT COUNT(*) n FROM post_links").get().n,
         3,
-        "ссылка старого поста остаётся ссылкой поста",
+        "an old post's link stays a post link",
       );
       const list = await t.call("https://go.daetotyoma.com/api/links", AUTH).then((r) => r.json());
-      assert.deepEqual(list.check.line, bad.check.line, "последняя сверка — в списке ссылок, оттуда её берёт MCP");
+      assert.deepEqual(list.check.line, bad.check.line, "the last check is in the link list, MCP takes it from there");
     } finally {
       t.done();
     }
@@ -266,7 +271,7 @@ test(
 );
 
 test(
-  "фид канала не ответил: посты не сверены, сверка не «в порядке», прежние ссылки постов на месте",
+  "the channel feed did not answer: posts not checked, the check is not ok, old post links stay",
   { skip },
   async () => {
     const t = await setup([[1160, "https://youtube.daetotyoma.com/ajjd"]]);
@@ -283,7 +288,7 @@ test(
 );
 
 test(
-  "переход по ссылке из поста без источника — telegram с меткой tg-post; профиль, метка и известный источник — как были",
+  "a click on a post link without a source is telegram with the tg-post tag; profile, tag and known source stay as they were",
   { skip },
   async () => {
     const t = await setup([
@@ -295,7 +300,7 @@ test(
       assert.deepEqual(
         { ...lastClick(t.env) },
         { slug: "youtube-ajjd", app: "direct", campaign: null, bot: 0 },
-        "до обхода воркер не знает, что ссылка из поста",
+        "before the crawl the worker does not know the link is from a post",
       );
       await linksUpkeep(t.env);
       await t.call("https://youtube.daetotyoma.com/ajjd", PHONE);
@@ -308,7 +313,7 @@ test(
       assert.deepEqual(
         { ...lastClick(t.env) },
         { slug: "telegram", app: "direct", campaign: null, bot: 0 },
-        "профиль стоит и в шапках сетей: по посту не судим",
+        "the profile is also in the networks' bios: do not judge by the post",
       );
       await t.call("https://telegram.daetotyoma.com/?s=tg-pin", PHONE);
       assert.deepEqual({ ...lastClick(t.env) }, { slug: "telegram", app: "telegram", campaign: "tg-pin", bot: 0 });
@@ -319,7 +324,7 @@ test(
 );
 
 test(
-  "сбой чтения post_links не роняет запись перехода: редирект 302, переход записан как direct",
+  "a post_links read failure does not break click recording: redirect 302, the click is recorded as direct",
   { skip },
   async () => {
     const t = await setup([[1160, "https://youtube.daetotyoma.com/ajjd"]]);
@@ -329,7 +334,7 @@ test(
       await linksUpkeep(t.env);
       const prepare = t.env.DB.prepare.bind(t.env.DB);
       t.env.DB.prepare = (sql) => {
-        if (/FROM post_links/.test(sql)) throw new Error("D1 недоступна");
+        if (/FROM post_links/.test(sql)) throw new Error("D1 unavailable");
         return prepare(sql);
       };
       assert.equal((await t.call("https://youtube.daetotyoma.com/ajjd", PHONE)).status, 302);
@@ -342,7 +347,7 @@ test(
 );
 
 test(
-  "ссылка находится по адресу из поста: youtube/ajjd и youtube.daetotyoma.com/ajjd → youtube-ajjd; ролик — по коду",
+  "a link is found by a post address: youtube/ajjd and youtube.daetotyoma.com/ajjd → youtube-ajjd; a video by its code",
   { skip },
   async () => {
     const t = await setup([]);
@@ -360,7 +365,11 @@ test(
       ]) {
         const r = await get(`/api/links?url=${encodeURIComponent(q)}`);
         assert.equal(r.slug, "youtube-ajjd", q);
-        assert.equal(r.short, null, "имя без сети и без страницы сайта — публичного адреса нет: ни go., ни telegram.");
+        assert.equal(
+          r.short,
+          null,
+          "a name without a network or a site page has no public address: neither go. nor telegram.",
+        );
       }
       assert.equal(
         (await get(`/api/links?url=${encodeURIComponent(`https://tiktok.daetotyoma.com/${code}`)}`)).slug,
@@ -385,7 +394,7 @@ test(
   },
 );
 
-test("крон: обход ссылок — в запуск на 45-й минуте, в остальные его нет", { skip }, async () => {
+test("cron: the link crawl runs at minute 45, not in the other runs", { skip }, async () => {
   const t = await setup([]);
   try {
     const run = async (iso) => {
@@ -396,7 +405,7 @@ test("крон: обход ссылок — в запуск на 45-й мину�
     await run("2026-12-02T10:30:00Z");
     assert.equal(videoRow(t.env), undefined);
     await run("2026-12-02T10:45:00Z");
-    assert.ok(videoRow(t.env), "ссылка ролика заведена кроном");
+    assert.ok(videoRow(t.env), "the video link is created by the cron");
     assert.ok(t.env.DB.raw.prepare("SELECT at FROM link_check WHERE id = 1").get());
   } finally {
     t.done();
@@ -404,14 +413,14 @@ test("крон: обход ссылок — в запуск на 45-й мину�
 });
 
 test(
-  "срез «устройство · ОС» ссылки: воркер отдаёт ключ устройства, команда link называет его словами для страницы и агентов",
+  "a link's device · OS slice: the worker gives the device key, the link command names it in words for the page and agents",
   { skip },
   async () => {
     const t = await setup([]);
     try {
       assert.equal((await t.call("https://youtube.daetotyoma.com/ajjd", PHONE)).status, 302);
       const d = await t.call("https://go.daetotyoma.com/api/links/youtube-ajjd", AUTH).then((r) => r.json());
-      assert.match(d.by_device_os[0].key, /^phone · /, "в ответе воркера — ключ устройства");
+      assert.match(d.by_device_os[0].key, /^phone · /, "the worker's answer holds the device key");
       const { linkDetail } = await import("../functions/_lib/links.mjs");
       const named = await command("link").run(
         { callGo: async () => ({ ok: true, status: 200, data: d }) },
@@ -420,7 +429,7 @@ test(
       const html = await linkDetail({ d: named.data }).text();
       assert.ok(
         html.includes(`<td>${d.by_device_os[0].key.replace(/^phone/, "телефон")}</td>`),
-        "на странице — словами",
+        "on the page, in words",
       );
     } finally {
       t.done();
@@ -428,7 +437,7 @@ test(
   },
 );
 
-test("команда link: имя — как раньше, адрес из поста — через поиск воркера; links и sync_links несут строку сверки", async () => {
+test("link command: a name as before, a post address through the worker's lookup; links and sync_links carry the check line", async () => {
   const calls = [];
   const ctx = {
     callGo: async (path) => {
@@ -445,10 +454,10 @@ test("команда link: имя — как раньше, адрес из по�
   ]);
   calls.length = 0;
   await command("link").run(ctx, { name: "youtube/ajjd" });
-  assert.deepEqual(calls, ["/api/links/youtube/ajjd"], "имя без домена разбирает сам воркер");
+  assert.deepEqual(calls, ["/api/links/youtube/ajjd"], "the worker parses a name without a domain itself");
   calls.length = 0;
   assert.equal((await command("link").run(ctx, { name: "https://example.com/ajjd" })).ok, false);
-  assert.deepEqual(calls, [], "чужой адрес — не имя и не короткая ссылка");
+  assert.deepEqual(calls, [], "a foreign address is neither a name nor a short link");
   const miss = await command("link").run(
     { callGo: async () => ({ ok: false, status: 404, data: { error: "not found" } }) },
     { name: "youtube.daetotyoma.com/zzzz" },
@@ -480,14 +489,17 @@ test("команда link: имя — как раньше, адрес из по�
     list.data.links.map((l) => l.slug),
     ["youtube-ajjd"],
   );
-  assert.equal(command("links").summary(list.data), `Ссылок: 1. ${check.line}`);
-  assert.equal(command("links").summary({ total: 0, check: null }), "Ссылок: 0. Сверки ссылок ещё не было");
+  assert.equal(command("links").summary(list.data), t("registry.links.summary", { total: 1, check: check.line }));
+  assert.equal(
+    command("links").summary({ total: 0, check: null }),
+    t("registry.links.summary", { total: 0, check: t("registry.links.noCheck") }),
+  );
   assert.ok(
     command("sync_links").summary({ videos: 1, created: 0, updated: 0, feeds: {}, check }).endsWith(check.line),
   );
 });
 
-test("адреса постов разбираются пачками, а не по одному: итог тот же, порядок — как в фиде", async () => {
+test("post addresses are resolved in batches, not one by one: same result, order as in the feed", async () => {
   const n = RESOLVE_AT_ONCE * 2 + 5;
   const feed = {
     fetched_at: "x",
@@ -516,11 +528,11 @@ test("адреса постов разбираются пачками, а не �
     },
   };
   const r = await syncPostLinks(env, resolve, { fetchFn: async () => new Response(JSON.stringify(feed)) });
-  assert.equal(peak, RESOLVE_AT_ONCE, "одновременно — ровно пачка");
+  assert.equal(peak, RESOLVE_AT_ONCE, "exactly one batch at a time");
   assert.deepEqual(
     r.missing.map((m) => m.post),
     [1, 11, 21, 31, 41],
   );
   assert.equal(written.length, n - 5 - 5);
-  assert.equal(r.post_links, n - 5, "страницы сайта (undefined) в счёт не идут");
+  assert.equal(r.post_links, n - 5, "site pages (undefined) do not count");
 });

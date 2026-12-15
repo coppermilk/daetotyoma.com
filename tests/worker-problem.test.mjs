@@ -21,7 +21,7 @@ async function withFetch(status, body, headers, fn) {
   }
 }
 
-test("429 text/html «error code: 1015» → «не JSON» и «код 1015», без пароля, IP и cf-ray", async () => {
+test("429 text/html «error code: 1015» → «не JSON» and «код 1015», no password, IP or cf-ray", async () => {
   await withFetch(
     429,
     "<html>error code: 1015 Ray ID: 8f00aa11bb22cc33 · Your IP: 203.0.113.7</html>",
@@ -43,14 +43,14 @@ test("429 text/html «error code: 1015» → «не JSON» и «код 1015», �
       assert.match(t, /retry-after: 30 с/);
       assert.match(t, /не пароль/);
       const auth = sent().headers.Authorization;
-      assert.ok(auth && !t.includes(auth), "значение Authorization попало в текст");
+      assert.ok(auth && !t.includes(auth), "the Authorization value leaked into the text");
       for (const leak of [env.DASHBOARD_PASSWORD, "203.0.113.7", "8f00aa11bb22cc33", "<html", "go.example"])
-        assert.ok(!t.includes(leak), `в тексте ${leak}`);
+        assert.ok(!t.includes(leak), `${leak} in the text`);
     },
   );
 });
 
-test("#315: 429 «error code: 1015» с retry-after 10 → «Rate limiting» и «10 с», без «00:00» и D1", async () => {
+test("#315: 429 «error code: 1015» with retry-after 10 → «Rate limiting» and «10 с», no «00:00» and no D1", async () => {
   await withFetch(
     429,
     "error code: 1015",
@@ -66,7 +66,7 @@ test("#315: 429 «error code: 1015» с retry-after 10 → «Rate limiting» и 
   );
 });
 
-test("429 не-JSON без кода 1015 → прежний текст про лимит до 00:00 UTC", async () => {
+test("429 non-JSON without code 1015 → the old text about the limit until 00:00 UTC", async () => {
   await withFetch(429, "", { "content-type": "text/plain" }, async () => {
     const t = workerProblem(await call(env, "https://go.example/api/board"), "go");
     assert.match(t, /00:00 UTC/);
@@ -74,7 +74,7 @@ test("429 не-JSON без кода 1015 → прежний текст про л
   });
 });
 
-test("429 JSON too many attempts → прежний текст про замок, без скобки", async () => {
+test("429 JSON too many attempts → the old text about the lock, no bracket", async () => {
   await withFetch(429, JSON.stringify({ error: LOCK_ERROR }), { "content-type": "application/json" }, async () => {
     const r = await call(env, "https://go.example/api/board");
     assert.equal(r.raw, undefined);
@@ -85,7 +85,7 @@ test("429 JSON too many attempts → прежний текст про замок
   });
 });
 
-test("пустое тело 503 и мусор в заголовках: тип и «тело пустое», мусор отброшен", async () => {
+test("an empty 503 body and garbage in headers: the type and «тело пустое», garbage dropped", async () => {
   await withFetch(
     503,
     "",
@@ -99,7 +99,7 @@ test("пустое тело 503 и мусор в заголовках: тип и
   );
 });
 
-test("нет связи (status 0) — без скобки", async () => {
+test("no connection (status 0): no bracket", async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async () => {
     throw new Error("connect ECONNREFUSED");
