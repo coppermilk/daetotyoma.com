@@ -114,6 +114,7 @@ Cloudflare или CI.
 | `FILMCRAFT_ROOT` | локально | нет | `.nas.env` на компьютере Тёмы: корень папок FilmCraft на NAS для `npm run subs` (субтитры роликов, `docs/SUBTITLES.md`) |
 | `TELEGRAM_BASE` | локально | нет | адрес t.me для `npm run telegram` |
 | `AGENT_SECRETS`, `GITHUB_ENV` | платформа | нет | `scripts/agents.mjs` в workflow `agent`: секрет репозитория с ключами агентов (ниже, «GitHub Actions») и файл, через который ключи попадают в следующие шаги запуска |
+| `OPENAI_MODEL`, `OPENAI_API_KEY`, `PILOT_ROLE_TOKEN` | платформа | нет | `scripts/openai-role.mjs` в workflow `openai-role`: модель запуска (вход workflow), ключ OpenAI API с месячным лимитом расходов и токен роли пилота на модели OpenAI — два секрета репозитория GitHub (Settings → Secrets and variables → Actions); в логе только usage ответа |
 | `CF_PAGES_BRANCH`, `CF_PAGES_COMMIT_SHA`, `GITHUB_REF_NAME`, `GITHUB_SHA`, `WORKERS_CI_BRANCH`, `WORKERS_CI_COMMIT_SHA` | платформа | нет | ветка и коммит сборки для `/version.json` |
 
 ## Что повторяется и почему
