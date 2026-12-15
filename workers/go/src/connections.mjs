@@ -1,11 +1,11 @@
-// Задача Тёме, когда подключение сети сломалось или скоро истечёт (просьба Тёмы №275, задача №329): раз в час (крон будильника воркера go,
-// отдельного крона нет) воркер читает /status и /log.json воркера social, считает состояния по правилу shared/connections.mjs и на каждую
-// строку с alert кладёт на доску задачу Тёме (assignee admin, уровень из правила) с готовым адресом входа. Один раз на сбой: ref задачи
-// из правила (срок входа или последняя удачная синхронизация) под уникальным индексом board_notes_ref. Тёма не агент — будильник не нужен.
+// A task for Tyoma when a network connection broke or expires soon: once an hour (the go worker's wake cron,
+// no separate cron) the worker reads /status and /log.json of the social worker, computes states by the rule in shared/connections.mjs and for each
+// row with an alert puts a task for Tyoma on the board (assignee admin, level from the rule) with a ready sign-in address. Once per failure: the task ref
+// from the rule (sign-in expiry or the last successful sync) under the unique index board_notes_ref. Tyoma is not an agent — no wake needed.
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { connectionsModel, alertTask } from "../../../shared/connections.mjs";
 import { insertSystemNote } from "./board.mjs";
-// The worker social refuses with codes (shared/refusal.mjs); the reason of a failed sync goes into the text of a task Тёма
+// The worker social refuses with codes (shared/refusal.mjs); the reason of a failed sync goes into the text of a task Tyoma
 // reads, so here — an edge — its answers get the phrases, as at the site's call(). The author and the estimate of the task
 // are words too (say): the author is the one of the notes of events.mjs.
 import { spoken, say } from "../../../shared/phrases/refusals.mjs";
@@ -18,7 +18,7 @@ export const CONN_ALERT = {
   page: `${SITE_URL}/admin/feeds/connections/`,
 };
 
-/** Обход: статусы → задачи (INSERT OR IGNORE по ref). Возвращает id созданных задач. Никогда не бросает. */
+/** Pass: statuses → tasks (INSERT OR IGNORE by ref). Returns the ids of created tasks. Never throws. */
 export async function checkConnections(env, o = {}) {
   try {
     const fetchFn = o.fetchFn || fetch,
@@ -35,7 +35,7 @@ export async function checkConnections(env, o = {}) {
     const created = [];
     for (const row of connectionsModel(statuses, log, now).rows) {
       if (!row.alert) continue;
-      // the rule says its reason with a code; the task is text for Тёма, so the phrase is put in here
+      // the rule says its reason with a code; the task is text for Tyoma, so the phrase is put in here
       const { text, expect } = alertTask(spoken(row), `${SOCIAL_URL}/login/${row.id}`, CONN_ALERT.page);
       const at = new Date(now).toISOString();
       const id = await insertSystemNote(env, {

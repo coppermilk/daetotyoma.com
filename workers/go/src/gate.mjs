@@ -1,12 +1,12 @@
-// Перебор пароля и токена: после FAIL_LIMIT неверных попыток с одного ключа — отказ 429 на LOCK_SECONDS (счётчик в D1, таблица auth_fail).
-// Считаются только запросы с заголовком Authorization: первый ответ 401 браузеру (без заголовка) попыткой не является.
+// Password and token brute force: after FAIL_LIMIT wrong attempts from one key — a 429 refusal for LOCK_SECONDS (counter in D1, table auth_fail).
+// Only requests with an Authorization header count: the first 401 to a browser (without the header) is not an attempt.
 //
-// Ключ счётчика (failKey): у людей — IP (cf-connecting-ip). У подзапросов сайта (Pages Functions админки и MCP) IP — общий исходящий
-// адрес Cloudflare, его делят чужие воркеры: их неверные пароли запирали наш сайт (#188). Cloudflare ставит подзапросам воркеров
-// заголовок CF-Worker с зоной отправителя; если это зона сайта, ключ — `w:<зона>`: наш сайт запирают только его собственные неверные
-// пароли. Чужие значения CF-Worker ключ не меняют (остаётся IP), поэтому подставной заголовок не даёт новых счётчиков для перебора.
-// CF-Worker верим, только если cf-connecting-ip — адрес Cloudflare (его ставит край Cloudflare, клиент снаружи не подделает): иначе
-// десять curl с «CF-Worker: <зона сайта>» с любого адреса запирали бы админку и MCP для всех ролей (Безопасник, #213).
+// The counter key (failKey): for people — the IP (cf-connecting-ip). For the site's subrequests (admin Pages Functions and MCP) the IP is Cloudflare's shared
+// outgoing address, shared with others' workers: their wrong passwords locked our site. Cloudflare sets the CF-Worker header with the
+// sender's zone on worker subrequests; if it is the site's zone, the key is `w:<zone>`: our site is locked only by its own wrong
+// passwords. Foreign CF-Worker values do not change the key (it stays the IP), so a forged header gives no new counters for brute force.
+// CF-Worker is trusted only if cf-connecting-ip is a Cloudflare address (the Cloudflare edge sets it, an outside client cannot forge it): otherwise
+// ten curls with "CF-Worker: <site zone>" from any address would lock the admin and MCP for all roles.
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { FAIL_LIMIT, LOCK_SECONDS } from "../../../shared/auth.mjs";
 
@@ -15,9 +15,9 @@ export { FAIL_LIMIT, LOCK_SECONDS };
 export const AUTH_FAIL_SCHEMA =
   "CREATE TABLE IF NOT EXISTS auth_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)";
 
-// Диапазоны Cloudflare — https://www.cloudflare.com/ips/ (ips-v4, ips-v6), список сверен 25.11.2026. С 2a06:98c0::/29 ходят
-// подзапросы воркеров. Остаток риска: подзапрос из любого чужого воркера может прислать «CF-Worker» с зоной сайта — тот же круг, что до
-// этой правки (свой воркер на адресе Cloudflare); полностью закрывает service binding Pages → go (защищённое, решает Тёма).
+// Cloudflare ranges — https://www.cloudflare.com/ips/ (ips-v4, ips-v6). Worker subrequests come
+// from 2a06:98c0::/29. Remaining risk: a subrequest from any foreign worker can send "CF-Worker" with the site's zone — the same circle as before
+// this change (an own worker on a Cloudflare address); fully closed by a service binding Pages → go (a protected change, Tyoma decides).
 export const CLOUDFLARE_IPS = [
   "173.245.48.0/20",
   "103.21.244.0/22",
@@ -43,7 +43,7 @@ export const CLOUDFLARE_IPS = [
   "2c0f:f248::/32",
 ];
 
-/** Адрес в число (BigInt) и его ширина в битах; null — не адрес. */
+/** Address to a number (BigInt) and its width in bits; null — not an address. */
 function ipBits(ip) {
   const s = String(ip || "")
     .trim()
@@ -72,14 +72,14 @@ const RANGES = CLOUDFLARE_IPS.map((cidr) => {
   return { ...b, n, shift: BigInt(b.w - n) };
 });
 
-/** Входит ли адрес в диапазоны Cloudflare. */
+/** Is the address within Cloudflare's ranges. */
 export function isCloudflareIp(ip) {
   const b = ipBits(ip);
   if (!b) return false;
   return RANGES.some((r) => r.w === b.w && b.v >> r.shift === r.v >> r.shift);
 }
 
-/** Ключ счётчика неверных попыток: `w:<зона сайта>` для подзапросов сайта, иначе IP. siteZone — для тестов. */
+/** The wrong-attempt counter key: `w:<site zone>` for the site's subrequests, otherwise the IP. siteZone — for tests. */
 export function failKey(request, siteZone = LINK_DOMAIN) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const worker = (request.headers.get("cf-worker") || "").trim().toLowerCase();
@@ -87,7 +87,7 @@ export function failKey(request, siteZone = LINK_DOMAIN) {
   return ip;
 }
 
-/** Замок перед проверкой: заперт — { locked }, пароль верен — { ok: true }, неверен — { ok: false } (и счётчик +1). */
+/** The lock before the check: locked — { locked }, password correct — { ok: true }, wrong — { ok: false } (and counter +1). */
 export async function gate(env, request, check, { now = Date.now(), siteZone = LINK_DOMAIN } = {}) {
   const key = failKey(request, siteZone);
   const rec = (await env.DB.prepare("SELECT n, until FROM auth_fail WHERE ip = ?").bind(key).first()) || {
@@ -97,7 +97,7 @@ export async function gate(env, request, check, { now = Date.now(), siteZone = L
   if (rec.until > now) return { locked: true };
   if (check(env, request)) return { ok: true };
   if (request.headers.get("authorization")) {
-    // одним запросом: счётчик растёт в базе, а не из прочитанного значения — параллельные попытки не проскакивают мимо лимита
+    // in one query: the counter grows in the database, not from a read value — parallel attempts do not slip past the limit
     const r = await env.DB.prepare(
       "INSERT INTO auth_fail (ip, n, until, at) VALUES (?1, 1, 0, ?2) ON CONFLICT(ip) DO UPDATE SET " +
         "n = CASE WHEN auth_fail.n + 1 >= ?3 THEN 0 ELSE auth_fail.n + 1 END, until = CASE WHEN auth_fail.n + 1 >= ?3 THEN ?4 ELSE auth_fail.until END, at = ?2 RETURNING until",

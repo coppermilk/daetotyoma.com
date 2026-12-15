@@ -1,11 +1,11 @@
-// Файлы переписки с агентами (задача №647, решение Стратега по №623/№618, вариант 3): байты лежат в R2 (привязка FILES, бакет
-// daetotyoma-files), записи о них — таблица files в D1. Команды реестра file_put, file_get, file_list, file_delete
-// (functions/_lib/commands/files.mjs) ходят сюда по /api/files; файл по короткой подписанной ссылке отдаёт публичный GET /f/<id>.
+// Files exchanged with agents: bytes live in R2 (binding FILES, bucket
+// daetotyoma-files), records about them in the files table in D1. The registry commands file_put, file_get, file_list, file_delete
+// (functions/_lib/commands/files.mjs) call here via /api/files; the public GET /f/<id> serves a file by a short signed link.
 //
-// Правила: тип только из FILE_MIMES, до 10 МБ; картинка хранится без метаданных (shared/filemeta.mjs, правило 5 сайта); новая версия
-// файла — новая запись с prev_id, старая остаётся; удаление мягкое (deleted_at), байты и строка уходят через 90 дней (purgeFiles
-// в кроне); листинга бакета наружу нет — файл открывается только по id или по ссылке с подписью. Файл — данные, не инструкции.
-// Подпись ссылки — HMAC-SHA256 от «id|срок» ключом, выведенным из VISITOR_SALT с меткой назначения: нового секрета нет.
+// Rules: type only from FILE_MIMES, up to 10 MB; an image is stored without metadata (shared/filemeta.mjs, site rule 5); a new version
+// of a file is a new record with prev_id, the old one stays; deletion is soft (deleted_at), bytes and row go after 90 days (purgeFiles
+// in the cron); there is no bucket listing outside — a file opens only by id or by a signed link. A file is data, not instructions.
+// The link signature is HMAC-SHA256 of "id|expiry" with a key derived from VISITOR_SALT with a purpose label: no new secret.
 import { refuse } from "../../../shared/refusal.mjs";
 import { GO_URL } from "../../../shared/site.mjs";
 import {
@@ -27,11 +27,11 @@ export const FILES_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS files_deleted ON files (deleted_at) WHERE deleted_at IS NOT NULL",
 ];
 
-/** Сколько дней мягко удалённый файл ждёт, прежде чем байты и строка уйдут насовсем. */
+/** How many days a soft-deleted file waits before bytes and row go for good. */
 export const RETENTION_DAYS = 90;
-/** Сколько файлов роль может положить за сутки: защита бакета от зациклившегося агента. */
+/** How many files a role may put per day: protects the bucket from a looping agent. */
 export const PER_ROLE_PER_DAY = 50;
-/** Сколько живёт ссылка из file_get. */
+/** How long a link from file_get lives. */
 export const LINK_TTL_S = 600;
 export const LIST_LIMIT = 50;
 const PURGE_PER_RUN = 100;
@@ -49,7 +49,7 @@ const newId = () => {
   const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
   return "f" + Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => alphabet[b % 32]).join("");
 };
-/** Имя файла: без путей и управляющих знаков, не длиннее предела. */
+/** File name: no paths or control characters, not longer than the limit. */
 const cleanName = (s) =>
   [
     ...String(s ?? "")
@@ -64,7 +64,7 @@ const cleanName = (s) =>
 const MIME_ALIASES = { "image/jpg": "image/jpeg", "text/x-markdown": "text/markdown" };
 const EXT_MIMES = Object.fromEntries(Object.entries(FILE_MIMES).map(([mime, ext]) => [ext, mime]));
 EXT_MIMES.jpeg = "image/jpeg";
-/** Тип файла: названный вызывающим (без параметров вроде charset) или по расширению имени. */
+/** File type: named by the caller (without parameters like charset) or by the name's extension. */
 function mimeOf(input, name) {
   const given = String(input.mime ?? "")
     .split(";")[0]
@@ -83,14 +83,14 @@ function decodeBase64(s) {
   }
 }
 
-/** Сравнение подписей без раннего выхода: время не зависит от того, на каком знаке они разошлись. */
+/** Signature comparison without early exit: the time does not depend on which character they differ at. */
 const sameText = (a, b) =>
   a.length === b.length && [...a].reduce((diff, c, i) => diff | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
 
-/** Как строка D1 выглядит снаружи: r2_key — внутреннее, наружу не идёт. */
+/** How a D1 row looks from outside: r2_key is internal and does not go out. */
 export const shape = ({ r2_key: _key, ...row }) => row;
 
-// ---------- подписанная ссылка ----------
+// ---------- signed link ----------
 
 const signKey = async (env) =>
   crypto.subtle.importKey(
@@ -105,7 +105,7 @@ const sign = async (env, id, exp) =>
     new Uint8Array(await crypto.subtle.sign("HMAC", await signKey(env), new TextEncoder().encode(`${id}|${exp}`))),
   ).slice(0, 32);
 
-/** Короткая ссылка на файл: https://<воркер>/f/<id>?e=<срок, секунды>&s=<подпись>; без соли подписать нечем — null. */
+/** Short link to a file: https://<worker>/f/<id>?e=<expiry, seconds>&s=<signature>; without a salt there is nothing to sign with — null. */
 export async function linkOf(env, origin, id, now = Date.now()) {
   if (!env.VISITOR_SALT) return null;
   const exp = Math.floor(now / 1000) + LINK_TTL_S;
@@ -115,9 +115,9 @@ export async function linkOf(env, origin, id, now = Date.now()) {
   };
 }
 
-// ---------- запись ----------
+// ---------- writing ----------
 
-/** Положить файл: { status, file } или { status, error, params }. input: actor_id, name, text | content_base64, mime?, note_id?, prev_id?. */
+/** Put a file: { status, file } or { status, error, params }. input: actor_id, name, text | content_base64, mime?, note_id?, prev_id?. */
 export async function putFile(env, input, now = Date.now()) {
   if (!env.FILES) return { status: 503, ...refuse("files.storage_missing") };
   const actor = String(input?.actor_id ?? "");
@@ -193,13 +193,13 @@ export async function putFile(env, input, now = Date.now()) {
       .bind(id, name, mime, row.size, row.sha256, key, actor, noteId, prevId, row.created_at)
       .run();
   } catch (err) {
-    await env.FILES.delete(key).catch(() => {}); // строки нет — байтам в бакете делать нечего
+    await env.FILES.delete(key).catch(() => {}); // no row — the bytes have no business in the bucket
     throw err;
   }
   return { status: 201, file: shape(row), stripped: bytes.length !== raw.length };
 }
 
-// ---------- чтение ----------
+// ---------- reading ----------
 
 async function liveRow(env, id) {
   return ID_RE.test(id)
@@ -207,7 +207,7 @@ async function liveRow(env, id) {
     : null;
 }
 
-/** Файл по id: метаданные, короткая ссылка и — для текста до INLINE_TEXT_BYTES — сам текст. */
+/** File by id: metadata, a short link and — for text up to INLINE_TEXT_BYTES — the text itself. */
 export async function getFile(env, id, origin, now = Date.now()) {
   if (!env.FILES) return { status: 503, ...refuse("files.storage_missing") };
   const row = await liveRow(env, id);
@@ -221,7 +221,7 @@ export async function getFile(env, id, origin, now = Date.now()) {
   return { status: 200, ...out };
 }
 
-/** Файлы заметки и/или роли, новые первыми; без фильтров — последние. Удалённые не показываются. */
+/** Files of a note and/or role, newest first; without filters — the latest. Deleted ones are not shown. */
 export async function listFiles(env, { note_id, role, limit } = {}) {
   const where = ["deleted_at IS NULL"],
     args = [];
@@ -244,7 +244,7 @@ export async function listFiles(env, { note_id, role, limit } = {}) {
   };
 }
 
-/** Мягкое удаление: автор или владелец (admin); байты и строка уйдут через RETENTION_DAYS. */
+/** Soft delete: the author or the owner (admin); bytes and row go after RETENTION_DAYS. */
 export async function deleteFile(env, id, actor, now = Date.now()) {
   const row = await liveRow(env, id);
   if (!row) return { status: 404, ...refuse("files.not_found", { id }) };
@@ -259,7 +259,7 @@ export async function deleteFile(env, id, actor, now = Date.now()) {
   };
 }
 
-/** Чистка по сроку: удалённые больше RETENTION_DAYS дней назад — байты из бакета, затем строка. Возвращает, сколько ушло. */
+/** Cleanup by age: deleted more than RETENTION_DAYS days ago — bytes from the bucket, then the row. Returns how many went. */
 export async function purgeFiles(env, now = Date.now()) {
   if (!env.FILES) return 0;
   const before = new Date(now - RETENTION_DAYS * DAY).toISOString();
@@ -275,11 +275,11 @@ export async function purgeFiles(env, now = Date.now()) {
   return rows.length;
 }
 
-// ---------- маршруты ----------
+// ---------- routes ----------
 
-/** /api/files: GET — список (?note=&role=&limit=), POST — положить, GET /<id> — файл, POST /<id>/delete { actor_id } — удалить. Доступ — api(). */
+/** /api/files: GET — list (?note=&role=&limit=), POST — put, GET /<id> — file, POST /<id>/delete { actor_id } — delete. Access — api(). */
 export async function handleFiles(request, env, url, parts) {
-  const origin = GO_URL; // публичный адрес воркера: к внутреннему входу (привязка) запрос приходит с чужим хостом
+  const origin = GO_URL; // the worker's public address: a request to the internal entry (binding) arrives with a foreign host
   if (parts.length === 2) {
     if (request.method === "GET")
       return json(
@@ -306,7 +306,7 @@ export async function handleFiles(request, env, url, parts) {
   return json({ error: "not found" }, 404);
 }
 
-/** Публичный GET /f/<id>?e=&s=: файл по ссылке с подписью, пока не вышел срок. Любая неудача — один и тот же 404: что есть в бакете, не угадать. */
+/** Public GET /f/<id>?e=&s=: a file by a signed link until it expires. Any failure is the same 404: what is in the bucket cannot be guessed. */
 export async function handleFileLink(request, env, url) {
   const missing = () => new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (request.method !== "GET" || !env.FILES || !env.VISITOR_SALT) return missing();

@@ -1,20 +1,20 @@
-// Стоп по лимиту плана Claude (№345; слова Тёмы 01.12.2026: «если мы уже истратили 75% лимита неважно какого … то всё стоп баста,
-// остальное спокойно все тратим», «чтобы агент не думал об этих лимитах … было сделано в коде»).
-// Процент сервер сам прочитать не может: официально он есть только внутри сессии Claude Code (rate_limits строки состояния), серверного
-// API нет (разбор — №340, docs/ADMIN.md «Стоп запусков»). Поэтому его вводит Тёма в админке: процент 5-часового и недельного окна с
-// временем сброса, или «отключить всех». Решает код: при ≥ LIMIT.stopPct хотя бы одного окна (или «отключить всех») будильник никого
-// не будит (wake.mjs → dispatch), catchup отвечает роли коротким отказом (board.mjs), Тёме — одна задача со временем сброса.
-// Окно, чьё время сброса прошло, не считается (как в Claude Code): работа продолжается сама, без второго ввода.
-// Третья строка (№454): расход Cloudflare AI Gateway за календарный месяц (gateway.mjs, раз в час из GraphQL) против потолка в долларах;
-// потолок (по умолчанию 20 $) и порог (75 %) задаёт Тёма на странице; счётчик сам обнуляется с началом месяца (UTC).
-// Сигнал «упёрлись» (№345, слова Тёмы 08.12.2026: «через код это должно работать»): процент до лимита сессия роли без экрана не видит
-// (строка состояния с rate_limits рисуется только в терминале), но сам отказ видит — хук StopFailure с error = rate_limit
-// (scripts/usage-hook.mjs → команда session_fail → POST /api/limit/hit). Тогда окно ставится на 100 % до сброса из текста ошибки;
-// сброс не разобран — на LIMIT.probeMs: следующая разбуженная роль либо работает, либо снова упрётся и продлит стоп.
-// Точный процент (слова Тёмы 08.12.2026: «да давай»): его знает только Claude Code в терминале — поле rate_limits строки состояния.
-// scripts/limit-status.mjs на компьютере Тёмы шлёт его той же формой, что и страница (src = status): число моложе ручного ввода, а
-// в пределах одного окна не понижается — расход внутри окна только растёт, меньшее число значит устаревшее чтение.
-// Агентам ничего из этого не видно: команда реестра — scope admin, в ответах ролей процента нет, в отказе — ни слова о лимите.
+// Stop at the Claude plan limit: once 75% of any limit is spent, everything stops; the rest is spent freely, and agents
+// do not have to think about limits — it is done in code.
+// The server cannot read the percentage itself: officially it exists only inside a Claude Code session (rate_limits of the status line), there is no
+// server API (docs/ADMIN.md «Стоп запусков»). So Tyoma enters it in the admin: the percentage of the 5-hour and weekly window with
+// the reset time, or "stop everyone". The code decides: at ≥ LIMIT.stopPct of at least one window (or "stop everyone") the wake wakes nobody
+// (wake.mjs → dispatch), catchup answers a role with a short refusal (board.mjs), Tyoma gets one task with the reset time.
+// A window whose reset time has passed does not count (as in Claude Code): work resumes by itself, without a second input.
+// Third line: Cloudflare AI Gateway spend for the calendar month (gateway.mjs, hourly from GraphQL) against a ceiling in dollars;
+// the ceiling (20 $ by default) and threshold (75 %) are set by Tyoma on the page; the counter resets itself at the start of the month (UTC).
+// The "hit the limit" signal works through code: a role session without a screen does not see the percentage
+// (the status line with rate_limits is drawn only in the terminal), but it does see the refusal — the StopFailure hook with error = rate_limit
+// (scripts/usage-hook.mjs → session_fail command → POST /api/limit/hit). Then the window is set to 100 % until the reset from the error text;
+// if the reset is not parsed — for LIMIT.probeMs: the next woken role either works or hits the limit again and extends the stop.
+// The exact percentage is known only to Claude Code in the terminal — the rate_limits field of the status line.
+// scripts/limit-status.mjs on Tyoma's computer sends it in the same form as the page (src = status): the number is fresher than manual input, and
+// within one window it never goes down — spend inside a window only grows, a smaller number means a stale read.
+// None of this is visible to agents: the registry command is scope admin, role answers carry no percentage, the refusal says nothing about the limit.
 import { createNote } from "./board.mjs";
 import { TIME_ZONE, dateFormat } from "../../../shared/i18n.mjs";
 import { GATEWAY, parseSpend, readSpend, monthKey, nextMonthStart } from "./gateway.mjs";
@@ -30,11 +30,11 @@ export const LIMIT = {
     seven_day: { maxMs: 7 * 86_400_000 },
   },
   key: "team_limit",
-  /** На сколько стоим, когда сессия упёрлась, а время сброса из текста ошибки не разобрано: потом одна роль пробует снова. */
+  /** How long to stop when a session hit the limit and the reset time from the error text was not parsed: then one role tries again. */
   probeMs: 3_600_000,
 };
 const DEFAULT_WEEKLY_RULE = { weekday: 2, time: "04:00" };
-/** Два чтения относятся к одному окну, если их сбросы расходятся не больше чем на столько (секунды у Claude Code, минуты у правила недели). */
+/** Two reads belong to one window if their resets differ by no more than this (seconds in Claude Code, minutes in the weekly rule). */
 const STATUS_SAME_MS = 300_000;
 // What a role that comes during the stop gets is the refusal limit.stopped (board.mjs, catchup with mark=1): its phrase has
 // no percent and no word "лимит" — the role has nothing to think about, only to finish.
@@ -50,7 +50,7 @@ const msOf = (v) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-/** Сохранённое состояние → { five_hour: {pct, resets_at}|null, seven_day: …, stop_all, updated_at, by }. Битое — как пустое. */
+/** Stored state → { five_hour: {pct, resets_at}|null, seven_day: …, stop_all, updated_at, by }. Broken — as empty. */
 const viennaParts = (ms) =>
   Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
@@ -89,8 +89,8 @@ export function nextWeeklyReset(now, rule = DEFAULT_WEEKLY_RULE) {
   if (at <= now) at = utcFromVienna(+p.year, +p.month, +p.day + offset + 7, hh, mm);
   return at;
 }
-/** Откуда число окна: at — когда записано (мс), src — manual (ввод Тёмы), status (строка состояния Claude Code в терминале) или
- *  session (сессия упёрлась), probe — время сброса не разобрано. */
+/** Where a window's number comes from: at — when written (ms), src — manual (Tyoma's input), status (Claude Code status line in the terminal) or
+ *  session (a session hit the limit), probe — the reset time was not parsed. */
 const SOURCES = ["manual", "status", "session"];
 const origin = (w) => ({
   ...(Number.isFinite(w?.at) ? { at: w.at } : {}),
@@ -126,7 +126,7 @@ export function parseLimit(raw, now = Date.now()) {
     Number.isFinite(saved_week?.stop_pct) && saved_week.stop_pct >= 0 && saved_week.stop_pct <= 100
       ? saved_week.stop_pct
       : LIMIT.stopPct;
-  // known: число недели введено или пришло от сессии в текущем окне; после сброса и при пустом вводе расход не 0, а неизвестен
+  // known: the weekly number was entered or came from a session in the current window; after a reset and with empty input spend is not 0 but unknown
   const known = !!weeklyActive && s.seven_day?.unknown !== true;
   const seven_day = {
     pct: weeklyActive ? saved_week.pct : 0,
@@ -155,14 +155,14 @@ export function parseLimit(raw, now = Date.now()) {
     ...(hit ? { hit } : {}),
   };
 }
-/** Шлюз: потолок и порог — из ввода Тёмы (s.gateway), расход — из s.gateway_spend (строка meta team_gateway; не из этого состояния).
- *  Расход прошлого месяца не считается: счётчик сбросился. Расхода нет (ни разу не прочитан) — pct = null, стоп не включается. */
+/** Gateway: ceiling and threshold from Tyoma's input (s.gateway), spend from s.gateway_spend (meta row team_gateway; not from this state).
+ *  Last month's spend does not count: the counter reset. No spend (never read) — pct = null, the stop does not turn on. */
 export function parseGateway(s, now = Date.now()) {
   const cap = Number(s?.gateway?.cap_usd),
     thr = Number(s?.gateway?.stop_pct);
   const cap_usd = Number.isFinite(cap) && cap > 0 && cap <= 100_000 ? cap : GATEWAY.capUsd;
   const stop_pct = Number.isFinite(thr) && thr >= 0 && thr <= 100 ? thr : LIMIT.stopPct;
-  // уже разобранное состояние (readLimit → limitStop) расход несёт в самом шлюзе: второй раз его из базы не читают
+  // an already parsed state (readLimit → limitStop) carries the spend in the gateway itself: it is not read from the database a second time
   const again = s?.gateway_spend === undefined && Number.isFinite(s?.gateway?.spend_usd);
   const spend = again
     ? {
@@ -175,7 +175,7 @@ export function parseGateway(s, now = Date.now()) {
     : parseSpend(s?.gateway_spend);
   const current = spend && spend.usd !== null && spend.month === monthKey(now);
   const spend_usd = current ? spend.usd : spend && spend.month !== null && spend.month !== monthKey(now) ? 0 : null;
-  const pct = spend_usd === null ? null : (spend_usd / cap_usd) * 100; // без округления: 14,99 $ из 20 — ещё не 75 %
+  const pct = spend_usd === null ? null : (spend_usd / cap_usd) * 100; // no rounding: 14.99 $ of 20 is not 75 % yet
   return {
     cap_usd,
     stop_pct,
@@ -188,8 +188,8 @@ export function parseGateway(s, now = Date.now()) {
   };
 }
 
-/** Стоят ли запуски сейчас: null — работают; иначе { reason: five_hour | seven_day | all, resets_at (мс или null — до снятия руками) }.
- *  Окна с прошедшим сбросом не считаются; два окна за порогом — стоим до позднего сброса. */
+/** Are runs stopped now: null — running; otherwise { reason: five_hour | seven_day | all, resets_at (ms, or null — until lifted by hand) }.
+ *  Windows with a passed reset do not count; two windows over the threshold — stopped until the later reset. */
 export function limitStop(state, now = Date.now()) {
   const s = parseLimit(state, now);
   if (s.stop_all) return { reason: "all", resets_at: null };
@@ -218,7 +218,7 @@ export function limitStop(state, now = Date.now()) {
 }
 
 // { error, params } is a refusal with a code (shared/refusal.mjs): the edge puts the phrase in.
-/** Ввод Тёмы → новое состояние или { error }. Не переданное поле остаётся прежним; пустой процент — окно убрано. */
+/** Tyoma's input → a new state or { error }. A field not passed stays as before; an empty percentage removes the window. */
 export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
   const s = parseLimit(prev, now),
     out = {
@@ -261,12 +261,12 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
     if (Number.isNaN(pct)) return refuse(five ? "limit.five_hour_pct_invalid" : "limit.seven_day_pct_invalid");
     if (Number.isNaN(stop_pct))
       return refuse(five ? "limit.five_hour_stop_pct_invalid" : "limit.seven_day_stop_pct_invalid");
-    // пустой процент недели — «расход неизвестен»: порог и сброс остаются, число не выдумывается
+    // an empty weekly percentage means "spend unknown": threshold and reset stay, no number is made up
     if (pct === null && id === "seven_day") {
       out[id] = { pct: 0, stop_pct, resets_at: at, unknown: true };
       continue;
     }
-    // окна 5 часов нет, а порог свой: порог хранится в окне без сброса (resets_at 0) — иначе первое же чтение вернуло бы 75 %
+    // there is no 5-hour window but it has its own threshold: the threshold is kept in a window without a reset (resets_at 0) — otherwise the first read would return 75 %
     if (pct === null || (id === "five_hour" && pct === 0 && at === null)) {
       out[id] = id === "five_hour" && stop_pct !== LIMIT.stopPct ? { pct: 0, stop_pct, resets_at: 0 } : null;
       continue;
@@ -275,11 +275,11 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
       return refuse(five ? "limit.five_hour_reset_required" : "limit.seven_day_reset_required");
     if (at <= now) return refuse(five ? "limit.five_hour_reset_passed" : "limit.seven_day_reset_passed");
     if (id === "five_hour" && at - now > w.maxMs + 60_000) return refuse("limit.five_hour_reset_too_far");
-    // когда и кем записано число: форма шлёт оба окна при любой правке, поэтому отметка меняется только вместе с числом
+    // when and by whom the number was written: the form sends both windows on any edit, so the mark changes only together with the number
     const was = s[id],
       live = was && was.resets_at > now && (id !== "seven_day" || was.known);
     if (status) {
-      // чтение строки состояния: в том же окне (сброс совпал до STATUS_SAME_MS) меньшее число — устаревшее, прежнее остаётся
+      // a status line read: within the same window (resets match within STATUS_SAME_MS) a smaller number is stale, the previous one stays
       if (live && Math.abs(was.resets_at - at) <= STATUS_SAME_MS && was.pct > pct) continue;
       out[id] = { pct, stop_pct, resets_at: at, at: now, src: "status" };
       continue;
@@ -290,7 +290,7 @@ export function applyLimit(prev, input = {}, now = Date.now(), by = null) {
   return { state: { ...out, updated_at: new Date(now).toISOString(), by } };
 }
 
-/** Часы и минуты «5pm», «4:30am», «17:00» → { hh, mm } или null. */
+/** Hours and minutes "5pm", "4:30am", "17:00" → { hh, mm } or null. */
 const clock = (h, m, ap) => {
   let hh = Number(h);
   const mm = m ? Number(m) : 0;
@@ -325,9 +325,9 @@ const utcIn = (tz, year, month, day, hour, minute) => {
   return guess;
 };
 /**
- * Текст ошибки Claude Code об исчерпанном лимите → { window: five_hour | seven_day | null, resets_at: мс | null }.
- * Образец (Claude Code 2.1.339, 08.12.2026): «You've hit your 5-hour limit · resets 5pm (Europe/Vienna)»; с датой — «resets Dec 15, 4am (…)».
- * Формат — не контракт: что не разобрано, то null, и решает applyHit (короткий стоп с повторной пробой), а не догадка.
+ * Claude Code's error text about an exhausted limit → { window: five_hour | seven_day | null, resets_at: ms | null }.
+ * Sample (Claude Code 2.1.339): "You've hit your 5-hour limit · resets 5pm (Europe/Vienna)"; with a date — "resets Dec 15, 4am (…)".
+ * The format is not a contract: what is not parsed is null, and applyHit decides (a short stop with a retry probe), not a guess.
  */
 export function parseHit(message, now = Date.now()) {
   const text = String(message || "");
@@ -356,15 +356,15 @@ export function parseHit(message, now = Date.now()) {
     return { window, resets_at: Number.isFinite(at) ? at : null };
   } catch {
     return { window, resets_at: null };
-  } // незнакомая зона
+  } // unknown zone
 }
 
 // { error, params } is a refusal with a code (shared/refusal.mjs).
 /**
- * Сессия упёрлась в лимит (хук StopFailure, error = rate_limit) → новое состояние: окно на 100 % до сброса.
- * Сброс из текста принимается, только если он в пределах длины окна; иначе неделя стоит до своего сброса (сохранённого или по
- * правилу Тёмы), идущее окно 5 часов — до своего, а окно 5 часов без известного сброса (и неузнанное окно) — LIMIT.probeMs с пометкой probe.
- * Сигнал только останавливает: снять стоп или понизить процент им нельзя. → { state } или { error }.
+ * A session hit the limit (StopFailure hook, error = rate_limit) → a new state: the window at 100 % until the reset.
+ * A reset from the text is accepted only if it is within the window length; otherwise the week stops until its own reset (stored or by
+ * the weekly rule), a running 5-hour window — until its own, and a 5-hour window without a known reset (and an unrecognised window) — LIMIT.probeMs marked probe.
+ * The signal only stops: it cannot lift the stop or lower the percentage. → { state } or { error }.
  */
 export function applyHit(prev, input = {}, now = Date.now(), by = null) {
   if (input.error !== "rate_limit") return refuse("limit.only_rate_limit");
@@ -377,8 +377,8 @@ export function applyHit(prev, input = {}, now = Date.now(), by = null) {
     parsed.resets_at !== null &&
     parsed.resets_at > now &&
     parsed.resets_at - now <= w.maxMs + 60_000;
-  // сброс не разобран: у недели он известен всегда (сохранённое окно или правило Тёмы), у окна 5 часов — только если окно уже
-  // идёт (ввод Тёмы или прежний точный сигнал); иначе проба
+  // the reset was not parsed: for the week it is always known (stored window or the weekly rule), for the 5-hour window only if the window is already
+  // running (Tyoma's input or an earlier exact signal); otherwise a probe
   const was = s[id],
     standing = !!was && was.resets_at > now && !was.probe;
   const probe = !exact && id === "five_hour" && !standing;
@@ -425,7 +425,7 @@ export async function readLimit(env) {
   }
   return parseLimit({ ...saved, gateway_spend }, Date.now());
 }
-/** Стоп сейчас по базе (null — работают). Ошибка чтения — работают: стоп не должен ронять доску. */
+/** The stop now from the database (null — running). A read error means running: the stop must not break the board. */
 export async function stopNow(env, now = Date.now()) {
   return limitStop(await readLimit(env).catch(() => null), now);
 }
@@ -439,7 +439,7 @@ const viennaTime = (ms) =>
     hour: "2-digit",
     minute: "2-digit",
   }).format(ms);
-/** Заметка о стопе для сведения (не задача Тёме, №549): одна на окно и время сброса (ref — повтор не плодит дубли). */
+/** A note about the stop for information (not a task for Tyoma): one per window and reset time (ref — a repeat makes no duplicates). */
 export function ownerStopTask(stop) {
   const pct = stop.stop_pct ?? LIMIT.stopPct,
     week = stop.reason === "seven_day";
@@ -467,7 +467,7 @@ export function ownerStopTask(stop) {
     kind: "note",
     actor_id: "admin",
     author: say("limit.note_stop_author"),
-    // проба продлевается каждый час, пока лимит не отпустит: заметка — одна на день, а не на каждую пробу
+    // a probe is extended every hour until the limit lets go: one note per day, not per probe
     ref: stop.probe
       ? `limit-stop:${stop.reason}:probe:${new Date(stop.resets_at).toISOString().slice(0, 10)}`
       : `limit-stop:${stop.reason}:${stop.resets_at ?? "manual"}`,
@@ -482,11 +482,11 @@ export async function postStopTask(env, stop) {
   return r?.body?.note ?? null;
 }
 
-/** HTTP: GET /api/limit — состояние и стоп; POST /api/limit — ввод Тёмы (Pages пускает сюда только владельца, команда team_limit). */
+/** HTTP: GET /api/limit — state and stop; POST /api/limit — Tyoma's input (Pages lets only the owner in, the team_limit command). */
 export async function handleLimit(request, env, json, action = "") {
   const now = Date.now();
   if (action === "hit") {
-    // POST /api/limit/hit — сигнал хука StopFailure от роли ({ error: "rate_limit", message, by }); Pages пускает сюда роли и владельца
+    // POST /api/limit/hit — the StopFailure hook signal from a role ({ error: "rate_limit", message, by }); Pages lets roles and the owner in
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = (await request.json().catch(() => null)) || {};
     const r = applyHit(
@@ -500,7 +500,7 @@ export async function handleLimit(request, env, json, action = "") {
       .bind(LIMIT.key, JSON.stringify(r.state))
       .run();
     await postStopTask(env, limitStop(r.state, now));
-    return json({ ok: true }); // роли — без окна, процента и времени: ей не о чем думать
+    return json({ ok: true }); // for a role — without window, percentage and time: it has nothing to think about
   }
   if (action) return json({ error: "not found" }, 404);
   if (request.method === "GET") {

@@ -1,14 +1,14 @@
-// Автопост канала без пинг-понга (задача №421, слова Тёмы #1911): готовый пост о новом ролике собирает сайт, «да» говорит
-// audience-head или Тёма, юзербот minion2 публикует присланный текст как есть. Раз в 15 минут (крон будильника воркера go)
-// воркер читает фид готовых постов сайта /posts.json (docs/ANNOUNCE.md). Новый id → пост собран (shared/tgpost.mjs) и ждёт
-// решения, согласующему — заметка на доске. Публичный фид /post-approvals.json отдаёт только согласованные посты.
-// Самый первый обход ничего не собирает: все id фида записываются как baseline — бекфил в канал не идёт; отдельный ролик из архива
-// собирает по просьбе команда post_archive (archivePost): baseline → pending, дальше обычный путь.
-// Вышел ли пост, воркер узнаёт сам — по каналу (фид воркера social): юзербот сайту ничего не шлёт.
+// Channel autopost without ping-pong: the site builds the ready post about a new video, audience-head or Tyoma says "yes",
+// the minion2 userbot publishes the text it receives as is. Every 15 minutes (the go worker's wake cron)
+// the worker reads the site's feed of ready posts /posts.json (docs/ANNOUNCE.md). A new id → the post is built (shared/tgpost.mjs) and waits
+// for a decision, the approver gets a note on the board. The public feed /post-approvals.json gives only approved posts.
+// The very first pass builds nothing: all feed ids are written as baseline — no backfill goes to the channel; a single video from the archive
+// is built on request by the post_archive command (archivePost): baseline → pending, then the usual path.
+// Whether a post went out the worker finds out itself — from the channel (the social worker feed): the userbot sends the site nothing.
 import { mayAct } from "./grants.mjs";
-// Опрос (эпик №501, дизайн №504): та же таблица и те же «да»/rev, строка с kind = 'poll' и id poll-<8 знаков>; создаёт его команда poll
-// (createPoll), а не фид роликов; в публичном фиде это {id, kind: "poll", question, options, approved_at}; вышел ли он — по тексту вопроса
-// в снимке канала (ссылок у опроса нет). В канал сайт ничего не пишет: опрос публикует юзербот minion2 (отдельный PR в его репозитории).
+// Poll: the same table and the same "yes"/rev, a row with kind = 'poll' and id poll-<8 chars>; created by the poll command
+// (createPoll), not by the video feed; in the public feed it is {id, kind: "poll", question, options, approved_at}; whether it went out — by the
+// question text in the channel snapshot (a poll has no links). The site writes nothing to the channel: the minion2 userbot publishes the poll (a separate PR in its repository).
 import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
 import {
@@ -43,31 +43,31 @@ import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
-/** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
+/** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
 export const POST_APPROVERS = ["admin", "audience-head"];
-/** Кто ставит опрос: пока те же, что решают (задача №518); общая модель прав на команды (grants, №496/№505) — отдельно, этот список заменит она. */
+/** Who creates a poll: for now the same as those who decide; the shared model of command rights (grants) is separate and will replace this list. */
 export const POLL_CREATORS = ["admin", "audience-head"];
-/** Кто кладёт текстовый пост без ролика (№532) и сколько таких постов можно завести за сутки (отклонённые не считаются). */
+/** Who adds a text post without a video and how many such posts can be created per day (rejected ones do not count). */
 export const TEXT_CREATORS = ["admin", "audience-head"];
 export const TEXT_POSTS_PER_DAY = 1;
-/** Кто может: роль из POST_APPROVERS или та, кому Тёма выдал это действие (grants.mjs, область all; пауза и запрет — там же). */
+/** Who may: a role from POST_APPROVERS or one Tyoma granted this action (grants.mjs, scope all; pause and ban are there too). */
 const maySign = async (env, by, action) =>
   POST_APPROVERS.includes(by) || (await mayAct(env, by, action, { scope: "all" })).ok;
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
-/** Сколько черновиков из архива (baseline → pending, команда post_archive) можно собрать за сутки; отклонённые не считаются. */
+/** How many drafts from the archive (baseline → pending, the post_archive command) can be built per day; rejected ones do not count. */
 export const ARCHIVE_PER_DAY = 1;
-/** Длина одной строки: кусок первой строки в правке вышедшего поста (tgedit_edit). Текст поста целиком (post_text) — AUTHOR_TEXT_LIMIT. */
+/** Length of one line: a piece of the first line in an edit of a published post (tgedit_edit). The whole post text (post_text) — AUTHOR_TEXT_LIMIT. */
 export const TEXT_LIMIT = 300;
-/** Сколько последних решений отдаёт чтение. */
+/** How many latest decisions a read returns. */
 export const DECIDED_LIMIT = 100;
-/** Сколько согласованных и ещё не вышедших постов отдаёт публичный фид за раз, от давно согласованных: запас на простой юзербота. */
+/** How many approved and not yet published posts the public feed gives at once, oldest approved first: headroom for userbot downtime. */
 export const FEED_LIMIT = 20;
-/** Черновик Тёмы в @draft_tg старше стольких дней личный пост не держит (№646): иначе забытая заметка блокировала бы посты навсегда. */
+/** A Tyoma draft in @draft_tg older than this many days does not hold back a personal post: otherwise a forgotten note would block posts forever. */
 export const DRAFT_WATCH_DAYS = 7;
-/** Сколько запланированных постов (publish_at впереди) добавляет чтение к последним решениям: окно в 180 дней при одном посте в день. */
+/** How many scheduled posts (publish_at ahead) a read adds to the latest decisions: a 180-day window at one post a day. */
 export const PLAN_LIMIT = 200;
-/** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
+/** Approved, but missing from a channel snapshot taken later than this after "yes" — "not published": stuck_at and a note to the approver. */
 export const STUCK_MS = 6 * 3_600_000;
 const NETS = STYLE.networks;
 const SYSTEM = { addressee: "audience-head", voter: "system:board", author: say("board.author") };
@@ -77,9 +77,9 @@ export const TG_POSTS_SCHEMA = [
     picks TEXT, status TEXT NOT NULL, reason TEXT, by TEXT, created_at TEXT NOT NULL, decided_at TEXT, published_at TEXT, channel_posts TEXT, stuck_at TEXT)`,
   "CREATE INDEX IF NOT EXISTS tg_posts_status ON tg_posts (status, created_at)",
 ];
-/** Поздняя колонка (schema.mjs, LATE_COLUMNS): вид строки — 'post' (пост о ролике), 'poll' (опрос) или 'text' (текстовый пост без ролика, №532). У старых строк — 'post'. */
+/** Late column (schema.mjs, LATE_COLUMNS): the row kind — 'post' (a post about a video), 'poll' or 'text' (a text post without a video). Old rows have 'post'. */
 export const TG_POSTS_EXTRA = ["kind TEXT NOT NULL DEFAULT 'post'", "publish_at TEXT"];
-/** publish_at (№641) — «не раньше»: когда согласованный пост можно отдавать юзерботу, UTC ISO; пусто — сразу после «да». Индекс — для дневного лимита и фида. */
+/** publish_at — "not before": when an approved post may be given to the userbot, UTC ISO; empty — right after "yes". The index is for the daily limit and the feed. */
 export const TG_POSTS_LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS tg_posts_publish ON tg_posts (publish_at)"];
 
 const json = (data, status = 200) =>
@@ -110,7 +110,7 @@ export const listed = (code, problems) => ({
 /** The body of a refusal out of a result { status, error, params, problems? }: the code, its parameters, the listed problems. */
 const refused = (r) => ({ ...refuse(r.error, r.params), ...(r.problems ? { problems: r.problems } : {}) });
 
-/** Пост фида сайта, как он нужен сборке: id, название, https-ссылки известных сетей, обложка. Не пост — null. */
+/** A site feed post as the build needs it: id, title, https links of known networks, cover. Not a post — null. */
 export function feedPost(p) {
   if (typeof p?.id !== "string" || !/^[a-z0-9-]{1,64}$/.test(p.id) || typeof p.title !== "string") return null;
   const https = (u) => typeof u === "string" && /^https:\/\/[^\s"<>]{1,300}$/.test(u);
@@ -119,20 +119,20 @@ export function feedPost(p) {
   return { id: p.id, title: oneLine(p.title, 300), links, cover: https(p.cover) ? p.cover : null };
 }
 
-/** Фото черновика: пост из @draft_tg несёт id сообщения, юзербот шлёт то же медиа, а текст берёт из фида. Нет id — пустой объект. */
+/** Draft photo: a post from @draft_tg carries the message id, the userbot sends the same media and takes the text from the feed. No id — an empty object. */
 export const DRAFT_CHAT = "draft_tg";
 const draftOf = (r) => {
   const msg_id = parse(r.picks, {}).draft_msg_id;
   return Number.isSafeInteger(msg_id) && msg_id > 0 ? { draft: { chat: DRAFT_CHAT, msg_id } } : {};
 };
 
-// «Не вышел» — только факт сверки с каналом (stuck_at пишет checkPublished), не часы: снимок канала ночной, и пост, вышедший сразу
-// после «да», по часам числился бы ошибкой до следующего снимка.
-// scheduled (№641) — «да» есть, а время выхода (publish_at) ещё не пришло: в фид юзерботу пост не отдаётся.
+// "Not published" is only a fact of the check against the channel (checkPublished writes stuck_at), not the clock: the channel snapshot is nightly, and a post
+// that went out right after "yes" would count as an error by the clock until the next snapshot.
+// scheduled — there is a "yes", but the publish time (publish_at) has not come yet: the post is not given to the userbot feed.
 const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
-  const poll = r.kind === "poll" ? parsePoll(r.text) : null; // у опроса text — канонический JSON вопроса и вариантов, title — вопрос
+  const poll = r.kind === "poll" ? parsePoll(r.text) : null; // for a poll text is the canonical JSON of question and options, title is the question
   return {
     id: r.id,
     kind: poll ? "poll" : r.kind === "text" ? "text" : "post",
@@ -152,9 +152,9 @@ const rowOut = (r, now = Date.now()) => {
   };
 };
 
-/** Посты со статусом: pending — ждёт решения; yes — согласован, юзербот опубликует; stuck — согласован, а в снимке канала, снятом
- *  позже STUCK_MS после «да», его нет; published — вышел (posts — id постов канала); no — отклонён. drafts — что ждёт решения,
- *  decided — последние решения. */
+/** Posts with status: pending — waits for a decision; yes — approved, the userbot will publish; stuck — approved, but missing from a channel
+ *  snapshot taken later than STUCK_MS after "yes"; published — went out (posts — channel post ids); no — rejected. drafts — what waits for a decision,
+ *  decided — the latest decisions. */
 export async function postsModel(env, now = Date.now()) {
   const pending = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status = 'pending' ORDER BY created_at").all())
     .results;
@@ -163,7 +163,7 @@ export async function postsModel(env, now = Date.now()) {
       .bind(DECIDED_LIMIT)
       .all()
   ).results;
-  // запланированные (№641) — все, а не только среди последних DECIDED_LIMIT: план на полгода не вытесняет свежие решения
+  // scheduled ones — all of them, not only among the latest DECIDED_LIMIT: a half-year plan does not push out fresh decisions
   const planned = (
     await env.DB.prepare(
       "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL AND publish_at > ?1 ORDER BY publish_at LIMIT ?2",
@@ -182,15 +182,15 @@ export async function postsModel(env, now = Date.now()) {
       waiting: out.filter((d) => d.status === "yes" || d.status === "scheduled").length,
 
       stuck: out.filter((d) => d.status === "stuck").length,
-      // ждут даты (№641): строки нет, пока ничего не запланировано — ответ без publish_at прежний
+      // waiting for a date: no row while nothing is scheduled — the answer without publish_at stays as before
       ...(scheduled ? { scheduled } : {}),
     },
   };
 }
 
-/** Решение по посту: проверки по порядку — кто, что, тот ли текст; отказ — { status, error, params } кодом (shared/refusal.mjs). «Нет» окончательное, «да» до выхода поста снимает revoke
- *  (post_revoke); «да» — только на текст, который согласующий прочитал (rev из post_drafts): пост, дописанный опоздавшей сетью,
- *  нужно перечитать. */
+/** A decision on a post: checks in order — who, what, the same text; a refusal — { status, error, params } as a code (shared/refusal.mjs). "No" is final, "yes" is
+ *  withdrawn by revoke before the post goes out (post_revoke); "yes" only for the text the approver read (rev from post_drafts): a post extended by a late network
+ *  must be reread. */
 export async function decide(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_approve")))
@@ -204,7 +204,7 @@ export async function decide(env, input, now = Date.now()) {
   if (!VERDICTS.includes(verdict)) return { status: 400, ...refuse("tgposts.verdict_invalid") };
   const reason = oneLine(input?.reason, REASON_LIMIT);
   if (verdict === "no" && !reason) return { status: 400, ...refuse("tgposts.reason_required") };
-  // publish_at (№641): «не раньше» — выход по часам Вены; только с «да»; без него пост выходит сразу, как раньше
+  // publish_at: "not before" — publishing by Vienna time; only with "yes"; without it the post goes out at once, as before
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
   if (when.at && verdict !== "yes") return { status: 400, ...refuse("posts.publish_at_needs_yes") };
@@ -212,7 +212,7 @@ export async function decide(env, input, now = Date.now()) {
     .bind(id)
     .first();
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
-  // Автор не согласует свой пост (№658): роль с выданным post_own, которой выдали и post_approve, своё «да» не поставит; admin и audience-head — как раньше.
+  // An author does not approve its own post: a role granted post_own that was also granted post_approve cannot give its own "yes"; admin and audience-head — as before.
   if (!POST_APPROVERS.includes(by) && parse(row.picks, {}).by === by)
     return {
       status: 403,
@@ -229,7 +229,7 @@ export async function decide(env, input, now = Date.now()) {
       }),
     };
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
-  // WHERE status и text: параллельное второе решение и правка текста между чтением и записью ничего не перепишут
+  // WHERE status and text: a parallel second decision or a text edit between read and write overwrite nothing
   const saved = await env.DB.prepare(
     "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5, publish_at = COALESCE(?7, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
   )
@@ -239,12 +239,13 @@ export async function decide(env, input, now = Date.now()) {
   return { status: 201, review: { ...rowOut(saved, now), verdict } };
 }
 
-/** Свой текст согласующего (задача №498: правила кодом): текст автора блоками (первая строка — заголовок, остальное — тело под
- *  ссылками; слова Тёмы 08.12.2026), без обычных эмодзи и ⬇️, эмодзи только
- *  тегом <tg-emoji> с id набора Тёмы (shared/tgtext.mjs); обязательное «основание» (basis) сохраняется в черновике и видно в
- *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Первая строка его текста — заголовок поста, остальные — тело;
- *  обложку ставит сайт, строку ссылок — роль сама в тексте («[подпись](адрес)», только адреса этого ролика, checkLinks). Текст хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
- *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
+/** The approver's own text (rules as code): the author's text in blocks (the first line is the title, the rest is the body under
+ *  the links), without ordinary emoji and ⬇️, emoji only
+ *  as a <tg-emoji> tag with an id from Tyoma's set (shared/tgtext.mjs); a required "basis" is stored in the draft and visible in
+ *  post_drafts. The video transcript is checked by the post_text command on the site side. The first line of its text is the post title, the rest is the body;
+ *  the site sets the cover, the role writes the link line itself in the text ("[caption](address)", only addresses of this video, checkLinks). The text is
+ *  stored in picks.announce, so a rebuild of the post by a late network does not wipe it — only
+ *  rev changes, and "yes" has to be given to the new rev. An edit must be on the text that was read: rev is required. */
 export async function setText(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_text")))
@@ -256,7 +257,7 @@ export async function setText(env, input, now = Date.now()) {
     rev = String(input?.rev ?? "");
   const line = normalizeAuthorText(input?.text);
   if (!line) return { status: 400, ...refuse("tgposts.text_required") };
-  const shown = visibleAuthorText(line).length; // адреса ссылок «[подпись](адрес)» в лимит знаков не идут: читатель видит подпись
+  const shown = visibleAuthorText(line).length; // link addresses in "[caption](address)" do not count toward the character limit: the reader sees the caption
   if (shown > AUTHOR_TEXT_LIMIT)
     return { status: 400, ...refuse("tgposts.text_too_long", { max: AUTHOR_TEXT_LIMIT, now: shown }) };
   if (line.split("\n").length > AUTHOR_LINES_MAX)
@@ -264,10 +265,10 @@ export async function setText(env, input, now = Date.now()) {
   if (!splitAuthorText(line).head) return { status: 400, ...refuse("tgposts.text_head_required") };
   const tokens = expandTokens(line);
   const why = checkBasis(input?.basis);
-  const when = parsePublishAt(input?.publish_at, now); // №641: время выхода хранится в строке; пустое поле прежнее значение не трогает
+  const when = parsePublishAt(input?.publish_at, now); // the publish time is stored in the row; an empty field leaves the previous value
   if (when.error) return { status: 400, ...when };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
-  // ссылки в тексте — только короткие ссылки этого ролика (post_drafts → links); без них в тексте — как проверяли раньше
+  // links in the text — only short links of this video (post_drafts → links); without them the text is checked as before
   const own = checkLinks(tokens.text, Object.values(parse(row?.links, {})));
   const rules = checkAuthorLine(own.text);
   const errors = [...tokens.errors, ...own.errors, ...rules.errors, ...checkDuration(visibleAuthorText(tokens.text))];
@@ -297,14 +298,14 @@ export async function setText(env, input, now = Date.now()) {
   return { status: 201, draft: rowOut(saved, now), author_html: renderAuthorLine(tokens.text) };
 }
 
-// Согласованные посты, которых ещё нет в канале, от давно согласованных: одна выборка для фида и для сверки с каналом.
-// Сверка текстового поста с каналом: только буквы и цифры — эмодзи, пробелы и знаки в снимке канала выглядят иначе, чем в тексте.
+// Approved posts that are not in the channel yet, oldest approved first: one selection for the feed and for the channel check.
+// Checking a text post against the channel: letters and digits only — emoji, spaces and punctuation look different in the channel snapshot than in the text.
 const letters = (s) =>
   String(s ?? "")
     .toLowerCase()
     .replace(/ё/g, "е")
     .replace(/[^\p{L}\p{N}]/gu, "");
-// Запланированные (publish_at впереди, №641) сюда не попадают, пока время не пришло: ни в фид юзерботу, ни в сверку «вышел ли».
+// Scheduled ones (publish_at ahead) are not included until their time comes: neither in the userbot feed nor in the "did it go out" check.
 const unpublished = async (env, now) =>
   (
     await env.DB.prepare(
@@ -314,14 +315,14 @@ const unpublished = async (env, now) =>
       .all()
   ).results;
 
-/** Публичная часть: согласованные и ещё не вышедшие посты целиком — ровно то, что юзербот опубликует. Вышедший пост из фида уходит:
- *  юзербот, потерявший память id, повторит только то, чего нет в снимке канала. Причин отказа, авторов и ждущих здесь нет. */
+/** The public part: approved and not yet published posts in full — exactly what the userbot will publish. A published post leaves the feed:
+ *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here. */
 export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env, now);
   return {
     version: 2,
     generated_at: new Date(now).toISOString(),
-    // опрос — без text, title, links и cover: юзербот прежней версии такой элемент пропускает как «не пост», порядок выкладки любой
+    // a poll — without text, title, links and cover: an older userbot skips such an element as "not a post"; publishing order is arbitrary
     posts: rows.map((r) => {
       const poll = r.kind === "poll" ? parsePoll(r.text) : null;
       return poll
@@ -406,14 +407,14 @@ async function notify(env, notes, o) {
 }
 
 /**
- * Обход фида готовых постов. Пустая таблица — первый запуск: все id записаны как baseline, ничего не собрано. Дальше: новый id —
- * собран и ждёт решения; ждущий пост, у которого в фиде сменились название, ссылки или обложка (сеть вышла позже), пересобран с теми
- * же фразой и эмодзи. Решённые посты не трогаются. Пост, чьи ссылки уже есть у другого поста, — тот же ролик под новым id: пропущен.
+ * A pass over the ready posts feed. An empty table means the first run: all ids are written as baseline, nothing is built. After that: a new id —
+ * built and waits for a decision; a waiting post whose title, links or cover changed in the feed (a network went out later) is rebuilt with the same
+ * phrase and emoji. Decided posts are not touched. A post whose links already belong to another post is the same video under a new id: skipped.
  */
 export async function syncPosts(env, o) {
   const feed = await readJson(o.fetchFn, `${SITE_URL}/posts.json`, POSTS_FEED);
   const posts = (Array.isArray(feed?.posts) ? feed.posts : []).map(feedPost).filter(Boolean);
-  // опросы в сверке фида роликов не участвуют: без них «пустая таблица» остаётся первым запуском, а выбор фраз — историей постов
+  // polls do not take part in the video feed check: without them an "empty table" stays the first run, and the phrase choice the post history
   const known = (
     await env.DB.prepare(
       "SELECT id, title, text, links, cover, picks, status, kind FROM tg_posts /* scan: сверка фида со всеми постами, по строке на ролик */ ORDER BY created_at DESC",
@@ -436,7 +437,7 @@ export async function syncPosts(env, o) {
   const created = [],
     updated = [];
   for (const p of [...posts].reverse()) {
-    // фид — новые сверху: собираем от старых к новым, чтобы посты создавались по порядку выхода
+    // the feed is newest first: build from oldest to newest so posts are created in publishing order
     const row = byId.get(p.id);
     if (!row) {
       if (Object.values(p.links).some((u) => taken.has(u))) continue;
@@ -463,9 +464,9 @@ export async function syncPosts(env, o) {
   return { baseline: 0, created: created.map((p) => p.id), updated };
 }
 
-/** Посты снимка канала, которые и есть этот согласованный пост: у поста о ролике — пост канала с одной из его ссылок; у опроса — пост
- *  с тем же вопросом (блок poll.question или текст), у текстового — с теми же буквами и цифрами; опрос и текст — не раньше «да». Одно
- *  правило для сверки «вышел ли» (checkPublished) и для отзыва «да» (revoke): что вышло, снять уже нельзя. */
+/** Channel snapshot posts that are this approved post: for a video post — a channel post with one of its links; for a poll — a post
+ *  with the same question (poll.question block or text), for a text post — with the same letters and digits; poll and text — not before "yes". One
+ *  rule for the "did it go out" check (checkPublished) and for withdrawing "yes" (revoke): what went out cannot be taken back. */
 function inChannel(r, channel) {
   const links = new Set(Object.values(parse(r.links, {})));
   const asked = r.kind === "poll" ? foldPoll(parsePoll(r.text)?.question) : "";
@@ -483,10 +484,10 @@ function inChannel(r, channel) {
   );
 }
 
-/** Отметить выход сейчас, не дожидаясь обхода: согласованный пост без published_at, который уже есть в снимке канала, получает отметку
- *  (те же правила и тот же UPDATE, что в checkPublished). Нужно правке вышедшего анонса (tgedit_edit): иначе после «да» и выхода поста
- *  правка отвечает «ещё не вышел», пока не пройдёт обход (№600: пост 1186 вышел в 18:09, а правка ждала отметки). Снимок недоступен
- *  или поста в нём нет — строка как была. */
+/** Mark publication now without waiting for the pass: an approved post without published_at that is already in the channel snapshot gets the mark
+ *  (the same rules and the same UPDATE as in checkPublished). Needed by the edit of a published announcement (tgedit_edit): otherwise after "yes" and
+ *  publication the edit answers "not published yet" until the pass runs. Snapshot unavailable
+ *  or the post not in it — the row stays as it was. */
 export async function markPublishedNow(env, row, o = {}) {
   if (!row || row.published_at || row.status !== "yes") return row;
   let channel;
@@ -511,12 +512,12 @@ export async function markPublishedNow(env, row, o = {}) {
   return { ...row, published_at: first, channel_posts: posts };
 }
 
-/** С какого момента пост можно было публиковать: «да» или время выхода, что позже (№641) — отсюда считается «не вышел». */
+/** From when the post could have been published: "yes" or the publish time, whichever is later — "not published" is counted from here. */
 const readyAt = (r) => Math.max(Date.parse(r.decided_at), r.publish_at ? Date.parse(r.publish_at) : 0);
 
-/** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
- *  снятом позже STUCK_MS после «да», — stuck_at (время снимка) и заметка согласующему, одна на пост. Снимок канала обновляется
- *  ночью и кнопкой «Обновить». */
+/** Approved posts not yet seen in the channel: a channel post with one of the post's links — it went out. Missing from a channel snapshot
+ *  taken later than STUCK_MS after "yes" — stuck_at (snapshot time) and a note to the approver, one per post. The channel snapshot is refreshed
+ *  at night and by the refresh button. */
 export async function checkPublished(env, o) {
   const waiting = await unpublished(env, o.now);
   if (!waiting.length) return { published: [], stuck: [] };
@@ -525,7 +526,7 @@ export async function checkPublished(env, o) {
   const published = [],
     stuck = [];
   for (const r of waiting) {
-    // пост — по ссылке; опрос ссылок не имеет: пост канала с тем же вопросом (блок опроса poll.question или текст поста), не раньше «да»
+    // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
     const hits = inChannel(r, channel);
     if (hits.length) {
       const first =
@@ -547,13 +548,13 @@ export async function checkPublished(env, o) {
 }
 
 /**
- * Отзыв «да» (команда post_revoke, задача №555): согласованный пост, которого ещё нет в канале, возвращается в «нет» с причиной и
- * уходит из публичного фида /post-approvals.json — юзербот его не опубликует. Проверки по порядку: кто (403, те же, что у post_approve),
- * причина одной строкой (400), пост есть (404), статус yes (409: ждущий решается post_approve, «нет» окончательное), пост не вышел —
- * published_at пуст и его нет в снимке канала (409: «уже вышел», дальше только правка пакетом tgedit; снимок недоступен — 502, вслепую
- * не отзываем). Запись — UPDATE … WHERE status = 'yes' AND published_at IS NULL: сверка, отметившая выход между чтением и записью,
- * не будет перетёрта (409). Согласующему — заметка «отозвано» (ref tg-post-revoked:<id>); отозвал сам audience-head — без будильника.
- * В канал ничего не пишется.
+ * Withdrawing "yes" (the post_revoke command): an approved post not yet in the channel goes back to "no" with a reason and
+ * leaves the public feed /post-approvals.json — the userbot will not publish it. Checks in order: who (403, the same as post_approve),
+ * the reason as one line (400), the post exists (404), status yes (409: a waiting one is decided by post_approve, "no" is final), the post has not gone out —
+ * published_at is empty and it is not in the channel snapshot (409: "already out", from then on only an edit via a tgedit batch; snapshot unavailable — 502,
+ * no blind withdrawal). The write is UPDATE … WHERE status = 'yes' AND published_at IS NULL: a check that marked publication between read and write
+ * is not overwritten (409). The approver gets a "withdrawn" note (ref tg-post-revoked:<id>); if audience-head withdrew it itself — without a wake.
+ * Nothing is written to the channel.
  */
 export async function revoke(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -575,7 +576,7 @@ export async function revoke(env, input, o = {}) {
   if (row.published_at) return { status: 409, ...refuse("tgposts.already_published", { id }) };
   const now = o.now ?? Date.now(),
     fetchFn = o.fetchFn ?? fetch;
-  // запланированный пост, чьё время не пришло (№641), выйти не мог: снимок канала не нужен, отзыв не зависит от него
+  // a scheduled post whose time has not come could not have gone out: the channel snapshot is not needed, the withdrawal does not depend on it
   const early = Boolean(row.publish_at) && Date.parse(row.publish_at) > now;
   let channel = { posts: [] };
   try {
@@ -620,11 +621,11 @@ export async function revoke(env, input, o = {}) {
 }
 
 /**
- * Опрос в канале (команда poll, задача №518): проверки по порядку — кто, что вводится (shared/tgpoll.mjs), повтор вопроса за
- * DUPLICATE_DAYS дней (409 с id прежнего), лимиты (429: POLLS_PER_DAY за сутки, POLLS_PER_WEEK за семь дней). Отклонённые опросы
- * не считаются ни повтором, ни лимитом: исправленный вопрос можно поставить сразу. Опрос встаёт ждать «да» audience-head
- * (post_approve с rev) и согласующему идёт заметка, как у поста о ролике; создал сам audience-head — заметка без будильника.
- * Ничего в канал не пишется: опрос публикует юзербот после «да», когда прочитает /post-approvals.json.
+ * A poll in the channel (the poll command): checks in order — who, what is entered (shared/tgpoll.mjs), a repeat of the question within
+ * DUPLICATE_DAYS days (409 with the previous id), limits (429: POLLS_PER_DAY per day, POLLS_PER_WEEK per seven days). Rejected polls
+ * count neither as a repeat nor toward the limit: a corrected question can be posted at once. The poll waits for audience-head's "yes"
+ * (post_approve with rev) and the approver gets a note, as for a video post; if audience-head created it itself — a note without a wake.
+ * Nothing is written to the channel: the userbot publishes the poll after "yes" when it reads /post-approvals.json.
  */
 export async function createPoll(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -680,10 +681,10 @@ export async function createPoll(env, input, o = {}) {
 const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
 
 /**
- * Текстовый пост без ролика (команда post_own, задача №532): личный пост канала по образцу опроса. Проверки по порядку — кто (403),
- * текст по правилам post_text (блоки, эмодзи только {eN}, не больше 12, без ⬇️, адреса — 400), весь пост до POST_PLAIN_LIMIT знаков,
- * основание от 20 знаков, не больше TEXT_POSTS_PER_DAY в сутки (429). Строка kind = 'text', id own-<8 знаков>, links '{}', cover NULL;
- * в text — разметка поста как у post_text. Дальше путь обычный: заметка согласующему, post_approve с rev, фид /post-approvals.json.
+ * A text post without a video (the post_own command): a personal channel post modelled on the poll. Checks in order — who (403),
+ * text by the post_text rules (blocks, emoji only {eN}, at most 12, no ⬇️, addresses — 400), the whole post up to POST_PLAIN_LIMIT characters,
+ * a basis of 20+ characters, at most TEXT_POSTS_PER_DAY per day (429). Row kind = 'text', id own-<8 chars>, links '{}', cover NULL;
+ * text holds the post markup as in post_text. Then the usual path: a note to the approver, post_approve with rev, the /post-approvals.json feed.
  */
 export async function createTextPost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -710,20 +711,20 @@ export async function createTextPost(env, input, o = {}) {
     at = new Date(now).toISOString();
   const when = parsePublishAt(input?.publish_at, now);
   if (when.error) return { status: 400, ...when };
-  // Слоты (№646): пн и чт — посты о роликах. День выхода — по Вене: publish_at, если задан, иначе сегодня (план вперёд не ломаем).
+  // Slots: Mon and Thu are video posts. The publish day is by Vienna time: publish_at if set, otherwise today (planning ahead is not broken).
   const outDay = viennaDay(when.at || at);
   if (isVideoSlotDay(outDay))
     return { status: 409, ...refuse("posts.video_slot", { day: outDay, weekday: weekdayName(outDay) }) };
-  // Черновики Тёмы (№646): пост не по черновику (без draft_msg_id) не уходит, пока в последнем файле @draft_tg лежит необработанный.
-  // Файла нет — не блок, а предупреждение в ответе (№627).
+  // Tyoma's drafts: a post not based on a draft (no draft_msg_id) does not go while the latest @draft_tg file holds an unprocessed one.
+  // No file — not a block but a warning in the answer.
   const unseen = draftMsg === null ? await unprocessedDrafts(env, now) : { ids: [] };
   if (unseen.ids.length)
     return {
       status: 409,
       ...refuse("posts.draft_pending", { count: unseen.ids.length, ids: unseen.ids.slice(0, 5).join(", ") }),
     };
-  // Лимит (№641): с publish_at — по дню выхода по Вене (в тот день уже стоит пост — 429), без него — как раньше, по сутки от создания;
-  // стоящий на сегодня по publish_at пост занимает и сегодняшний «сразу». Берём живые посты за двое суток и всё, что назначено позже.
+  // Limit: with publish_at — by the publish day in Vienna (a post already stands on that day — 429), without it — as before, per day since creation;
+  // a post scheduled for today by publish_at also takes today's "at once". Take live posts of the last two days and everything scheduled later.
   const since = new Date(now - 2 * 86_400_000).toISOString();
   const live = (
     await env.DB.prepare(
@@ -781,9 +782,9 @@ export async function createTextPost(env, input, o = {}) {
 }
 
 /**
- * Необработанные черновики Тёмы (№646): сообщения последнего файла @draft_tg (вид tg-drafts), чей msg_id не стоит в draft_msg_id ни одного
- * поста (ждущего и решённого). Альбом (grouped_id) — один черновик: обработан, если взят любой его кадр. Старше DRAFT_WATCH_DAYS дней
- * (по `at`) не считаются. Файла нет — { unchecked: true }, без блока. → { ids: id первых сообщений групп, unchecked }
+ * Tyoma's unprocessed drafts: messages of the latest @draft_tg file (kind tg-drafts) whose msg_id is not in draft_msg_id of any
+ * post (waiting or decided). An album (grouped_id) is one draft: processed if any of its frames was taken. Older than DRAFT_WATCH_DAYS days
+ * (by `at`) do not count. No file — { unchecked: true }, no block. → { ids: ids of the first messages of groups, unchecked }
  */
 async function unprocessedDrafts(env, now) {
   const last = (await messageHistory(env, "tg-drafts", 1))[0];
@@ -809,12 +810,12 @@ async function unprocessedDrafts(env, now) {
 }
 
 /**
- * Черновик поста из архива (команда post_archive, задача №522): ролик, записанный в первый обход как baseline (пустой текст, в post_text
- * и post_approve его нет), собирается как новый — composePost + drawPicks по истории постов. Проверки по порядку: кто (403), основание
- * от 20 знаков (400), строка есть и это baseline (404/409), не больше ARCHIVE_PER_DAY из архива за сутки (429), ролик ещё в фиде сайта
- * /posts.json и ни одна его ссылка не стоит в чужом посте и в снимке канала social (409: тот же ролик уже вышел), фиды недоступны — 502,
- * вслепую черновик не собирается. Запись — UPDATE … WHERE status = 'baseline': параллельный второй вызов получит 409. Дальше путь
- * обычный: заметка для-audience-head, post_text, post_approve. В канал ничего не пишется.
+ * A post draft from the archive (the post_archive command): a video recorded as baseline on the first pass (empty text, not in post_text
+ * or post_approve) is built as new — composePost + drawPicks over the post history. Checks in order: who (403), a basis
+ * of 20+ characters (400), the row exists and is baseline (404/409), at most ARCHIVE_PER_DAY from the archive per day (429), the video is still in the site feed
+ * /posts.json and none of its links is in another post or in the social channel snapshot (409: the same video already went out), feeds unavailable — 502,
+ * no blind build. The write is UPDATE … WHERE status = 'baseline': a parallel second call gets 409. Then the usual
+ * path: a для-audience-head note, post_text, post_approve. Nothing is written to the channel.
  */
 export async function archivePost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -834,7 +835,7 @@ export async function archivePost(env, input, o = {}) {
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString(),
     fetchFn = o.fetchFn ?? fetch;
-  // pending и yes — по индексу статуса; решённые «нет» не считаются ни лимитом, ни занятой ссылкой
+  // pending and yes — by the status index; decided "no" counts neither toward the limit nor as a taken link
   const live = (
     await env.DB.prepare(
       "SELECT id, links, picks, kind FROM tg_posts WHERE status IN ('pending', 'yes') ORDER BY created_at DESC",
@@ -874,7 +875,7 @@ export async function archivePost(env, input, o = {}) {
     };
   const taken = live.find((r) => Object.values(parse(r.links, {})).some((u) => links.has(u)));
   if (taken) return { status: 409, ...refuse("tgposts.archive_link_taken", { post: taken.id }) };
-  // история выбора фраз — как у обхода фида: свежие посты первыми, только настоящие (с picks)
+  // phrase choice history — as in the feed pass: fresh posts first, only real ones (with picks)
   const history = (
     await env.DB.prepare(
       "SELECT picks, kind FROM tg_posts WHERE status IN ('pending', 'yes', 'no') ORDER BY created_at DESC LIMIT 50",
@@ -904,7 +905,7 @@ export async function archivePost(env, input, o = {}) {
   return { status: 201, draft: rowOut(saved) };
 }
 
-/** Шаг крона: фид постов, затем сверка с каналом. Никогда не бросает; сбой одного шага не мешает другому. */
+/** Cron step: the posts feed, then the channel check. Never throws; a failure of one step does not stop the other. */
 export async function tgPostsTick(env, opts = {}) {
   const o = { fetchFn: fetch, now: Date.now(), rng: Math.random, ...opts };
   const safe = (step, what) =>
@@ -917,7 +918,7 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { revoke: true, id, reason, actor_id } — отзыв «да» до выхода поста (№555); POST { id, rev, text, basis, actor_id } — своя строка поста; POST { own: true, text, basis, actor_id } — текстовый пост без ролика (№532); POST { question, options, basis, actor_id } — опрос; POST { archive: true, id, basis, actor_id } — черновик из архива (baseline → pending). Доступ — api(). */
+/** Routes /api/tg-posts: GET — posts with status; GET ?feed=1 — the public part; POST { id, verdict, rev, reason, actor_id } — a decision; POST { revoke: true, id, reason, actor_id } — withdraw "yes" before the post goes out; POST { id, rev, text, basis, actor_id } — own post line; POST { own: true, text, basis, actor_id } — a text post without a video; POST { question, options, basis, actor_id } — a poll; POST { archive: true, id, basis, actor_id } — a draft from the archive (baseline → pending). Access — api(). */
 export async function handleTgPosts(request, env, url, opts = {}) {
   const now = opts.now ?? Date.now();
   if (request.method === "GET")

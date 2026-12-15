@@ -1,13 +1,13 @@
-// Вопрос на лету (решение Тёмы 29.11.2026: «агенты должны уметь уточнять друг у друга на лету»). Роль посреди запуска спрашивает
-// другую роль и ждёт ответа в том же вызове (команда ask; ждёт обёртка Pages, functions/_lib/commands.mjs). Здесь — то, что держит
-// порядок: вопрос — заметка kind=question с тегами «заявка», «для-<id>», «на-лету»; адресат будится сразу, без паузы между запусками
-// (POLICY.cooldownMs ждать бессмысленно — спросивший ждёт минуты, а не часы), но с тихими часами и потолками будильника; ответ —
-// первая заметка адресата в треде вопроса после него. Защита от петель: роль, которую саму ждут, на лету не спрашивает (сначала
-// ответь), и не больше ASK.perHour вопросов на лету в час от одной роли — сверх них вопрос уходит обычной заявкой.
-// Адресат сейчас работает (ходил по токену меньше POLICY.runningMs назад) — второй сессией его не будят: вопрос показывают идущей сессии
-// в ответе сайта на её следующий вызов (Pages зовёт POST /api/board/ask/seen на каждый вызов инструмента роли; журнал — «inflight»,
-// потом «shown»). Не показали за ASK.deliverMs — сессия, видимо, уже закончилась: ожидающий ask будит адресата заново (nudge, force).
-// HTTP (под паролем, как вся /api/board): POST /api/board/ask, GET /api/board/ask/<id>, POST /api/board/ask/<id>/nudge,
+// Ask: agents can clarify things with each other on the fly. A role in the middle of a run asks
+// another role and waits for the answer in the same call (the ask command; the Pages wrapper waits, functions/_lib/commands.mjs). Here is what keeps
+// order: a question is a note kind=question with the tags «заявка», «для-<id>», «на-лету»; the addressee is woken at once, without the pause between runs
+// (waiting POLICY.cooldownMs is pointless — the asker waits minutes, not hours), but with the wake's quiet hours and ceilings; the answer is
+// the addressee's first note in the question's thread after it. Loop protection: a role that is itself being waited for does not ask on the fly (answer
+// first), and at most ASK.perHour asks per hour from one role — above that the question goes as an ordinary request.
+// If the addressee is working now (walked on its token less than POLICY.runningMs ago) it is not woken in a second session: the question is shown to the running
+// session in the site's answer to its next call (Pages calls POST /api/board/ask/seen on every tool call of the role; the log says "inflight",
+// then "shown"). Not shown within ASK.deliverMs — the session has probably ended: the waiting ask wakes the addressee again (nudge, force).
+// HTTP (under the password, like all of /api/board): POST /api/board/ask, GET /api/board/ask/<id>, POST /api/board/ask/<id>/nudge,
 // POST /api/board/ask/seen, GET /api/board/ask/pending?role=<id>.
 import { createNote, roleGate, getNote } from "./board.mjs";
 import { getRole, listRoles, unreachableProblem } from "./team.mjs";
@@ -15,11 +15,11 @@ import { eventsFor, dispatch, canWake, viennaDate } from "./wake.mjs";
 import { markRead } from "./catchup.mjs";
 import { refuse, asText } from "../../../shared/refusal.mjs";
 
-/** Тег вопроса на лету: по нему вопрос видно на доске и в «кого ждут». */
+/** The ask tag: by it the question is visible on the board and in "who is waiting". */
 export const ASK_TAG = "на-лету";
-/** perHour — вопросов на лету в час от одной роли; windowMs — сколько вопрос «ждёт» (дольше спросивший не ждёт: ответ — в catchup);
- *  waitMaxS / waitDefaultS — сколько обёртка Pages держит вызов (меньше таймаута клиента: scripts/routine-setup.mjs, 600 с);
- *  deliverMs — сколько ждать, что идущая сессия адресата увидит вопрос, прежде чем будить его новой. */
+/** perHour — asks per hour from one role; windowMs — how long a question "waits" (the asker does not wait longer: the answer comes in catchup);
+ *  waitMaxS / waitDefaultS — how long the Pages wrapper holds the call (less than the client timeout: scripts/routine-setup.mjs, 600 s);
+ *  deliverMs — how long to wait for the addressee's running session to see the question before waking a new one. */
 export const ASK = { perHour: 3, windowMs: 10 * 60_000, waitMaxS: 540, waitDefaultS: 300, deliverMs: 60_000 };
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 const iso = (ms) => new Date(ms).toISOString();
@@ -33,12 +33,12 @@ const json = (data, status = 200) =>
     },
   });
 const like = (tag) => `%,${tag.replace(/[\\%_]/g, "\\$&")},%`;
-/** Кому вопрос: id из тега «для-<id>». */
+/** To whom the question goes: the id from the «для-<id>» tag. */
 export const askedRole = (tags = []) =>
   (tags.map((t) => String(t).match(/^для-([a-z][a-z0-9_-]{1,31})$/)).find(Boolean) || [])[1] || null;
 
-/** Как вопрос дошёл до адресата, по журналу будильника: shown — показан его сессии (в ответе сайта или в catchup), woken — разбужен
- *  новой сессией, inflight — ждёт показа идущей сессии (at — с какого времени), none — ещё никак (тихие часы, потолок, сбой). */
+/** How the question reached the addressee, by the wake log: shown — shown to its session (in the site's answer or in catchup), woken — woken
+ *  in a new session, inflight — waiting to be shown to the running session (at — since when), none — not yet (quiet hours, ceiling, failure). */
 export async function deliveryOf(env, to, qid) {
   const rows = (
     await env.DB.prepare(
@@ -60,8 +60,8 @@ export async function deliveryOf(env, to, qid) {
         : { state: "none", at: null };
 }
 
-/** Ответ на вопрос: первая заметка адресата в треде вопроса после самого вопроса (ответы — в корень треда). delivery — как вопрос дошёл;
- *  nudge_due — идущая сессия адресата не увидела вопрос за ASK.deliverMs: пора будить его новой (POST …/nudge). */
+/** The answer to a question: the addressee's first note in the question's thread after the question itself (replies go to the thread root). delivery — how the question arrived;
+ *  nudge_due — the addressee's running session did not see the question within ASK.deliverMs: time to wake a new one (POST …/nudge). */
 export async function askAnswer(env, qid, now = Date.now()) {
   const q = await getNote(env, qid);
   if (!q || q.kind !== "question" || !q.tags.includes(ASK_TAG)) return null;
@@ -90,8 +90,8 @@ export async function askAnswer(env, qid, now = Date.now()) {
   };
 }
 
-/** Показать роли, кто её ждёт: вопросы на лету без её ответа (с началом текста) и пометка «показан» в журнале — один раз на вопрос.
- *  Зовёт Pages на каждый вызов инструмента роли и catchup: так идущая сессия узнаёт о вопросе, а спросивший — что будить её не надо. */
+/** Show a role who is waiting for it: asks without its answer (with the start of the text) and a "shown" mark in the log — once per question.
+ *  Pages calls it on every tool call of the role and on catchup: this way the running session learns of the question, and the asker that it need not be woken. */
 export async function seenAsks(env, roleId, now = Date.now()) {
   const asks = await pendingAsks(env, roleId, now);
   for (const a of asks) {
@@ -106,8 +106,8 @@ export async function seenAsks(env, roleId, now = Date.now()) {
   return asks;
 }
 
-/** Разбудить адресата новой сессией: его идущая сессия вопрос не увидела за ASK.deliverMs. Только спросивший или Тёма; вопрос на лету
- *  без ответа, ждёт показа (inflight). Будильник — с force: «на связи» не держит. */
+/** Wake the addressee in a new session: its running session did not see the question within ASK.deliverMs. Only the asker or Tyoma; an unanswered ask
+ *  waiting to be shown (inflight). The wake uses force: "online" does not hold it. */
 export async function nudgeAsk(env, qid, body, { dispatchFn = dispatch, now = Date.now() } = {}) {
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
@@ -128,7 +128,7 @@ export async function nudgeAsk(env, qid, body, { dispatchFn = dispatch, now = Da
   return { status: 200, body: { nudged: true, wake: { state: w.state, detail: w.detail || null } } };
 }
 
-/** Кого ждут на лету: вопросы роли roleId за последние ASK.windowMs, на которые она ещё не ответила, — старые первыми. */
+/** Who is waited for on the fly: questions to roleId within the last ASK.windowMs that it has not answered yet — oldest first. */
 export async function pendingAsks(env, roleId, now = Date.now()) {
   if (!ID_RE.test(String(roleId || ""))) return [];
   const rows = (
@@ -157,9 +157,9 @@ export async function pendingAsks(env, roleId, now = Date.now()) {
   return out;
 }
 
-/** Задать вопрос на лету: заметка-вопрос и будильник адресату сразу. Возвращает { status, body: { note, live, waitable, wake, reason } }:
- *  live — вопрос на лету (иначе обычная заявка, reason — почему); waitable — есть смысл ждать ответа сейчас (адресат разбужен или его
- *  сессия только что запущена другим сигналом). dispatchFn — для тестов. */
+/** Ask on the fly: a question note and a wake for the addressee at once. Returns { status, body: { note, live, waitable, wake, reason } }:
+ *  live — an ask (otherwise an ordinary request, reason — why); waitable — it makes sense to wait for the answer now (the addressee was woken or its
+ *  session was just started by another signal). dispatchFn — for tests. */
 export async function createAsk(env, body, client, { dispatchFn = dispatch, now = Date.now() } = {}) {
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
@@ -206,7 +206,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
   if (r.status >= 300) return r;
   const note = r.body.note;
   if (r.body.existing) {
-    // тот же вопрос за 10 минут — второй раз не будим; ждать есть смысл, если он на лету и ещё без ответа
+    // the same question within 10 minutes — no second wake; waiting makes sense if it is an ask and still unanswered
     const a = note.tags.includes(ASK_TAG) ? await askAnswer(env, note.id) : null;
     return {
       status: 200,
@@ -230,7 +230,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
         .first()
     : null;
   let events = eventsFor({ action: "create", note, root, actor: actor.id, today: viennaDate(now) }, byId);
-  // на лету адресату — один сигнал «ask» (самый важный в тексте запуска, без паузы между запусками); остальным — как у любой заметки
+  // an ask gives the addressee one "ask" signal (the most important in the run text, without the pause between runs); others — as for any note
   if (live)
     events = [
       ...events.filter((e) => e.role !== to),
@@ -269,7 +269,7 @@ export async function handleAsk(request, env, url, parts, client) {
     return json(r.body, r.status);
   }
   if (parts.length === 4 && parts[3] === "seen") {
-    // показать роли, кто её ждёт (зовёт Pages на каждый вызов инструмента роли)
+    // show a role who is waiting for it (Pages calls it on every tool call of the role)
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = (await request.json().catch(() => null)) || {};
     const gate = await roleGate(env, body);

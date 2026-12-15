@@ -1,7 +1,7 @@
-// Разрешения роли поверх прав по умолчанию (эпик №496, дизайн №2367, шаги 1–2): таблицы role_grants (что выдано сейчас) и grant_log
-// (журнал, только дописывается). Правила — shared/grants.mjs. Выдают и снимают только запись страницы «Доступы» под паролем Тёмы
-// (actor_id = admin) и лесенка команд grant_give / grant_revoke (give, takeBack: actor_id — роль, shared/grants.mjs, ladderCheck). Эти файлы читает и точка
-// исполнения (mayAct), поэтому отзыв действует сразу, а не через кэш роли на сайте.
+// Role grants on top of the default rights: the tables role_grants (what is granted now) and grant_log
+// (the log, append-only). Rules — shared/grants.mjs. Grants are given and taken only by the rights matrix page under Tyoma's password
+// (actor_id = admin) and by the grant_give / grant_revoke command ladder (give, takeBack: actor_id — a role, shared/grants.mjs, ladderCheck). The point of
+// enforcement (mayAct) reads these tables too, so a revocation takes effect at once, not through the site's role cache.
 import {
   checkGrant,
   decide,
@@ -36,26 +36,26 @@ const oneLine = (s, n) =>
     .trim()
     .slice(0, n);
 
-/** Не отозванные grants роли, в том числе истёкшие (мимо них отказ называет причину «истёк»). */
+/** A role's grants that are not revoked, expired ones included (for those the refusal names the reason "expired"). */
 const heldGrants = async (env, roleId) =>
   (
     await env.DB.prepare("SELECT * FROM role_grants WHERE role_id = ?1 AND revoked_at IS NULL")
       .bind(String(roleId))
       .all()
   ).results;
-/** Живые grants роли: срок проверяется здесь, при чтении, крона нет. */
+/** A role's live grants: the expiry is checked here, on read; there is no cron. */
 export async function grantsOf(env, roleId, now = Date.now()) {
   return liveGrants(await heldGrants(env, roleId), now);
 }
-/** Для whois и start: [{ action, scope, expires }]. */
+/** For whois and start: [{ action, scope, expires }]. */
 export async function grantsForRole(env, roleId, now = Date.now()) {
   return grantsForStart(await grantsOf(env, roleId, now), now);
 }
 
 /**
- * Точка исполнения: может ли роль это действие в области по выданному grant. Право по умолчанию решает вызывающий (например, «роль из
- * POST_APPROVERS») и сюда не заходит; grants читаются здесь при каждом исполнении, поэтому отзыв мгновенный. Паузу и запретное решает decide().
- * Ответ { ok, why? } (why — ключ причины, DENIED в shared/grants.mjs); роли нет в базе — отказ no_role.
+ * The point of enforcement: may the role perform this action in this scope by a grant. A default right is decided by the caller (e.g. "a role from
+ * POST_APPROVERS") and does not come here; grants are read here on every execution, so a revocation is instant. Pause and forbidden actions are decided by decide().
+ * The answer is { ok, why? } (why — the reason key, DENIED in shared/grants.mjs); no role in the database — refusal no_role.
  */
 export async function mayAct(env, roleId, action, { scope = "all", now = Date.now() } = {}) {
   const role = await env.DB.prepare("SELECT id, name, state FROM team_roles WHERE id = ?1")
@@ -65,9 +65,9 @@ export async function mayAct(env, roleId, action, { scope = "all", now = Date.no
   return decide({ role, action, scope, grants: await heldGrants(env, roleId), now });
 }
 
-const wrote = (env, stmts) => env.DB.batch(stmts); // одна транзакция: выдача и строка журнала не расходятся
+const wrote = (env, stmts) => env.DB.batch(stmts); // one transaction: the grant and the log row do not diverge
 
-/** Выдать: запись grant и строка журнала вместе. Повторная выдача того же действия заменяет прежнюю (область и срок меняются). */
+/** Grant: the grant record and the log row together. Granting the same action again replaces the previous one (scope and expiry change). */
 export async function grant(
   env,
   { by, role_id, action, scope, expires_at = null, note = "", reason = "" },
@@ -98,7 +98,7 @@ export async function grant(
   return { status: 201, grants: await grantsOf(env, role_id, now) };
 }
 
-/** Снять: отметка revoked_at и строка журнала вместе. Снять можно и запретное, если оно как-то попало в базу. */
+/** Revoke: the revoked_at mark and the log row together. A forbidden action can be revoked too, if it somehow got into the database. */
 export async function revoke(env, { by, role_id, action, reason = "" }, now = Date.now()) {
   if (by !== "admin") return { status: 403, ...refuse("grants.revoke_denied") };
   const row = await env.DB.prepare(
@@ -130,7 +130,7 @@ const rolesOf = async (env) =>
     ).all()
   ).results;
 
-/** Заметка начальнику роли о выдаче или снятии (ref — по событию, повтор не плодит дубли); без начальника заметки нет. */
+/** A note to the role's boss about a grant or revocation (ref per event, a repeat makes no duplicates); no boss — no note. */
 async function tellBoss(env, target, text, ref, at) {
   if (!target.reports_to) return;
   await insertSystemNote(env, {
@@ -144,8 +144,8 @@ async function tellBoss(env, target, text, ref, at) {
 }
 
 /**
- * Выдать по лесенке (команда grant_give): actor_id — роль или владелец; правила — ladderCheck. Строка заменяет прежнюю живую того же
- * действия, если выдающий вправе её снять (чужую строку Тёмы роль не заменит). Запись, журнал — одна транзакция; заметка — начальнику роли.
+ * Grant by the ladder (the grant_give command): actor_id — a role or the owner; rules — ladderCheck. The row replaces the previous live one of the same
+ * action if the granter may revoke it (a role cannot replace a row Tyoma granted). Record and log are one transaction; the note goes to the role's boss.
  */
 export async function give(env, { by, role_id, action, scope, days = null, reason = "" }, now = Date.now()) {
   const roles = await rolesOf(env);
@@ -196,8 +196,8 @@ export async function give(env, { by, role_id, action, scope, days = null, reaso
 }
 
 /**
- * Снять по лесенке (команда grant_revoke): строку — по id (grant) или по роли и действию. Снимает выдавший, любой его начальник и владелец;
- * выданное дальше на основе этой строки снимается каскадом (cascadeOf), каждая снятая строка — в журнал.
+ * Revoke by the ladder (the grant_revoke command): a row by id (grant) or by role and action. Revoked by the granter, any of their bosses and the owner;
+ * what was granted further on the basis of this row is revoked in cascade (cascadeOf), each revoked row goes to the log.
  */
 export async function takeBack(
   env,
@@ -253,13 +253,13 @@ export async function takeBack(
   return { status: 200, revoked: [row, ...below].map((g) => ({ id: g.id, role_id: g.role_id, action: g.action })) };
 }
 
-/** Сколько прав выдано за неделю (все, в том числе рукой Тёмы): число для команды team. */
+/** How many rights were granted in a week (all, Tyoma's included): a number for the team command. */
 export async function grantsWeek(env, now = Date.now()) {
   const since = new Date(now - WEEK).toISOString();
   return (await grantLog(env, 300)).filter((g) => g.op === "grant" && g.ts >= since).length;
 }
 
-/** Журнал выдач, новые сверху. */
+/** Grant log, newest first. */
 export async function grantLog(env, limit = 100) {
   return (
     await env.DB.prepare(
@@ -270,7 +270,7 @@ export async function grantLog(env, limit = 100) {
   ).results;
 }
 
-/** /api/grants: GET ?role=<id> — живые grants (и action-список ACTIONS), GET ?log=1 — журнал; POST { op: grant|revoke (только admin), op: give|take (лесенка, actor_id — роль: role_id, action, scope, days, reason | grant), actor_id, role_id, action, scope, expires_at, note, reason }. */
+/** /api/grants: GET ?role=<id> — live grants (and the ACTIONS list), GET ?log=1 — the log; POST { op: grant|revoke (admin only), op: give|take (ladder, actor_id — a role: role_id, action, scope, days, reason | grant), actor_id, role_id, action, scope, expires_at, note, reason }. */
 export async function handleGrants(request, env, url) {
   if (request.method === "GET") {
     if (url.searchParams.get("log")) return json({ log: await grantLog(env, url.searchParams.get("limit")) });
