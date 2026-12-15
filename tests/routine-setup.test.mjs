@@ -29,20 +29,20 @@ const home = () => mkdtempSync(join(tmpdir(), "routine-setup-"));
 const HOOK = new URL("../scripts/usage-hook.mjs", import.meta.url).pathname;
 const json = (f) => JSON.parse(readFileSync(f, "utf8"));
 
-test("сервер сайта: HTTP, адрес MCP из shared/site.mjs, вместо токена — заглушка для прокси", () => {
+test("the site server: HTTP, the MCP address from shared/site.mjs, a placeholder for the proxy instead of a token", () => {
   assert.deepEqual(serverConfig(), {
     type: "http",
     url: `${SITE_URL}/mcp`,
     headers: { Authorization: "Bearer dummy" },
     timeout: 600_000,
   });
-  assert.ok(TOOL_TIMEOUT_MS / 1000 > 540, "вызов ask ждёт до 540 с — таймаут клиента больше");
+  assert.ok(TOOL_TIMEOUT_MS / 1000 > 540, "an ask call waits up to 540 s — the client timeout is longer");
   assert.equal(ALLOW_RULE, `mcp__${SERVER_NAME}`);
   const src = readFileSync(new URL("../scripts/routine-setup.mjs", import.meta.url), "utf8");
-  assert.ok(!/dt_[A-Za-z0-9]{8,}|sk-ant-/.test(src), "токенов в скрипте нет");
+  assert.ok(!/dt_[A-Za-z0-9]{8,}|sk-ant-/.test(src), "no tokens in the script");
 });
 
-test("чужие серверы и настройки остаются; повтор ничего не дублирует", () => {
+test("other servers and settings stay; a repeat duplicates nothing", () => {
   const h = home();
   writeFileSync(
     join(h, ".claude.json"),
@@ -65,16 +65,16 @@ test("чужие серверы и настройки остаются; повт
     set = json(join(h, ".claude", "settings.json"));
   assert.equal(cfg.userID, "x");
   assert.deepEqual(Object.keys(cfg.mcpServers).sort(), ["daetotyoma", "other"]);
-  assert.deepEqual(cfg.mcpServers.daetotyoma, serverConfig(), "старая запись сервера заменена");
+  assert.deepEqual(cfg.mcpServers.daetotyoma, serverConfig(), "the old server entry is replaced");
   assert.deepEqual(set.permissions.allow, ["Bash(ls:*)", ALLOW_RULE]);
   assert.deepEqual(set.permissions.deny, ["Read(/x)"]);
   assert.equal(set.model, "x");
 });
 
-test("пустая домашняя папка: оба файла создаются; битый JSON не перезаписывается", () => {
+test("an empty home folder: both files are created; broken JSON is not overwritten", () => {
   const h = home();
   setup({ home: h });
-  assert.equal(statSync(join(h, ".claude.json")).mode & 0o777, 0o600, "новые настройки — только владельцу");
+  assert.equal(statSync(join(h, ".claude.json")).mode & 0o777, 0o600, "new settings are for the owner only");
   assert.deepEqual(json(join(h, ".claude.json")), { mcpServers: { daetotyoma: serverConfig() } });
   assert.deepEqual(json(join(h, ".claude", "settings.json")), withHook({ permissions: { allow: [ALLOW_RULE] } }, HOOK));
   const bad = home();
@@ -85,7 +85,7 @@ test("пустая домашняя папка: оба файла создают
   assert.deepEqual(withServer({}).mcpServers, { daetotyoma: serverConfig() });
 });
 
-test("строка окружения работает без репозитория: сборка с сайта пишет то же, что скрипт, и кладёт хук; повтор и чужие настройки целы", () => {
+test("the environment line works without the repository: the bundle from the site writes the same as the script and adds the hook; a repeat and other settings stay intact", () => {
   const dir = home(),
     bin = join(dir, "bin"),
     cwd = join(dir, "cwd"); // cwd is an empty folder: no repository clone, as for a routine
@@ -111,7 +111,10 @@ test("строка окружения работает без репозитор
   run(b);
   assert.deepEqual(json(join(b, ".claude.json")), json(join(a, ".claude.json")));
   assert.deepEqual(json(join(b, ".claude", "settings.json")), json(join(a, ".claude", "settings.json")));
-  assert.ok(statSync(join(b, ".claude", "usage-hook.mjs")).size > 1000, "хук токенов вшит в сборку и записан");
+  assert.ok(
+    statSync(join(b, ".claude", "usage-hook.mjs")).size > 1000,
+    "the tokens hook is built into the bundle and written",
+  );
   execFileSync("node", [join(b, ".claude", "usage-hook.mjs")], { input: "{}", stdio: "pipe" }); // the hook is self-contained and exits silently without a transcript
   run(b); // a repeat — no duplicates
   const st = json(join(b, ".claude", "settings.json"));
@@ -136,24 +139,24 @@ test("строка окружения работает без репозитор
   run(noSite);
 });
 
-test("строка окружения одна: та же в docs/MCP.md и на странице токена после найма", () => {
+test("one environment line: the same in docs/MCP.md and on the token page after hiring", () => {
   const doc = readFileSync(new URL("../docs/MCP.md", import.meta.url), "utf8");
   assert.ok(doc.includes(ROUTINE_SETUP_LINE), "docs/MCP.md, «Рутины ролей»");
   const html = tokenHtml({ role: { id: "analyst", name: "Аналитик", kind: "worker" }, token: "dt_test" });
-  assert.ok(html.includes(esc(ROUTINE_SETUP_LINE)), "страница токена показывает строку");
+  assert.ok(html.includes(esc(ROUTINE_SETUP_LINE)), "the token page shows the line");
 });
 
-test("инструкция v3: родные инструменты mcp__daetotyoma__, curl — только запасной путь", () => {
+test("instructions v3: native mcp__daetotyoma__ tools, curl only as a fallback", () => {
   const p = tokenPrompt();
   assert.ok(PROMPT_VERSION >= 3);
   assert.match(p, /mcp__daetotyoma__<команда>/);
   assert.match(p, /без curl/);
   assert.match(p, /в сессии нет — тот же сервер https:\/\/daetotyoma\.com\/mcp curl'ом/);
   assert.match(p, /«сайт через curl»/);
-  assert.ok(!/resources\/read/.test(p), "ресурсы — с сервера, а не руками JSON-RPC");
+  assert.ok(!/resources\/read/.test(p), "resources come from the server, not by hand-written JSON-RPC");
 });
 
-test("transport по User-Agent; catchup отдаёт его и при curl называет причину", async () => {
+test("transport by User-Agent; catchup gives it and names the reason with curl", async () => {
   assert.equal(transportOf("claude-code/2.1.332 (remote)"), "mcp");
   assert.equal(transportOf("curl/8.5.0"), "curl");
   assert.equal(transportOf(""), "other");
@@ -177,9 +180,13 @@ test("transport по User-Agent; catchup отдаёт его и при curl на
   assert.match(viaCurl.summary, /^сайт через curl: в сессии нет сервера daetotyoma/);
 });
 
-test("хук токенов в настройках пользователя: рутина стартует над репозиторием, проектный .claude/settings.json ей не виден", () => {
+test("the tokens hook is in the user settings: a routine starts above the repository, the project .claude/settings.json is not visible to it", () => {
   const cmd = hookCommand("/home/user/daetotyoma.com/scripts/usage-hook.mjs");
-  assert.match(cmd, /^NODE_USE_ENV_PROXY=1 node /, "без прокси окружения токен роли не подставится — сайт ответит 401");
+  assert.match(
+    cmd,
+    /^NODE_USE_ENV_PROXY=1 node /,
+    "without the environment proxy the role token is not injected — the site answers 401",
+  );
   const h = home();
   mkdirSync(join(h, ".claude"));
   const other = { hooks: [{ type: "command", command: "echo stop" }] };
@@ -190,15 +197,15 @@ test("хук токенов в настройках пользователя: р
   setup({ home: h, hookScript: "/old/place/usage-hook.mjs" });
   setup({ home: h });
   const stop = json(join(h, ".claude", "settings.json")).hooks.Stop;
-  assert.equal(stop.length, 2, "чужой хук остался, хук токенов один — старый путь заменён, не продублирован");
+  assert.equal(stop.length, 2, "the other hook stayed, one tokens hook — the old path replaced, not duplicated");
   assert.deepEqual(stop[0], other);
   assert.equal(stop[1].hooks[0].command, hookCommand(HOOK));
-  assert.ok(json(join(h, ".claude", "settings.json")).hooks.PreToolUse, "другие события не тронуты");
+  assert.ok(json(join(h, ".claude", "settings.json")).hooks.PreToolUse, "other events untouched");
   const project = json(new URL("../.claude/settings.json", import.meta.url).pathname).hooks.Stop[0].hooks[0].command;
-  assert.match(project, /^NODE_USE_ENV_PROXY=1 node .*usage-hook\.mjs/, "тот же префикс у проектного хука");
+  assert.match(project, /^NODE_USE_ENV_PROXY=1 node .*usage-hook\.mjs/, "the same prefix on the project hook");
 });
 
-test("вшитый хук рутины доходит до сайта: читает стенограмму с диска и шлёт tokens_report (№476)", async () => {
+test("the built-in routine hook reaches the site: reads the transcript from disk and sends tokens_report (№476)", async () => {
   // An earlier build stripped import node:fs from the hook: the hook failed on readFileSync, catch swallowed the error — routines sent
   // no reports, and the check above ({} without a transcript) never reached the file read. Here the hook runs as in a routine, only the
   // site address is local.
@@ -219,10 +226,10 @@ test("вшитый хук рутины доходит до сайта: чита�
       hook = join(dir, "usage-hook.mjs"),
       transcript = join(dir, "session.jsonl");
     const bundle = hookBundle();
-    assert.ok(bundle.includes(JSON.stringify(SITE_URL)), "адрес сайта вшит в хук");
+    assert.ok(bundle.includes(JSON.stringify(SITE_URL)), "the site address is built into the hook");
     assert.ok(
       !/^import .* from ["']\.{1,2}\//m.test(bundle),
-      "импортов своих файлов в сборке нет: клона репозитория у рутины нет",
+      "no imports of own files in the bundle: the routine has no repository clone",
     );
     writeFileSync(
       hook,
@@ -247,8 +254,8 @@ test("вшитый хук рутины доходит до сайта: чита�
     child.stdin.end(JSON.stringify({ session_id: "sess-routine", transcript_path: transcript }));
     const code = await new Promise((ok) => child.on("close", ok));
     assert.equal(code, 0);
-    assert.equal(out, "", "хук ничего не пишет в stdout: его вывод попал бы в контекст модели");
-    assert.equal(seen.length, 1, "хук дошёл до сайта");
+    assert.equal(out, "", "the hook writes nothing to stdout: its output would get into the model context");
+    assert.equal(seen.length, 1, "the hook reached the site");
     assert.equal(seen[0].method, "POST");
     assert.equal(seen[0].url, "/mcp");
     assert.equal(seen[0].auth, "Bearer dummy");

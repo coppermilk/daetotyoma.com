@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { swipeAction } from "../src/lib/lightbox.ts";
 import { findCircle } from "../scripts/portrait-round.mjs";
 
-test("свайп: вертикальный закрывает, горизонтальный листает, короткий — тап", () => {
+test("swipe: vertical closes, horizontal pages, a short one is a tap", () => {
   assert.equal(swipeAction(0, 120), "close");
   assert.equal(swipeAction(10, -90), "close");
   assert.equal(swipeAction(-100, 20), "next");
@@ -15,7 +15,7 @@ test("свайп: вертикальный закрывает, горизонт�
   assert.equal(swipeAction(20, 30), null);
 });
 
-test("findCircle находит нарисованный круг на однотонном фоне", () => {
+test("findCircle finds a drawn circle on a plain background", () => {
   const w = 101,
     h = 101,
     c = 3,
@@ -30,7 +30,7 @@ test("findCircle находит нарисованный круг на одно�
   assert.equal(r, 40);
 });
 
-test("portrait-round.webp: квадрат с прозрачными углами и непрозрачным центром", async () => {
+test("portrait-round.webp: a square with transparent corners and an opaque centre", async () => {
   const { data, info } = await sharp("assets/photos/portrait-round.webp").raw().toBuffer({ resolveWithObject: true });
   assert.equal(info.channels, 4);
   assert.equal(info.width, info.height);
@@ -42,11 +42,11 @@ test("portrait-round.webp: квадрат с прозрачными углами
     [0, last],
     [last, last],
   ])
-    assert.equal(alpha(x, y), 0, `угол ${x},${y}`);
+    assert.equal(alpha(x, y), 0, `corner ${x},${y}`);
   assert.equal(alpha(info.width >> 1, info.height >> 1), 255);
 });
 
-test("аватар на «Обо мне» (раньше на главной) и на странице ссылок — круглый файл с увеличением", () => {
+test("the avatar on About (formerly on the home page) and on the links page is a round file with zoom", () => {
   for (const page of ["src/pages/about.astro", "src/pages/links.astro"]) {
     const src = fs.readFileSync(page, "utf8");
     assert.match(src, /portrait-round\.webp/, page);

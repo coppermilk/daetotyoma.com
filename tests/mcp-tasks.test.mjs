@@ -124,7 +124,7 @@ async function rpc(method, params = {}, { token = "dt_analyst", meta = META(), n
   return { status: res.status, body: await res.json() };
 }
 
-test("реестр: задачей умеют только долгие команды; обычный вызов идёт тем же task.call", async () => {
+test("registry: only long commands can run as a task; a normal call goes through the same task.call", async () => {
   assert.deepEqual(
     COMMANDS.filter((c) => c.task)
       .map((c) => c.name)
@@ -132,7 +132,7 @@ test("реестр: задачей умеют только долгие кома
     ["refresh", "sync_links", "traffic_sync"],
   );
   for (const c of COMMANDS.filter((x) => x.task))
-    assert.ok(checkCall(c.task.call({})), `${c.name}: вызов разрешён воркером go`);
+    assert.ok(checkCall(c.task.call({})), `${c.name}: the call is allowed by the go worker`);
   assert.equal(
     checkCall(COMMANDS.find((c) => c.name === "traffic_sync").task.call({ backfill: true })).path,
     "/api/traffic/sync?backfill=1",
@@ -154,7 +154,7 @@ test("реестр: задачей умеют только долгие кома
   );
 });
 
-test("воркер go: разрешено только из списка; статус Workflow → статус задачи; повтор — только 5xx и обрыв у повторяемых", () => {
+test("go worker: only what is on the list is allowed; Workflow status → task status; retries only on 5xx and a dropped connection for retryable ones", () => {
   for (const bad of [
     null,
     { worker: "go", method: "POST", path: "/api/links/x" },
@@ -175,7 +175,7 @@ test("воркер go: разрешено только из списка; ста
   ]);
   const refresh = checkCall({ worker: "social", method: "POST", path: "/refresh" }),
     sync = checkCall({ worker: "go", method: "POST", path: "/api/sync" });
-  assert.equal(shouldRetry(refresh, { status: 0 }), false, "refresh пересобирает сайт — без повторов");
+  assert.equal(shouldRetry(refresh, { status: 0 }), false, "refresh rebuilds the site — no retries");
   assert.deepEqual(
     [
       shouldRetry(sync, { status: 0 }),
@@ -246,14 +246,14 @@ test("worker go: a task call reaches go through its own internal entry without a
   assert.equal(bound.init.body, "platform=all");
 });
 
-test("воркер go: задача видна только тому, кто завёл; итог — сырой ответ; отмена; уборка через 3 дня; без привязки — 503", async () => {
+test("go worker: a task is visible only to its creator; the result is the raw answer; cancel; cleanup after 3 days; without the binding — 503", async () => {
   const call = { worker: "go", method: "POST", path: "/api/sync" };
   const early = Date.now() - TASK_TTL_MS + 60_000; // created almost 3 days ago: it expires in a minute
   const made = await createTask(goEnv, { who: "analyst", command: "sync_links", call }, early);
   assert.equal(made.status, 201);
   const id = made.body.task.id;
   assert.equal(goEnv.MCP_TASKS.inst.get(id).params.call.path, "/api/sync");
-  assert.equal((await getTask(goEnv, id, "scout")).status, 404, "чужая — как несуществующая");
+  assert.equal((await getTask(goEnv, id, "scout")).status, 404, "someone else's is like a non-existent one");
   assert.equal((await getTask(goEnv, id, "analyst")).body.task.status, "working");
   Object.assign(goEnv.MCP_TASKS.inst.get(id), {
     status: "complete",
@@ -261,7 +261,7 @@ test("воркер go: задача видна только тому, кто з�
   });
   const done = (await getTask(goEnv, id, "analyst")).body.task;
   assert.deepEqual([done.status, done.output.data.videos], ["completed", 3]);
-  assert.ok(done.updated_at > early, "смена статуса запомнена");
+  assert.ok(done.updated_at > early, "the status change is remembered");
   const second = (await createTask(goEnv, { who: "analyst", command: "sync_links", call })).body.task.id;
   assert.equal((await cancelTask(goEnv, second, "scout")).status, 404);
   assert.equal((await cancelTask(goEnv, second, "analyst")).body.task.status, "cancelled");
@@ -279,7 +279,7 @@ test("воркер go: задача видна только тому, кто з�
   assert.equal(
     await purgeTasks(goEnv, Date.now() + 120_000),
     1,
-    "первая задача старше срока — убрана, вторая осталась",
+    "the first task is past the limit — removed, the second stays",
   );
   assert.equal((await getTask(goEnv, id, "analyst")).status, 404);
   assert.equal(
@@ -310,15 +310,15 @@ test("воркер go: задача видна только тому, кто з�
   assert.deepEqual([failed.status, failed.error, failed.params], ["failed", "tasks.step_failed", {}]);
 });
 
-test("MCP: клиент с задачами получает задачу, итог — через tasks/get тем же оформлением; чужой — «нет такой»; отмена", async () => {
+test("MCP: a client with tasks gets a task, the result via tasks/get in the same form; someone else's — «no such»; cancel", async () => {
   const d = (await rpc("server/discover")).body.result;
-  assert.ok(d.capabilities.extensions["io.modelcontextprotocol/tasks"], "расширение объявлено");
+  assert.ok(d.capabilities.extensions["io.modelcontextprotocol/tasks"], "the extension is declared");
   const start = await rpc("tools/call", { name: "refresh", arguments: { platform: "tiktok" } });
   const t = start.body.result;
   assert.equal(t.resultType, "task");
   assert.match(t.taskId, /^t_/);
   assert.deepEqual([t.status, t.ttlMs, t.pollIntervalMs], ["working", 3 * 24 * 3600 * 1000, 5000]);
-  assert.deepEqual(social, [], "сайт не ждал воркер social — вызов ушёл в Workflow");
+  assert.deepEqual(social, [], "the site did not wait for the social worker — the call went to the Workflow");
   const inst = goEnv.MCP_TASKS.inst.get(t.taskId);
   assert.deepEqual(
     [inst.params.call.worker, inst.params.call.path, inst.params.call.body],
@@ -328,18 +328,18 @@ test("MCP: клиент с задачами получает задачу, ит�
   assert.equal(
     (await rpc("tasks/get", { taskId: t.taskId }, { token: "dt_scout" })).body.error.code,
     -32602,
-    "чужая задача",
+    "someone else's task",
   );
   Object.assign(inst, { status: "complete", output: { ok: true, status: 200, data: { message: "Фиды обновлены" } } });
   const done = (await rpc("tasks/get", { taskId: t.taskId })).body.result;
   assert.equal(done.status, "completed");
-  assert.match(done.result.content[0].text, /^Фиды обновлены/, "резюме команды — как у обычного вызова");
+  assert.match(done.result.content[0].text, /^Фиды обновлены/, "the command summary is as for a normal call");
   assert.deepEqual(done.result.structuredContent, { message: "Фиды обновлены" });
   Object.assign(inst, { status: "errored", error: { name: "Error", message: "HTTP 503" } });
   assert.equal(
     (await rpc("tasks/get", { taskId: t.taskId })).body.result.status,
     "completed",
-    "конечный статус не меняется",
+    "a final status does not change",
   );
   const other = (await rpc("tools/call", { name: "sync_links", arguments: {} })).body.result.taskId;
   assert.equal((await rpc("tasks/update", { taskId: other, inputResponses: {} })).status, 200);
@@ -347,7 +347,7 @@ test("MCP: клиент с задачами получает задачу, ит�
   assert.equal((await rpc("tasks/get", { taskId: other })).body.result.status, "cancelled");
 });
 
-test("MCP: без расширения, в старой эпохе и без Workflow — команда выполняется сразу", async () => {
+test("MCP: without the extension, in the old era and without Workflow the command runs at once", async () => {
   const plain = await rpc("tools/call", { name: "refresh", arguments: {} }, { meta: META({}) });
   assert.equal(plain.body.result.resultType, "complete");
   assert.match(plain.body.result.content[0].text, /Фиды обновлены сразу/);
@@ -362,7 +362,7 @@ test("MCP: без расширения, в старой эпохе и без Wor
   assert.match((await old.json()).result.content[0].text, /Фиды обновлены сразу/);
   goEnv.MCP_TASKS = undefined;
   const noWf = await rpc("tools/call", { name: "refresh", arguments: {} });
-  assert.equal(noWf.body.result.resultType, "complete", "Workflow не подключён — не задача, а ответ");
+  assert.equal(noWf.body.result.resultType, "complete", "Workflow is not connected — not a task but an answer");
   assert.equal(social.length, 3);
   const init = await mcp({
     request: new Request(`${ORIGIN}/mcp`, {
@@ -380,6 +380,6 @@ test("MCP: без расширения, в старой эпохе и без Wor
   assert.equal(
     (await init.json()).result.capabilities.extensions["io.modelcontextprotocol/tasks"],
     undefined,
-    "старой эпохе задачи не объявлены",
+    "tasks are not declared to the old era",
   );
 });
