@@ -1,9 +1,10 @@
 // Команды реестра — действия с данными: склейка роликов, очередь, ссылки, синхронизации. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
 import { cleanNames, changeDecision } from "../../../shared/sketch.mjs";
-import { workerProblem, SOCIAL_NAME } from "../html.mjs";
 import { isFull } from "../../../shared/org.mjs";
-import { ok, fail, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
+import { ok, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
+import { problem, workerFailedSaying } from "./errors.mjs";
+import { spoken } from "../../../shared/phrases/refusals.mjs";
 
 export const commands = [
   {
@@ -20,14 +21,14 @@ export const commands = [
       names: z.array(z.string()).describe("Коды коротких ссылок копий, не меньше двух"),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Склейку роликов правит только Тёма");
+      if (!isFull(ctx.role)) return problem("merge_owner_only");
       const kv = ctx.env?.ADMIN_KV;
-      if (!kv) return fail("У сайта нет привязки KV ADMIN_KV: решение негде сохранить");
+      if (!kv) return problem("merge_no_storage");
       const names = cleanNames(input.names);
-      if (names.length < 2) return fail("names: нужны коды коротких ссылок хотя бы двух копий (например n7su53s)");
+      if (names.length < 2) return problem("merge_names_required");
       const on = input.action !== "remove",
         kind = on ? input.action : input.kind;
-      if (!["merge", "split"].includes(kind)) return fail("action: merge, split или remove (с kind: merge | split)");
+      if (!["merge", "split"].includes(kind)) return problem("merge_action_invalid");
       const { decisions, changed } = changeDecision(await readMerge(ctx.env), kind, names, on);
       if (changed) await kv.put(MERGE_KEY, JSON.stringify(decisions));
       return ok({ action: input.action, kind, names, changed, merge: decisions.merge, split: decisions.split });
@@ -125,13 +126,12 @@ export const commands = [
         timeoutMs: 90_000,
       }),
       finish: (r) => {
-        if (r.ok) return ok(r.data || { message: "Готово" });
+        // a task of MCP brings the raw answer of the worker (its message may be coded words): the phrase, as call() gives it
+        if (r.ok) return ok(spoken(r.data) || { message: "Готово" });
         // Воркер делает работу под waitUntil: даже если ответ не дождались, итог будет в журнале («Фиды → Журнал», команда feeds_log)
         if (!r.status)
-          return fail(
-            `${SOCIAL_NAME} не ответил вовремя (${r.error || "нет связи"}) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»`,
-          );
-        return fail(`${workerProblem(r, SOCIAL_NAME)}${r.data?.error ? ` — ${r.data.error}` : ""}`, r.data);
+          return r.error ? problem("refresh_timeout", { message: r.error }) : problem("refresh_timeout_offline");
+        return workerFailedSaying("social", r);
       },
     },
     summary: (d) => d?.message || "Готово",

@@ -17,6 +17,7 @@ import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shar
 import { TELEGRAM_CHANNEL } from "../../shared/site.mjs";
 import { loginUrl } from "../../shared/connections.mjs";
 import { isHidden } from "./acks.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 // Только этой странице — скрипты и окна Google (Picker и вход Google Identity Services); остальная админка их не пускает.
 // Referrer — с адресом сайта: ключ Picker ограничен по HTTP-referrer, без него Google отвечает «ключ не принят».
@@ -33,21 +34,51 @@ const HEADERS = {
 };
 
 /** Статусы публикации — одни для всех каналов: [подпись, тон чипа]. closed — снято или отклонено: в списке только в «истории». */
+// the label is a phrase read when it is asked for (the language of the request), the tone is data
 export const STATUSES = {
-  approval: ["ждёт согласования", "warn"],
-  error: ["ошибка", "bad"],
-  queued: ["в очереди", "info"],
-  draft: ["черновик", "off"],
-  published: ["опубликовано", "ok"],
-  closed: ["снято", "off"],
+  get approval() {
+    return [t("publish.statusApproval"), "warn"];
+  },
+  get error() {
+    return [t("publish.statusError"), "bad"];
+  },
+  get queued() {
+    return [t("publish.statusQueued"), "info"];
+  },
+  get draft() {
+    return [t("publish.statusDraft"), "off"];
+  },
+  get published() {
+    return [t("publish.statusPublished"), "ok"];
+  },
+  get closed() {
+    return [t("publish.statusClosed"), "off"];
+  },
 };
 /** Порядок показа: сначала то, что требует действия. */
 export const STATUS_ORDER = ["approval", "error", "queued", "draft", "published"];
 export const CHANNELS = {
-  video: "ролик в сети",
-  telegram: "пост в Telegram",
-  comment: "автокомментарий",
-  edit: "правка канала",
+  get video() {
+    return t("publish.channelVideo");
+  },
+  get telegram() {
+    return t("publish.channelTelegram");
+  },
+  get comment() {
+    return t("publish.channelComment");
+  },
+  get edit() {
+    return t("publish.channelEdit");
+  },
+};
+/** What the file picker lacks: the worker social names it by key (picker.missing), the page by these words. */
+export const PICKER_PARTS = {
+  get picker_key() {
+    return t("publish.pickerKey");
+  },
+  get oauth_client() {
+    return t("publish.oauthClient");
+  },
 };
 /** Слоты публикаций, пока воркер не отдал свои: понедельник и четверг 17:00–19:00 по Вене (shared/slots.mjs). */
 export const SLOTS = DEFAULT_SCHEDULE;
@@ -69,9 +100,9 @@ export function parseVienna(text) {
   if (!m) return null;
   const [d, mo, y, h, mi] = m.slice(1).map(Number);
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
-  const t = viennaMs(y, mo, d, h, mi),
-    p = parts(t);
-  return p.d === d && p.mo === mo && p.y === y ? new Date(t).toISOString() : null;
+  const ms = viennaMs(y, mo, d, h, mi),
+    p = parts(ms);
+  return p.d === d && p.mo === mo && p.y === y ? new Date(ms).toISOString() : null;
 }
 const pad = (n) => String(n).padStart(2, "0");
 /** День по Вене: { y, mo, d, wd (0 — вс), day: «ГГГГ-ММ-ДД» }. */
@@ -93,10 +124,13 @@ export const nextSlot = (now = Date.now(), slots = SLOTS) => nextSlotStart(slots
 /** «Сегодня в 17:00»; если уже прошло — завтра в 17:00: { iso, label }. */
 export function todayAt(now = Date.now(), hour = 17) {
   const today = viennaDay(now).day,
-    t = dayMs(today, hour);
-  return t > now
-    ? { iso: new Date(t).toISOString(), label: `сегодня в ${pad(hour)}:00` }
-    : { iso: new Date(dayMs(addDays(today, 1), hour)).toISOString(), label: `завтра в ${pad(hour)}:00` };
+    ms = dayMs(today, hour);
+  return ms > now
+    ? { iso: new Date(ms).toISOString(), label: t("publish.todayAt", { time: `${pad(hour)}:00` }) }
+    : {
+        iso: new Date(dayMs(addDays(today, 1), hour)).toISOString(),
+        label: t("publish.tomorrowAt", { time: `${pad(hour)}:00` }),
+      };
 }
 /** Время публикации из формы: when — slot · today · custom (at_text «ДД.ММ.ГГГГ ЧЧ:ММ» по Вене); прежние поля at_iso и at — как были. */
 export function publishAt(form, now = Date.now()) {
@@ -114,17 +148,28 @@ export const ownCaptions = (form) =>
   );
 
 // ---------- модель ----------
-const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+// weekdays by Date#getDay (0 — Sunday): phrase keys, read where the day is written
+const WD = [
+  "publish.wdSun",
+  "publish.wdMon",
+  "publish.wdTue",
+  "publish.wdWed",
+  "publish.wdThu",
+  "publish.wdFri",
+  "publish.wdSat",
+];
+const weekday = (n) => t(WD[n]);
 const dmy = whenDay;
 const tm = (iso) => when(iso, { hour: "2-digit", minute: "2-digit" });
 /** Причина ошибки по-человечески: разметка вычищена, пусто — так и сказано. */
-const why = (text) => plain(text || "").trim() || "причина не названа";
+const why = (text) => plain(text || "").trim() || t("publish.noReason");
+// the state of a post in a network (stored value → phrase key)
 const POST_STATE = {
-  pending: "ждёт",
-  processing: "обрабатывается сетью",
-  published: "вышел",
-  error: "ошибка",
-  skipped: "сервис ещё не умеет",
+  pending: "publish.postPending",
+  processing: "publish.postProcessing",
+  published: "publish.postPublished",
+  error: "publish.postError",
+  skipped: "publish.postSkipped",
 };
 /** Вышедшие посты ролика: [[сеть, адрес]] — для ссылок в строке очереди. */
 const postLinks = (x) =>
@@ -152,7 +197,7 @@ const postStates = (x) =>
     .filter((n) => x.posts?.[n])
     .map((n) => {
       const p = x.posts[n];
-      return `${networkName(n)} — ${POST_STATE[p.status] || p.status}${p.status !== "published" && p.error ? ` (${why(p.error)})` : ""}`;
+      return `${networkName(n)} — ${POST_STATE[p.status] ? t(POST_STATE[p.status]) : p.status}${p.status !== "published" && p.error ? ` (${why(p.error)})` : ""}`;
     })
     .join("; ");
 
@@ -169,7 +214,7 @@ export function publications({
 } = {}) {
   const rows = [];
   for (const x of autopost?.items || []) {
-    const title = x.name || "ролик с Диска";
+    const title = x.name || t("publish.driveVideo");
     const base = {
       id: `video:${x.id}`,
       channel: "video",
@@ -193,23 +238,19 @@ export function publications({
       rows.push({
         ...base,
         status: "queued",
-        note: `публикуется: ${postStates(x) || "сети ещё не начаты"}`,
+        note: t("publish.publishing", { states: postStates(x) || t("publish.notStarted") }),
         links: postLinks(x),
       });
     else if (x.status === "cancelled")
-      rows.push({ ...base, status: "closed", note: "снято из очереди", at: x.updated_at || x.at });
+      rows.push({ ...base, status: "closed", note: t("publish.cancelled"), at: x.updated_at || x.at });
     else
       rows.push({
         ...base,
         status: "queued",
         note: [
-          x.source === "drive" && "пришёл с Диска сам, слот — по расписанию",
-          x.status === "copying"
-            ? "файл копируется в хранилище"
-            : autopost.publishing === false
-              ? "файл в хранилище; публикация в сети выключена"
-              : "",
-          x.hold?.error, // a refusal of the worker: its phrase (shared/phrases/refusals.mjs, put in by call())
+          x.source === "drive" && t("publish.fromDrive"),
+          x.status === "copying" ? t("publish.copying") : autopost.publishing === false ? t("publish.storedOff") : "",
+          x.hold, // a refusal of the worker: its phrase as a line, put in by call() (shared/phrases/refusals.mjs → spoken)
         ]
           .filter(Boolean)
           .join("; "),
@@ -221,7 +262,7 @@ export function publications({
     const base = {
       id: `telegram:${d.id}`,
       channel: "telegram",
-      title: d.title || "пост о новом ролике",
+      title: d.title || t("publish.newVideoPost"),
       networks: ["telegram"],
       at: d.at || null,
       text: d.plain || "",
@@ -230,36 +271,45 @@ export function publications({
       rows.push({
         ...base,
         status: "approval",
-        note: "пост собран сайтом: юзербот опубликует ровно этот текст",
+        note: t("publish.draftPending"),
         actions: [["approve", d.id, d.rev]],
       });
     else if (d.status === "yes")
       rows.push({
         ...base,
         status: "queued",
-        note: `согласован${d.by ? ` (${d.by})` : ""}: юзербот опубликует в канал`,
+        note: d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved"),
       });
     else if (d.status === "stuck")
       rows.push({
         ...base,
         status: "error",
-        note: `согласован${d.by ? ` (${d.by})` : ""}, но в канале его нет: проверить юзербота`,
+        note: d.by ? t("publish.stuckBy", { by: d.by }) : t("publish.stuck"),
       });
     else if (d.status === "published")
       rows.push({
         ...base,
         status: "published",
         at: d.published_at || d.at,
-        note: d.posts?.length ? `пост${d.posts.length > 1 ? "ы" : ""} канала: ${d.posts.join(", ")}` : "вышел в канал",
+        note: d.posts?.length
+          ? d.posts.length > 1
+            ? t("publish.channelPosts", { posts: d.posts.join(", ") })
+            : t("publish.channelPost", { posts: d.posts.join(", ") })
+          : t("publish.inChannel"),
         links: draftLinks(d),
       });
-    else rows.push({ ...base, status: "closed", note: `отклонён${d.reason ? `: ${d.reason}` : ""}` });
+    else
+      rows.push({
+        ...base,
+        status: "closed",
+        note: d.reason ? t("publish.rejectedFor", { reason: d.reason }) : t("publish.rejected"),
+      });
   }
   for (const [net, a] of Object.entries(autocomment?.networks || {})) {
     const base = {
       id: `comment:${net}`,
       channel: "comment",
-      title: "Вопрос под новым роликом",
+      title: t("publish.question"),
       networks: [net],
       at: null,
     };
@@ -267,20 +317,20 @@ export function publications({
       Object.values(a.used || {})
         .sort()
         .pop() || null;
-    if (!a.connected) rows.push({ ...base, status: "error", note: "сеть не подключена", actions: [["connect", net]] });
+    if (!a.connected) rows.push({ ...base, status: "error", note: t("publish.netOff"), actions: [["connect", net]] });
     else if (!a.can_comment)
       rows.push({
         ...base,
         status: "error",
-        note: "у входа нет права на комментарии: войдите в сеть заново",
+        note: t("publish.noCommentRight"),
         actions: [["connect", net]],
       });
-    else if (!a.enabled) rows.push({ ...base, status: "draft", note: "автокомментарий выключен" });
+    else if (!a.enabled) rows.push({ ...base, status: "draft", note: t("publish.commentOff") });
     else if (a.preview?.action === "dry-run" && a.preview.text)
       rows.push({
         ...base,
         status: "queued",
-        note: `выйдет под свежим роликом: «${a.preview.text}»`,
+        note: t("publish.commentNext", { text: a.preview.text }),
         link: a.preview.video?.url || null,
       });
     else
@@ -288,7 +338,7 @@ export function publications({
         ...base,
         status: "published",
         at: last,
-        note: `комментариев вышло: ${a.commented ?? 0}${a.preview?.reason?.error ? `; последний ролик — ${a.preview.reason.error.replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "")}` : ""}`,
+        note: `${t("publish.commentsOut", { count: a.commented ?? 0 })}${a.preview?.reason ? `; ${t("publish.lastVideo", { reason: String(a.preview.reason).replace(/\s\d{4}-\d{2}-\d{2}T[\d:.]+Z/, "") })}` : ""}`,
         link: a.preview?.video?.url || null,
       });
   }
@@ -309,7 +359,7 @@ export function publications({
     rows.push({
       id: "edit:queued",
       channel: "edit",
-      title: `Правки канала: ждут движка — ${waiting.length}`,
+      title: t("publish.editsWaiting", { count: waiting.length }),
       networks: ["telegram"],
       at: null,
       status: "queued",
@@ -324,22 +374,24 @@ export function publications({
     rows.push({
       id: "edit:error",
       channel: "edit",
-      title: `Правки канала: пропущено — ${skipped.length}`,
+      title: t("publish.editsSkipped", { count: skipped.length }),
       networks: ["telegram"],
       at: lastAt(skipped),
       status: "error",
-      note: `движок к ним не вернётся, поправить — новым пакетом; причины: ${[...new Set(skipped.map((r) => why(r.reason || r.status)))].slice(0, 4).join(", ")}`,
+      note: t("publish.editsSkippedNote", {
+        reasons: [...new Set(skipped.map((r) => why(r.reason || r.status)))].slice(0, 4).join(", "),
+      }),
       page: editsHref,
     });
   if (applied.length)
     rows.push({
       id: "edit:published",
       channel: "edit",
-      title: `Правки канала: выполнено — ${applied.length}`,
+      title: t("publish.editsApplied", { count: applied.length }),
       networks: ["telegram"],
       at: lastAt(applied),
       status: "published",
-      note: `пакеты: ${[...new Set(applied.map((r) => r.package))].slice(0, 6).join(", ")}`,
+      note: t("publish.packages", { packages: [...new Set(applied.map((r) => r.package))].slice(0, 6).join(", ") }),
       page: editsHref,
     });
   // опубликованное и снятое старше двух недель — уже история: её показывают страницы каналов
@@ -386,7 +438,7 @@ export function weekModel(rows, { now = Date.now(), from = "", slots = SLOTS } =
       .sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return {
       day,
-      label: `${WD[w]} ${day.slice(8)}.${day.slice(5, 7)}`,
+      label: `${weekday(w)} ${day.slice(8)}.${day.slice(5, 7)}`,
       today: day === today,
       past: day < today,
       slot: slots.days.includes(w),
@@ -413,14 +465,14 @@ function actionsHtml(r, { connections = {} } = {}) {
       if (kind === "cancel")
         return post(
           "/admin/autopost/cancel",
-          `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">Снять</button>`,
+          `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">${t("publish.cancel")}</button>`,
         );
       if (kind === "retry")
-        return `<a class="btn ghost" href="#new" title="Файл нужно выбрать заново: доступ к Диску выдаётся на час и не хранится">Повторить</a>`;
+        return `<a class="btn ghost" href="#new" title="${t("publish.retryHint")}">${t("publish.retry")}</a>`;
       if (kind === "connect")
-        return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("settings.connections"))}">Подключить</a>`;
+        return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("settings.connections"))}">${t("publish.connect")}</a>`;
       if (kind === "approve")
-        return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">Одобрить</button>`)}<details class="pb-no"><summary class="btn ghost">Отклонить</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>Почему нет <b>*</b></span><input name="reason" required maxlength="300" placeholder="что поправить в тексте"></label><button type="submit" class="danger">Отклонить пост</button>`)}</details>`;
+        return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">${t("publish.approve")}</button>`)}<details class="pb-no"><summary class="btn ghost">${t("publish.reject")}</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>${t("publish.whyNot")} <b>*</b></span><input name="reason" required maxlength="300" placeholder="${t("publish.whyNotPlaceholder")}"></label><button type="submit" class="danger">${t("publish.rejectPost")}</button>`)}</details>`;
       return "";
     })
     .join("");
@@ -428,33 +480,33 @@ function actionsHtml(r, { connections = {} } = {}) {
 /** Выходы опубликованной записи: ссылки по сетям; у ролика и поста канала без известных адресов — серая метка, без выдумки. */
 export const outputsHtml = (r) => {
   if (r.links?.length)
-    return `<div class="pb-note muted pb-out">Выходы: ${r.links.map(([n, url]) => `<a class="pb-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" ")}</div>`;
+    return `<div class="pb-note muted pb-out">${t("publish.outputs", { links: r.links.map(([n, url]) => `<a class="pb-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(networkName(n))} ${ARROW}</a>`).join(" ") })}</div>`;
   return r.status === "published" && (r.channel === "video" || r.channel === "telegram")
-    ? `<div class="pb-note muted pb-out"><span class="pb-nolink">ссылки нет</span></div>`
+    ? `<div class="pb-note muted pb-out"><span class="pb-nolink">${t("publish.noLink")}</span></div>`
     : "";
 };
 function rowHtml(r, opts) {
   const [label, tone] = STATUSES[r.status] || [r.status, "off"];
   const time = r.at
-    ? `<span class="mono">${when(r.at)}</span> <span class="muted">Вена</span>`
-    : '<span class="muted">время не задано</span>';
+    ? `<span class="mono">${when(r.at)}</span> <span class="muted">${t("publish.vienna")}</span>`
+    : `<span class="muted">${t("publish.noTime")}</span>`;
   const text = r.text
-    ? `<details class="pb-text"><summary>текст поста</summary><p>${esc(r.text)}</p></details>`
+    ? `<details class="pb-text"><summary>${t("publish.postText")}</summary><p>${esc(r.text)}</p></details>`
     : r.caption
-      ? `<details class="pb-text"><summary>подпись${r.own?.length ? ` · своя для: ${nets(r.own)}` : ""}</summary><p>${esc(r.caption)}</p></details>`
+      ? `<details class="pb-text"><summary>${t("publish.caption")}${r.own?.length ? ` · ${t("publish.ownFor", { nets: nets(r.own) })}` : ""}</summary><p>${esc(r.caption)}</p></details>`
       : "";
   // ошибку можно закрыть: строка уйдёт из списка и счётчиков и вернётся сама, если причина изменится (acks.mjs)
   const close =
     r.status === "error"
       ? post(
           "/admin/content/queue/close",
-          `<input type="hidden" name="key" value="${esc(closeKey(r))}"><input type="hidden" name="sig" value="${esc(closeSig(r))}"><button type="submit" class="light" title="Убрать ошибку из списка: вернётся сама, если причина изменится">закрыть</button>`,
+          `<input type="hidden" name="key" value="${esc(closeKey(r))}"><input type="hidden" name="sig" value="${esc(closeSig(r))}"><button type="submit" class="light" title="${t("publish.closeHint")}">${t("publish.close")}</button>`,
         )
       : "";
   const acts = `${actionsHtml(r, opts)}${close}`;
   const links = outputsHtml(r);
   return `<li class="pb-row s-${r.status}"><div class="pb-main"><div class="pb-title">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)} ${ARROW}</a>` : r.page ? `<a href="${esc(r.page)}">${esc(r.title)}</a>` : `<b>${esc(r.title)}</b>`}</div>
-<div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || "сети не выбраны"} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${links}${text}</div>
+<div class="pb-facts muted">${esc(CHANNELS[r.channel] || r.channel)} · ${nets(r.networks) || t("publish.noNetworks")} · ${time}</div>${r.note ? `<div class="pb-note${r.status === "error" ? " down" : " muted"}">${esc(r.note)}</div>` : ""}${links}${text}</div>
 <div class="pb-side">${st(label, tone)}${acts ? `<div class="pb-act">${acts}</div>` : ""}</div></li>`;
 }
 export function listHtml(rows, opts = {}) {
@@ -468,23 +520,25 @@ export function listHtml(rows, opts = {}) {
   return groups
     .map(([s, list]) => {
       const [top, rest] = cut(s, list);
-      return `<h3 class="pb-g">${esc(GROUP_TITLES[s])} <span class="muted">${list.length}</span></h3><ul class="pb-list">${top.map((r) => rowHtml(r, opts)).join("")}</ul>${rest.length ? `<details class="td-rest"><summary>ещё ${rest.length}</summary><ul class="pb-list">${rest.map((r) => rowHtml(r, opts)).join("")}</ul></details>` : ""}`;
+      return `<h3 class="pb-g">${esc(t(GROUP_TITLES[s]))} <span class="muted">${list.length}</span></h3><ul class="pb-list">${top.map((r) => rowHtml(r, opts)).join("")}</ul>${rest.length ? `<details class="td-rest"><summary>${t("publish.moreN", { count: rest.length })}</summary><ul class="pb-list">${rest.map((r) => rowHtml(r, opts)).join("")}</ul></details>` : ""}`;
     })
     .join("");
 }
+// the heading of a group of the list (status → phrase key); a tab names the published ones without «за две недели»
 const GROUP_TITLES = {
-  approval: "Ждут согласования",
-  error: "Ошибки",
-  queued: "В очереди",
-  draft: "Черновики и выключенное",
-  published: "Опубликовано за две недели",
+  approval: "publish.groupApproval",
+  error: "publish.groupError",
+  queued: "publish.groupQueued",
+  draft: "publish.groupDraft",
+  published: "publish.groupPublished",
 };
+const TAB_TITLES = { ...GROUP_TITLES, published: "publish.tabPublished" };
 
 /** Дни слотов словами, с понедельника: «пн, чт». */
 const slotDays = (slots) =>
   [1, 2, 3, 4, 5, 6, 0]
     .filter((d) => slots.days.includes(d))
-    .map((d) => WD[d])
+    .map((d) => weekday(d))
     .join(", ");
 
 /**
@@ -517,40 +571,41 @@ export function driveHtml({ q, conn = {} }) {
     last = d.last;
   const login = driveLogin(conn),
     need = driveNeed(d);
-  const hint = "Нужна галочка «Просмотр файлов на Google Диске» на экране входа Google.";
-  const enter = `<a class="btn" href="${esc(login)}">Войти в Google для Диска</a>`;
+  const hint = t("publish.driveHint");
+  const enter = `<a class="btn" href="${esc(login)}">${t("publish.driveLogin")}</a>`;
   const state = !d.folder_id
-    ? alertBox(
-        "info",
-        "Папка Диска не задана",
-        "Вставьте ссылку на папку с роликами в настройках ниже — новые файлы из неё будут вставать в очередь сами.",
-      )
+    ? alertBox("info", t("publish.noFolder"), t("publish.noFolderText"))
     : last && !last.ok && need
-      ? alertBox("bad", "Последняя проверка Диска не удалась", `${esc(why(last.error))} ${esc(hint)}`, enter)
+      ? alertBox("bad", t("publish.driveCheckFailed"), `${esc(why(last.error))} ${esc(hint)}`, enter)
       : d.access === false
-        ? alertBox("warn", "Нет доступа к Диску", `Вход Google сайта не может читать папку. ${esc(hint)}`, enter)
+        ? alertBox("warn", t("publish.noDriveAccess"), `${t("publish.cannotRead")} ${esc(hint)}`, enter)
         : last && !last.ok
-          ? alertBox("bad", "Последняя проверка Диска не удалась", esc(why(last.error)))
+          ? alertBox("bad", t("publish.driveCheckFailed"), esc(why(last.error)))
           : "";
   // Кнопка входа с правом Диска — в строке «Google Диск» таблицы сетей («Подключения»); здесь она только в плашке о неудачной проверке.
   const checked = last
-    ? `Проверено <span class="mono">${when(last.at)}</span> — ${last.added?.length ? `в очередь: ${esc(last.added.join(", "))}` : "новых роликов нет"}.`
-    : "Диск ещё не проверялся.";
+    ? t("publish.checkedHtml", {
+        date: when(last.at),
+        result: last.added?.length
+          ? t("publish.added", { files: esc(last.added.join(", ")) })
+          : t("publish.nothingNew"),
+      })
+    : t("publish.neverChecked");
   const day = (n) =>
-    `<label class="pb-net"><input type="checkbox" name="days" value="${n}"${slots.days.includes(n) ? " checked" : ""}> <span>${WD[n]}</span></label>`;
+    `<label class="pb-net"><input type="checkbox" name="days" value="${n}"${slots.days.includes(n) ? " checked" : ""}> <span>${weekday(n)}</span></label>`;
   const net = (n) =>
     `<label class="pb-net"><input type="checkbox" name="networks" value="${esc(n.id)}"${(d.networks || []).includes(n.id) ? " checked" : ""}> <span>${esc(n.name)}</span></label>`;
-  return `<section class="card pb-new" aria-label="Подхват с Диска">
-<p class="muted">Новый ролик в папке Диска сам встаёт в очередь: один ролик на слот, новые файлы первыми; подпись — имя файла как есть, видео — без изменений. Диск проверяется раз в час. ${checked}</p>${state}
-<div class="pb-act start">${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_id ? "" : " disabled"}>Проверить сейчас</button>`)}</div>
-<details class="pb-own"${d.folder_id ? "" : " open"}><summary>Настройки: папка, слоты, сети</summary>
+  return `<section class="card pb-new" aria-label="${t("publish.driveSection")}">
+<p class="muted">${t("publish.driveIntro")} ${checked}</p>${state}
+<div class="pb-act start">${post("/admin/autopost/check", `<button type="submit" class="ghost"${d.folder_id ? "" : " disabled"}>${t("publish.checkNow")}</button>`)}</div>
+<details class="pb-own"${d.folder_id ? "" : " open"}><summary>${t("publish.driveSettings")}</summary>
 <form class="pb-form" method="post" action="/admin/autopost/settings">
-<label class="fld"><span class="pb-l">Папка Google Диска</span><input name="folder" value="${esc(d.folder_id || "")}" maxlength="300" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…"><small>Ссылка на папку или её id. В очередь идут файлы, которые появятся после сохранения; пусто — подхват выключен.</small></label>
-<fieldset class="pb-nets"><legend class="pb-l">Дни слотов <b>*</b></legend>${[1, 2, 3, 4, 5, 6, 0].map(day).join("")}</fieldset>
-<fieldset class="pb-when"><legend class="pb-l">Окно слота <b>*</b> <small class="muted">время по Вене</small></legend><label>с <input name="from" value="${esc(slots.from)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="Начало слота, ЧЧ:ММ"> до <input name="to" value="${esc(slots.to)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="Конец слота, ЧЧ:ММ"></label></fieldset>
-<fieldset class="pb-nets"><legend class="pb-l">Сети для роликов с Диска <b>*</b></legend>${PUBLISH_NETWORKS.map(net).join("")}</fieldset>
-<label class="pb-net"><input type="checkbox" name="publish" value="1"${q.publishing ? " checked" : ""}> <span>Публиковать ролики очереди в сети по расписанию</span></label>
-<div class="savebar pb-save"><span class="what">Очередь пересчитается сразу.</span><button type="submit">Сохранить</button></div>
+<label class="fld"><span class="pb-l">${t("publish.folder")}</span><input name="folder" value="${esc(d.folder_id || "")}" maxlength="300" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…"><small>${t("publish.folderHint")}</small></label>
+<fieldset class="pb-nets"><legend class="pb-l">${t("publish.slotDays")} <b>*</b></legend>${[1, 2, 3, 4, 5, 6, 0].map(day).join("")}</fieldset>
+<fieldset class="pb-when"><legend class="pb-l">${t("publish.slotWindow")} <b>*</b> <small class="muted">${t("publish.viennaTime")}</small></legend><label>${t("publish.fromTo", { from: `<input name="from" value="${esc(slots.from)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="${t("publish.slotStart")}">`, to: `<input name="to" value="${esc(slots.to)}" required inputmode="numeric" pattern="\\d{1,2}:\\d{2}" aria-label="${t("publish.slotEnd")}">` })}</label></fieldset>
+<fieldset class="pb-nets"><legend class="pb-l">${t("publish.driveNetworks")} <b>*</b></legend>${PUBLISH_NETWORKS.map(net).join("")}</fieldset>
+<label class="pb-net"><input type="checkbox" name="publish" value="1"${q.publishing ? " checked" : ""}> <span>${t("publish.publishOn")}</span></label>
+<div class="savebar pb-save"><span class="what">${t("publish.recount")}</span><button type="submit">${t("publish.save")}</button></div>
 </form></details></section>`;
 }
 
@@ -558,7 +613,7 @@ export function weekHtml(w, base) {
   const link = (monday, label) => `<a href="${base}?week=${monday}#week">${label}</a>`;
   const day = (d) => {
     const slot = d.slot
-      ? `<span class="pb-slot" title="Окно публикаций по Вене: ${esc(slotDays(w.slots))}, ${w.slots.from}–${w.slots.to}">слот ${w.slots.from}–${w.slots.to}</span>`
+      ? `<span class="pb-slot" title="${t("publish.slotWindowHint", { days: esc(slotDays(w.slots)), from: w.slots.from, to: w.slots.to })}">${t("publish.slot", { from: w.slots.from, to: w.slots.to })}</span>`
       : "";
     const items = d.items
       .map((r) => {
@@ -566,9 +621,11 @@ export function weekHtml(w, base) {
         return `<li class="s-${r.status}"><span class="mono">${tm(r.at)}</span> ${esc(r.title)}<span class="muted"> · ${nets(r.networks)}</span> ${st(label, tone)}${r.status === "published" ? outputsHtml(r) : ""}</li>`;
       })
       .join("");
-    return `<section class="pb-day${d.today ? " today" : ""}${d.past ? " past" : ""}${d.slot ? " has-slot" : ""}${d.items.length ? "" : " free"}" aria-label="${esc(d.label)}"><h3>${esc(d.label)}${d.today ? ' <span class="muted">сегодня</span>' : ""}</h3>${slot}${items ? `<ul>${items}</ul>` : `<p class="muted">${d.slot && !d.past ? "слот свободен" : "—"}</p>`}</section>`;
+    return `<section class="pb-day${d.today ? " today" : ""}${d.past ? " past" : ""}${d.slot ? " has-slot" : ""}${d.items.length ? "" : " free"}" aria-label="${esc(d.label)}"><h3>${esc(d.label)}${d.today ? ` <span class="muted">${t("publish.today")}</span>` : ""}</h3>${slot}${items ? `<ul>${items}</ul>` : `<p class="muted">${d.slot && !d.past ? t("publish.slotFree") : "—"}</p>`}</section>`;
   };
-  return `<section class="pb-week" id="week" aria-label="Неделя публикаций"><div class="pb-week-h"><h2>Неделя ${w.days[0].label.slice(3)} – ${w.days[6].label.slice(3)}</h2><p class="periods">${link(w.prev, "← раньше")}${w.monday === w.current ? "" : link(w.current, "эта неделя")}${link(w.next, "позже →")}</p></div><p class="muted">Время — по Вене. Подсвечены окна публикаций: ${esc(slotDays(w.slots))}, ${w.slots.from}–${w.slots.to}.</p><div class="pb-days">${w.days.map(day).join("")}</div></section>`;
+  // the day and month of a day of the week («30.11»), as its label writes them after the weekday
+  const dm = (d) => `${d.day.slice(8)}.${d.day.slice(5, 7)}`;
+  return `<section class="pb-week" id="week" aria-label="${t("publish.weekLabel")}"><div class="pb-week-h"><h2>${t("publish.week", { from: dm(w.days[0]), to: dm(w.days[6]) })}</h2><p class="periods">${link(w.prev, t("publish.earlier"))}${w.monday === w.current ? "" : link(w.current, t("publish.thisWeek"))}${link(w.next, t("publish.later"))}</p></div><p class="muted">${t("publish.weekNote", { days: esc(slotDays(w.slots)), from: w.slots.from, to: w.slots.to })}</p><div class="pb-days">${w.days.map(day).join("")}</div></section>`;
 }
 
 /** Форма «Поставить публикацию»: файл с Диска → сети → подпись → время. conn — строки команды connections по id сети. */
@@ -581,7 +638,7 @@ export function formHtml({ q, conn = {}, now = Date.now() }) {
     const on = !known || usable(n.id);
     const state = on
       ? ""
-      : `<small class="muted">не подключена · <a href="${esc(conn[n.id]?.login_url || href("settings.connections"))}">подключить</a></small>`;
+      : `<small class="muted">${t("publish.notConnected")} · <a href="${esc(conn[n.id]?.login_url || href("settings.connections"))}">${t("publish.connectLower")}</a></small>`;
     return `<label class="pb-net${on ? "" : " off"}"><input type="checkbox" name="networks" value="${esc(n.id)}"${on ? "" : " disabled"}> <span>${esc(n.name)}</span>${state}</label>`;
   };
   const slot = nextSlot(now, slots),
@@ -589,24 +646,24 @@ export function formHtml({ q, conn = {}, now = Date.now() }) {
   const own = PUBLISH_NETWORKS.filter((n) => !known || usable(n.id))
     .map(
       (n) =>
-        `<label class="fld"><span>${esc(n.name)} <small>до ${fmtN(captionLimit(n.id))} знаков</small></span><textarea name="caption_${esc(n.id)}" rows="2" maxlength="${captionLimit(n.id)}" data-label="подпись ${esc(n.name)}" placeholder="как общая"></textarea></label>`,
+        `<label class="fld"><span>${esc(n.name)} <small>${t("publish.upTo", { count: fmtN(captionLimit(n.id)) })}</small></span><textarea name="caption_${esc(n.id)}" rows="2" maxlength="${captionLimit(n.id)}" data-label="${t("publish.captionOf", { name: esc(n.name) })}" placeholder="${t("publish.asCommon")}"></textarea></label>`,
     )
     .join("");
   const disabled = !q?.storage || !p.configured;
-  return `<section class="card pb-new" id="new" aria-labelledby="h-new"><h2 class="first" id="h-new">Поставить публикацию</h2>
+  return `<section class="card pb-new" id="new" aria-labelledby="h-new"><h2 class="first" id="h-new">${t("publish.addPublication")}</h2>
 <form id="ap" class="pb-form" method="post" action="/admin/autopost" data-guard data-key="${esc(p.key || "")}" data-client="${esc(p.client_id || "")}" data-app="${esc(p.app_id || "")}" data-scope="${esc(p.scope || "")}">
 <input type="hidden" name="file_id" value=""><input type="hidden" name="access_token" value="">
-<div class="pb-step"><span class="pb-n" aria-hidden="true">1</span><div><span class="pb-l">Ролик с Google Диска <b>*</b></span><div class="pb-file"><button type="button" id="ap-pick" class="ghost ap-needs-js"${p.configured ? "" : " disabled"}>Выбрать на Диске</button><span id="ap-name" class="muted" role="status">файл не выбран</span></div>
-<noscript><p class="muted">Выбор файла с Диска работает со скриптами браузера.</p></noscript></div></div>
-<div class="pb-step"><span class="pb-n" aria-hidden="true">2</span><fieldset class="pb-nets"><legend class="pb-l">Сети <b>*</b></legend>${PUBLISH_NETWORKS.map(netRow).join("")}</fieldset></div>
-<div class="pb-step"><span class="pb-n" aria-hidden="true">3</span><div><label class="fld"><span class="pb-l">Подпись — общая для всех сетей</span><textarea id="ap-cap" name="caption" rows="3" maxlength="5000" data-label="подпись"></textarea><small>В сеть уходит не длиннее её предела: Snapchat 250, X 280, Threads и Pinterest 500, Instagram и TikTok 2 200.</small></label>
-<details class="pb-own"><summary>Своя подпись для сети</summary>${own || '<p class="muted">Нет подключённых сетей.</p>'}</details></div></div>
-<div class="pb-step"><span class="pb-n" aria-hidden="true">4</span><fieldset class="pb-when"><legend class="pb-l">Когда <b>*</b> <small class="muted">время по Вене</small></legend>
-${slot ? `<input type="hidden" name="slot_iso" value="${esc(slot)}"><label><input type="radio" name="when" value="slot" checked> ближайший слот — <b class="mono">${WD[viennaDay(Date.parse(slot)).wd]} ${when(slot)}</b></label>` : ""}
+<div class="pb-step"><span class="pb-n" aria-hidden="true">1</span><div><span class="pb-l">${t("publish.videoFromDrive")} <b>*</b></span><div class="pb-file"><button type="button" id="ap-pick" class="ghost ap-needs-js"${p.configured ? "" : " disabled"}>${t("publish.pick")}</button><span id="ap-name" class="muted" role="status">${t("publish.noFile")}</span></div>
+<noscript><p class="muted">${t("publish.needsScripts")}</p></noscript></div></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">2</span><fieldset class="pb-nets"><legend class="pb-l">${t("publish.networks")} <b>*</b></legend>${PUBLISH_NETWORKS.map(netRow).join("")}</fieldset></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">3</span><div><label class="fld"><span class="pb-l">${t("publish.commonCaption")}</span><textarea id="ap-cap" name="caption" rows="3" maxlength="5000" data-label="${t("publish.captionField")}"></textarea><small>${t("publish.captionLimits")}</small></label>
+<details class="pb-own"><summary>${t("publish.ownCaption")}</summary>${own || `<p class="muted">${t("publish.noConnected")}</p>`}</details></div></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">4</span><fieldset class="pb-when"><legend class="pb-l">${t("publish.when")} <b>*</b> <small class="muted">${t("publish.viennaTime")}</small></legend>
+${slot ? `<input type="hidden" name="slot_iso" value="${esc(slot)}"><label><input type="radio" name="when" value="slot" checked> ${t("publish.nearestSlotHtml", { time: `${weekday(viennaDay(Date.parse(slot)).wd)} ${when(slot)}` })}</label>` : ""}
 <label><input type="radio" name="when" value="today"${slot ? "" : " checked"}> ${esc(today.label)} — <b class="mono">${when(today.iso)}</b></label>
-<label><input type="radio" name="when" value="custom"> своё время <input name="at_text" inputmode="numeric" autocomplete="off" pattern="\\d{1,2}\\.\\d{1,2}\\.\\d{4}[ ,]+\\d{1,2}[:.]\\d{2}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" aria-label="Своё время публикации по Вене, ДД.ММ.ГГГГ ЧЧ:ММ" data-label="время"></label></fieldset></div>
-<div class="pb-step"><span class="pb-n" aria-hidden="true">5</span><label class="pb-trial muted"><input type="checkbox" name="trial" value="1" disabled> Пробный режим: записать в журнал без отправки в сеть <small>— появится отдельной задачей, по умолчанию выключен</small></label></div>
-<div class="savebar pb-save"><span class="what" id="ap-err" role="status">Ролик, сети и время — обязательны.</span><button type="submit" id="ap-go"${disabled ? " disabled" : ""}>Поставить в очередь</button></div>
+<label><input type="radio" name="when" value="custom"> ${t("publish.customTime")} <input name="at_text" inputmode="numeric" autocomplete="off" pattern="\\d{1,2}\\.\\d{1,2}\\.\\d{4}[ ,]+\\d{1,2}[:.]\\d{2}" placeholder="${t("publish.timeFormat")}" aria-label="${t("publish.customTimeLabel")}" data-label="${t("publish.timeField")}"></label></fieldset></div>
+<div class="pb-step"><span class="pb-n" aria-hidden="true">5</span><label class="pb-trial muted"><input type="checkbox" name="trial" value="1" disabled> ${t("publish.trial")} <small>${t("publish.trialNote")}</small></label></div>
+<div class="savebar pb-save"><span class="what" id="ap-err" role="status">${t("publish.required")}</span><button type="submit" id="ap-go"${disabled ? " disabled" : ""}>${t("publish.enqueue")}</button></div>
 </form></section>`;
 }
 
@@ -630,30 +687,32 @@ export function queueView({
   const counts = countByStatus(rows);
   const closedRows = rows.filter((r) => r.closed_error);
   const closedHtml = closedRows.length
-    ? `<details class="td-rest"><summary>Закрытые ошибки: ${closedRows.length}</summary><ul class="pb-list">${closedRows.map((r) => `<li class="pb-row s-closed"><div class="pb-main"><div class="pb-title"><b>${esc(r.title)}</b></div>${r.note ? `<div class="pb-note muted">${esc(r.note)}</div>` : ""}</div><div class="pb-side">${post("/admin/content/queue/reopen", `<input type="hidden" name="key" value="${esc(closeKey(r))}"><button type="submit" class="light">вернуть</button>`)}</div></li>`).join("")}</ul></details>`
+    ? `<details class="td-rest"><summary>${t("publish.closedErrors", { count: closedRows.length })}</summary><ul class="pb-list">${closedRows.map((r) => `<li class="pb-row s-closed"><div class="pb-main"><div class="pb-title"><b>${esc(r.title)}</b></div>${r.note ? `<div class="pb-note muted">${esc(r.note)}</div>` : ""}</div><div class="pb-side">${post("/admin/content/queue/reopen", `<input type="hidden" name="key" value="${esc(closeKey(r))}"><button type="submit" class="light">${t("publish.reopen")}</button>`)}</div></li>`).join("")}</ul></details>`
     : "";
   const conn = Object.fromEntries((connections?.rows || []).map((r) => [r.id, r]));
   const head = pageHead({
-    title: "Очередь публикаций",
-    lead: "Всё, что уходит в сети, одним списком: ролики, посты в Telegram, автокомментарии и правки канала. Статусы одни для всех: ждёт согласования, в очереди, опубликовано, ошибка.",
-    actions: `<a class="btn" href="#new">Поставить публикацию</a>`,
-    dev: `Источники — команды <code>autopost_queue</code>, <code>post_drafts</code>, <code>autocomment</code>, <code>tgedit</code>, <code>connections</code>; записи — <code>autopost_add</code>, <code>autopost_cancel</code>, <code>autopost_check</code>, <code>autopost_settings</code>, <code>post_approve</code>. ${jsonLink("autopost_queue")}, ${jsonLink("post_drafts")}. Хранилище роликов — привязка R2 <code>AUTOPOST</code> воркера social (<code>docs/DEPLOY.md</code>); ключи Google Picker — <code>docs/SECRETS.md</code>.`,
+    title: t("publish.title"),
+    lead: t("publish.lead"),
+    actions: `<a class="btn" href="#new">${t("publish.addPublication")}</a>`,
+    dev: t("publish.devHtml", { queueJson: jsonLink("autopost_queue"), draftsJson: jsonLink("post_drafts") }),
   });
-  const failed = `${errors.length ? alertBox("warn", "Часть источников не ответила", `${errors.map(esc).join("; ")}. <a href="${base}">Повторить</a>`) : ""}${staleNote(stale, `${base}?fresh=1`)}`;
+  const failed = `${errors.length ? alertBox("warn", t("publish.sourcesFailed"), `${errors.map(esc).join("; ")}. <a href="${base}">${t("publish.retry")}</a>`) : ""}${staleNote(stale, `${base}?fresh=1`)}`;
   const warns = q
     ? [
         q.publishing === false &&
           alertBox(
             "info",
-            "Публикация роликов в сети выключена",
-            `Ролик копируется в хранилище и ждёт в очереди. Включается галочкой в настройках подхвата с Диска — <a href="${href("settings.connections")}#drive">Подключения</a>; там же видно, у каких сетей есть право публикации.`,
+            t("publish.publishingOff"),
+            t("publish.publishingOffTextHtml", { href: `${href("settings.connections")}#drive` }),
           ),
-        !q.storage && alertBox("warn", "Хранилище роликов не подключено", "Поставить ролик в очередь пока нельзя."),
+        !q.storage && alertBox("warn", t("publish.noStorage"), t("publish.noStorageText")),
         !q.picker?.configured &&
           alertBox(
             "warn",
-            "Выбор файла с Диска не настроен",
-            `Не хватает: ${esc((q.picker?.missing || []).join(", "))}. Пока это не сделано, кнопка «Выбрать на Диске» недоступна.`,
+            t("publish.noPicker"),
+            t("publish.noPickerText", {
+              missing: esc((q.picker?.missing || []).map((k) => PICKER_PARTS[k] ?? k).join(", ")),
+            }),
           ),
       ]
         .filter(Boolean)
@@ -662,28 +721,27 @@ export function queueView({
   const filter = STATUS_ORDER.includes(status) ? status : "";
   const nav = tabs(
     [
-      [base, "Все", rows.filter((r) => r.status !== "closed").length],
+      [base, t("publish.all"), rows.filter((r) => r.status !== "closed").length],
       ...STATUS_ORDER.filter((s) => counts[s] || s === filter).map((s) => [
         `${base}?status=${s}`,
-        GROUP_TITLES[s].replace(" за две недели", ""),
+        t(TAB_TITLES[s]),
         counts[s],
       ]),
     ],
     filter ? `${base}?status=${filter}` : base,
-    "Статус публикаций",
+    t("publish.statusTabs"),
   );
   const shown = rows.filter((r) => (filter ? r.status === filter : r.status !== "closed"));
   const list = shown.length
     ? listHtml(shown, { connections: conn, full: !!filter })
-    : empty(
-        filter ? "В этом статусе пусто" : "Публикаций пока нет",
-        "Поставьте ролик с Диска в очередь: сети, время, подпись.",
-        ["#new", "Поставить публикацию"],
-      );
-  const body = `${head}${failed}${warns}${weekHtml(weekModel(rows, { now, from: week, slots: slotsOf(q) }), base)}<h2 id="list">Все публикации</h2>${nav}${list}${closedHtml}${formHtml({ q, conn, now })}
-<p class="muted">Подхват роликов с Диска и права публикации в сети — в <a href="${href("settings.connections")}#drive">Подключениях</a>; готовые посты канала по каждому скетчу — в <a href="${href("content.video.posts")}">Видео</a>; что движок сделал с постами — в <a href="${href("settings.status")}?log=edits#log">журнале «Состояния»</a>.</p>`;
+    : empty(filter ? t("publish.emptyStatus") : t("publish.noPublications"), t("publish.emptyText"), [
+        "#new",
+        t("publish.addPublication"),
+      ]);
+  const body = `${head}${failed}${warns}${weekHtml(weekModel(rows, { now, from: week, slots: slotsOf(q) }), base)}<h2 id="list">${t("publish.allPublications")}</h2>${nav}${list}${closedHtml}${formHtml({ q, conn, now })}
+<p class="muted">${t("publish.footerHtml", { connections: `${href("settings.connections")}#drive`, posts: href("content.video.posts"), log: `${href("settings.status")}?log=edits#log` })}</p>`;
   return shell({
-    title: "Очередь публикаций",
+    title: t("publish.title"),
     body,
     current,
     msg,

@@ -1,5 +1,7 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import '../../../../lib/admin-build'; // first: the language of the build's admin pages
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang } from '../../../../../shared/phrases/admin.mjs';
 import announceJson from '../../../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../../../lib/announce';
 import { PLATFORM_NAMES } from '../../../../lib/shorts';
@@ -21,14 +23,14 @@ const n = (v: number) => fmtNumber(v);
 const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso)) : '—');
 const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).length;
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Посты канала — админка daetotyoma.com</title>
     <meta name="description" content="Фид готовых постов о роликах для Telegram: один скетч — один пост." />
-    <Fragment set:html={HEAD_ASSETS} />
+    <Fragment set:html={headAssets()} />
     <script src="/admin/more.js" defer></script>
   </head>
   <body>

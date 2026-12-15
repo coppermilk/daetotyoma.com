@@ -306,8 +306,12 @@ test("рендеры: чужой текст экранирован, роль и 
   assert.ok(html.includes('rel="alternate" type="application/atom+xml"') && html.includes("<h1>Команда · #1</h1>"));
   assert.deepEqual(
     html.match(/<script\b[^>]*>/gi).map((t) => t.replace(/\?v=[0-9a-f]+/, "")),
-    ['<script src="/admin/assets/admin.js" defer>', '<script src="/admin/mention.js" defer>'],
-    "скрипты только внешние: оболочка и подсказка «@», встроенных нет (CSP)",
+    [
+      '<script src="/admin/phrases.ru.js" defer>',
+      '<script src="/admin/assets/admin.js" defer>',
+      '<script src="/admin/mention.js" defer>',
+    ],
+    "скрипты только внешние: фразы, оболочка и подсказка «@», встроенных нет (CSP)",
   );
   assert.ok(!/<script\b[^>]*>\s*[^<\s]/i.test(html), "внутри тега script ничего нет");
   assert.ok(

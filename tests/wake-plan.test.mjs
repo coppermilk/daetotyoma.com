@@ -155,7 +155,7 @@ test("плановый запуск ночью идёт (тихие часы е�
   const store = memoryStore();
   store.rows.push({ role: "dev", event: "reply", note_id: 1, at: night - 60_000, state: "sent" });
   const [d] = await sweep(env(), { store, fetchFn: fakeFetch(), now: night, roles, tasks: [] });
-  assert.deepEqual([d.state, d.detail], ["deferred", "пауза между запусками"]);
+  assert.deepEqual([d.state, d.detail.error], ["deferred", "wake.cooldown"]);
 });
 
 test("потолки платформы /fire (30 в час на рутину, 100 на аккаунт) держатся и при снятых своих потолках (WAKE_NONSTOP)", async () => {
@@ -193,14 +193,14 @@ test("потолки платформы /fire (30 в час на рутину, 1
       byId,
       now: TUE_0900,
     });
-    assert.deepEqual([b.state, b.detail], ["deferred", "потолок платформы на рутину в час"]);
+    assert.deepEqual([b.state, b.detail.error], ["deferred", "wake.platform_routine_hour"]);
     const [c] = await dispatch(env({ WAKE_NONSTOP: "1" }), [e], {
       store: fill(100, (i) => `r${i}`),
       fetchFn: fakeFetch(),
       byId,
       now: TUE_0900,
     });
-    assert.deepEqual([c.state, c.detail], ["deferred", "потолок платформы на аккаунт в час"]);
+    assert.deepEqual([c.state, c.detail.error], ["deferred", "wake.platform_account_hour"]);
   } finally {
     LIMIT_STOP.ready = was;
   }
@@ -219,7 +219,7 @@ test("ручной запуск из «Штата» обходит свои по
   const [a] = await dispatch(env(), [e], { store: fill(29), fetchFn: f, byId, now: TUE_0900, manual: true });
   assert.equal(a.state, "sent", "29 за час — выше своего потолка 6, ручному можно");
   const [b] = await dispatch(env(), [e], { store: fill(30), fetchFn: f, byId, now: TUE_0900, manual: true });
-  assert.deepEqual([b.state, b.detail], ["deferred", "потолок платформы на рутину в час"]);
+  assert.deepEqual([b.state, b.detail.error], ["deferred", "wake.platform_routine_hour"]);
   assert.equal(f.calls.length, 1, "на платформу ушёл только первый");
 });
 

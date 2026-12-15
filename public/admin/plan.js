@@ -10,6 +10,7 @@
 // формы; сохраняет их сам этот же скрипт — кнопки «Сохранить» нет (решение Тёмы 11.12.2026), см. «Автосохранение» ниже.
 (() => {
   "use strict";
+  const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const form = document.querySelector("form[data-plan]");
   if (!form) return;
   const BUDGET = 3;
@@ -33,12 +34,12 @@
       const total = $$(".plan-e", week).reduce((n, fs) => n + level(fs), 0),
         chip = $("[data-plan-sum]", week);
       if (!chip) continue;
-      chip.textContent = `энергия ${total} из ${BUDGET}`;
+      chip.textContent = phrase("clientPlan.energy", { total, budget: BUDGET });
       chip.className = `st ${total > BUDGET ? "warn" : total === 0 ? "off" : "ok"}`;
       chip.title =
         total > BUDGET
-          ? `Больше запаса на неделю (${BUDGET}): не запрет, просто тяжёлая неделя`
-          : `Запас на неделю — ${BUDGET}: одно простое видео (1) и одно сложное (2)`;
+          ? phrase("clientPlan.overBudget", { budget: BUDGET })
+          : phrase("clientPlan.budget", { budget: BUDGET });
     }
   }
   form.addEventListener("click", (e) => {
@@ -360,13 +361,14 @@
     stopped = false,
     failed = false,
     hush = 0;
-  function say(text, tone = "") {
+  // fade: a "saved" note hides itself after a moment
+  function say(text, tone = "", fade = false) {
     if (!status) return;
     clearTimeout(hush);
     status.textContent = text;
     status.className = `plan-status${tone ? ` ${tone}` : ""}`;
     status.hidden = !text;
-    if (text && !tone && text.startsWith("сохранено"))
+    if (text && !tone && fade)
       hush = setTimeout(() => {
         status.hidden = true;
       }, 2500);
@@ -379,7 +381,7 @@
       Object.assign(document.createElement("button"), {
         type: "button",
         className: "ghost",
-        textContent: "Обновить страницу",
+        textContent: phrase("clientPlan.reload"),
         onclick: () => location.reload(),
       }),
     );
@@ -413,7 +415,7 @@
     if (stopped || !dirty) return;
     if (sending) return sending; // ждём ответа; по его приходу, если правки были, уйдёт следующая
     dirty = false;
-    say("сохраняю…", "busy");
+    say(phrase("clientPlan.saving"), "busy");
     const body = new URLSearchParams(new FormData(form)),
       sent = sentNotes();
     body.delete("pile_new");
@@ -432,21 +434,27 @@
         } catch {
           /* не JSON — ниже ошибка по коду */
         }
-        if (res.status === 409 || r?.conflict)
-          return stop("Лист изменили в другом окне: чтобы не затереть, автосохранение остановлено.");
-        if (!res.ok || !r || r.ok === false) throw new Error(r?.error || `код ${res.status}`);
+        if (res.status === 409 || r?.conflict) return stop(phrase("clientPlan.conflict"));
+        if (!res.ok || !r || r.ok === false)
+          throw new Error(r?.error || phrase("clientPlan.code", { status: res.status }));
         failed = false;
         applyReply(r, sent);
         say(
           dirty
-            ? "сохраняю…"
-            : `сохранено · ${new Date().toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" })}`,
+            ? phrase("clientPlan.saving")
+            : phrase("clientPlan.saved", {
+                time: new Date().toLocaleTimeString(document.documentElement.lang, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }),
+              }),
           dirty ? "busy" : "",
+          !dirty,
         );
       } catch (e) {
         failed = true;
         dirty = true;
-        say(`не сохранилось: ${e.message || "нет связи"}. Попробую ещё раз`, "bad");
+        say(phrase("clientPlan.failed", { error: e.message || phrase("clientPlan.noNet") }), "bad");
         timer = setTimeout(flush, 5000);
       } finally {
         sending = null;

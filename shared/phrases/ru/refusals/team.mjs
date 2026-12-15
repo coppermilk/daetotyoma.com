@@ -74,4 +74,11 @@ export default {
   resume_denied: "Снимают паузу Тёма и ceo",
   activate_denied: "Нанимают Тёма, ceo и роль hr (агенты — только агентов и по обоснованию)",
   fire_denied: "Увольнять и менять токен может только Тёма",
+  // the task for Тёма when the model of a role changes (ownerModelTask in team.mjs, say): {where} — one of the two after it
+  note_model:
+    "Модель роли {name} ({id}) → «{model}» (выбрал {actor} в карточке роли). API рутин модель не меняет, нужен щелчок: {where}. Потом в «Штате» → карточка {id} → «Модель выставлена».",
+  note_model_where: "{page} → Edit → модель «{model}» → Save",
+  note_model_where_any: "рутина роли {id} в claude.ai/code/routines → Edit → модель «{model}» → Save",
+  note_model_expect: "В рутине {id} выбрана модель «{model}»; у карточки роли нет пометки «ждёт Тёму»",
+  note_model_estimate: "2 мин",
 };

@@ -6,55 +6,68 @@
 // (tests/admin-routes.test.mjs). Новая страница = строка здесь + маршрут в роутере; ссылку на страницу админки в коде брать через
 // href(id), не строкой. Адреса — вида /admin/<раздел>/<страница>/; прежние адреса отвечают редиректом — moved() ниже.
 // Адреса для машин (/admin/api/…, записи POST /admin/dashboard…, PUT /admin/versions/<проект>, вход) не переезжают: «Не ломать».
+// The names of sections and pages are phrases of shared/phrases/<language>/admin/nav.mjs by id: `name` reads the phrase in the
+// language of the request each time it is asked for.
+import { t } from "../../shared/phrases/admin.mjs";
 
-/** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия и слитые сюда страницы: только подсказки поиска. */
-export const SECTIONS = [
+/** The name of a section or a page by its id, in the language of the request. */
+export const navName = (id) => t(`nav.${id}`);
+/** A section or a page with its name read from the catalog each time it is asked for.
+ *  @template {{ id: string }} T @param {T} o @returns {T & { name: string }} */
+const named = (o) =>
+  /** @type {T & { name: string }} */ (
+    Object.defineProperty(o, "name", { get: () => navName(o.id), enumerable: true, configurable: true })
+  );
+
+/** Sections and their pages, each with its name read from the catalog. A function, so a bundle that takes one export of a
+ *  module importing this one (the MCP windows take ARROW from html.mjs) can leave the map and the catalogs out.
+ *  @template {Array<{ id: string, pages: Array<{ id: string }> }>} T @param {T} sections @returns {T} */
+function withNames(sections) {
+  for (const s of sections) for (const p of [s, ...s.pages]) named(p);
+  return sections;
+}
+
+/** Разделы и их страницы. id страницы — «раздел.страница»; was — прежние названия и слитые сюда страницы: только подсказки поиска.
+ *  @type {Array<{ id: string, name?: string, pages: Array<{ id: string, href: string, name?: string, was?: string[] }> }>} */
+export const SECTIONS = /* @__PURE__ */ withNames([
   {
     id: "content",
-    name: "Контент",
     pages: [
       {
         id: "content.plan",
-        name: "Контент-план",
         href: "/admin/content/plan/",
         was: ["План", "Бумажки", "Темы роликов", "Листы"],
       }, // первая страница первого раздела: админка открывается на ней (решение Тёмы 11.12.2026)
       {
         id: "content.video",
-        name: "Видео",
         href: "/admin/content/video/",
         was: ["Ролики", "Скетчи", "Telegram", "Посты"],
       },
-      { id: "content.queue", name: "Очередь", href: "/admin/content/queue/", was: ["Автопостинг", "Публикации"] },
+      { id: "content.queue", href: "/admin/content/queue/", was: ["Автопостинг", "Публикации"] },
     ],
   },
-  { id: "today", name: "Сегодня", pages: [{ id: "today", name: "Сегодня", href: "/admin/today/", was: ["Обзор"] }] },
+  { id: "today", pages: [{ id: "today", href: "/admin/today/", was: ["Обзор"] }] },
   {
     id: "team",
-    name: "Команда",
     pages: [
       {
         id: "team.board",
-        name: "Доска",
         href: "/admin/team/board/",
         was: ["Архив", "Заявки", "Инструменты", "Задача"],
       },
-      { id: "team.staff", name: "Штат", href: "/admin/team/staff/" },
+      { id: "team.staff", href: "/admin/team/staff/" },
       {
         id: "team.spend",
-        name: "Расход",
         href: "/admin/team/spend/",
         was: ["Токены", "Активность", "Стоп запусков", "Табель", "Время", "Лимит", "Лимит Claude", "Отключить всех"],
       },
       {
         id: "team.docs",
-        name: "Документы",
         href: "/admin/team/docs/",
         was: ["Документация", "Правила", "Регламент", "Конкуренты", "Скиллы"],
       },
       {
         id: "team.commands",
-        name: "Команды",
         href: "/admin/team/commands/",
         was: ["Доступы", "Права", "API", "MCP", "Реестр", "Использование", "Вызовы"],
       },
@@ -62,33 +75,29 @@ export const SECTIONS = [
   },
   {
     id: "analytics",
-    name: "Аналитика",
     pages: [
-      { id: "analytics.growth", name: "Рост", href: "/admin/analytics/growth/", was: ["Аудитория"] },
-      { id: "analytics.site", name: "Сайт", href: "/admin/analytics/site/" },
-      { id: "analytics.links", name: "Ссылки", href: "/admin/analytics/links/" },
+      { id: "analytics.growth", href: "/admin/analytics/growth/", was: ["Аудитория"] },
+      { id: "analytics.site", href: "/admin/analytics/site/" },
+      { id: "analytics.links", href: "/admin/analytics/links/" },
     ],
   },
   {
     id: "settings",
-    name: "Настройки",
     pages: [
       {
         id: "settings.connections",
-        name: "Подключения",
         href: "/admin/settings/connections/",
         was: ["Источники данных", "Фиды", "Подхват с Диска", "Публикация в сети"],
       },
       {
         id: "settings.status",
-        name: "Состояние",
         href: "/admin/settings/status/",
         was: ["Версии", "Журнал", "Правки канала", "tgedit", "Система"],
       },
-      { id: "settings.site-pages", name: "Страницы сайта", href: "/admin/settings/site-pages/" },
+      { id: "settings.site-pages", href: "/admin/settings/site-pages/" },
     ],
   },
-];
+]);
 
 /** Страницы внутри страниц меню — у них свой адрес, но не свой пункт: открываются кнопкой или ссылкой со страницы-хозяина. */
 export const SUBPAGES = {
@@ -99,29 +108,39 @@ export const SUBPAGES = {
   "settings.connections.sources": "/admin/settings/connections/sources/", // цепочки «откуда берётся» (бывш. «Источники данных»)
 };
 
+/** @returns {Record<string, string>} */
+const subpageNames = () =>
+  Object.defineProperties(
+    {},
+    Object.fromEntries(Object.keys(SUBPAGES).map((id) => [id, { get: () => navName(id), enumerable: true }])),
+  );
 /** Как страница внутри пункта называется в ссылках («У команды есть своя страница: …»). */
-export const SUBPAGE_NAMES = {
-  "team.commands.access": "Матрица прав",
-  "team.docs.start": "Что получает агент",
-  "team.docs.competitors": "Конкуренты",
-  "content.video.posts": "Посты канала",
-  "settings.connections.sources": "Цепочки данных",
-};
+export const SUBPAGE_NAMES = /* @__PURE__ */ subpageNames();
 
-export const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.id })));
+export const PAGES = /* @__PURE__ */ SECTIONS.flatMap((s) => s.pages.map((p) => named({ ...p, section: s.id })));
 /** @typedef {{ id: string, href: string, name: string, section: string, was?: string[], sub?: boolean }} Page  Страница карты: sub — страница внутри пункта. */
-/** @type {Map<string, Page>} */
-const BY_ID = new Map(PAGES.map((p) => [p.id, p]));
-for (const [id, to] of Object.entries(SUBPAGES))
-  BY_ID.set(id, {
-    id,
-    href: to,
-    name: PAGES.find((p) => to.startsWith(p.href)).name,
-    section: id.split(".")[0],
-    sub: true,
-  });
+/** Every page of the map by id: the pages of the menu and the pages inside them. @returns {Map<string, Page>} */
+function pagesById() {
+  /** @type {Map<string, Page>} */
+  const byId = new Map(PAGES.map((p) => [p.id, p]));
+  for (const [id, to] of Object.entries(SUBPAGES)) {
+    const host = PAGES.find((p) => to.startsWith(p.href));
+    byId.set(id, {
+      id,
+      href: to,
+      get name() {
+        return host.name;
+      },
+      section: id.split(".")[0],
+      sub: true,
+    });
+  }
+  return byId;
+}
+const BY_ID = /* @__PURE__ */ pagesById();
+const firstPage = (sections) => sections[0].pages[0].href;
 /** Первый экран: логотип и /admin/ ведут сюда. */
-export const HOME = SECTIONS[0].pages[0].href;
+export const HOME = /* @__PURE__ */ firstPage(SECTIONS);
 /** Нижняя панель телефона: три раздела и «Ещё», в том же порядке, что и верхнее меню — «Контент», «Сегодня», «Команда» («Контент»
  *  первым — решение Тёмы 11.12.2026; за 7 дней журнала «Команда» и «Сегодня» дали 71% открытий, аудит 08.12.2026, с телефона идёт 28%
  *  открытий). Состав пересматривается по журналу использования. */

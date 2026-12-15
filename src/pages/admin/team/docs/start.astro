@@ -1,5 +1,7 @@
 ---
-import { HEAD_ASSETS, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
+import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
+import { htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { MCP_INSTRUCTIONS } from '../../../../../functions/_lib/commands.mjs';
 import { tokenPrompt } from '../../../../../functions/_lib/team.mjs';
 import { wakeText } from '../../../../../shared/wake.mjs';
@@ -14,36 +16,32 @@ import DocMirror from '../../../../components/DocMirror.astro';
  * (wakeText), инструкция MCP (MCP_INSTRUCTIONS), права по видам (RIGHTS — их же отдаёт команда team), регламент docs/TEAM.md (ресурс
  * team://rules). Руками здесь ничего не пишется. Страница статическая, отдаётся после пароля (functions/admin/[[path]].js → STATIC).
  */
-const ROLE = { id: '‹id роли›', name: '‹название роли›', kind: '‹права её вида — см. «Права по видам»›' };
-const docs = [
-  codeDoc('prompt', 'Инструкция рутины — одна на все роли', 'functions/_lib/team.mjs', 'tokenPrompt: инструкция рутины — одна на все роли (её же выдают при найме); своё — бриф и скиллы — роль берёт из start', tokenPrompt()),
-  codeDoc('wake', 'Сигнал будильника', 'shared/wake.mjs', 'wakeText: так доска будит роль (образец на одно событие)', wakeText([{ role: ROLE.id, event: 'task_assigned', note: 'N', from: '‹id роли›', urgent: false }])),
-  codeDoc('mcp', 'Инструкция MCP-сервера', 'functions/_lib/commands/resources.mjs', 'MCP_INSTRUCTIONS: приходит при initialize, сервер дописывает роль токена', MCP_INSTRUCTIONS),
-  codeDoc('rights', 'Права по видам', 'shared/org.mjs', 'RIGHTS: их же отдаёт команда team (поле rights), по ним же проверяет воркер', Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
+// what the agents read is content (it is in their language); the titles and the lines «where it comes from» are the page's
+const role = t('docs.sampleRole');
+const docs = fromData([
+  codeDoc('prompt', t('docs.promptTitle'), 'functions/_lib/team.mjs', t('docs.promptVia'), tokenPrompt()),
+  codeDoc('wake', t('docs.wakeTitle'), 'shared/wake.mjs', t('docs.wakeVia'), wakeText([{ role, event: 'task_assigned', note: 'N', from: role, urgent: false }])),
+  codeDoc('mcp', t('docs.mcpTitle'), 'functions/_lib/commands/resources.mjs', t('docs.mcpVia'), MCP_INSTRUCTIONS),
+  codeDoc('rights', t('docs.rightsTitle'), 'shared/org.mjs', t('docs.rightsVia'), Object.entries(RIGHTS).map(([k, v]) => `${k} — ${v}`).join('\n')),
   ...(await mirrorDocs('rules', '/admin/team/docs/start/')),
-];
+]);
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Что получает агент при запуске — админка daetotyoma.com</title>
-    <meta name="description" content="Что получает агент команды: промпт, сигнал будильника, инструкция MCP, права и регламент." />
-    <Fragment set:html={HEAD_ASSETS} />
+    <title>{t('docs.toStart')} — {t('shell.titleSuffix')}</title>
+    <meta name="description" content={t('docs.startDescription')} />
+    <Fragment set:html={headAssets()} />
   </head>
   <body>
     <Fragment set:html={header('team.docs.start')} />
     <main id="main">
-      <a class="back" href="/admin/team/docs/">← Документы</a>
-      <div class="ph"><div><h1>Что получает агент при запуске</h1></div></div>
-      <DocMirror docs={docs}>
-        <p class="lead" slot="head">
-          Всё, что получает агент команды, по порядку: промпт роли, сигнал будильника, инструкция MCP, права и регламент. Тексты взяты из
-          тех мест, откуда их отдаёт сервер, и обновляются с каждой сборкой сайта. Состав команды — в «Штате», кто что может вызвать — в
-          <a href="/admin/team/commands/">«Командах»</a>. Рабочие документы (живой текст, эмодзи Telegram, субтитры, описания инструментов) — в
-          <a href="/admin/team/docs/">«Документах»</a>.
-        </p>
+      <a class="back" href="/admin/team/docs/">{t('docs.back')}</a>
+      <div class="ph"><div><h1>{t('docs.toStart')}</h1></div></div>
+      <DocMirror docs={docs} labels={{ toc: t('docs.toc'), resource: t('docs.resource') }}>
+        <p class="lead" slot="head" set:html={t('docs.startLeadHtml')} />
       </DocMirror>
     </main>
     <Fragment set:html={bottomNav('team.docs.start')} />

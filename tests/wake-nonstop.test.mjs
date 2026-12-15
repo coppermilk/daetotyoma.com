@@ -224,8 +224,9 @@ test("WAKE_NONSTOP: без стопа по лимиту (№345) ничего н
   try {
     assert.equal(nonstop(quiet), false);
     assert.equal(
-      (await dispatch(quiet, [ev], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: night }))[0].detail,
-      "тихие часы",
+      (await dispatch(quiet, [ev], { store: memoryStore(), fetchFn: fakeFetch(), byId: roles, now: night }))[0].detail
+        .error,
+      "wake.quiet_hours",
     );
     assert.equal(
       (
@@ -235,8 +236,8 @@ test("WAKE_NONSTOP: без стопа по лимиту (№345) ничего н
           byId: roles,
           now: NOW,
         })
-      )[0].detail,
-      "потолок роли в час",
+      )[0].detail.error,
+      "wake.role_hour",
     );
   } finally {
     LIMIT_STOP.ready = true;

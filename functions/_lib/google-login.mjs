@@ -6,6 +6,7 @@
 import { SITE_URL } from "../../shared/site.mjs";
 import { randomToken, s256 } from "../../shared/oauth.mjs";
 import { text, throttle, foreignForm, redirect } from "./html.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 import {
   SESSION_COOKIE,
   SESSION_SECONDS,
@@ -36,12 +37,12 @@ export async function handleGoogleLogin(request, env, sub, deps = {}) {
   if (sub === "/auth/logout") {
     if (request.method !== "POST") return text("method", 405, { Allow: "POST" });
     const foreign = foreignForm(request, new URL(request.url));
-    if (foreign) return text(`Выход не принят: ${foreign}.`, 403);
+    if (foreign) return text(t("shell.logoutRefused", { why: foreign }), 403);
     return withCookies(redirect("/admin/"), setCookie(SESSION_COOKIE, "", 0));
   }
   if (sub !== "/auth/google" && sub !== "/auth/google/callback") return null;
   if (request.method !== "GET") return text("method", 405, { Allow: "GET" });
-  if (!googleReady(env)) return text("Вход через Google на сайте не настроен: войдите паролем админки.", 503);
+  if (!googleReady(env)) return text(t("shell.googleOff"), 503);
   return sub === "/auth/google" ? start(env) : callback(request, env, deps.fetch || fetch);
 }
 
@@ -71,15 +72,11 @@ async function callback(request, env, fetcher) {
   const saved = await unsign(env.ADMIN_SESSION_KEY, cookieValue(request, STATE_COOKIE));
   const state = url.searchParams.get("state") || "";
   if (!saved || saved.exp <= Date.now() / 1000 || !state || state !== saved.state)
-    return withCookies(
-      text("Вход не начат или устарел: откройте /admin/ и нажмите «Войти через Google» ещё раз.", 400),
-      clearState(),
-    );
+    return withCookies(text(t("shell.googleStale"), 400), clearState());
   const code = url.searchParams.get("code");
-  if (!code) return withCookies(text("Google не выдал код входа: вход отменён.", 400), clearState());
+  if (!code) return withCookies(text(t("shell.googleNoCode"), 400), clearState());
   const claims = await exchange(env, code, saved.verifier, fetcher);
-  if (!claims)
-    return withCookies(text("Google не подтвердил вход, попробуйте ещё раз через минуту.", 502), clearState());
+  if (!claims) return withCookies(text(t("shell.googleUnconfirmed"), 502), clearState());
   const email = acceptedEmail(env, claims);
   if (!email) {
     console.log("admin: вход через Google отклонён — аккаунта нет в списке или адрес не подтверждён");
@@ -87,7 +84,7 @@ async function callback(request, env, fetcher) {
       env,
       request,
       () => false,
-      () => text("Этому аккаунту вход в админку закрыт.", 403),
+      () => text(t("shell.googleClosed"), 403),
       () => true,
     );
     return withCookies(refused, clearState());

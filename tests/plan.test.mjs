@@ -31,6 +31,10 @@ import { SECTIONS, PAGES, SUBPAGES } from "../functions/_lib/nav.mjs";
 import { planInput, sumChip } from "../functions/_lib/plan-page.mjs";
 import { fieldsOf, parseInput } from "../functions/_lib/commands-page.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { refusalPhrase } from "../shared/phrases/refusals.mjs";
+
+/** The words of a refused edit, as the edge puts them together from the code. */
+const said = (e) => refusalPhrase(e.refusal.error, e.refusal.params);
 
 const NOW = "2026-12-11T10:00:00.000Z",
   TODAY = "2026-12-11"; // пятница
@@ -149,7 +153,7 @@ test("новый лист: подписчики «на старте» — тол
   assert.equal(c.sheet.weeks[0].date, "2027-03-01", "start главнее");
   assert.throws(
     () => at(c.plan, { sheet: "new", start: "1 марта" }),
-    (e) => e instanceof PlanError && /ГГГГ-ММ-ДД/.test(e.message),
+    (e) => e.refusal.error === "plan.start_invalid" && e instanceof PlanError && /ГГГГ-ММ-ДД/.test(said(e)),
   );
 });
 
@@ -157,7 +161,7 @@ test("новых листов не больше предела", () => {
   const plan = cleanPlan({ sheets: Array.from({ length: LIMITS.sheets }, (_, i) => ({ id: `s${i + 1}` })) });
   assert.throws(
     () => at(plan, { sheet: "new" }),
-    (e) => e instanceof PlanError && /листов/.test(e.message),
+    (e) => e.refusal.error === "plan.sheets_full" && e instanceof PlanError && /листов/.test(said(e)),
   );
 });
 
@@ -193,20 +197,20 @@ test("правка недель: плохая энергия, дата и раз
   const base = fresh().plan;
   assert.throws(
     () => at(base, { weeks: [{ slots: [{ energy: 3 }] }] }),
-    (e) => e instanceof PlanError && /энергия|energy/.test(e.message),
+    (e) => e.refusal.error === "plan.energy_invalid" && e instanceof PlanError && /энергия|energy/.test(said(e)),
   );
   assert.throws(() => at(base, { weeks: [{ slots: [{ energy: -1 }] }] }), PlanError);
   assert.throws(
     () => at(base, { weeks: [{ date: "32.12" }] }),
-    (e) => /дата/.test(e.message),
+    (e) => e.refusal.error === "plan.week_date_invalid" && /дата/.test(said(e)),
   );
   assert.throws(
     () => at(base, { weeks: [{}, {}, {}, {}, {}] }),
-    (e) => /до 4 недель/.test(e.message),
+    (e) => e.refusal.error === "plan.weeks_invalid" && /до 4 недель/.test(said(e)),
   );
   assert.throws(
     () => at(base, { weeks: [{ slots: [{}, {}, {}] }] }),
-    (e) => /до 2 видео/.test(e.message),
+    (e) => e.refusal.error === "plan.week_slots_invalid" && /до 2 видео/.test(said(e)),
   );
   assert.throws(() => at(base, { weeks: "много" }), PlanError);
   assert.deepEqual(base, fresh().plan, "вход не мутируется");
@@ -221,7 +225,7 @@ test("надпись, цель, архив: цель 0 или пусто сни�
   assert.equal(at(a.plan, { goal: "" }).sheet.goal, null);
   assert.throws(
     () => at(a.plan, { goal: "много" }),
-    (e) => /goal/.test(e.message),
+    (e) => e.refusal.error === "plan.goal_invalid" && /goal/.test(said(e)),
   );
   assert.throws(() => at(a.plan, { goal: -5 }), PlanError);
   const z = at(a.plan, { archived: true });
@@ -234,11 +238,11 @@ test("надпись, цель, архив: цель 0 или пусто сни�
 test("лист не найден — код none; правка без листов — тоже none", () => {
   assert.throws(
     () => at(emptyPlan(), { weeks: [{}] }),
-    (e) => e.code === "none" && /Листов ещё нет/.test(e.message),
+    (e) => e.refusal.error === "plan.no_sheets" && e.code === "none" && /Листов ещё нет/.test(said(e)),
   );
   assert.throws(
     () => at(fresh().plan, { sheet: "s9", title: "х" }),
-    (e) => e.code === "none" && /Нет листа/.test(e.message),
+    (e) => e.refusal.error === "plan.sheet_missing" && e.code === "none" && /Нет листа/.test(said(e)),
   );
 });
 
@@ -273,7 +277,7 @@ test("куча: пределы — бумажек не больше LIMITS.pile"
   const plan = cleanPlan({ pile: Array.from({ length: LIMITS.pile }, (_, i) => ({ id: `n${i + 1}`, text: `т${i}` })) });
   assert.throws(
     () => at(plan, { pile_add: ["ещё"] }),
-    (e) => /бумажек/.test(e.message),
+    (e) => e.refusal.error === "plan.pile_full" && /бумажек/.test(said(e)),
   );
 });
 
@@ -297,15 +301,15 @@ test("приклеить: бумажка из кучи уходит в ячей�
   );
   assert.throws(
     () => at(b.plan, { stick: [{ note: "n9", week: 1, slot: 1 }] }),
-    (e) => e.code === "none" && /нет бумажки/.test(e.message),
+    (e) => e.refusal.error === "plan.stick_note_missing" && e.code === "none" && /нет бумажки/.test(said(e)),
   );
   assert.throws(
     () => at(b.plan, { stick: [{ note: idA, week: 5, slot: 1 }] }),
-    (e) => /week 1–4/.test(e.message),
+    (e) => e.refusal.error === "plan.stick_cell_invalid" && /week 1–4/.test(said(e)),
   );
   assert.throws(
     () => at(b.plan, { stick: [{ note: idA, week: 1, slot: 3 }] }),
-    (e) => /slot 1–2/.test(e.message),
+    (e) => e.refusal.error === "plan.stick_cell_invalid" && /slot 1–2/.test(said(e)),
   );
   assert.throws(
     () => at(emptyPlan(), { stick: [{ note: "n1", week: 1, slot: 1 }] }),
@@ -320,7 +324,7 @@ test("rev: чужая устаревшая правка отклоняется, 
   const a = fresh().plan; // rev 1
   assert.throws(
     () => at(a, { rev: 0, title: "х" }),
-    (e) => e.code === "rev" && /изменился/.test(e.message),
+    (e) => e.refusal.error === "plan.rev_changed" && e.code === "rev" && /изменился/.test(said(e)),
   );
   const b = at(a, { rev: 1, title: "Другая" });
   assert.equal(b.plan.rev, 2);
@@ -704,7 +708,9 @@ test("страница: архив — лист уходит из ленты в 
     await hit("/admin/content/plan/new", form());
     let r = await hit("/admin/content/plan/new", form());
     assert.match(r.headers.get("location"), /sheet=s2/);
-    assert.equal(JSON.parse(kv.get(PLAN_KEY)).sheets[1].weeks[0].date, "2027-01-11");
+    // the first sheet starts on the Monday after today in Vienna (the real clock), the second a week after its last week
+    const [first, second] = JSON.parse(kv.get(PLAN_KEY)).sheets;
+    assert.equal(second.weeks[0].date, addDays(first.weeks.at(-1).date, 7));
     r = await hit("/admin/content/plan/archive", form("sheet=s2&archived=1"));
     assert.equal(r.status, 303);
     assert.equal(JSON.parse(kv.get(PLAN_KEY)).sheets[1].archived, true);

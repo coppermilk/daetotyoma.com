@@ -39,3 +39,32 @@ export const refusalOf = (err) =>
   err instanceof Refused
     ? refuse(err.code, err.params)
     : { error: String(/** @type {{ message?: unknown }} */ (err)?.message ?? err) };
+
+/**
+ * Coded words (a refusal, the reason in a journal, a warning) for a TEXT column of the database: the JSON of
+ * { error, params }. Plain words and null stay as they are.
+ * @param {unknown} said
+ * @returns {string | null}
+ */
+export const asText = (said) => {
+  if (said == null) return null;
+  if (typeof said !== "object") return String(said);
+  const { error, params } = /** @type {{ error?: unknown, params?: unknown }} */ (said);
+  return isRefusalCode(error) ? JSON.stringify({ error, params: params ?? {} }) : String(error ?? "");
+};
+
+/**
+ * Back from the column: the coded object when the text holds one (rows written since the codes), the text as it is
+ * otherwise (rows from before, a third party's words).
+ * @param {unknown} text
+ */
+export function fromText(text) {
+  if (typeof text !== "string" || !text.startsWith("{")) return text;
+  try {
+    const o = JSON.parse(text);
+    if (!o || !isRefusalCode(o.error)) return text;
+    return refuse(o.error, o.params && typeof o.params === "object" ? o.params : {});
+  } catch {
+    return text;
+  }
+}

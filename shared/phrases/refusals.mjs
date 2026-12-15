@@ -1,11 +1,14 @@
-// Phrases of the services' refusals (docs/ARCHITECTURE.md, phase 3, step M4). A worker answers { error: code, params }
-// (shared/refusal.mjs); the edge turns the code into a phrase here. One catalog per area and language:
-// shared/phrases/<language>/refusals/<area>.mjs, the area being the part of the code before the dot. A catalog holds
-// phrases only: a string with {placeholders}, or the forms of a language's plural chosen by the parameter `n`
-// ({ one, few, many, other }); what changes the wording beyond a value is a code of its own. A worker imports this
-// module only where it writes for a person itself. tests/refusals.test.mjs keeps the catalog and the code in step: every code a service names has a phrase, every
-// phrase is named by a service, and the parameters are exactly the placeholders.
+// Phrases the services say to a person (docs/ARCHITECTURE.md, phase 3, step M4): refusals first, and also the reasons in a
+// journal, the warnings of a status, the notes and pages a worker writes itself. A worker answers { error: code, params }
+// (shared/refusal.mjs) — under `error` or under any field of its own (`warning`, `detail`) — and the edge turns the code
+// into a phrase here. One catalog per area and language: shared/phrases/<language>/refusals/<area>.mjs, the area being the
+// part of the code before the dot. A catalog holds phrases only: a string with {placeholders}, or the forms of a language's
+// plural chosen by the parameter `n` ({ one, few, many, other }); what changes the wording beyond a value is a code of its
+// own. A worker imports this module only where it writes for a person itself (`say`, `phraseOf`). tests/refusals.test.mjs
+// keeps the catalog and the code in step: every code a service names has a phrase, every phrase is named by a service, and
+// the parameters are exactly the placeholders.
 import { DEFAULT_LOCALE, fill, localeOf, pluralForm } from "../i18n.mjs";
+import { PSEUDO, pseudo } from "../pseudo.mjs";
 import { isRefusalCode } from "../refusal.mjs";
 import ask from "./ru/refusals/ask.mjs";
 import autopost from "./ru/refusals/autopost.mjs";
@@ -13,6 +16,7 @@ import board from "./ru/refusals/board.mjs";
 import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
+import connections from "./ru/refusals/connections.mjs";
 import event_rules from "./ru/refusals/event_rules.mjs";
 import events from "./ru/refusals/events.mjs";
 import gateway from "./ru/refusals/gateway.mjs";
@@ -24,6 +28,9 @@ import limit from "./ru/refusals/limit.mjs";
 import mcpcalls from "./ru/refusals/mcpcalls.mjs";
 import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
+import plan from "./ru/refusals/plan.mjs";
+import postlinks from "./ru/refusals/postlinks.mjs";
+import posts from "./ru/refusals/posts.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
 import publish from "./ru/refusals/publish.mjs";
 import slots from "./ru/refusals/slots.mjs";
@@ -35,6 +42,7 @@ import team from "./ru/refusals/team.mjs";
 import tgedits from "./ru/refusals/tgedits.mjs";
 import tgpoll from "./ru/refusals/tgpoll.mjs";
 import tgposts from "./ru/refusals/tgposts.mjs";
+import tgreact from "./ru/refusals/tgreact.mjs";
 import tgtext from "./ru/refusals/tgtext.mjs";
 import threads from "./ru/refusals/threads.mjs";
 import tokens from "./ru/refusals/tokens.mjs";
@@ -52,6 +60,7 @@ export const REFUSALS = {
     brief,
     catchup,
     competitors,
+    connections,
     event_rules,
     events,
     gateway,
@@ -63,6 +72,9 @@ export const REFUSALS = {
     mcpcalls,
     oauth,
     org,
+    plan,
+    postlinks,
+    posts,
     postreview,
     publish,
     slots,
@@ -74,6 +86,7 @@ export const REFUSALS = {
     tgedits,
     tgpoll,
     tgposts,
+    tgreact,
     tgtext,
     threads,
     tokens,
@@ -98,7 +111,9 @@ export function refusalPhrase(code, params = {}, locale = DEFAULT_LOCALE) {
   if (phrase === undefined) return null;
   const values = /** @type {Record<string, string | number>} */ (params && typeof params === "object" ? params : {});
   try {
-    return fill(typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, locale), values);
+    const form = typeof phrase === "string" ? phrase : pluralForm(values.n, phrase, locale);
+    // the pseudo-locale of the admin (shared/pseudo.mjs) changes the phrase, not what fills it
+    return fill(locale === PSEUDO ? pseudo(form) : form, values);
   } catch {
     return null; // a parameter the phrase needs did not come: the site and the worker are a deploy apart
   }
@@ -118,6 +133,16 @@ export function phraseOf(refusal, locale = DEFAULT_LOCALE) {
 }
 
 /**
+ * The phrase of a code, for a worker that writes for a person itself (WORKER_EDGES in tests/refusals.test.mjs): a note it
+ * posts on the board, a page it renders, a line of a journal it puts together from several reasons. The code itself when
+ * the catalog has no phrase for it — tests/refusals.test.mjs keeps that from happening.
+ * @param {string} code
+ * @param {Record<string, unknown>} [params]
+ * @param {unknown} [locale]
+ */
+export const say = (code, params = {}, locale = DEFAULT_LOCALE) => refusalPhrase(code, params, locale) ?? code;
+
+/**
  * The parameters of a refusal that lists several problems, each a refusal of its own ({ error, params, problems: [...] },
  * the rules of the text of a post or of a poll): the parameter `problems` becomes their phrases joined by "; " — the
  * worker put their codes there, the person reads the words. Any other refusal keeps its parameters.
@@ -134,9 +159,23 @@ function paramsOf(refusal) {
 }
 
 /**
+ * Coded words and nothing else: { error: code } or { error: code, params } — not a status or a record that carries a code
+ * among its own fields.
+ * @param {unknown} value
+ */
+const isWords = (value) =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  isRefusalCode(/** @type {{ error?: unknown }} */ (value).error) &&
+  Object.keys(value).every((k) => k === "error" || k === "params");
+
+/**
  * A worker's answer as the edge shows it: every refusal in it — an object whose `error` is a code of the catalog — gets its
- * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Anything
- * else stays as it came; an answer that already went through here is left alone.
+ * phrase in `error` and keeps the code in `code`; a refusal listing problems reads them in its phrase (paramsOf). Coded words
+ * under a field of their own (`warning: { error, params }`) become the line they were before the codes, with the code in
+ * `<field>_code`; in a list they stay objects. Anything else stays as it came; an answer that already went through here is
+ * left alone.
  * @template T
  * @param {T} data
  * @param {unknown} [locale]
@@ -158,7 +197,14 @@ export function spoken(data, locale = DEFAULT_LOCALE) {
   let out = null;
   for (const [key, value] of Object.entries(source)) {
     const next = spoken(value, locale);
-    if (next !== value) (out ??= { ...source })[key] = next;
+    if (next === value) continue;
+    out ??= { ...source };
+    if (isWords(value) && !(`${key}_code` in source)) {
+      // words under a field of their own (a warning, the reason in a journal, a hold) stay words: a line, as before the
+      // codes, with the code alongside
+      out[key] = /** @type {{ error: string }} */ (next).error;
+      out[`${key}_code`] = /** @type {{ error: string }} */ (value).error;
+    } else out[key] = next;
   }
   if (source.code === undefined) {
     const phrase = refusalPhrase(source.error, paramsOf(out ?? source), locale);

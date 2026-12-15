@@ -23,7 +23,9 @@ import {
   listTable,
 } from "./ui.mjs";
 import { pageHead } from "./components.mjs";
-import { href } from "./nav.mjs";
+import { href, navName } from "./nav.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
+// The words are phrases of shared/phrases/<language>/admin/site.mjs; the page's title is its name in the menu (nav).
 
 const BASE = "/admin/analytics/site";
 const who = (p) =>
@@ -32,12 +34,12 @@ const who = (p) =>
     p.city,
     DEVICE_NAMES[p.device] || p.device,
     p.browser,
-    p.app && p.app !== "direct" && p.app !== "web" ? `из ${APP_NAMES[p.app] || p.app}` : null,
+    p.app && p.app !== "direct" && p.app !== "web" ? t("site.fromApp", { app: APP_NAMES[p.app] || p.app }) : null,
   ]
     .filter(Boolean)
     .join(" · ");
 const code = (v) =>
-  `<a class="short" href="${BASE}/people/${esc(v)}" title="все события этого человека">${esc(String(v).slice(0, 6))}</a>`;
+  `<a class="short" href="${BASE}/people/${esc(v)}" title="${t("site.allEvents")}">${esc(String(v).slice(0, 6))}</a>`;
 const shortUrl = (u) =>
   esc(
     String(u || "")
@@ -46,44 +48,33 @@ const shortUrl = (u) =>
   );
 const appRow = (b, key) => (b.by_app || []).find((x) => x.key === key) || { n: 0, u: 0 };
 
-const HOW = `<div class="card"><h2 class="first">Как это считается</h2>
-<p class="muted">На страницах сайта стоит свой маячок (t.js). Он без куки, без localStorage и без отпечатка устройства, уважает
-«Не отслеживать» в браузере. <b>Человек</b> — тот же код на сутки, что и у переходов по коротким ссылкам: назавтра тот же человек
-получает другой код, поэтому «людей» за период — сумма по дням. <b>Визит</b> — просмотры одного человека подряд с паузой не больше
-получаса; <b>отказ</b> — визит из одной страницы. <b>Время на странице</b> — только пока вкладка была видна; если человек закрыл
-вкладку мгновенно, уход мог не записаться — поэтому рядом стоит число загрузок, по которым время известно. <b>Долистали до
-половины</b> — доля загрузок, где прокрутили хотя бы 50 % страницы. <b>Нажатия</b> — любая ссылка, кнопка или раскрывашка;
-<b>цели</b> — нажатия, ради которых сайт существует: написать, подписаться, перейти к роликам. <b>Метка</b> — хвост адреса, с которым
-пришли (?s=…, utm_…), <b>приложение</b> — откуда открыли (встроенные браузеры TikTok и Instagram видны по браузеру). <b>Ролики на
-сайте</b> — плееры TikTok и YouTube сообщают, докуда досмотрели; плеер Instagram этого не умеет. Переходы по коротким ссылкам — в
-разделе «Ссылки», это другой счётчик; «по короткой ссылке на сайт» — люди, у которых в тот же день был переход по короткой ссылке,
-ведущей на сайт. <b>Сеть (Cloudflare)</b> внизу — независимая вторая точка зрения: все запросы к сайту (100 %, с роботами) и
-Web Analytics Cloudflare (его маячок режут блокировщики), архив по дням навсегда.</p></div>`;
+const how = () => `<div class="card"><h2 class="first">${t("site.howTitle")}</h2>
+<p class="muted">${t("site.howHtml")}</p></div>`;
 
-const SETUP = `<p>Архив Cloudflare не настроен. Воркеру коротких ссылок нужны (Workers &amp; Pages → daetotyoma-go → Settings → Variables and Secrets):</p>
-<ol class="top"><li>Секрет <code>CF_API_TOKEN</code> — API-токен (My Profile → API Tokens → Create Token → Custom) с правами <b>Account · Account Analytics · Read</b> и <b>Zone · Analytics · Read</b> для зоны daetotyoma.com.</li>
-<li>Переменные <code>CF_ACCOUNT_ID</code> и <code>CF_ZONE_ID</code> — оба на странице домена daetotyoma.com (Overview, колонка справа, раздел API).</li>
-<li><code>CF_SITE_TAG</code> — Site tag из Web Analytics (Analytics &amp; Logs → Web Analytics → сайт → Manage site); уже прописан в wrangler.toml.</li></ol>
-<p>После этого «Deploy» воркера и кнопка «Собрать сейчас»: при первом сборе забираются все доступные дни назад (сеть — до года, Web Analytics — до 30 дней), дальше каждую ночь в 02:30 добавляются свежие. Удаления в архиве нет.</p>`;
+const setup = () => `<p>${t("site.setupIntroHtml")}</p>
+<ol class="top"><li>${t("site.setupTokenHtml")}</li>
+<li>${t("site.setupIdsHtml")}</li>
+<li>${t("site.setupTagHtml")}</li></ol>
+<p>${t("site.setupAfter")}</p>`;
 
-/** Группа «Сеть (Cloudflare)»: t — ответ traffic (или null). Свёрнута по умолчанию, раскрыта только пока архив не настроен. */
-function cloudflareGroup(t, error) {
-  if (!t)
-    return `<div class="card"><details><summary>Сеть (Cloudflare): архив не ответил</summary><p class="msg">${esc(error || "Сокращатель не ответил.")}</p><p class="muted">Архив трафика живёт в базе сокращателя.</p></details></div>`;
-  const st = t.status;
+/** Группа «Сеть (Cloudflare)»: tr — ответ traffic (или null). Свёрнута по умолчанию, раскрыта только пока архив не настроен. */
+function cloudflareGroup(tr, error) {
+  if (!tr)
+    return `<div class="card"><details><summary>${t("site.archiveNoAnswer")}</summary><p class="msg">${esc(error || t("site.noShortener"))}</p><p class="muted">${t("site.archiveLives")}</p></details></div>`;
+  const st = tr.status;
   const status = st
-    ? `${st.ok ? "Последний сбор" : '<span class="down">Последний сбор с ошибкой</span>'}: ${when(st.at)} (Вена)${st.ok ? `, дней обновлено: ${fmtN(st.days)}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning?.error ?? st.warning)}</span>` : ""}.`
-    : "Сбор ещё не запускался.";
-  const archive = t.archive?.days
-    ? ` В архиве ${fmtN(t.archive.days)} дней, с ${esc(dm(t.archive.first))}.${esc(String(t.archive.first).slice(0, 4))}.`
-    : " Архив пуст.";
+    ? `${st.ok ? t("site.lastRun", { at: when(st.at) }) : t("site.lastRunFailedHtml", { at: when(st.at) })}${st.ok ? `, ${t("site.daysUpdated", { days: fmtN(st.days) })}` : ""}${st.error ? ` — <span class="down">${esc(st.error)}</span>` : ""}${st.warning ? ` — <span class="down">${esc(st.warning?.error ?? st.warning)}</span>` : ""}.`
+    : t("site.neverRun");
+  const archive = tr.archive?.days
+    ? ` ${t("site.archiveDays", { days: fmtN(tr.archive.days), since: `${esc(dm(tr.archive.first))}.${esc(String(tr.archive.first).slice(0, 4))}` })}`
+    : ` ${t("site.archiveEmpty")}`;
   // Одна кнопка на одно действие (этап 4 плана, 08.12.2026): «Собрать архив» и «Перечитать 30 дней» живут в «Источниках данных», здесь — статус и ссылка
-  const control = `<p class="act"><a class="btn ghost" href="${href("settings.connections.sources")}#traffic">Собрать архив в «Источниках данных»</a><span class="muted">${status}${archive} Автоматически — каждую ночь в 02:30 (Вена), последние три дня перечитываются: Cloudflare дописывает статистику с задержкой. «Перечитать 30 дней» — всё окно, которое хранит Cloudflare (Web Analytics до 30 дней, сеть до года); непустые дни архива не затираются. Выгрузка всего архива — <a href="${BASE}.csv">CSV</a>.</span></p>`;
-  if (!t.configured)
-    return `<div class="card"><details open><summary>Сеть (Cloudflare): архив не настроен</summary>${SETUP}${control}</details></div>`;
-  const T = t.totals || {},
-    list = t.days || [],
-    top = t.top || {};
+  const control = `<p class="act"><a class="btn ghost" href="${href("settings.connections.sources")}#traffic">${t("site.collectArchive")}</a><span class="muted">${status}${archive} ${t("site.autoHtml", { csv: `${BASE}.csv` })}</span></p>`;
+  if (!tr.configured)
+    return `<div class="card"><details open><summary>${t("site.archiveNotSet")}</summary>${setup()}${control}</details></div>`;
+  const T = tr.totals || {},
+    list = tr.days || [],
+    top = tr.top || {};
   const rumShare = T.pageViews ? Math.round((100 * T.pageviews) / T.pageViews) : null;
   const dayRows = [...list]
     .reverse()
@@ -92,30 +83,30 @@ function cloudflareGroup(t, error) {
         `<tr><td>${esc(whenDay(d.date))}</td><td class="num">${d.rum ? fmtN(d.rum.visits) : '<span class="muted">—</span>'}</td><td class="num">${d.rum ? fmtN(d.rum.pageviews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.pageViews) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.uniques) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.requests) : '<span class="muted">—</span>'}</td><td class="num">${d.zone ? fmtN(d.zone.threats) : '<span class="muted">—</span>'}</td><td class="num muted">${d.zone ? fmtBytes(d.zone.bytes) : "—"}</td></tr>`,
     )
     .join("");
-  return `<div class="card"><details><summary>Сеть (Cloudflare): запросов ${fmtN(T.requests)}, просмотров страниц ${fmtN(T.pageViews)} по сети · визитов ${fmtN(T.visits)} по Web Analytics</summary>
-<p class="muted">Две независимые цифры про тот же сайт. <b>Сеть</b> — всё, что пришло на daetotyoma.com через Cloudflare: 100 % запросов без сэмплирования, блокировщики не влияют, но внутри и роботы (поисковики, превью ссылок в мессенджерах). <b>Web Analytics</b> — маячок Cloudflare: живые люди, но его режут блокировщики, поэтому это оценка снизу. Правда про людей — между этой группой и маячком сайта выше.</p>
+  return `<div class="card"><details><summary>${t("site.netSummary", { requests: fmtN(T.requests), pageViews: fmtN(T.pageViews), visits: fmtN(T.visits) })}</summary>
+<p class="muted">${t("site.netAboutHtml")}</p>
 ${control}
 <div class="grid">
-${kpi(fmtN(T.visits), "визитов · Web Analytics", `за ${fmtN(T.rumDays)} дн.${T.rumMissing ? `, нет данных за ${fmtN(T.rumMissing)} дн.` : ""}`)}
-${kpi(fmtN(T.pageviews), "просмотров · Web Analytics", rumShare != null ? `${rumShare}% от просмотров по сети` : "")}
-${kpi(fmtN(T.pageViews), "просмотров страниц · сеть", `HTML-ответы за ${fmtN(T.zoneDays)} дн., с роботами`)}
-${kpi(fmtN(T.uniques), "уникальных адресов · сеть", "сумма по дням")}
-${kpi(fmtN(T.requests), "запросов · сеть", `${fmtBytes(T.bytes)} трафика`)}
-${kpi(fmtN(T.threats), "угроз отбито", "заблокировано Cloudflare")}
+${kpi(fmtN(T.visits), t("site.rumVisits"), `${t("site.overDays", { days: fmtN(T.rumDays) })}${T.rumMissing ? `, ${t("site.missingDays", { days: fmtN(T.rumMissing) })}` : ""}`)}
+${kpi(fmtN(T.pageviews), t("site.rumViews"), rumShare != null ? t("site.rumShare", { share: rumShare }) : "")}
+${kpi(fmtN(T.pageViews), t("site.zoneViews"), t("site.zoneViewsNote", { days: fmtN(T.zoneDays) }))}
+${kpi(fmtN(T.uniques), t("site.zoneUniques"), t("site.sumByDay"))}
+${kpi(fmtN(T.requests), t("site.zoneRequests"), t("site.zoneTraffic", { bytes: fmtBytes(T.bytes) }))}
+${kpi(fmtN(T.threats), t("site.threats"), t("site.threatsNote"))}
 </div>
-<h3>Web Analytics по дням · визиты</h3>${dayBars(list, (d) => d.rum?.visits, "визиты")}
-<h3>Сеть по дням · просмотры страниц</h3>${dayBars(list, (d) => d.zone?.pageViews, "просмотры страниц")}
+<h3>${t("site.rumByDay")}</h3>${dayBars(list, (d) => d.rum?.visits, t("site.rumByDayLabel"))}
+<h3>${t("site.zoneByDay")}</h3>${dayBars(list, (d) => d.zone?.pageViews, t("site.zoneByDayLabel"))}
 <div class="cols">
-<div class="card">${shareTable(top.paths, "Страница · Web Analytics", "Визитов")}</div>
-<div class="card">${shareTable(top.refs, "Откуда пришли · Web Analytics", "Визитов", (k) => (k === "—" || !k ? "напрямую или без referrer" : k))}</div>
-<div class="card">${shareTable(top.countries, "Страна · Web Analytics", "Визитов")}</div>
-<div class="card">${shareTable(top.devices, "Устройство · Web Analytics", "Визитов", (k) => DEVICE_NAMES[k] || k)}</div>
-<div class="card">${shareTable(top.zoneCountries, "Страна · сеть", "Запросов", (k) => (k === "XX" || k === "T1" ? "неизвестно" : k))}</div>
-<div class="card">${shareTable(top.statuses, "Код ответа · сеть", "Запросов", (k) => `${k} ${STATUS[k] || ""}`.trim())}</div>
-<div class="card">${shareTable(top.zoneBrowsers, "Браузер · сеть", "Просмотров")}</div>
-<div class="card">${shareTable(top.notFound, "Битые адреса · сеть (404, без статики)", "Запросов")}</div>
+<div class="card">${shareTable(top.paths, t("site.rumPage"), t("site.visitsUnit"))}</div>
+<div class="card">${shareTable(top.refs, t("site.rumRef"), t("site.visitsUnit"), (k) => (k === "—" || !k ? t("site.direct") : k))}</div>
+<div class="card">${shareTable(top.countries, t("site.rumCountry"), t("site.visitsUnit"))}</div>
+<div class="card">${shareTable(top.devices, t("site.rumDevice"), t("site.visitsUnit"), (k) => DEVICE_NAMES[k] || k)}</div>
+<div class="card">${shareTable(top.zoneCountries, t("site.zoneCountry"), t("site.requestsUnit"), (k) => (k === "XX" || k === "T1" ? t("site.unknownCountry") : k))}</div>
+<div class="card">${shareTable(top.statuses, t("site.zoneStatus"), t("site.requestsUnit"), (k) => `${k} ${STATUS[k] || ""}`.trim())}</div>
+<div class="card">${shareTable(top.zoneBrowsers, t("site.zoneBrowser"), t("site.viewsUnit"))}</div>
+<div class="card">${shareTable(top.notFound, t("site.zoneNotFound"), t("site.requestsUnit"))}</div>
 </div>
-<details${list.length <= 31 ? " open" : ""}><summary>Таблица по дням (${fmtN(list.length)} дн.)</summary><div class="scroll wide" tabindex="0"><table><tr><th>Дата</th><th class="num">Визиты · WA</th><th class="num">Просмотры · WA</th><th class="num">Просмотры · сеть</th><th class="num">Уник. адреса</th><th class="num">Запросы</th><th class="num">Угрозы</th><th class="num">Трафик</th></tr>${dayRows}</table></div></details>
+<details${list.length <= 31 ? " open" : ""}><summary>${t("site.dayTable", { days: fmtN(list.length) })}</summary><div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colDate")}</th><th class="num">${t("site.colRumVisits")}</th><th class="num">${t("site.colRumViews")}</th><th class="num">${t("site.colZoneViews")}</th><th class="num">${t("site.colZoneUniques")}</th><th class="num">${t("site.colRequests")}</th><th class="num">${t("site.colThreats")}</th><th class="num">${t("site.colTraffic")}</th></tr>${dayRows}</table></div></details>
 </details></div>`;
 }
 
@@ -124,93 +115,93 @@ export function sitePage({ s, days, msg, error = "", names = new Map() }) {
   const current = `${BASE}/`;
   const pick = periods(current, days);
   const intro = pageHead({
-    title: "Сайт",
-    lead: `Что люди делают на daetotyoma.com: откуда приходят, сколько смотрят и остаются, докуда долистывают, на что нажимают, доходят ли до цели — и каждый человек по отдельности. Период: ${periodLabel(days)}.`,
+    title: navName("analytics.site"),
+    lead: t("site.lead", { period: periodLabel(days) }),
     dev: `JSON — <a href="/admin/api/site?days=${days}">/admin/api/site?days=${days}</a>.`,
   });
   const b = s?.behavior || null,
-    t = s?.traffic || null;
+    traffic = s?.traffic || null;
   if (!b)
     return page(
-      "Сайт",
-      `${intro}${pick}<p class="msg">${esc(s?.behavior_error || error || "Сокращатель не ответил.")}</p><p class="muted">События маячка хранятся в базе сокращателя, поэтому без него страница пуста.</p>${cloudflareGroup(t, s?.traffic_error)}${HOW}`,
+      navName("analytics.site"),
+      `${intro}${pick}<p class="msg">${esc(s?.behavior_error || error || t("site.noShortener"))}</p><p class="muted">${t("site.beaconInShortener")}</p>${cloudflareGroup(traffic, s?.traffic_error)}${how()}`,
       { current, msg },
     );
   const T = b.totals || {},
     V = b.visits || {};
   const kpis = `<div class="grid">
-${kpi(fmtN(V.count), "визитов", `${fmtN(T.views)} просмотров, ${fmtN(T.loads)} загрузок`)}
-${kpi(fmtN(T.visitors), "людей", "код на сутки, сумма по дням")}
-${kpi(pct(V.bounce), "отказов", "визит из одной страницы")}
-${kpi(per(V.pages_avg), "страниц за визит", V.time_avg_ms != null ? `визит в среднем ${sec(V.time_avg_ms)}, медиана ${sec(V.time_median_ms)}` : "")}
-${kpi(sec(T.avg_ms), "среднее время на странице", `медиана ${sec(T.median_ms)} · по ${fmtN(T.measured)} уходам`)}
-${kpi(pct(T.scroll50), "долистали до половины", "доля загрузок")}
-${kpi(fmtN(T.clicks), "нажатий", T.views ? `${per(T.clicks / T.views)} на просмотр` : "")}
+${kpi(fmtN(V.count), t("site.visits"), t("site.visitsNote", { views: fmtN(T.views), loads: fmtN(T.loads) }))}
+${kpi(fmtN(T.visitors), t("site.people"), t("site.peopleNote"))}
+${kpi(pct(V.bounce), t("site.bounces"), t("site.bounceNote"))}
+${kpi(per(V.pages_avg), t("site.pagesPerVisit"), V.time_avg_ms != null ? t("site.visitTime", { avg: sec(V.time_avg_ms), median: sec(V.time_median_ms) }) : "")}
+${kpi(sec(T.avg_ms), t("site.avgTime"), t("site.avgTimeNote", { median: sec(T.median_ms), measured: fmtN(T.measured) }))}
+${kpi(pct(T.scroll50), t("site.scrolledHalf"), t("site.shareOfLoads"))}
+${kpi(fmtN(T.clicks), t("site.clicks"), T.views ? t("site.clicksPerView", { per: per(T.clicks / T.views) }) : "")}
 </div>`;
-  const chart = `<h2>Просмотры по дням (Вена)</h2><div class="card">${bars(
+  const chart = `<h2>${t("site.viewsByDayVienna")}</h2><div class="card">${bars(
     b.by_day || [],
     (x) => dm(x.d),
     1100,
     365,
-    (x) => `${x.d}: ${fmtN(x.n)} просмотров, ${fmtN(x.u)} людей`,
-    "просмотры по дням",
+    (x) => t("site.dayTitle", { day: x.d, views: fmtN(x.n), people: fmtN(x.u) }),
+    t("site.viewsByDay"),
   )}</div>`;
-  const visits = `<h2>Визиты и пути</h2><div class="cols">
-<div class="card"><h2 class="first">Входные страницы</h2>${listTable(V.entry, "С чего начали")}</div>
-<div class="card"><h2 class="first">Выходные страницы</h2>${listTable(V.exit, "На чём закончили")}</div>
-<div class="card"><h2 class="first">Пути</h2>${V.paths?.length ? listTable(V.paths, "Цепочка страниц (визиты из двух и больше)") : '<p class="muted">визитов из нескольких страниц пока нет</p>'}</div>
+  const visits = `<h2>${t("site.visitsAndPaths")}</h2><div class="cols">
+<div class="card"><h2 class="first">${t("site.entryPages")}</h2>${listTable(V.entry, t("site.startedOn"))}</div>
+<div class="card"><h2 class="first">${t("site.exitPages")}</h2>${listTable(V.exit, t("site.endedOn"))}</div>
+<div class="card"><h2 class="first">${t("site.paths")}</h2>${V.paths?.length ? listTable(V.paths, t("site.pathChain")) : `<p class="muted">${t("site.noPaths")}</p>`}</div>
 </div>`;
   const goals = b.goals?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Цель</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">Конверсия</th><th class="m-hide">Где нажимают</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(g.title)}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">нажатий по целям за период пока нет</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colGoal")}</th><th class="num">${t("site.colClicks")}</th><th class="num">${t("site.colPeople")}</th><th class="num">${t("site.colConversion")}</th><th class="m-hide">${t("site.colWhereClicked")}</th></tr>${b.goals.map((g) => `<tr><td><b>${esc(g.title ?? g.key)}</b></td><td class="num">${fmtN(g.clicks)}</td><td class="num">${fmtN(g.visitors)}</td><td class="num"><b>${pct(g.conversion)}</b></td><td class="muted m-hide">${g.by_page.map((p) => `${esc(p.key)} (${fmtN(p.n)})`).join(", ")}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noGoals")}</p>`;
   const ig = s?.instagram;
   const igApp = appRow(b, "instagram"),
     ttApp = appRow(b, "tiktok");
-  const funnel = `${ig ? `<p>Instagram за ${esc(whenDay(ig.since))} — ${esc(whenDay(ig.until))} (по данным Instagram): просмотров профиля ${fmtN(ig.profile_views)}, <b>кликов по ссылке в био ${fmtN(ig.website_clicks)}</b> → на сайте за период просмотров из приложения Instagram ${fmtN(igApp.n)} (людей ${fmtN(igApp.u)}).</p>` : '<p class="muted">Клики по ссылке в био Instagram появятся, когда воркер фидов синхронизирует инсайты аккаунта.</p>'}
-<p class="muted">TikTok: клики по ссылке в био TikTok не отдаёт по API — сравнивайте с TikTok Studio руками; на сайте просмотров из приложения TikTok за период ${fmtN(ttApp.n)} (людей ${fmtN(ttApp.u)}).</p>`;
+  const funnel = `${ig ? `<p>${t("site.igFunnelHtml", { since: esc(whenDay(ig.since)), until: esc(whenDay(ig.until)), profile: fmtN(ig.profile_views), clicks: fmtN(ig.website_clicks), views: fmtN(igApp.n), people: fmtN(igApp.u) })}</p>` : `<p class="muted">${t("site.igLater")}</p>`}
+<p class="muted">${t("site.tiktokFunnel", { views: fmtN(ttApp.n), people: fmtN(ttApp.u) })}</p>`;
   const via = b.via_links?.top?.length
-    ? `<p class="muted">Людей, пришедших на сайт по короткой ссылке: ${fmtN(b.via_links.visitors)}.</p><div class="scroll wide" tabindex="0"><table><tr><th>Ссылка</th><th class="num">Людей на сайте</th><th class="num">Страниц за визит</th><th class="num">Дошли до цели</th><th class="m-hide">Откуда</th></tr>${b.via_links.top.map((l) => `<tr><td><a class="short" href="/admin/analytics/links/${esc(l.slug)}">${esc(l.slug)}</a></td><td class="num">${fmtN(l.visitors)}</td><td class="num">${per(l.pages_avg)}</td><td class="num">${fmtN(l.goal_visitors)} <span class="muted">${pct(l.visitors ? l.goal_visitors / l.visitors : null)}</span></td><td class="muted m-hide">${l.apps.map((a) => `${esc(APP_NAMES[a.key] || a.key)} ${fmtN(a.n)}`).join(", ")}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">за период никто не пришёл на сайт по короткой ссылке (или такие ссылки ещё не заведены: например go.daetotyoma.com/tg для описания канала)</p>';
+    ? `<p class="muted">${t("site.viaLinks", { people: fmtN(b.via_links.visitors) })}</p><div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colLink")}</th><th class="num">${t("site.colOnSite")}</th><th class="num">${t("site.colPagesPerVisit")}</th><th class="num">${t("site.colReachedGoal")}</th><th class="m-hide">${t("site.colFrom")}</th></tr>${b.via_links.top.map((l) => `<tr><td><a class="short" href="/admin/analytics/links/${esc(l.slug)}">${esc(l.slug)}</a></td><td class="num">${fmtN(l.visitors)}</td><td class="num">${per(l.pages_avg)}</td><td class="num">${fmtN(l.goal_visitors)} <span class="muted">${pct(l.visitors ? l.goal_visitors / l.visitors : null)}</span></td><td class="muted m-hide">${l.apps.map((a) => `${esc(APP_NAMES[a.key] || a.key)} ${fmtN(a.n)}`).join(", ")}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noVia")}</p>`;
   const pages = b.pages?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Страница</th><th class="num">Просмотры</th><th class="num">Людей</th><th class="num">Среднее время</th><th class="num m-hide">Медиана</th><th class="num m-hide">Знаем время</th><th class="num">До половины</th><th class="num">Нажатий</th></tr>${b.pages.map((p) => `<tr><td class="wrap"><b>${esc(p.page)}</b></td><td class="num">${fmtN(p.views)}</td><td class="num muted">${fmtN(p.visitors)}</td><td class="num">${sec(p.avg_ms)}</td><td class="num muted m-hide">${sec(p.median_ms)}</td><td class="num muted m-hide">${fmtN(p.measured)}</td><td class="num">${pct(p.scroll50)}</td><td class="num">${fmtN(p.clicks)}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">просмотров за период пока нет</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colPage")}</th><th class="num">${t("site.colViews")}</th><th class="num">${t("site.colPeople")}</th><th class="num">${t("site.colAvgTime")}</th><th class="num m-hide">${t("site.colMedian")}</th><th class="num m-hide">${t("site.colMeasured")}</th><th class="num">${t("site.colHalf")}</th><th class="num">${t("site.colClicks")}</th></tr>${b.pages.map((p) => `<tr><td class="wrap"><b>${esc(p.page)}</b></td><td class="num">${fmtN(p.views)}</td><td class="num muted">${fmtN(p.visitors)}</td><td class="num">${sec(p.avg_ms)}</td><td class="num muted m-hide">${sec(p.median_ms)}</td><td class="num muted m-hide">${fmtN(p.measured)}</td><td class="num">${pct(p.scroll50)}</td><td class="num">${fmtN(p.clicks)}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noViews")}</p>`;
   const buttons = b.buttons?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Страница</th><th>Кнопка или ссылка</th><th class="num">Нажатий</th><th class="num">Людей</th><th class="num">На человека</th><th class="num m-hide">Доля зрителей страницы</th></tr>${b.buttons.map((x) => `<tr><td class="wrap muted">${esc(x.page)}</td><td class="wrap">${esc(x.target || "(без подписи)")}${x.url ? `<br><span class="muted">${shortUrl(x.url)}</span>` : ""}</td><td class="num"><b>${fmtN(x.clicks)}</b></td><td class="num muted">${fmtN(x.visitors)}</td><td class="num">${per(x.per_visitor)}</td><td class="num muted m-hide">${pct(x.share)}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">нажатий за период пока нет</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colPage")}</th><th>${t("site.colButton")}</th><th class="num">${t("site.colClicks")}</th><th class="num">${t("site.colPeople")}</th><th class="num">${t("site.colPerVisitor")}</th><th class="num m-hide">${t("site.colPageShare")}</th></tr>${b.buttons.map((x) => `<tr><td class="wrap muted">${esc(x.page)}</td><td class="wrap">${esc(x.target || t("site.noLabel"))}${x.url ? `<br><span class="muted">${shortUrl(x.url)}</span>` : ""}</td><td class="num"><b>${fmtN(x.clicks)}</b></td><td class="num muted">${fmtN(x.visitors)}</td><td class="num">${per(x.per_visitor)}</td><td class="num muted m-hide">${pct(x.share)}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noClicks")}</p>`;
   const videos = b.videos?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Ролик</th><th class="num">Запусков</th><th class="num">Людей</th><th class="num">25 %</th><th class="num">50 %</th><th class="num">75 %</th><th class="num">До конца</th><th class="m-hide">Где</th></tr>${b.videos.map((v) => `<tr><td class="wrap"><b>${esc(names.get(v.video) || v.video)}</b>${names.get(v.video) ? `<br><span class="muted">${esc(v.video)}</span>` : ""}</td><td class="num">${fmtN(v.starts)}</td><td class="num muted">${fmtN(v.visitors)}</td><td class="num">${pct(v.q25)}</td><td class="num">${pct(v.q50)}</td><td class="num">${pct(v.q75)}</td><td class="num"><b>${pct(v.done)}</b></td><td class="muted m-hide">${v.pages.map((p) => esc(p.key)).join(", ")}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">запусков роликов за период пока нет (считаются плееры TikTok и YouTube на страницах сайта)</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colVideo")}</th><th class="num">${t("site.colStarts")}</th><th class="num">${t("site.colPeople")}</th><th class="num">${t("site.colQ25")}</th><th class="num">${t("site.colQ50")}</th><th class="num">${t("site.colQ75")}</th><th class="num">${t("site.colDone")}</th><th class="m-hide">${t("site.colWhere")}</th></tr>${b.videos.map((v) => `<tr><td class="wrap"><b>${esc(names.get(v.video) || v.video)}</b>${names.get(v.video) ? `<br><span class="muted">${esc(v.video)}</span>` : ""}</td><td class="num">${fmtN(v.starts)}</td><td class="num muted">${fmtN(v.visitors)}</td><td class="num">${pct(v.q25)}</td><td class="num">${pct(v.q50)}</td><td class="num">${pct(v.q75)}</td><td class="num"><b>${pct(v.done)}</b></td><td class="muted m-hide">${v.pages.map((p) => esc(p.key)).join(", ")}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noVideos")}</p>`;
   const slices = `<div class="cols">
-<div class="card">${topTable(b.by_app, (k) => APP_NAMES[k] || k, T.views, "Приложение-источник", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_ref, (k) => k, T.views, "Сайт-источник", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_campaign, (k) => k, T.views, "Метка (?s=…, utm)", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_country, countryName, T.views, "Страна", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_city, (k) => k, T.views, "Город", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_device, (k) => DEVICE_NAMES[k] || k, T.views, "Устройство", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_browser, (k) => k, T.views, "Браузер", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_lang, (k) => k, T.views, "Язык браузера", 12, "Просмотров")}</div>
-<div class="card">${topTable(b.by_screen, (k) => k, T.views, "Экран (ш × в @ плотность)", 12, "Просмотров")}</div>
+<div class="card">${topTable(b.by_app, (k) => APP_NAMES[k] || k, T.views, t("site.byApp"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_ref, (k) => k, T.views, t("site.byRef"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_campaign, (k) => k, T.views, t("site.byCampaign"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_country, countryName, T.views, t("site.byCountry"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_city, (k) => k, T.views, t("site.byCity"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_device, (k) => DEVICE_NAMES[k] || k, T.views, t("site.byDevice"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_browser, (k) => k, T.views, t("site.byBrowser"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_lang, (k) => k, T.views, t("site.byLang"), 12, t("site.viewsUnit"))}</div>
+<div class="card">${topTable(b.by_screen, (k) => k, T.views, t("site.byScreen"), 12, t("site.viewsUnit"))}</div>
 </div>`;
   const notFound = b.not_found?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Адрес</th><th class="num">Просмотров</th><th class="num">Людей</th><th class="m-hide">Откуда пришли</th></tr>${b.not_found.map((r) => `<tr><td class="wrap"><b>${esc(r.page)}</b></td><td class="num">${fmtN(r.n)}</td><td class="num muted">${fmtN(r.u)}</td><td class="muted m-hide">${esc(r.ref || "—")}</td></tr>`).join("")}</table></div><p class="muted">Такие адреса сайт показывает как 404. Если сюда ведёт старый пост или опечатка в описании — поправить ссылку или завести редирект. По сети (все запросы, с роботами) 404 смотрите в группе «Сеть (Cloudflare)» ниже.</p>`
-    : '<p class="muted">за период никто не приходил на несуществующие адреса (по маячку; по сети — в группе «Сеть (Cloudflare)» ниже)</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colAddress")}</th><th class="num">${t("site.viewsUnit")}</th><th class="num">${t("site.colPeople")}</th><th class="m-hide">${t("site.colCameFrom")}</th></tr>${b.not_found.map((r) => `<tr><td class="wrap"><b>${esc(r.page)}</b></td><td class="num">${fmtN(r.n)}</td><td class="num muted">${fmtN(r.u)}</td><td class="muted m-hide">${esc(r.ref || "—")}</td></tr>`).join("")}</table></div><p class="muted">${t("site.notFoundNote")}</p>`
+    : `<p class="muted">${t("site.noNotFound")}</p>`;
   const people = b.people?.length
-    ? `<div class="scroll wide" tabindex="0"><table><tr><th>Человек</th><th>Последний раз</th><th class="m-hide">Откуда</th><th class="num">Страниц</th><th class="num">Просмотров</th><th class="num">Нажатий</th><th class="num">Время</th><th class="num">Цель</th></tr>${b.people.map((p) => `<tr><td>${code(p.visitor)}</td><td class="muted">${when(p.last)}</td><td class="muted m-hide">${esc(who(p))}${p.ref ? ` · ${esc(p.ref)}` : ""}${p.campaign ? ` · ${esc(p.campaign)}` : ""}</td><td class="num">${fmtN(p.pages)}</td><td class="num">${fmtN(p.views)}</td><td class="num">${fmtN(p.clicks)}</td><td class="num">${sec(p.time_ms)}</td><td class="num">${p.goal ? "да" : '<span class="muted">—</span>'}</td></tr>`).join("")}</table></div>`
-    : '<p class="muted">людей за период пока нет</p>';
+    ? `<div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colPerson")}</th><th>${t("site.colLastTime")}</th><th class="m-hide">${t("site.colFrom")}</th><th class="num">${t("site.colPages")}</th><th class="num">${t("site.viewsUnit")}</th><th class="num">${t("site.colClicks")}</th><th class="num">${t("site.colTime")}</th><th class="num">${t("site.colGoal")}</th></tr>${b.people.map((p) => `<tr><td>${code(p.visitor)}</td><td class="muted">${when(p.last)}</td><td class="muted m-hide">${esc(who(p))}${p.ref ? ` · ${esc(p.ref)}` : ""}${p.campaign ? ` · ${esc(p.campaign)}` : ""}</td><td class="num">${fmtN(p.pages)}</td><td class="num">${fmtN(p.views)}</td><td class="num">${fmtN(p.clicks)}</td><td class="num">${sec(p.time_ms)}</td><td class="num">${p.goal ? t("site.yes") : '<span class="muted">—</span>'}</td></tr>`).join("")}</table></div>`
+    : `<p class="muted">${t("site.noPeople")}</p>`;
   return page(
-    "Сайт",
+    navName("analytics.site"),
     `${intro}${pick}${kpis}${chart}
 ${visits}
-<h2>Цели</h2><div class="card"><p class="muted">Конверсия — доля всех людей за период, которые нажали на цель хотя бы раз.</p>${goals}</div>
-<h2>Площадки → сайт</h2><div class="card">${funnel}<h3>По короткой ссылке на сайт</h3>${via}</div>
-<h2>Страницы</h2><div class="card">${pages}</div>
-<h2>Кнопки и ссылки</h2><div class="card"><p class="muted">«На человека» — сколько раз в среднем нажимал один и тот же человек; «доля зрителей страницы» — какая часть людей, открывших страницу, нажала.</p>${buttons}</div>
-<h2>Ролики на сайте</h2><div class="card"><p class="muted">Докуда досматривают ролики в плеерах на страницах сайта: доля запусков, дошедших до четверти, половины, трёх четвертей и конца. Только TikTok и YouTube: плеер Instagram событий не отдаёт.</p>${videos}</div>
-<h2>Откуда и на чём</h2>${slices}
-<h2>Битые адреса</h2><div class="card">${notFound}</div>
-<h2>Люди</h2><div class="card"><p class="muted">Последние ${fmtN(b.people?.length || 0)} человек за период, новые сверху. Код живёт сутки: по нему видно всё, что человек делал в этот день, но не кто он. Клик по коду — все его события.</p>${people}</div>
-<h2>Сеть (Cloudflare)</h2>${cloudflareGroup(t, s?.traffic_error)}
-${HOW}`,
+<h2>${t("site.goals")}</h2><div class="card"><p class="muted">${t("site.conversionNote")}</p>${goals}</div>
+<h2>${t("site.funnel")}</h2><div class="card">${funnel}<h3>${t("site.viaShortLink")}</h3>${via}</div>
+<h2>${t("site.pages")}</h2><div class="card">${pages}</div>
+<h2>${t("site.buttons")}</h2><div class="card"><p class="muted">${t("site.buttonsNote")}</p>${buttons}</div>
+<h2>${t("site.videosOnSite")}</h2><div class="card"><p class="muted">${t("site.videosNote")}</p>${videos}</div>
+<h2>${t("site.slices")}</h2>${slices}
+<h2>${t("site.notFound")}</h2><div class="card">${notFound}</div>
+<h2>${t("site.peopleTitle")}</h2><div class="card"><p class="muted">${t("site.peopleLead", { count: fmtN(b.people?.length || 0) })}</p>${people}</div>
+<h2>${t("site.network")}</h2>${cloudflareGroup(traffic, s?.traffic_error)}
+${how()}`,
     { current, msg },
   );
 }
@@ -221,34 +212,34 @@ export function visitorPage({ v }) {
   const rows = (v.sessions || [])
     .map(
       (s) =>
-        `<tr><td class="muted when">${when(s.started)}</td><td class="wrap"><b>${esc(s.page)}</b>${s.ref ? `<br><span class="muted">с ${esc(s.ref)}</span>` : ""}${s.campaign ? `<br><span class="muted">метка ${esc(s.campaign)}</span>` : ""}</td><td class="num">${sec(s.time_ms)}</td><td class="num">${s.scroll == null ? "—" : `${s.scroll}%`}</td><td class="wrap">${s.clicks.length || s.plays?.length ? `<ul class="top">${s.clicks.map((c) => `<li>${esc(c.target || "(без подписи)")}${c.url ? ` <span class="muted">→ ${shortUrl(c.url)}</span>` : ""}</li>`).join("")}${(s.plays || []).map((p) => `<li>▶ ${esc(p.video)} <span class="muted">досмотрел до ${p.reached}%</span></li>`).join("")}</ul>` : '<span class="muted">—</span>'}</td></tr>`,
+        `<tr><td class="muted when">${when(s.started)}</td><td class="wrap"><b>${esc(s.page)}</b>${s.ref ? `<br><span class="muted">${t("site.fromRef", { ref: esc(s.ref) })}</span>` : ""}${s.campaign ? `<br><span class="muted">${t("site.campaign", { campaign: esc(s.campaign) })}</span>` : ""}</td><td class="num">${sec(s.time_ms)}</td><td class="num">${s.scroll == null ? "—" : `${s.scroll}%`}</td><td class="wrap">${s.clicks.length || s.plays?.length ? `<ul class="top">${s.clicks.map((c) => `<li>${esc(c.target || t("site.noLabel"))}${c.url ? ` <span class="muted">→ ${shortUrl(c.url)}</span>` : ""}</li>`).join("")}${(s.plays || []).map((p) => `<li>▶ ${esc(p.video)} <span class="muted">${t("site.watchedTo", { reached: p.reached })}</span></li>`).join("")}</ul>` : '<span class="muted">—</span>'}</td></tr>`,
     )
     .join("");
-  const about = [who(v), v.lang, v.screen ? `экран ${v.screen}` : null].filter(Boolean).join(" · ");
+  const about = [who(v), v.lang, v.screen ? t("site.screen", { screen: v.screen }) : null].filter(Boolean).join(" · ");
   return page(
-    `Человек ${String(v.visitor).slice(0, 6)}`,
-    `<h1>Человек ${esc(String(v.visitor).slice(0, 6))}</h1>
-<p class="muted">${esc(about)} · первый раз ${when(v.first)}, последний ${when(v.last)} · событий ${fmtN(v.events)} · <a href="${BASE}/">ко всем</a></p>
-<p class="muted">Код живёт сутки и не разворачивается в человека: это один и тот же посетитель в один день, а не аккаунт.</p>
-<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>Когда (Вена)</th><th>Страница</th><th class="num">Время</th><th class="num">Долистал</th><th>Нажатия и ролики</th></tr>${rows || '<tr><td colspan="5" class="muted">событий нет</td></tr>'}</table></div></div>`,
+    t("site.person", { code: String(v.visitor).slice(0, 6) }),
+    `<h1>${t("site.person", { code: esc(String(v.visitor).slice(0, 6)) })}</h1>
+<p class="muted">${esc(about)} · ${t("site.visitorTimes", { first: when(v.first), last: when(v.last) })} · ${t("site.events", { count: fmtN(v.events) })} · <a href="${BASE}/">${t("site.toAll")}</a></p>
+<p class="muted">${t("site.codeNote")}</p>
+<div class="card"><div class="scroll wide" tabindex="0"><table><tr><th>${t("site.colWhenVienna")}</th><th>${t("site.colPage")}</th><th class="num">${t("site.colTime")}</th><th class="num">${t("site.colScrolled")}</th><th>${t("site.colClicksAndVideos")}</th></tr>${rows || `<tr><td colspan="5" class="muted">${t("site.noEvents")}</td></tr>`}</table></div></div>`,
     { current },
   );
 }
 
 /** CSV всего архива Cloudflare (BOM и «;» для Excel на русском). */
-export function trafficCsv(t) {
+export function trafficCsv(tr) {
   const head = [
-    "Дата",
-    "Визиты (Web Analytics)",
-    "Просмотры (Web Analytics)",
-    "Просмотры страниц (сеть)",
-    "Уникальные адреса (сеть)",
-    "Запросы (сеть)",
-    "Из кэша (сеть)",
-    "Угрозы (сеть)",
-    "Байты (сеть)",
+    t("site.colDate"),
+    t("site.csvRumVisits"),
+    t("site.csvRumViews"),
+    t("site.csvZoneViews"),
+    t("site.csvZoneUniques"),
+    t("site.csvRequests"),
+    t("site.csvCached"),
+    t("site.csvThreats"),
+    t("site.csvBytes"),
   ];
-  const rows = (t?.days || []).map((d) => [
+  const rows = (tr?.days || []).map((d) => [
     d.date,
     d.rum?.visits ?? "",
     d.rum?.pageviews ?? "",

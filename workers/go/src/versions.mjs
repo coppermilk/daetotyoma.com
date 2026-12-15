@@ -143,12 +143,12 @@ export async function recordVersion(env, report, clientIp = null) {
 export async function latestVersions(env) {
   const last = (
     await env.DB.prepare(
-      "SELECT v.* FROM versions v JOIN (SELECT project, MAX(id) AS id FROM versions GROUP BY project) m ON m.id = v.id ORDER BY v.project",
+      "SELECT v.* FROM versions v JOIN (SELECT project, MAX(id) AS id FROM versions /* scan: at most HISTORY_PER_PROJECT rows a project (a report deletes the rest), a handful of projects */ GROUP BY project) m ON m.id = v.id ORDER BY v.project",
     ).all()
   ).results.map(row);
   const deploys = (
     await env.DB.prepare(
-      "SELECT v.* FROM versions v JOIN (SELECT project, MAX(id) AS id FROM versions WHERE event IN ('deploy','rollback') GROUP BY project) m ON m.id = v.id",
+      "SELECT v.* FROM versions v JOIN (SELECT project, MAX(id) AS id FROM versions /* scan: at most HISTORY_PER_PROJECT rows a project (a report deletes the rest), a handful of projects */ WHERE event IN ('deploy','rollback') GROUP BY project) m ON m.id = v.id",
     ).all()
   ).results.map(row);
   const byProject = Object.fromEntries(deploys.map((d) => [d.project, d]));

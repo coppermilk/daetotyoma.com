@@ -125,7 +125,7 @@ test("зеркала документов: /developers/, «Регламент» 
   );
   const one = read("src/pages/admin/team/docs/[doc].astro");
   assert.ok(
-    one.includes("getStaticPaths") && one.includes("mirrorAll(") && one.includes("<DocMirror docs={[doc]} />"),
+    one.includes("getStaticPaths") && one.includes("mirrorAll(") && one.includes("<DocMirror docs={[doc]}"),
     "у каждого документа своя страница из того же зеркала",
   );
   assert.ok(
@@ -183,7 +183,7 @@ test("«Все документы» — действительно все: ка�
     /^skills\/[^/]+\/SKILL\.md$/.test(f) ||
     f === "AGENTS.md" ||
     f === "README.md";
-  const skip = new Set(["node_modules", "dist", ".astro", ".git", ".wrangler"]);
+  const skip = new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".claude"]); // .claude: agent worktrees are whole copies of the repo
   const walk = (dir) =>
     fs
       .readdirSync(new URL(dir || "./", root), { withFileTypes: true })

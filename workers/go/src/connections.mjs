@@ -6,14 +6,15 @@ import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
 import { connectionsModel, alertTask } from "../../../shared/connections.mjs";
 import { insertSystemNote } from "./board.mjs";
 // The worker social refuses with codes (shared/refusal.mjs); the reason of a failed sync goes into the text of a task Тёма
-// reads, so here — an edge — its answers get the phrases, as at the site's call().
-import { spoken } from "../../../shared/phrases/refusals.mjs";
+// reads, so here — an edge — its answers get the phrases, as at the site's call(). The author and the estimate of the task
+// are words too (say): the author is the one of the notes of events.mjs.
+import { spoken, say } from "../../../shared/phrases/refusals.mjs";
 
 export const CONN_ALERT = {
   voter: "system:board",
-  author: "Доска",
+  author: say("board.author"),
   tags: "подключения",
-  estimate: "5 мин",
+  estimate: say("connections.task_estimate"),
   page: `${SITE_URL}/admin/feeds/connections/`,
 };
 

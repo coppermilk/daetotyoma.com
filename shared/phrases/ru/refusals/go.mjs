@@ -16,4 +16,10 @@ export default {
   // the `warning` of /api/behavior and /api/stats when the worker has no VISITOR_SALT
   salt_missing:
     "Секрет VISITOR_SALT не задан: коды людей не считаются (переходы и события пишутся без них, доска не принимает заметки). Задайте длинную случайную строку в настройках воркера.",
+  // what the worker says to a visitor itself: the plain text of a 503 outside /api, and the fallback 404 page of an unknown
+  // short link (when the site did not give its own page)
+  unavailable_text: "go: временный сбой, повторите запрос через несколько секунд",
+  page_404_title: "Ссылки нет",
+  page_404_text: "Такой короткой ссылки нет.",
+  page_404_home: "На сайт «Да это Тёма»",
 };

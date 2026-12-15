@@ -155,9 +155,10 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 Отказ команды — код и параметры: `{ ok: false, code, params, error, data }`. `code` говорит, что случилось (`no_role`,
 `review_only`, `worker_auth`, `worker_platform_limit`, `worker_refused`, …), `error` — та же причина русской фразой; фразы
 собирает словарь `commands/errors.mjs` (`ERRORS`, `problem(код, параметры)`), причины «воркер не ответил как надо» — один список
-`WORKER_PROBLEMS` в `functions/_lib/html.mjs` (код и фраза из одного условия). Отказ воркера его же словами — `worker_refused`
-(текст в `params.message`); отказ, у которого пока есть только фраза (`fail("…")`), получает код `message`. Новая ошибка —
-код в `ERRORS`, а не фраза в команде: `tests/errors.test.mjs` не даёт числу отказов без кода расти (сейчас их 119). В ответе
+`WORKER_PROBLEMS` в `functions/_lib/html.mjs` (код и фраза из одного условия). Отказ воркера приходит кодом каталога отказов
+(`board.task_not_found`, фраза — `shared/phrases/ru/refusals/<область>.mjs`); отказ прежнего вида, одним текстом, — `worker_refused`
+(текст в `params.message`). Отказов одной фразой в командах нет: новая ошибка — код в `ERRORS` и `problem(код, параметры)`, отказ
+воркера — `workerError`, правило из `shared/` — `ruleRefused`; `tests/errors.test.mjs` не даёт вернуться `fail("…")`. В ответе
 `/admin/api/<команда>` код и параметры лежат рядом с `error`, в ответе инструмента MCP — в `_meta["daetotyoma.com/error"]`.
 
 Три представления одной команды:
@@ -483,6 +484,14 @@ roles: { id роли: { команда: true|false } } }`, ключ `access:log`
 страницы берутся из `dist/` (сначала `npm run build`). **Приёмка вида:** `npm run admin:shots -- --axe` снимает все экраны на 1440 и
 390 px в `shots/admin/`, проверяет, что на телефоне нет горизонтальной прокрутки, и гоняет axe (WCAG 2.2 AA; нарушение — код выхода 1);
 `--only board,today` — часть экранов, `--list` — список ключей.
+
+**Язык и псевдоязык (шаг М5, `docs/ARCHITECTURE.md`).** Слова страниц — фразы каталогов `shared/phrases/<язык>/admin/<область>.mjs`,
+в коде — ключ: `t("shell.logout")`, `t("shell.sectionPages", { section })` (`shared/phrases/admin.mjs`). Язык запроса выбирает роутер
+(`?lang=`, cookie `admin_lang`, браузер, русский). `npm run admin:preview -- --pseudo` пускает псевдоязык: любая страница с `?lang=qps`
+пишет фразы каталога транслитерацией в скобках («[Dóská]»), числа и даты — по-английски; что осталось кириллицей вне заметок,
+названий и имён (содержимое показывается как есть) — зашито в код и ждёт переноса. Перенос фразы проверяется снимком:
+`node scripts/admin-snapshot.mjs --out /tmp/a` до правки и `--out /tmp/b` после — `diff -r /tmp/a /tmp/b` пустой; `--lang qps` снимает
+те же 42 страницы на псевдоязыке. Мерки переноса — `tests/admin-i18n.test.mjs` (`tests/fixtures/admin-*-left.json`, числа только вниз). Скрипты страниц (`public/admin/*.js`, скрипт оболочки) пишут слова через `phrase("clientОбласть.ключ")`: области `client…` приходят файлом `/admin/phrases.<язык>.js`, который `headAssets()` подключает раньше скрипта оболочки. Страницы сборки («Видео», «Документы») говорят на языке сборки (`src/lib/admin-build.ts`): псевдосборка — `node scripts/admin-pseudo-build.mjs` (папка `.astro/admin-qps/` и счёт слов по страницам), смотреть — `npm run admin:preview -- --pseudo --dist .astro/admin-qps`.
 
 `npm run build`, затем `npx wrangler pages dev dist` (порт по умолчанию 8788) с `.dev.vars`: `DASHBOARD_PASSWORD`
 (токены MCP — роли из «Команды» локальной админки, `docs/MCP.md`), при желании `SOCIAL_URL` и `GO_URL` на локальные воркеры (`npx wrangler dev` в `workers/go` и

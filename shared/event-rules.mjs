@@ -30,7 +30,7 @@ import { refuse } from "./refusal.mjs";
 /** Проверки «дело сделано» для followup.unless: реализует их движок (events.mjs, CHECKS); имена только здесь. */
 export const DONE_CHECKS = ["tg_post_published"];
 /** Сигналы будильника, которые умеют слать правила (тексты — EVENT_NAMES в shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late", "network_sync_error", "urgent_task_overdue"];
+export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft", "network_sync_error", "urgent_task_overdue"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -61,6 +61,27 @@ export const EVENT_RULES = [
     },
     capHour: 6,
     capDay: 60,
+  },
+  // Новый черновик Тёмы в @draft_tg (№645): шлёт воркер go сам, когда во входящих приходит файл tg-drafts с сообщением, которого не было в прежнем
+  // (workers/go/src/inbox.mjs, newDraftEvents). Ключ — msg_id первого сообщения (альбом — одно событие); событие о черновике старше суток
+  // не будит: первый файл после перерыва не должен поднять роль по старым черновикам.
+  {
+    id: "tg-draft-new",
+    event: "tg_draft_new",
+    implemented: true,
+    when: { require: ["msg_id", "at"] },
+    key: ["msg_id"],
+    fresh: "at",
+    maxAgeMin: 1440,
+    wake: ["audience-head"],
+    signal: "new_tg_draft",
+    urgent: false,
+    quiet: false,
+    slaMin: 1440,
+    info: "черновик Тёмы {msg_id} в @draft_tg (написан {at|time})",
+    followup: null,
+    capHour: 4,
+    capDay: 20,
   },
   // Только в схеме: срабатывать не умеют, пока их не реализуют (эпик №595, шаг 5)
   {

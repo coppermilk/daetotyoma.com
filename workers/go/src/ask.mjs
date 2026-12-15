@@ -13,7 +13,7 @@ import { createNote, roleGate, getNote } from "./board.mjs";
 import { getRole, listRoles, unreachableProblem } from "./team.mjs";
 import { eventsFor, dispatch, canWake, viennaDate } from "./wake.mjs";
 import { markRead } from "./catchup.mjs";
-import { refuse } from "../../../shared/refusal.mjs";
+import { refuse, asText } from "../../../shared/refusal.mjs";
 
 /** Тег вопроса на лету: по нему вопрос видно на доске и в «кого ждут». */
 export const ASK_TAG = "на-лету";
@@ -98,9 +98,9 @@ export async function seenAsks(env, roleId, now = Date.now()) {
     const d = await deliveryOf(env, roleId, a.id);
     if (d.state !== "shown")
       await env.DB.prepare(
-        "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, 'ask', ?2, ?3, 'shown', NULL, 'показан в ответе сайта')",
+        "INSERT INTO board_wakes (role, event, note_id, at, state, http, detail) VALUES (?1, 'ask', ?2, ?3, 'shown', NULL, ?4)",
       )
-        .bind(roleId, a.id, now)
+        .bind(roleId, a.id, now, asText(refuse("ask.shown")))
         .run();
   }
   return asks;
@@ -124,7 +124,7 @@ export async function nudgeAsk(env, qid, body, { dispatchFn = dispatch, now = Da
     [{ role: a.to, event: "ask", note: a.question.id, from: a.question.role, urgent: false, live: true, force: true }],
     { roles, byId, now },
   );
-  const w = (sent || []).find((x) => x.role === a.to) || { state: "skipped", detail: "будильник выключен" };
+  const w = (sent || []).find((x) => x.role === a.to) || { state: "skipped", detail: refuse("ask.wake_off") };
   return { status: 200, body: { nudged: true, wake: { state: w.state, detail: w.detail || null } } };
 }
 
@@ -237,11 +237,15 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
       { role: to, event: "ask", note: note.id, from: actor.id, urgent: false, live: true },
     ];
   const sent = await dispatchFn(env, events, { roles, byId, now });
-  const w = (sent || []).find((x) => x.role === to) || { state: "skipped", detail: "будильник выключен" };
+  const w = (sent || []).find((x) => x.role === to) || { state: "skipped", detail: refuse("ask.wake_off") };
+  // the addressee was just woken by a parallel signal (the wake-up deferred with this code): its session is starting anyway
   const waitable =
     live &&
-    (w.state === "sent" || w.state === "dry" || w.state === "inflight" || /параллельный сигнал/.test(w.detail || ""));
-  if (live && !waitable && !reason) reason = refuse("ask.not_woken", { name: target.name, why: w.detail || w.state });
+    (w.state === "sent" || w.state === "dry" || w.state === "inflight" || w.detail?.error === "wake.parallel_signal");
+  // why nobody was woken is the wake-up's own coded words (or its state): the edge reads their phrase into {problems}
+  const why = w.detail || w.state;
+  if (live && !waitable && !reason)
+    reason = { ...refuse("ask.not_woken", { name: target.name, problems: why?.error ?? why }), problems: [why] };
   return {
     status: 201,
     body: {

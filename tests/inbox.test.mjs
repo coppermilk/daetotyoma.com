@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, handleInbox, INBOX_KINDS, BODY_LIMIT } from "../workers/go/src/inbox.mjs";
 import { mergeReportHistory, readReports, REPORT_KIND } from "../shared/tgedit.mjs";
+import { refuse } from "../shared/refusal.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -164,6 +165,15 @@ test(
         const all = await run("inbox", ctx);
         assert.equal(all.data.kinds.find((k) => k.kind === "emoji-catalog").latest.body.n, 5);
         assert.equal(all.data.kinds.find((k) => k.kind === REPORT_KIND).latest, null);
+        // what a kind is about: the worker gives a code, the edge the line it was before the codes
+        assert.deepEqual(INBOX_KINDS[REPORT_KIND].about, refuse("inbox.about_tgedit_report"));
+        const report = all.data.kinds.find((k) => k.kind === REPORT_KIND);
+        assert.equal(report.about_code, "inbox.about_tgedit_report");
+        assert.equal(
+          report.about,
+          "итог редактора канала minion2 (tgedit_report.json): какие пакеты /tgedit.json движок прошёл и что в них применено, пропущено, упало",
+        );
+        assert.equal(all.data.kinds.find((k) => k.kind === "emoji-catalog").about, "каталог премиум-эмодзи");
       });
     } finally {
       delete INBOX_KINDS["emoji-catalog"];

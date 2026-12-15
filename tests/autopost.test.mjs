@@ -115,7 +115,7 @@ test("pickerConfig: номер проекта из id клиента; без к�
   );
   const off = pickerConfig({ YOUTUBE_CLIENT_ID: "1-a" });
   assert.equal(off.configured, false);
-  assert.deepEqual(off.missing, ["ключ Google Picker"]);
+  assert.deepEqual(off.missing, ["picker_key"]); // keys of what is missing; the page names them (PICKER_PARTS)
 });
 
 function fakeEnv() {
@@ -246,7 +246,7 @@ test("страница очереди: форма с полями для скр�
     "время — ДД.ММ.ГГГГ ЧЧ:ММ по Вене, а не в формате браузера",
   );
   const off = queueView({
-    q: { storage: false, picker: { configured: false, missing: ["ключ Google Picker"] }, items: [] },
+    q: { storage: false, picker: { configured: false, missing: ["picker_key"] }, items: [] },
     now: NOW,
   });
   assert.ok(

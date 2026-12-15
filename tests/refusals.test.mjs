@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf } from "../shared/refusal.mjs";
-import { REFUSALS, refusalPhrase, spoken, phraseOf } from "../shared/phrases/refusals.mjs";
+import { refuse, isRefusalCode, REFUSAL_CODE, Refused, refusalOf, asText, fromText } from "../shared/refusal.mjs";
+import { REFUSALS, refusalPhrase, spoken, phraseOf, say } from "../shared/phrases/refusals.mjs";
 import { placeholders, LOCALES } from "../shared/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,14 +80,24 @@ test("край: в ответе воркера у каждого отказа с
   // отказ внутри ответа: в списке, во вложенном поле
   const nested = {
     ok: true,
-    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }],
-    last: { result: body },
+    items: [{ id: 1 }, { id: 2, ...refuse("competitors.not_found") }, body],
+    last: { result: body, status: { ok: false, at: "2026-12-14", ...body } },
   };
   const out = spoken(nested);
   assert.equal(out.items[1].error, "Такой карточки нет: список — команда competitors");
   assert.equal(out.items[1].code, "competitors.not_found");
-  assert.equal(out.last.result.code, "competitors.cards_full");
+  assert.equal(out.items[2].code, "competitors.cards_full", "в списке слова с кодом остаются объектом");
   assert.equal(out.items[0], nested.items[0], "что не отказ — тот же объект");
+  // слова с кодом под своим полем (предупреждение, причина в журнале) — строка, как до кодов, и код рядом
+  assert.equal(out.last.result, "Карточек уже 200: сначала дополните существующие");
+  assert.equal(out.last.result_code, "competitors.cards_full");
+  // запись со своими полями и кодом среди них (статус сети) остаётся объектом
+  assert.equal(out.last.status.code, "competitors.cards_full");
+  assert.equal(out.last.status.at, "2026-12-14");
+  // поле <имя>_code у ответа уже есть — край его не затирает, слова остаются объектом
+  const own = spoken({ result: body, result_code: 7 });
+  assert.equal(own.result_code, 7);
+  assert.equal(own.result.code, "competitors.cards_full");
   // чего в каталоге нет, остаётся как пришло: прежняя ошибка словами, код новее сайта, не объект
   for (const same of [
     { error: "too many attempts" },
@@ -125,6 +135,24 @@ test("слова отказа для воркера, который сам пи�
   assert.equal(phraseOf({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
   assert.equal(phraseOf("plain"), "plain");
   assert.equal(phraseOf(null), null);
+  assert.equal(say("competitors.cards_full", { max: 200 }), "Карточек уже 200: сначала дополните существующие");
+  assert.equal(say("competitors.no_such_code"), "competitors.no_such_code", "нет фразы — сам код, а не пустота");
+});
+
+test("слова с кодом в текстовой колонке базы: JSON кода и параметров туда, отказ обратно; прежний текст как есть", () => {
+  const said = refuse("competitors.cards_full", { max: 200 });
+  const text = asText(said);
+  assert.equal(text, '{"error":"competitors.cards_full","params":{"max":200}}');
+  assert.deepEqual(fromText(text), said);
+  assert.deepEqual(spoken({ detail: fromText(text) }), {
+    detail: "Карточек уже 200: сначала дополните существующие",
+    detail_code: "competitors.cards_full",
+  });
+  for (const old of ["будильник выключен", "", null, "{не json", '{"error":"Слова, а не код"}'])
+    assert.equal(fromText(old), old, `строка до кодов: ${old}`);
+  assert.equal(asText("слова"), "слова");
+  assert.equal(asText(null), null);
+  assert.equal(asText({ error: "HTTP 500 from a third party" }), "HTTP 500 from a third party");
 });
 
 // ---------- the catalog and the code ----------
@@ -183,13 +211,13 @@ const needs = (phrase) =>
     : [...new Set(["n", ...Object.values(phrase).flatMap((form) => placeholders(form))])].sort();
 const LITERAL = /["']([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)["']/g;
 
-/** Every call refuse(code, params) in the services — and of a module's own shorthand with the same two first arguments,
- *  bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
+/** Every call refuse(code, params) in the services — and of say(code, params), and of a module's own shorthand with the
+ *  same two first arguments, bad(code, params, status): the codes its first argument can be and the keys of the parameters. */
 function calls() {
   const found = [];
   for (const file of SERVICES) {
     const src = read(file);
-    for (const m of src.matchAll(/\b(?:refuse|bad)\(/g)) {
+    for (const m of src.matchAll(/\b(?:refuse|bad|say)\(/g)) {
       const [first = "", second] = argsOf(src, m.index + m[0].length - 1);
       const codes = [...first.matchAll(LITERAL)].map((c) => c[1]);
       if (!codes.length) continue; // a refusal passed on: refuse(v.error, v.params)
@@ -267,14 +295,28 @@ test("каталог — только фразы: строка или формы
 // There — and only there — it may turn a code into a phrase. Each such file is named here with what it writes.
 /** @type {Record<string, string>} */
 const WORKER_EDGES = {
-  "workers/go/src/brief.mjs": "the answer of the public brief form: a visitor and a brand's agent read it as it comes",
+  "workers/go/src/brief.mjs":
+    "the answer of the public brief form (a visitor and a brand's agent read it as it comes) and the task for Тёма it posts on the board",
   "workers/go/src/connections.mjs":
-    "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text",
+    "the task for Тёма when a connection breaks: the reason of the failed sync of the worker social is in its text, its author and estimate are phrases",
+  "workers/go/src/events.mjs": "the note of an event rule that hit its cap, signed by the board, for Тёма and the role",
+  "workers/go/src/hiring.mjs": "the task for Тёма when a role is hired: its text, expectation and estimate",
+  "workers/go/src/limit.mjs": "the task for Тёма when launches stop: what stopped them and when they come back",
+  "workers/go/src/team.mjs":
+    "the task for Тёма when the model of a role changes: where to switch it, expectation and estimate",
+  "workers/go/src/index.mjs":
+    "the fallback 404 page of an unknown short link and the plain text of a 503 a visitor reads outside /api",
+  "workers/go/src/tgposts.mjs":
+    "the notes on the board for the one who decides on a post: built and waiting, stuck in the userbot, «yes» revoked",
+  "workers/go/src/tgreact.mjs":
+    "the note on the board about a post of the channel with no reactions a day after it came out",
   "workers/social/src/autocomment.mjs": "the line of the journal about a decision of the autocomment, with its reason",
   "workers/social/src/autopost.mjs":
-    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal",
+    "the summary of a Drive check: one line «file: reason; …» for the queue page and the journal, and the line about the Drive right on the page of a Google login",
   "workers/social/src/index.mjs":
-    "the pages of a login, the message of «Обновить» and the lines of the journal it composes from several reasons",
+    "the pages of a login, the message of «Обновить», the lines of the journal it composes from several reasons and the warning of a sync it composes from several warnings",
+  "workers/social/src/lib.mjs":
+    "the warning of an Instagram sync about views, when the list of errors it quotes holds words of the worker",
   "workers/social/src/publish.mjs":
     "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
   "workers/go/src/team.mjs":
@@ -289,40 +331,36 @@ test("воркеры не знают фраз: каталог импортиру
   for (const [file, what] of Object.entries(WORKER_EDGES)) assert.ok(what.trim(), `${file}: что он пишет человеку`);
 });
 
-// Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moves the phrases of refusals out; what
-// stays after it is content the workers write themselves (notes, messages, prompts) and waits for its own steps. The number
-// of a file may only go down: lower it here when a phrase leaves, never raise it.
+// Lines of worker code with Cyrillic letters outside comments, per file. Step M4 moved every word for a person out (refusals,
+// warnings, journals, notes, pages); what stays is not said to anyone: SQL scan comments, logs, board tags, the grammar of
+// input and values stored in data (docs/ARCHITECTURE.md, «М4, последний заход»). The number of a file may only go down:
+// lower it here when a line leaves, never raise it.
 const RUSSIAN_LEFT = {
-  "workers/go/src/ask.mjs": 8,
-  "workers/go/src/behavior.mjs": 10,
+  "workers/go/src/ask.mjs": 4,
+  "workers/go/src/behavior.mjs": 1,
   "workers/go/src/board.mjs": 13,
-  "workers/go/src/brief.mjs": 20,
-  "workers/go/src/catchup.mjs": 3,
+  "workers/go/src/brief.mjs": 1,
+  "workers/go/src/catchup.mjs": 1,
   "workers/go/src/competitors.mjs": 2,
-  "workers/go/src/connections.mjs": 5,
-  "workers/go/src/events.mjs": 11,
+  "workers/go/src/connections.mjs": 3,
+  "workers/go/src/events.mjs": 3,
   "workers/go/src/flow.mjs": 1,
-  "workers/go/src/grants.mjs": 2,
-  "workers/go/src/hiring.mjs": 8,
-  "workers/go/src/inbox.mjs": 8,
-  "workers/go/src/index.mjs": 36,
-  "workers/go/src/limit.mjs": 11,
+  "workers/go/src/grants.mjs": 1,
+  "workers/go/src/hiring.mjs": 5,
+  "workers/go/src/inbox.mjs": 1,
+  "workers/go/src/index.mjs": 32,
   "workers/go/src/names.mjs": 1,
-  "workers/go/src/oauth.mjs": 9,
-  "workers/go/src/postlinks.mjs": 3,
+  "workers/go/src/oauth.mjs": 8,
   "workers/go/src/postreview.mjs": 1,
   "workers/go/src/retention.mjs": 1,
   "workers/go/src/schema.mjs": 1,
-  "workers/go/src/team.mjs": 17,
+  "workers/go/src/team.mjs": 4,
   "workers/go/src/tgedits.mjs": 1,
-  "workers/go/src/tgposts.mjs": 22,
-  "workers/go/src/tgreact.mjs": 7,
-  "workers/go/src/tokens.mjs": 1,
-  "workers/go/src/wake.mjs": 33,
-  "workers/social/src/autocomment.mjs": 5,
-  "workers/social/src/autopost.mjs": 4,
-  "workers/social/src/index.mjs": 41,
-  "workers/social/src/lib.mjs": 9,
+  "workers/go/src/tgposts.mjs": 9,
+  "workers/go/src/tgreact.mjs": 3,
+  "workers/go/src/wake.mjs": 2,
+  "workers/social/src/autopost.mjs": 1,
+  "workers/social/src/lib.mjs": 3,
   "workers/social/src/publish.mjs": 2,
 };
 const russianLines = (file) =>

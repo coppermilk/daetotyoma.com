@@ -1,11 +1,12 @@
 // Команды реестра — штат: найм, отделы, состояние и карточка роли, конкуренты, скиллы, будильник. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { workerProblem, GO_NAME } from "../html.mjs";
+import { t } from "../../../shared/phrases/admin.mjs";
 import { isFull } from "../../../shared/org.mjs";
 import { wakeRows } from "../wake.mjs";
 import { agentForRole, modelAllowed } from "../../../shared/agent-registry.mjs";
 import { COMPETITORS_NOTE } from "../competitors.mjs";
-import { ok, fail, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk } from "./core.mjs";
+import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk } from "./core.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
 
 export const commands = [
@@ -34,13 +35,13 @@ export const commands = [
       planned: z.boolean().default(false),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Добавляет роли только Тёма");
+      if (!isFull(ctx.role)) return problem("hire_owner_only");
       const r = await ctx.callGo("/api/team", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...input, by: ctx.role.name }),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `${d.role.state === "planned" ? "В плане" : "Нанят"}: ${d.role.name} (${d.role.id})${d.token ? ", токен выдан" : ""}`,
@@ -61,11 +62,11 @@ export const commands = [
       sort: z.int().optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Отделы меняет только Тёма");
+      if (!isFull(ctx.role)) return problem("depts_owner_only");
       const id = String(input.id || "")
         .trim()
         .toLowerCase();
-      if (input.action !== "add" && !/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id отдела — латиница");
+      if (input.action !== "add" && !/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return problem("dept_id_latin");
       const r =
         input.action === "add"
           ? await ctx.callGo("/api/team/depts", {
@@ -80,7 +81,7 @@ export const commands = [
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: input.name, note: input.note, sort: input.sort }),
               });
-      return r.ok && r.data && !r.data.error ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.ok && r.data && !r.data.error ? ok(r.data) : workerError("go", r);
     },
     confirm: (input) =>
       input.action === "remove"
@@ -113,13 +114,13 @@ export const commands = [
       const id = String(input.id || "")
         .trim()
         .toLowerCase();
-      if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id роли — латиница");
+      if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return problem("role_id_latin");
       const r = await ctx.callGo(`/api/team/${id}/${input.action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note: input.note, ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     confirm: (input) => {
       const id = String(input.id || "")
@@ -179,7 +180,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Стоп запусков ставит только Тёма");
+      if (!isFull(ctx.role)) return problem("limit_owner_only");
       const keys = [
         "five_hour",
         "five_hour_stop_pct",
@@ -205,8 +206,7 @@ export const commands = [
             body: JSON.stringify({ ...body, by: ctx.role.name || "admin" }),
           })
         : await ctx.callGo("/api/limit");
-      if (r.status === 404 && r.data?.error === "not found")
-        return fail("Воркер go ещё не знает /api/limit: дождитесь деплоя воркера");
+      if (r.status === 404 && r.data?.error === "not found") return problem("route_unknown", { path: "/api/limit" });
       return fromGo(r);
     },
     summary: (d) =>
@@ -239,7 +239,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Карточку роли меняет только Тёма");
+      if (!isFull(ctx.role)) return problem("role_card_owner_only");
       const id = String(input.id || "")
         .trim()
         .toLowerCase();
@@ -248,7 +248,7 @@ export const commands = [
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.role.name}: карточка обновлена`,
   },
@@ -266,7 +266,7 @@ export const commands = [
       if (no) return no;
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
-      if (!r.ok) return fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      if (!r.ok) return workerError("go", r);
       return ok({ role: id, brief: r.data.brief, ...(isFull(ctx.role) ? { history: r.data.history || [] } : {}) });
     },
     summary: (d) =>
@@ -287,9 +287,7 @@ export const commands = [
       const no = roleOk(ctx);
       if (no) return no;
       const r = await ctx.callGo("/api/competitors");
-      return r.ok && Array.isArray(r.data?.cards)
-        ? ok({ ...r.data, note: COMPETITORS_NOTE })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.ok && Array.isArray(r.data?.cards) ? ok({ ...r.data, note: COMPETITORS_NOTE }) : workerError("go", r);
     },
     summary: (d) =>
       d.cards.length ? `${d.cards.length} карточек: ${d.cards.map((c) => c.name).join(", ")}` : "карточек пока нет",
@@ -307,12 +305,9 @@ export const commands = [
       const no = roleOk(ctx);
       if (no) return no;
       const id = lower(input.id);
-      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(id))
-        return fail("id: латиница, цифры и дефис (список — команда competitors)");
+      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(id)) return problem("competitor_id_invalid");
       const r = await ctx.callGo(`/api/competitors/${id}`);
-      return r.ok && r.data?.card
-        ? ok({ ...r.data, note: COMPETITORS_NOTE })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.ok && r.data?.card ? ok({ ...r.data, note: COMPETITORS_NOTE }) : workerError("go", r);
     },
     summary: (d) => `${d.card.name}: ${d.card.strengths.length} пунктов «чем силён», вписал ${d.card.author_name}`,
   },
@@ -338,7 +333,7 @@ export const commands = [
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
       if (no) return no;
-      if (!text(input.id) && !text(input.name)) return fail("Нужен id карточки или name новой");
+      if (!text(input.id) && !text(input.name)) return problem("competitor_id_or_name");
       const r = await ctx.callGo("/api/competitors", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
@@ -346,7 +341,7 @@ export const commands = [
       });
       return r.ok && r.data?.card
         ? ok({ ...r.data, code: r.status })
-        : fail(r.data?.error || workerProblem(r, GO_NAME), { ...(r.data || {}), code: r.status || 502 });
+        : workerError("go", r, { ...(r.data || {}), code: r.status || 502 });
     },
     summary: (d) =>
       `${d.created ? "Добавлена" : "Дополнена"} карточка «${d.card.name}» (${d.card.id}): ${d.card.strengths.length} пунктов, вписал ${d.card.author_name}`,
@@ -364,16 +359,15 @@ export const commands = [
       text: z.string().describe("бриф целиком, до 12 000 знаков; пусто — снять"),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role))
-        return fail("Бриф роли правит только Тёма; предложить правку — задачей Тёме с готовым текстом");
+      if (!isFull(ctx.role)) return problem("brief_owner_only");
       const id = text(input.id).toLowerCase();
-      if (!id) return fail("id — роль, чей бриф записать");
+      if (!id) return problem("brief_id_required");
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: String(input.text ?? ""), ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `${d.role.name}: ${d.unchanged ? "бриф тот же" : d.brief?.text ? `бриф записан, ${[...d.brief.text].length} знаков` : "бриф снят"}`,
@@ -395,7 +389,7 @@ export const commands = [
       const no = roleOk(ctx);
       if (no) return no;
       const id = text(input.id).toLowerCase();
-      if (!id) return fail("id — роль, которой назначить скиллы");
+      if (!id) return problem("skills_id_required");
       const names = [
         ...new Set(
           (Array.isArray(input.skills) ? input.skills : String(input.skills ?? "").split(","))
@@ -405,13 +399,13 @@ export const commands = [
       ];
       const pool = roleSkillPool(),
         unknown = names.filter((n) => !pool.includes(n));
-      if (unknown.length) return fail(`Нет таких скиллов роли: ${unknown.join(", ")}. Есть: ${pool.join(", ")}`);
+      if (unknown.length) return problem("skills_unknown", { unknown: unknown.join(", "), pool: pool.join(", ") });
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/skills`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ skills: names, ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => `${d.role.name}: скиллы — ${d.role.skills.length ? d.role.skills.join(", ") : "не назначены"}`,
   },
@@ -432,33 +426,28 @@ export const commands = [
         .optional(),
       model: z.string().describe("модель из селектора рутины, до 40 знаков; пусто — снять").optional(),
       model_ok: z.boolean().describe("только Тёма: модель в рутине выставлена — снять «ждёт Тёму»").optional(),
-      reason: z
-        .string()
-        .describe(
-          "почему меняете модель, до 500 знаков; ceo и руководителю — обязательно, от 10 знаков; уходит заметкой на доску",
-        )
-        .optional(),
+      reason: z.string().describe(t("team.wakeReasonField")).optional(),
     }),
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
       if (no) return no;
       const id = text(input.id).toLowerCase();
-      if (!id) return fail("id — роль, чьё расписание или модель менять");
+      if (!id) return problem("wake_id_required");
       /** @type {Record<string, any>} */
       const body = { ...actorBody(ctx) };
       for (const k of ["cron", "model", "reason"])
         if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok)
-        return fail("Нечего менять: cron, model или model_ok");
+        return problem("wake_nothing_to_change");
       // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
       // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
       const agent = agentForRole(id);
       if (agent && body.model !== undefined) {
         if (!modelAllowed(agent, body.model.trim()))
-          return fail(
-            `Модель «${body.model}» этому агенту не разрешена: выбрать можно default или ${agent.models.join(", ") || "— (список models пуст)"}. Список меняется PR в .github/agents.json`,
-          );
+          return agent.models.length
+            ? problem("model_not_allowed", { model: body.model, models: agent.models.join(", ") })
+            : problem("model_not_allowed_empty", { model: body.model });
         body.applied = true;
       }
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/wake`, {
@@ -466,7 +455,7 @@ export const commands = [
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      return r.data?.role ? ok(r.data) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
       `${d.role.name}: расписание — ${d.role.wake_cron || "нет (только события)"}; модель — ${d.role.model || "не выбрана"}${d.role.model_waits ? " (ждёт Тёму)" : ""}${d.owner_task ? `, Тёме задача №${d.owner_task.task_no}` : ""}${d.owner_task_error ? `, задача Тёме не поставлена: ${d.owner_task_error.error}` : ""}${d.model_note_error ? `, заметка о смене модели не записалась: ${d.model_note_error.error}` : ""}`,
@@ -494,10 +483,7 @@ export const commands = [
         .toLowerCase();
       const [t, w] = await Promise.all([ctx.callGo("/api/team?days=30"), ctx.callGo("/api/wake")]);
       if (!t.ok)
-        return fail(
-          t.status === 404 ? "Воркер go ещё не знает /api/team: дождитесь деплоя воркера" : workerProblem(t, GO_NAME),
-          t.data,
-        );
+        return t.status === 404 ? problem("route_unknown", { path: "/api/team" }, t.data) : workerFailed("go", t);
       const wake = w.ok && w.data && !w.data.error ? w.data : null; // не ответил — признаки токена «неизвестно», остальное видно
       const rows = wakeRows({ roles: t.data.roles || [], wake });
       const hired = rows.filter((r) => r.hired).length;
@@ -523,13 +509,13 @@ export const commands = [
       "Только Тёма: настоящий ручной запуск запланированной задачи роли (одна сессия в Claude Code — это расход; тихие часы и паузы между запусками не действуют). Нанятая роль с адресом и токеном запуска → state sent и http 200; иначе state skipped или failed, а в detail сказано, чего не хватает (нет токена, роль не нанята, платформа ответила отказом).",
     schema: z.object({ id: z.string().describe("id роли") }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Проверяет пуск только Тёма");
+      if (!isFull(ctx.role)) return problem("wake_test_owner_only");
       const id = String(input.id || "")
         .trim()
         .toLowerCase();
-      if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return fail("id роли — латиница");
+      if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) return problem("role_id_latin");
       const r = await ctx.callGo(`/api/wake/${id}`, { method: "POST", timeoutMs: 15_000 });
-      return r.data?.result ? ok(r.data.result) : fail(r.data?.error || workerProblem(r, GO_NAME), r.data);
+      return r.data?.result ? ok(r.data.result) : workerError("go", r);
     },
     confirm: (input) =>
       `Запустить рутину роли ${String(input.id || "")

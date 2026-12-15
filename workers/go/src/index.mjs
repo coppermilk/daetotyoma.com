@@ -64,6 +64,7 @@ import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, 
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/; // своё имя: латиница, цифры, дефис
 const VIDEO_SLUG_RE = /^(tiktok|youtube|instagram|pinterest)\/[a-z0-9]{6,12}$/; // имя ролика в базе: папка сети и хеш от id
@@ -233,7 +234,6 @@ const dayIn = (iso) => {
   const g = (t) => p.find((x) => x.type === t).value;
   return `${g("year")}-${g("month")}-${g("day")}`;
 };
-const DEVICE_NAMES = { phone: "телефон", tablet: "планшет", desktop: "компьютер" };
 
 const text = (body, status = 200, headers = {}) =>
   new Response(body, {
@@ -485,11 +485,12 @@ export async function redirect(request, env, ctx, slug) {
 
 // Неизвестная ссылка — обычная 404 сайта (решение Тёмы «лучше просто 404»): страница берётся у сайта раз в час, стили, шрифты
 // и логотип подтягиваются с самого сайта через <base>. Если сайт не ответил — короткая запасная страница.
+// The fallback page is the worker's own words for a visitor: it says them (catalog of the area go).
 const FALLBACK_404 = (
   env,
-) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ссылки нет</title>
+) => `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(say("go.page_404_title"))}</title>
 <style>body{font-family:system-ui,sans-serif;background:#F6F1E9;color:#1C1517;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#C8202A}</style>
-<body><div><p>Такой короткой ссылки нет.</p><p><a href="${esc(SITE_URL)}/">На сайт «Да это Тёма»</a></p></div></body></html>`;
+<body><div><p>${esc(say("go.page_404_text"))}</p><p><a href="${esc(SITE_URL)}/">${esc(say("go.page_404_home"))}</a></p></div></body></html>`;
 let site404 = { at: 0, html: "" };
 async function siteNotFoundPage(env) {
   if (Date.now() - site404.at < 3_600_000 && site404.html) return site404.html;
@@ -1167,7 +1168,8 @@ export async function linkSummary(env, slug) {
     by_country: top(humans, (r) => r.country),
     by_city: top(humans, (r) => (r.city ? `${r.city}${r.country ? ", " + r.country : ""}` : null)),
     by_device: count(humans, (r) => r.device),
-    by_device_os: top(humans, (r) => `${DEVICE_NAMES[r.device] || r.device} · ${r.os_version || r.os}`),
+    // the device is its key (phone, tablet, desktop): the site names it (DEVICE_NAMES of functions/_lib/ui.mjs)
+    by_device_os: top(humans, (r) => `${r.device} · ${r.os_version || r.os}`),
     by_model: top(
       humans.filter((r) => r.model),
       (r) => r.model,
@@ -1394,8 +1396,16 @@ async function api(request, env, url, ctx = null, internal = false) {
   if (parts[1] === "clicks" && parts.length === 2 && request.method === "GET") return json(await clicksList(env, url));
   if (parts[1] === "stats" && parts.length === 2 && request.method === "GET") {
     const st = await stats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 3660));
+    // the names of the top links only (at most 20, by the primary key), not every link
+    const keys = st.top_links.map((l) => l.key);
     const sources = new Map(
-      (await env.DB.prepare("SELECT slug, source FROM links").all()).results.map((r) => [r.slug, r.source]),
+      keys.length
+        ? (
+            await env.DB.prepare(`SELECT slug, source FROM links WHERE slug IN (${keys.map(() => "?").join(", ")})`)
+              .bind(...keys)
+              .all()
+          ).results.map((r) => [r.slug, r.source])
+        : [],
     );
     st.top_links = await Promise.all(
       st.top_links.map(async (l) => ({ ...l, short: await short(l.key, sources.get(l.key) || null, l.url) })),
@@ -1757,7 +1767,7 @@ async function serve(request, env, ctx, internal = false) {
     const retry = { "Retry-After": "5" };
     return pathname === "/api" || pathname.startsWith("/api/")
       ? json(refuse("go.unavailable"), 503, retry)
-      : text("go: временный сбой, повторите запрос через несколько секунд", 503, retry);
+      : text(say("go.unavailable_text"), 503, retry);
   }
 }
 

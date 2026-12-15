@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { phraseOf } from "../../shared/phrases/refusals.mjs";
 
 /**
  * Фиды соцсетей на страницах и в админке: src/data/<сеть>.json пишет шаг сборки scripts/fetch-feeds.mjs из фидов воркера
@@ -192,8 +193,19 @@ export const loadTikTok = (): TikTokData | null => {
   const data = read<TikTokData>("tiktok");
   return data && Array.isArray(data.videos) && data.videos.length > 0 ? data : null;
 };
-export const loadInstagram = (): IgFeed | null => read<IgFeed>("instagram");
-export const loadPinterest = (): PinFeed | null => read<PinFeed>("pinterest");
+/** An item of a feed's list of errors is a network's words (a string) or the worker's coded words ({ error, params },
+ *  shared/refusal.mjs); the pages, the admin and the log of the build read a line, so the codes get their phrase here. */
+const errorLines = (errors: unknown[]): string[] => errors.map((e) => String(phraseOf(e)));
+export const loadInstagram = (): IgFeed | null => {
+  const data = read<IgFeed>("instagram");
+  if (Array.isArray(data?.insights?.errors)) data.insights.errors = errorLines(data.insights.errors);
+  return data;
+};
+export const loadPinterest = (): PinFeed | null => {
+  const data = read<PinFeed>("pinterest");
+  if (Array.isArray(data?.analytics?.errors)) data.analytics.errors = errorLines(data.analytics.errors);
+  return data;
+};
 export const loadTelegram = (): TgFeed | null => read<TgFeed>("telegram");
 
 /** Адрес встраивания рилса/поста Instagram (плеер Instagram в iframe). */

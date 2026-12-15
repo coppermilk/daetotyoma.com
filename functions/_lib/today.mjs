@@ -6,7 +6,7 @@
 // links_stats, growth) и снимок сборки /admin/videos.json. Каждый блок получает своё сам: сбой или долгий ответ одного не роняет
 // страницу — блок говорит причину и предлагает «Повторить». «Принять к сведению» у тревоги — отметка вида на сутки в KV сайта
 // (ADMIN_KV, ключ today:acks): причина осталась — тревога загорается снова.
-import { esc, plain, fmtN, when, plural, page, ARROW } from "./html.mjs";
+import { esc, plain, fmtN, when, page, ARROW } from "./html.mjs";
 import { href, viewHref, taskPage } from "./nav.mjs";
 import { yearMedian } from "../../shared/metrics.mjs";
 import { pageHead, alertBox, empty, blockError, st, staleNote } from "./components.mjs";
@@ -18,6 +18,7 @@ import { sketchId } from "../../shared/sketch.mjs";
 import { cachedRun, timed, serverTiming } from "./cache.mjs";
 import { publications, countByStatus, applyClosed } from "./publish.mjs";
 import { ACKS_KEY, isHidden, readAcks, setMark } from "./acks.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 export { ACKS_KEY, ACK_MS, pruneAcks, readAcks } from "./acks.mjs";
 /** Сколько тревог видно сразу; остальные — за «ещё N». */
@@ -28,15 +29,20 @@ const SOFT_MS = 9_000;
 const HM = { hour: "2-digit", minute: "2-digit" },
   DM = { day: "2-digit", month: "2-digit", year: "numeric" },
   DMHM = { ...DM, ...HM }; // один формат даты: html.mjs
-const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`);
+const fmtMin = (m) =>
+  m < 60
+    ? t("today.minutes", { m })
+    : m % 60
+      ? t("today.hoursMinutes", { h: Math.floor(m / 60), m: m % 60 })
+      : t("today.hours", { h: Math.floor(m / 60) });
 /** Число для человека: 25 400 → «25,4 тыс.», 1 200 000 → «1,2 млн»; мелкие — как есть. */
 export const short = (n) =>
   n == null
     ? "—"
     : n >= 1e6
-      ? `${(n / 1e6).toFixed(1).replace(".", ",")} млн`
+      ? t("today.millions", { value: (n / 1e6).toFixed(1).replace(".", ",") })
       : n >= 1e4
-        ? `${(n / 1e3).toFixed(1).replace(".", ",").replace(",0", "")} тыс.`
+        ? t("today.thousands", { value: (n / 1e3).toFixed(1).replace(".", ",").replace(",0", "") })
         : fmtN(n);
 export const median = (list) => {
   const a = list.filter((x) => Number.isFinite(x)).sort((x, y) => x - y);
@@ -107,26 +113,38 @@ export function alertsModel({
       push({
         key: "worker:social",
         tone: "bad",
-        title: "Сервис данных сетей не отвечает",
-        text: "Состояние подключений неизвестно: подписчики и ролики не обновляются.",
-        to: [href("settings.connections"), "Подключения"],
+        title: t("today.socialDown"),
+        text: t("today.socialDownText"),
+        to: [href("settings.connections"), t("today.toConnections")],
       });
     for (const r of connections.rows || []) {
       if (r.state === "expired" || r.state === "failing" || r.state === "off") {
         push({
           key: `conn:${r.id}:${r.state}`,
           tone: "bad",
-          title: `${r.name}: ${r.state === "expired" ? "срок входа прошёл" : r.state === "off" ? "вход не выполнен" : "синхронизация ломается"}`,
-          text: r.state === "failing" ? esc(plain(r.reason || "")) : "Сеть не обновляется, пока не войти заново.",
-          to: r.login_url ? [r.login_url, "Войти заново", true] : [href("settings.connections"), "Подключения"],
+          title:
+            r.state === "expired"
+              ? t("today.connExpired", { name: r.name })
+              : r.state === "off"
+                ? t("today.connOff", { name: r.name })
+                : t("today.connFailing", { name: r.name }),
+          text: r.state === "failing" ? esc(plain(r.reason || "")) : t("today.connStaleText"),
+          to: r.login_url
+            ? [r.login_url, t("today.relogin"), true]
+            : [href("settings.connections"), t("today.toConnections")],
         });
       } else if (r.state === "soon") {
         push({
           key: `conn:${r.id}:soon:${String(r.relogin_by || "").slice(0, 10)}`,
           tone: "warn",
-          title: `${r.name}: войти заново до ${when(r.relogin_by, { day: "2-digit", month: "2-digit", year: "numeric" })}`,
-          text: `Осталось ${r.days_left} ${plural(r.days_left, "день", "дня", "дней")}: после срока сеть перестанет обновляться.`,
-          to: r.login_url ? [r.login_url, "Войти заново", true] : [href("settings.connections"), "Подключения"],
+          title: t("today.connSoon", {
+            name: r.name,
+            date: when(r.relogin_by, { day: "2-digit", month: "2-digit", year: "numeric" }),
+          }),
+          text: t("today.connDaysLeft", { n: r.days_left }),
+          to: r.login_url
+            ? [r.login_url, t("today.relogin"), true]
+            : [href("settings.connections"), t("today.toConnections")],
         });
       }
     }
@@ -137,9 +155,11 @@ export function alertsModel({
       key: `feed:${ls.open.platform}`,
       sig: ls.open.at,
       tone: "bad",
-      title: `Синхронизация: ${FEED_WHO[ls.open.platform] || networkName(ls.open.platform)} с ошибкой`,
-      text: `${when(ls.open.at)} — ${esc(plain(ls.open.error || "без текста"))}`,
-      to: [`${href("settings.status")}#log`, "Журнал"],
+      title: t("today.feedFailed", {
+        who: FEED_WHO[ls.open.platform] ? t(FEED_WHO[ls.open.platform]) : networkName(ls.open.platform),
+      }),
+      text: `${when(ls.open.at)} — ${esc(plain(ls.open.error || t("today.noText")))}`,
+      to: [`${href("settings.status")}#log`, t("today.toLog")],
     });
   for (const p of versions?.problems || []) {
     const failed = p.state === "failed";
@@ -147,9 +167,17 @@ export function alertsModel({
       key: `version:${p.id}:${p.state}`,
       sig: p.commit || p.at || "",
       tone: failed ? "bad" : "warn",
-      title: `${p.name}: ${failed ? "деплой не удался" : p.state === "unknown" ? "нет отчёта" : p.state === "stale" ? "отчёт устарел" : p.state === "behind" ? "стоит не последняя версия" : "версии расходятся"}`,
+      title: failed
+        ? t("today.versionFailed", { name: p.name })
+        : p.state === "unknown"
+          ? t("today.versionUnknown", { name: p.name })
+          : p.state === "stale"
+            ? t("today.versionStale", { name: p.name })
+            : p.state === "behind"
+              ? t("today.versionBehind", { name: p.name })
+              : t("today.versionMismatch", { name: p.name }),
       text: esc(plain(p.note || "")),
-      to: [href("settings.status"), "Состояние"],
+      to: [href("settings.status"), t("today.toStatus")],
     });
   }
   for (const x of autopost?.items || []) {
@@ -158,15 +186,16 @@ export function alertsModel({
         key: `publish:${x.id}`,
         sig: x.error || "",
         tone: "bad",
-        title: `Публикация «${x.name || x.drive_id || x.id}»: ошибка`,
-        text: esc(plain(x.error || "причина не названа")),
-        to: [href("content.queue"), "Очередь"],
+        title: t("today.publishFailed", { name: x.name || x.drive_id || x.id }),
+        text: esc(plain(x.error || t("today.noReason"))),
+        to: [href("content.queue"), t("today.toQueue")],
       });
   }
   const order = { bad: 0, warn: 1 };
   return list.sort((a, b) => order[a.tone] - order[b.tone]);
 }
-const FEED_WHO = { fresh: "свежие ролики", deploy: "пересборка сайта", traffic: "архив посещаемости" };
+// what a sync of the build's own feeds is called: phrase keys, read when the alert is drawn
+const FEED_WHO = { fresh: "today.feedFresh", deploy: "today.feedDeploy", traffic: "today.feedTraffic" };
 /** Разложить тревоги по отметкам Тёмы: live — горят, acked — закрыты (пока причина та же) или приняты на сутки. */
 export function splitAcks(alerts, acks = {}, now = Date.now()) {
   const live = [],
@@ -263,8 +292,8 @@ function taskRow(c, { roles, today }) {
     `<span class="td-p p${c.priority}">P${c.priority} · ${esc(PRIORITY_NAMES[c.priority])}</span>`,
     c.due_text ? `<span class="${c.overdue ? "down" : ""}">${esc(c.due_text)}</span>` : "",
     min != null ? `≈ ${fmtMin(min)}` : "",
-    c.from ? `от ${who ? chip(look(who), who.name) : chip(guestLook(c.from), c.from)}` : "",
-    c.replies ? `${c.replies} ${plural(c.replies, "ответ", "ответа", "ответов")}` : "",
+    c.from ? t("today.from", { who: who ? chip(look(who), who.name) : chip(guestLook(c.from), c.from) }) : "",
+    c.replies ? t("today.replies", { n: c.replies }) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -272,24 +301,24 @@ function taskRow(c, { roles, today }) {
     due = c.due && c.due > tomorrow ? c.due : tomorrow;
   const more =
     c.details || c.expect
-      ? `<details class="td-more"><summary>подробнее</summary>${c.details ? `<p class="td-text">${esc(c.details)}</p>` : ""}${c.expect ? `<p class="td-text"><b>Готово, когда:</b> ${esc(c.expect)}</p>` : ""}<p><a href="${to}">Открыть тред ${ARROW}</a></p></details>`
+      ? `<details class="td-more"><summary>${t("today.details")}</summary>${c.details ? `<p class="td-text">${esc(c.details)}</p>` : ""}${c.expect ? `<p class="td-text"><b>${t("today.doneWhen")}</b> ${esc(c.expect)}</p>` : ""}<p><a href="${to}">${t("today.openThread")} ${ARROW}</a></p></details>`
       : "";
   return `<li class="td-task${c.priority === 1 ? " urgent" : ""}${c.overdue ? " late" : ""}"><div class="td-main"><a class="td-title" href="${to}"><span class="mono">${no}</span> ${esc(c.title)}</a><div class="td-facts muted">${facts}</div>${more}</div>
-<div class="td-act">${post(`/admin/dashboard/${c.id}/status/done${BACK}`, `<button type="submit" title="Сделал: задача уходит на ревью тому, кто её поставил">${STEP_LABELS.done}</button>`)}
-<details class="td-reply"><summary class="btn ghost">Ответить</summary>${post(`/admin/dashboard/${c.id}/reply${BACK}`, `<label class="fld"><span>Ответ в тред ${no}</span><textarea name="text" rows="3" required maxlength="4000"></textarea></label><button type="submit">Отправить</button>`)}</details>
-${post(`/admin/dashboard/${c.id}/plan${BACK}`, `<input type="hidden" name="start" value="${esc(tomorrow)}"><input type="hidden" name="due" value="${esc(due)}"><button type="submit" class="ghost" title="Убрать из списка до завтра: задача вернётся утром">Отложить</button>`)}</div></li>`;
+<div class="td-act">${post(`/admin/dashboard/${c.id}/status/done${BACK}`, `<button type="submit" title="${t("today.doneHint")}">${STEP_LABELS.done}</button>`)}
+<details class="td-reply"><summary class="btn ghost">${t("today.reply")}</summary>${post(`/admin/dashboard/${c.id}/reply${BACK}`, `<label class="fld"><span>${t("today.replyTo", { no })}</span><textarea name="text" rows="3" required maxlength="4000"></textarea></label><button type="submit">${t("today.send")}</button>`)}</details>
+${post(`/admin/dashboard/${c.id}/plan${BACK}`, `<input type="hidden" name="start" value="${esc(tomorrow)}"><input type="hidden" name="due" value="${esc(due)}"><button type="submit" class="ghost" title="${t("today.snoozeHint")}">${t("today.snooze")}</button>`)}</div></li>`;
 }
 function reviewRow(r, { roles }) {
   const no = r.no ? `№${r.no}` : `#${r.id}`,
     to = r.no ? `${taskPage(r.no)}` : `/admin/dashboard/${r.id}`;
   const who = roles.find((x) => x.id === r.assignee);
-  return `<li class="td-task"><div class="td-main"><a class="td-title" href="${to}"><span class="mono">${no}</span> ${esc(r.title)}</a><div class="td-facts muted">сдал ${who ? chip(look(who), who.name) : esc(r.assignee_name)} · ${when(r.updated_at, DMHM)}${r.expect ? ` · готово, когда: ${esc(r.expect)}` : ""}</div></div>
+  return `<li class="td-task"><div class="td-main"><a class="td-title" href="${to}"><span class="mono">${no}</span> ${esc(r.title)}</a><div class="td-facts muted">${t("today.handedIn", { who: who ? chip(look(who), who.name) : esc(r.assignee_name) })} · ${when(r.updated_at, DMHM)}${r.expect ? ` · ${t("today.readyWhen", { expect: esc(r.expect) })}` : ""}</div></div>
 <div class="td-act">${post(`/admin/dashboard/${r.id}/status/approved${BACK}`, `<button type="submit" class="ghost">${STEP_LABELS.approved}</button>`)}${post(`/admin/dashboard/${r.id}/status/rejected${BACK}`, `<button type="submit" class="ghost">${STEP_LABELS.rejected}</button>`)}</div></li>`;
 }
 export function waitingBlock(w, { roles = [], error = "" } = {}) {
-  if (!w) return section("wait", "Ждёт Тёму", "", blockError("Задачи", error, href("today")));
+  if (!w) return section("wait", t("today.waiting"), "", blockError(t("today.tasksBlock"), error, href("today")));
   const note = w.count
-    ? `${w.todo.length ? `${w.todo.length} ${plural(w.todo.length, "задача", "задачи", "задач")}${w.minutes ? `, ≈ ${fmtMin(w.minutes)}` : ""}${w.unestimated && w.minutes ? ` (у ${w.unestimated} оценки нет)` : ""}` : ""}${w.review.length ? `${w.todo.length ? " · " : ""}на ревью ${w.review.length}` : ""}${w.drafts ? ` · согласовать постов: ${w.drafts}` : ""}${w.urgent ? ` · <span class="down">срочных ${w.urgent}</span>` : ""}${w.overdue ? ` · <span class="down">просрочено ${w.overdue}</span>` : ""}`
+    ? `${w.todo.length ? `${t("today.tasks", { n: w.todo.length })}${w.minutes ? `, ≈ ${fmtMin(w.minutes)}` : ""}${w.unestimated && w.minutes ? ` ${t("today.unestimated", { count: w.unestimated })}` : ""}` : ""}${w.review.length ? `${w.todo.length ? " · " : ""}${t("today.inReview", { count: w.review.length })}` : ""}${w.drafts ? ` · ${t("today.toApprove", { count: w.drafts })}` : ""}${w.urgent ? ` · <span class="down">${t("today.urgent", { count: w.urgent })}</span>` : ""}${w.overdue ? ` · <span class="down">${t("today.overdue", { count: w.overdue })}</span>` : ""}`
     : "";
   const tasks = w.todo.length
     ? `<ul class="td-list">${w.todo.map((c) => taskRow(c, { roles, today: w.today })).join("")}</ul>`
@@ -298,27 +327,23 @@ export function waitingBlock(w, { roles = [], error = "" } = {}) {
   const rv = w.review.slice(0, REVIEW_SHOWN),
     rvRest = w.review.slice(REVIEW_SHOWN);
   const review = w.review.length
-    ? `<h3>На ревью${w.review.length > 1 ? ` · ${w.review.length}` : ""}</h3><ul class="td-list">${rv.map((r) => reviewRow(r, { roles })).join("")}</ul>${rvRest.length ? `<details class="td-rest"><summary>ещё ${rvRest.length}</summary><ul class="td-list">${rvRest.map((r) => reviewRow(r, { roles })).join("")}</ul></details>` : ""}`
+    ? `<h3>${t("today.reviewHeading")}${w.review.length > 1 ? ` · ${w.review.length}` : ""}</h3><ul class="td-list">${rv.map((r) => reviewRow(r, { roles })).join("")}</ul>${rvRest.length ? `<details class="td-rest"><summary>${t("today.moreN", { count: rvRest.length })}</summary><ul class="td-list">${rvRest.map((r) => reviewRow(r, { roles })).join("")}</ul></details>` : ""}`
     : "";
   const drafts = w.drafts
     ? alertBox(
         "info",
-        `Посты ждут согласования: ${w.drafts}`,
-        "Черновики постов для Telegram-канала — одобрить или отклонить.",
-        `<a class="btn ghost" href="${href("content.queue")}?status=approval">Открыть</a>`,
+        t("today.draftsWait", { count: w.drafts }),
+        t("today.draftsText"),
+        `<a class="btn ghost" href="${href("content.queue")}?status=approval">${t("today.open")}</a>`,
       )
     : "";
   const snoozed = w.snoozed.length
-    ? `<p class="muted">Отложено до своего дня: ${w.snoozed.length} — <a href="${viewHref("board", { scope: "me" })}">на доске</a>.</p>`
+    ? `<p class="muted">${t("today.snoozedHtml", { count: w.snoozed.length, href: viewHref("board", { scope: "me" }) })}</p>`
     : "";
   const body = w.count
     ? `${tasks}${review}${drafts}`
-    : alertBox(
-        "ok",
-        "Тебе сейчас ничего не нужно делать",
-        `Задач на твоё имя, работ на ревью и согласований нет. <a href="${viewHref("board", { scope: "agents" })}">Что делает команда</a>`,
-      );
-  return section("wait", "Ждёт Тёму", note, `${body}${snoozed}`);
+    : alertBox("ok", t("today.nothing"), t("today.nothingTextHtml", { href: viewHref("board", { scope: "agents" }) }));
+  return section("wait", t("today.waiting"), note, `${body}${snoozed}`);
 }
 
 function alertRow(a, { acked = false } = {}) {
@@ -328,16 +353,16 @@ function alertRow(a, { acked = false } = {}) {
   const ack = acked
     ? post(
         `/admin/today/unack`,
-        `<input type="hidden" name="key" value="${esc(a.key)}"><button type="submit" class="light">вернуть в тревоги</button>`,
+        `<input type="hidden" name="key" value="${esc(a.key)}"><button type="submit" class="light">${t("today.unack")}</button>`,
       )
     : post(
         `/admin/today/close`,
-        `<input type="hidden" name="key" value="${esc(a.key)}"><input type="hidden" name="sig" value="${esc(a.sig || "")}"><button type="submit" class="light" title="Тревога уйдёт в «Закрыто» и загорится снова сама, если причина изменится">закрыть</button>`,
+        `<input type="hidden" name="key" value="${esc(a.key)}"><input type="hidden" name="sig" value="${esc(a.sig || "")}"><button type="submit" class="light" title="${t("today.closeHint")}">${t("today.close")}</button>`,
       );
   return alertBox(
     acked ? "info" : a.tone,
     a.title,
-    `${a.text || ""}${acked ? ` <span class="muted">· ${a.until ? `принято до ${when(a.until, DMHM)}` : `закрыто ${when(a.closed, DMHM)}`}</span>` : ""}`,
+    `${a.text || ""}${acked ? ` <span class="muted">· ${a.until ? t("today.ackedUntil", { date: when(a.until, DMHM) }) : t("today.closedAt", { date: when(a.closed, DMHM) })}</span>` : ""}`,
     `${link}${ack}`,
   );
 }
@@ -345,36 +370,36 @@ export function alertsBlock(al, { now = Date.now(), errors = [] } = {}) {
   const failed = errors.length
     ? alertBox(
         "warn",
-        "Часть проверок не ответила",
-        `${errors.map((e) => esc(e)).join("; ")}. <a href="${href("today")}">Повторить</a>`,
+        t("today.checksFailed"),
+        `${errors.map((e) => esc(e)).join("; ")}. <a href="${href("today")}">${t("today.retry")}</a>`,
       )
     : "";
   if (!al)
     return section(
       "broken",
-      "Сломалось или скоро сломается",
+      t("today.broken"),
       "",
-      failed || blockError("Проверки", "нет ответа", href("today")),
+      failed || blockError(t("today.checksBlock"), t("today.noAnswer"), href("today")),
     );
   const { live, acked } = al;
   const shown = live.slice(0, ALERTS_SHOWN),
     rest = live.slice(ALERTS_SHOWN);
   const ok =
     !live.length && !errors.length
-      ? alertBox("ok", "Всё в порядке", `Сети, сроки входа, деплой и публикации проверены в ${when(now, HM)}.`)
+      ? alertBox("ok", t("today.allOk"), t("today.allOkText", { time: when(now, HM) }))
       : "";
   const more = rest.length
-    ? `<details class="td-rest"><summary>ещё ${rest.length}</summary>${rest.map((a) => alertRow(a)).join("")}</details>`
+    ? `<details class="td-rest"><summary>${t("today.moreN", { count: rest.length })}</summary>${rest.map((a) => alertRow(a)).join("")}</details>`
     : "";
   const accepted = acked.length
-    ? `<details class="td-rest"><summary>Закрыто: ${acked.length}</summary>${acked.map((a) => alertRow(a, { acked: true })).join("")}</details>`
+    ? `<details class="td-rest"><summary>${t("today.closedN", { count: acked.length })}</summary>${acked.map((a) => alertRow(a, { acked: true })).join("")}</details>`
     : "";
   const bad = live.filter((a) => a.tone === "bad").length;
   return section(
     "broken",
-    "Сломалось или скоро сломается",
+    t("today.broken"),
     live.length
-      ? `${bad ? `<span class="down">сломано ${bad}</span>` : ""}${bad && live.length - bad ? " · " : ""}${live.length - bad ? `скоро ${live.length - bad}` : ""}`
+      ? `${bad ? `<span class="down">${t("today.brokenN", { count: bad })}</span>` : ""}${bad && live.length - bad ? " · " : ""}${live.length - bad ? t("today.soonN", { count: live.length - bad }) : ""}`
       : "",
     `${ok}${shown.map((a) => alertRow(a)).join("")}${more}${failed}${accepted}`,
   );
@@ -384,39 +409,40 @@ export function goalsBlock(g, { errors = [] } = {}) {
   const failed = errors.length
     ? alertBox(
         "warn",
-        "Часть цифр не получена",
-        `${errors.map((e) => esc(e)).join("; ")}. <a href="${href("today")}">Повторить</a>`,
+        t("today.numbersFailed"),
+        `${errors.map((e) => esc(e)).join("; ")}. <a href="${href("today")}">${t("today.retry")}</a>`,
       )
     : "";
-  if (!g) return section("goals", "Цели за 30 дней", "", failed || blockError("Цели", "нет ответа", href("today")));
+  if (!g)
+    return section(
+      "goals",
+      t("today.goals", { days: 30 }),
+      "",
+      failed || blockError(t("today.goalsBlock"), t("today.noAnswer"), href("today")),
+    );
   const big = (n, label, note, to) =>
     `<a class="card kpi big td-goal" href="${to}"><b>${n == null ? "—" : fmtN(n)}</b><span>${label}</span><small>${note}</small></a>`;
   const since =
     g.letters_since && Date.parse(g.letters_since) > Date.now() - g.days * 86_400_000
-      ? `считаются с ${when(g.letters_since, DM)}`
-      : `за ${g.days} дней`;
+      ? t("today.countedSince", { date: when(g.letters_since, DM) })
+      : t("today.forDays", { days: g.days });
   const cards = `<div class="td-goals">
-${big(g.letters, "писем с сайта", `${since}${g.contact_clicks != null ? ` · нажатий «Написать»: ${fmtN(g.contact_clicks)}` : ""}`, `${href("analytics.site")}#goals`)}
-${big(g.telegram, "переходов в Telegram", `человек за ${g.days} дней${g.telegram_clicks != null ? ` · нажатий: ${fmtN(g.telegram_clicks)}` : ""}`, `${href("analytics.site")}#goals`)}
-<a class="card kpi td-goal" href="${href("analytics.links")}"><b>${g.link_clicks == null ? "—" : fmtN(g.link_clicks)}</b><span>переходов по коротким ссылкам</span><small>${g.link_people != null ? `${fmtN(g.link_people)} человек` : ""}${g.links_used != null ? ` · ссылок с переходами: ${fmtN(g.links_used)}` : ""}</small></a>
+${big(g.letters, t("today.letters"), `${since}${g.contact_clicks != null ? ` · ${t("today.contactClicks", { count: fmtN(g.contact_clicks) })}` : ""}`, `${href("analytics.site")}#goals`)}
+${big(g.telegram, t("today.toTelegram"), `${t("today.peopleForDays", { days: g.days })}${g.telegram_clicks != null ? ` · ${t("today.clicks", { count: fmtN(g.telegram_clicks) })}` : ""}`, `${href("analytics.site")}#goals`)}
+<a class="card kpi td-goal" href="${href("analytics.links")}"><b>${g.link_clicks == null ? "—" : fmtN(g.link_clicks)}</b><span>${t("today.linkClicks")}</span><small>${g.link_people != null ? t("today.people", { count: fmtN(g.link_people) }) : ""}${g.links_used != null ? ` · ${t("today.linksUsed", { count: fmtN(g.links_used) })}` : ""}</small></a>
 </div>`;
-  const road = `<p class="muted td-road">Дорога к целям: подписчиков <b>${short(g.followers)}</b>${g.followers_30 != null ? ` (${g.followers_30 >= 0 ? "+" : ""}${fmtN(g.followers_30)} за 30 дней)` : g.followers_7 != null ? ` (${g.followers_7 >= 0 ? "+" : ""}${fmtN(g.followers_7)} за 7 дней)` : ""} · просмотров <b>${short(g.views)}</b>${g.as_of ? ` · данные от ${when(g.as_of)}` : ""} · <a href="${href("analytics.growth")}">Рост</a></p>`;
-  return section(
-    "goals",
-    `Цели за ${g.days} дней`,
-    "письма и переходы в Telegram — результат; подписчики и просмотры — дорога",
-    `${cards}${road}${failed}`,
-  );
+  const road = `<p class="muted td-road">${t("today.roadFollowersHtml", { followers: short(g.followers) })}${g.followers_30 != null ? ` ${t("today.delta30", { delta: `${g.followers_30 >= 0 ? "+" : ""}${fmtN(g.followers_30)}` })}` : g.followers_7 != null ? ` ${t("today.delta7", { delta: `${g.followers_7 >= 0 ? "+" : ""}${fmtN(g.followers_7)}` })}` : ""} · ${t("today.roadViewsHtml", { views: short(g.views) })}${g.as_of ? ` · ${t("today.dataFrom", { date: when(g.as_of) })}` : ""} · <a href="${href("analytics.growth")}">${t("today.growth")}</a></p>`;
+  return section("goals", t("today.goals", { days: g.days }), t("today.goalsNote"), `${cards}${road}${failed}`);
 }
 
 export function shippedBlock(s, { error = "" } = {}) {
-  if (!s) return section("shipped", "Что вышло и что выйдет", "", blockError("Скетчи", error, href("today")));
+  if (!s) return section("shipped", t("today.shipped"), "", blockError(t("today.sketchesBlock"), error, href("today")));
   const vs = (r) =>
     r == null
       ? ""
       : r >= 1
-        ? `<span class="delta up">×${(Math.round(r * 10) / 10).toString().replace(".", ",")} медианы</span>`
-        : `<span class="${r < 0.5 ? "delta down" : "muted"}">${Math.round(r * 100)}% медианы</span>`;
+        ? `<span class="delta up">${t("today.timesMedian", { ratio: (Math.round(r * 10) / 10).toString().replace(".", ",") })}</span>`
+        : `<span class="${r < 0.5 ? "delta down" : "muted"}">${t("today.pctMedian", { pct: Math.round(r * 100) })}</span>`;
   const rows = s.recent
     .map(
       (v) =>
@@ -425,36 +451,34 @@ export function shippedBlock(s, { error = "" } = {}) {
     .join("");
   const out = s.recent.length
     ? `<ul class="td-list td-vids">${rows}</ul>`
-    : empty("Скетчей в сборке нет", "Список появится после синхронизации сетей.", [
+    : empty(t("today.noSketches"), t("today.noSketchesText"), [
         href("settings.connections.sources"),
-        "Источники данных",
+        t("today.toSources"),
       ]);
   // очередь одной строкой — числа вкладок страницы «Очередь», каждое ведёт на свой фильтр
   const q = s.queue || {},
     qHref = (status) => `${href("content.queue")}?status=${status}`;
   const qParts = [
-    ["queued", "в очереди"],
-    ["approval", "ждёт согласования"],
-    ["error", "с ошибкой"],
+    ["queued", "today.qQueued"],
+    ["approval", "today.qApproval"],
+    ["error", "today.qError"],
   ]
     .filter(([k]) => q[k] > 0)
-    .map(([k, label]) => `<a href="${qHref(k)}">${label} — ${q[k]}</a>`);
+    .map(([k, label]) => `<a href="${qHref(k)}">${t(label)} — ${q[k]}</a>`);
   const qLine = qParts.length ? `<p class="td-queue">${qParts.join(" · ")}</p>` : "";
   const up = s.upcoming.length
-    ? `<ul class="td-list">${s.upcoming.map((x) => `<li><div class="td-main"><b>${esc(x.name)}</b><div class="td-facts muted">${x.networks.map(networkName).map(esc).join(", ") || "сети не выбраны"}</div></div><div class="td-num"><b class="mono">${when(x.at, DMHM)}</b><small>Вена · ${x.status === "ready" ? st("в очереди", "info") : st("копируется", "warn")}</small></div></li>`).join("")}</ul>${qLine}`
+    ? `<ul class="td-list">${s.upcoming.map((x) => `<li><div class="td-main"><b>${esc(x.name)}</b><div class="td-facts muted">${x.networks.map(networkName).map(esc).join(", ") || t("today.noNetworks")}</div></div><div class="td-num"><b class="mono">${when(x.at, DMHM)}</b><small>${t("today.vienna")} · ${x.status === "ready" ? st(t("today.queued"), "info") : st(t("today.copying"), "warn")}</small></div></li>`).join("")}</ul>${qLine}`
     : qParts.length
-      ? `<p class="muted">Роликов с Диска по расписанию нет; в очереди — посты и комментарии:</p>${qLine}`
-      : empty("В очереди публикаций пусто", "Поставьте ролик с Диска в очередь: сети, время, подпись.", [
+      ? `<p class="muted">${t("today.noDriveVideos")}</p>${qLine}`
+      : empty(t("today.queueEmpty"), t("today.queueEmptyText"), [
           `${href("content.queue")}#new`,
-          "Поставить публикацию",
+          t("today.addPublication"),
         ]);
   return section(
     "shipped",
-    "Что вышло и что выйдет",
-    s.median != null
-      ? `медиана скетчей за год — ${short(s.median)} просмотров (${s.year_count} ${plural(s.year_count, "скетч", "скетча", "скетчей")})`
-      : "",
-    `<div class="td-cols"><div><h3>Последние скетчи</h3>${out}<p><a href="${href("content.video")}">Все скетчи</a></p></div><div><h3>Ближайшие публикации</h3>${up}<p><a href="${href("content.queue")}">Очередь</a></p></div></div>`,
+    t("today.shipped"),
+    s.median != null ? t("today.yearMedian", { median: short(s.median), n: s.year_count }) : "",
+    `<div class="td-cols"><div><h3>${t("today.recentSketches")}</h3>${out}<p><a href="${href("content.video")}">${t("today.allSketches")}</a></p></div><div><h3>${t("today.upcoming")}</h3>${up}<p><a href="${href("content.queue")}">${t("today.toQueue")}</a></p></div></div>`,
   );
 }
 
@@ -465,7 +489,7 @@ export function undoForm(undo) {
   const action = m[3] ? `/admin/dashboard/${m[1]}/plan${BACK}` : `/admin/dashboard/${m[1]}/status/${m[2]}${BACK}`;
   return post(
     action,
-    `${m[3] ? '<input type="hidden" name="start" value="">' : ""}<button type="submit" class="ghost">Отменить</button>`,
+    `${m[3] ? '<input type="hidden" name="start" value="">' : ""}<button type="submit" class="ghost">${t("today.undo")}</button>`,
     "td-undo",
   );
 }
@@ -484,9 +508,9 @@ export function todayBody({
 }) {
   const said = `${msg ? `<div class="msg td-msg" role="status"><span>${esc(msg)}</span>${undoForm(undo)}</div>` : ""}${staleNote(stale, `${href("today")}?fresh=1`)}`;
   const head = pageHead({
-    title: "Сегодня",
-    lead: `Что требует тебя, что сломано и движутся ли цели. ${when(now, { weekday: "long" })}, ${when(now, DMHM)} по Вене.`,
-    dev: `Страница собирает команды <code>board</code>, <code>team</code>, <code>connections</code>, <code>feeds</code>, <code>versions</code>, <code>autopost_queue</code>, <code>post_drafts</code>, <code>site</code>, <code>links_stats</code>, <code>growth</code> и снимок сборки <a href="/admin/videos.json">/admin/videos.json</a>; отметки «закрыто» — KV <code>ADMIN_KV</code>, ключ <code>${ACKS_KEY}</code>.`,
+    title: t("today.title"),
+    lead: t("today.lead", { weekday: when(now, { weekday: "long" }), date: when(now, DMHM) }),
+    dev: t("today.devHtml", { key: ACKS_KEY }),
   });
   // на широком экране три ответа видны сразу: слева — что ждёт, справа — что сломано и цели; на телефоне — один столбец, «Ждёт Тёму» первым
   return `${said}${head}<div class="td"><div class="td-a">${waitingBlock(waiting, { roles, error: errors.waiting })}</div><div class="td-b">${alertsBlock(alerts, { now, errors: errors.alerts || [] })}${goalsBlock(goals, { errors: errors.goals || [] })}</div><div class="td-c">${shippedBlock(shipped, { error: errors.shipped })}</div></div>`;
@@ -498,7 +522,7 @@ export function todayBody({
 const soft = (promise, ms = SOFT_MS) =>
   Promise.race([
     promise,
-    new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "не успел ответить" }), ms)),
+    new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t("today.timeout") }), ms)),
   ]).catch((e) => ({ ok: false, error: String(e?.message || e) }));
 /** Принять тревогу на сутки (on === true), закрыть до смены причины (on === "close") или вернуть её. Итог — фраза для сообщения. */
 export const setAck = (env, key, on, now = Date.now(), sig = "") =>
@@ -544,7 +568,7 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
           "videos_json",
           ctx
             .assets("/admin/videos.json")
-            .then((j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: "снимок сборки не открылся" })),
+            .then((j) => (j?.videos ? { ok: true, data: j } : { ok: false, error: t("today.noSnapshot") })),
         ),
       ),
       timed(ctx, "acks", readAcks(env)),
@@ -553,37 +577,37 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
   const errors = {
     waiting: board.ok ? "" : board.error,
     alerts: [
-      [conn, "подключения"],
-      [feeds, "журнал синхронизаций"],
-      [vers, "версии"],
-      [queue, "очередь публикаций"],
+      [conn, "today.srcConnections"],
+      [feeds, "today.srcFeeds"],
+      [vers, "today.srcVersions"],
+      [queue, "today.srcQueue"],
     ]
       .filter(([r]) => !r.ok)
-      .map(([r, name]) => `${name}: ${r.error}`),
+      .map(([r, name]) => `${t(name)}: ${r.error}`),
     goals: [
-      [site, "сайт"],
-      [links, "ссылки"],
-      [growth, "рост"],
+      [site, "today.srcSite"],
+      [links, "today.srcLinks"],
+      [growth, "today.srcGrowth"],
     ]
       .filter(([r]) => !r.ok)
-      .map(([r, name]) => `${name}: ${r.error}`),
+      .map(([r, name]) => `${t(name)}: ${r.error}`),
     shipped: videos.ok ? "" : videos.error,
   };
   // что пришло не живьём, а последней удачной копией (сервис не ответил): страница честно говорит, от какого времени копия
   const stale = [
-    [board, "задачи"],
-    [team, "команда"],
-    [conn, "подключения"],
-    [feeds, "журнал синхронизаций"],
-    [vers, "версии"],
-    [queue, "очередь публикаций"],
-    [drafts, "черновики постов"],
-    [site, "сайт"],
-    [links, "ссылки"],
-    [growth, "рост"],
+    [board, "today.srcTasks"],
+    [team, "today.srcTeam"],
+    [conn, "today.srcConnections"],
+    [feeds, "today.srcFeeds"],
+    [vers, "today.srcVersions"],
+    [queue, "today.srcQueue"],
+    [drafts, "today.srcDrafts"],
+    [site, "today.srcSite"],
+    [links, "today.srcLinks"],
+    [growth, "today.srcGrowth"],
   ]
     .filter(([r]) => r.cache?.from === "stale")
-    .map(([r, name]) => ({ name, at: r.cache.at, error: r.cache.error }));
+    .map(([r, name]) => ({ name: t(name), at: r.cache.at, error: r.cache.error }));
   const anyAlerts = conn.ok || feeds.ok || vers.ok || queue.ok;
   const model = {
     waiting: board.ok
@@ -627,7 +651,7 @@ export async function todayPage({ ctx, run, url, env, now = Date.now() }) {
   // на месте, но код ответа — ошибка, а не 200 (шаг 2 плана: так отказ видят и проверки, и журнал)
   const status = !board.ok && !team.ok ? 503 : 200;
   return page(
-    "Сегодня",
+    t("today.title"),
     todayBody({
       ...model,
       roles,

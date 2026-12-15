@@ -13,6 +13,7 @@
 import { esc } from "./html.mjs";
 import { roleHref } from "./nav.mjs";
 import { isLive } from "../../shared/org.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Цвет отдела по id отдела (отделы живут в базе, `team_depts`; список в коде — только цвета для известных id). */
 export const DEPT_TONES = {
@@ -104,7 +105,7 @@ export function chip(l, label, { tag = "", size = "xs", cls = "", attrs = "" } =
   // «Штата» — ссылка на её карточку, если вызывающий не задал свой тег (summary у смены исполнителя) и свой адрес; гость — текстом
   if (!tag) tag = known ? "a" : "span";
   if (tag === "a" && known && !/\shref=/.test(attrs)) attrs = ` href="${roleHref(l.id)}"${attrs}`;
-  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs} style="--dc:${esc(l.color || NEUTRAL)}">${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? '<span class="sr-only"> (на связи)</span>' : ""}</${tag}>`;
+  return `<${tag} class="tc${size === "md" ? " md" : ""}${cls ? ` ${cls}` : ""}"${role}${attrs} style="--dc:${esc(l.color || NEUTRAL)}">${av(l, size)}<span class="tc-n">${esc(label)}</span>${l.live ? `<span class="sr-only"> ${t("team.liveSr")}</span>` : ""}</${tag}>`;
 }
 
 /** Look по записи автора: роль из списка, человек без роли — админ, иначе гость; id роли, которой в «Штате» нет, — призрак. */

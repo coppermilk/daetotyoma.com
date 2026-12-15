@@ -21,6 +21,7 @@ import {
   ytIsShort,
 } from "../workers/social/src/lib.mjs";
 import { pinViews, itemsOf, summarize, pinterestStats, PINTEREST_VIEWS } from "../shared/metrics.mjs";
+import { phraseOf } from "../shared/phrases/refusals.mjs";
 
 const media = [{ id: "1" }, { id: "2" }, { id: "3" }];
 const okBody = (views) =>
@@ -52,7 +53,15 @@ test("insights: пакет без ответа не плодит ошибок п
     { code: 500, body: "" },
   ]);
   assert.deepEqual(out, { 1: {} });
-  assert.deepEqual(errors, ["500 ошибка insights"]);
+  // an error Meta did not name is coded words of the worker; the line reads as before
+  assert.deepEqual(errors, [{ error: "social.insights_unnamed", params: { status: "500" } }]);
+  assert.equal(phraseOf(errors[0]), "500 ошибка insights");
+  const twice = parseInsightsBatch(media, [
+    { code: 500, body: "" },
+    { code: 500, body: "" },
+  ]).errors;
+  assert.deepEqual(twice, [{ error: "social.insights_unnamed_times", params: { status: "500", times: 2 } }]);
+  assert.equal(phraseOf(twice[0]), "500 ошибка insights ×2");
 });
 
 test("приговор: просмотров нет ни у одного, а раньше были → fatal (фид не перезаписывать)", () => {
@@ -76,13 +85,30 @@ test("приговор: просмотров нет ни у одного, а р�
 test("приговор: первая синхронизация без просмотров — не fatal, но warning; часть без просмотров — warning; всё есть — ничего", () => {
   const first = insightsVerdict({ insights: { asked: 50, got: 0, errors: [] } }, null);
   assert.equal(first.fatal, false);
-  assert.match(first.warning, /просмотров нет ни у одного из 50/);
+  assert.deepEqual(first.warning, { error: "social.insights_none", params: { asked: 50 } });
+  assert.match(phraseOf(first.warning), /просмотров нет ни у одного из 50/);
   const part = insightsVerdict(
     { insights: { asked: 100, got: 97, errors: ["500 ошибка insights ×3"] } },
     { items: [{ views: 1 }] },
   );
   assert.equal(part.fatal, false);
-  assert.match(part.warning, /просмотры есть у 97 из 100 роликов — 500/);
+  assert.deepEqual(part.warning, {
+    error: "social.insights_some_errors",
+    params: { got: 97, asked: 100, errors: "500 ошибка insights ×3" },
+  });
+  assert.match(phraseOf(part.warning), /просмотры есть у 97 из 100 роликов — 500/);
+  // the list holds words of the worker (an unnamed error): the warning is the line, both phrases in it
+  const own = insightsVerdict(
+    {
+      insights: {
+        asked: 100,
+        got: 97,
+        errors: [{ error: "social.insights_unnamed_times", params: { status: "500", times: 3 } }],
+      },
+    },
+    { items: [{ views: 1 }] },
+  );
+  assert.equal(own.warning, "insights: просмотры есть у 97 из 100 роликов — 500 ошибка insights ×3");
   assert.deepEqual(insightsVerdict({ insights: { asked: 100, got: 100, errors: [] } }, { items: [{ views: 1 }] }), {
     fatal: false,
     error: null,
@@ -176,17 +202,38 @@ test("Pinterest: разбор аналитики пина — итоги, дне
     null,
     "пусто — null",
   );
+  // an answer without numbers is coded words of the worker (its shape in the parameters); the line reads as before
+  const shape = pinEmptyReason({
+    all: {
+      lifetime_metrics: {},
+      summary_metrics: {},
+      daily_metrics: [{ data_status: "BEFORE_PIN_CREATED" }, { data_status: "READY" }],
+    },
+  });
+  assert.deepEqual(shape, {
+    error: "social.pin_analytics_shape_statuses",
+    params: {
+      path: "/v5/pins/…/analytics",
+      summary: "{}",
+      lifetime: "{}",
+      days: 2,
+      statuses: "BEFORE_PIN_CREATED,READY",
+    },
+  });
   assert.match(
-    pinEmptyReason({
-      all: {
-        lifetime_metrics: {},
-        summary_metrics: {},
-        daily_metrics: [{ data_status: "BEFORE_PIN_CREATED" }, { data_status: "READY" }],
-      },
-    }),
-    /^200 без чисел: summary \{\}, lifetime \{\}, дней 2 \(BEFORE_PIN_CREATED,READY\)$/,
+    phraseOf(shape),
+    /^\/v5\/pins\/…\/analytics: 200 без чисел: summary \{\}, lifetime \{\}, дней 2 \(BEFORE_PIN_CREATED,READY\)$/,
   );
-  assert.equal(pinEmptyReason({}), "200 без чисел: пустой ответ");
+  assert.deepEqual(pinEmptyReason({}), {
+    error: "social.pin_analytics_empty",
+    params: { path: "/v5/pins/…/analytics" },
+  });
+  assert.equal(phraseOf(pinEmptyReason({})), "/v5/pins/…/analytics: 200 без чисел: пустой ответ");
+  assert.equal(phraseOf(pinEmptyReason({}, 3)), "/v5/pins/…/analytics: 200 без чисел: пустой ответ ×3");
+  assert.equal(
+    phraseOf(pinEmptyReason({ items: [] }, 2)),
+    "/v5/pins/…/analytics: 200 без чисел: ключи ответа items ×2",
+  );
   // pin_metrics списка пинов (boards/{id}/pins?pin_metrics=true) — запасной источник за 90 дней
   assert.deepEqual(
     pinMetrics90d({ "90d": { pin_click: 7, impression: 2, clickthrough: 3 }, lifetime_metrics: { impression: 9 } }),

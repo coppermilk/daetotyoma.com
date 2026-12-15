@@ -1,5 +1,7 @@
 ---
-import { HEAD_ASSETS, header, bottomNav, when } from '../../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import '../../../../lib/admin-build'; // first: the language of the build's admin pages
+import { headAssets, header, bottomNav, when } from '../../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { htmlLang } from '../../../../../shared/phrases/admin.mjs';
 import { fmtStat, formatViews } from '../../../../lib/format';
 import { PLATFORM_ORDER } from '../../../../lib/admin';
 import { platformLegend } from '../../../../lib/admin-charts';
@@ -34,14 +36,14 @@ const missing = (p: (typeof PLATFORM_ORDER)[number]) => rows.filter((r) => r.kin
 const totalViews = truth.views.all_time;
 const parts = partsOf(rows.length);
 ---
-<html lang="ru">
+<html lang={htmlLang()}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Видео — админка daetotyoma.com</title>
     <meta name="description" content="Все ролики из TikTok, YouTube и Instagram: один скетч — одна строка, цифры по каждой сети и суммарно." />
-    <Fragment set:html={HEAD_ASSETS} />
+    <Fragment set:html={headAssets()} />
     <script src="/admin/more.js" defer></script>
   </head>
   <body>

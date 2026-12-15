@@ -1,8 +1,8 @@
 // Команды реестра — автопостинг и необратимое удаление ссылки. Реестр и правила — ../commands.mjs.
 import * as z from "zod";
-import { workerProblem, SOCIAL_NAME } from "../html.mjs";
 import { isFull } from "../../../shared/org.mjs";
-import { NAME_RE, ok, fail, fromGo, lower } from "./core.mjs";
+import { NAME_RE, ok, fromGo, lower } from "./core.mjs";
+import { problem, workerError } from "./errors.mjs";
 
 export const commands = [
   {
@@ -27,7 +27,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Ставить ролики в автопостинг может только Тёма");
+      if (!isFull(ctx.role)) return problem("autopost_add_owner_only");
       const r = await ctx.callSocial("/autopost/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -41,7 +41,7 @@ export const commands = [
         }),
         timeoutMs: 120_000,
       });
-      return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+      return r.ok && r.data?.item ? ok(r.data) : workerError("social", r);
     },
     summary: (d) => `«${d.item?.name || "ролик"}» в очереди: ${d.item?.networks?.join(", ")}, файл в хранилище`,
   },
@@ -55,14 +55,14 @@ export const commands = [
       "Только Тёма: отменить запись очереди автопостинга (id из autopost_queue); копия файла в хранилище удаляется, запись остаётся со статусом cancelled.",
     schema: z.object({ id: z.string().describe("id записи из autopost_queue") }),
     run: async (ctx, { id } = /** @type {any} */ ({})) => {
-      if (!isFull(ctx.role)) return fail("Убирать ролики из автопостинга может только Тёма");
-      if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return fail("Нужен id записи из autopost_queue");
+      if (!isFull(ctx.role)) return problem("autopost_cancel_owner_only");
+      if (!/^[a-z0-9-]{1,40}$/.test(String(id ?? ""))) return problem("autopost_id_required");
       const r = await ctx.callSocial("/autopost/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      return r.ok && r.data?.item ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+      return r.ok && r.data?.item ? ok(r.data) : workerError("social", r);
     },
     summary: (d) => `«${d.item?.name || d.item?.id}» убран из очереди`,
   },
@@ -76,14 +76,14 @@ export const commands = [
       "Только Тёма: проверить папку видеобиблиотеки Google Диска сейчас, не дожидаясь проверки раз в час, — новые видео копируются в хранилище и встают в очередь автопостинга на ближайшие слоты (подпись — имя файла как есть). Ответ: check (found — сколько новых файлов, added — имена) и очередь, как у autopost_queue.",
     schema: z.object({}),
     run: async (ctx) => {
-      if (!isFull(ctx.role)) return fail("Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час");
+      if (!isFull(ctx.role)) return problem("autopost_check_owner_only");
       const r = await ctx.callSocial("/autopost/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
         timeoutMs: 120_000,
       });
-      return r.ok && r.data?.check ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+      return r.ok && r.data?.check ? ok(r.data) : workerError("social", r);
     },
     summary: (d) =>
       d.check?.added?.length ? `С Диска в очередь: ${d.check.added.join(", ")}` : "Новых роликов на Диске нет",
@@ -111,7 +111,7 @@ export const commands = [
         .optional(),
     }),
     run: async (ctx, input = {}) => {
-      if (!isFull(ctx.role)) return fail("Менять настройки автопостинга может только Тёма");
+      if (!isFull(ctx.role)) return problem("autopost_settings_owner_only");
       const r = await ctx.callSocial("/autopost/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -124,7 +124,7 @@ export const commands = [
           publish: typeof input.publish === "boolean" ? input.publish : undefined,
         }),
       });
-      return r.ok && r.data?.schedule ? ok(r.data) : fail(r.data?.error || workerProblem(r, SOCIAL_NAME), r.data);
+      return r.ok && r.data?.schedule ? ok(r.data) : workerError("social", r);
     },
     summary: (d) =>
       `Слоты: дни ${d.schedule.days.join(", ")}, ${d.schedule.from}–${d.schedule.to} по Вене; папка Диска ${d.drive?.folder_id ? "задана" : "не задана"}`,
@@ -141,7 +141,7 @@ export const commands = [
     run: (ctx, { name } = /** @type {any} */ ({})) =>
       NAME_RE.test(lower(name))
         ? ctx.callGo(`/api/links/${lower(name)}`, { method: "DELETE" }).then(fromGo)
-        : Promise.resolve(fail("Имя ссылки — латиница, цифры, дефис и одна косая черта")),
+        : Promise.resolve(problem("link_name_invalid")),
     confirm: (input) =>
       `Удалить короткую ссылку ${lower(input.name)}? Переходы по ней перестанут работать, архив переходов останется.`,
     summary: (d, ctx) => `Удалена ссылка «${d.deleted}»; её переходы остались в архиве`,

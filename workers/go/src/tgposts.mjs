@@ -36,9 +36,11 @@ import {
   plainPoll,
   pollId,
 } from "../../../shared/tgpoll.mjs";
+import { parsePublishAt, viennaDay } from "../../../shared/schedule.mjs";
 import { dispatch } from "./wake.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
+import { say } from "../../../shared/phrases/refusals.mjs";
 
 /** Кто решает: id ролей штата (admin — Тёма). Решение по задаче №404: «только audience-head и Тёма». */
 export const POST_APPROVERS = ["admin", "audience-head"];
@@ -60,10 +62,12 @@ export const TEXT_LIMIT = 300;
 export const DECIDED_LIMIT = 100;
 /** Сколько согласованных и ещё не вышедших постов отдаёт публичный фид за раз, от давно согласованных: запас на простой юзербота. */
 export const FEED_LIMIT = 20;
+/** Сколько запланированных постов (publish_at впереди) добавляет чтение к последним решениям: окно в 180 дней при одном посте в день. */
+export const PLAN_LIMIT = 200;
 /** Согласован, а в снимке канала, снятом позже этого срока после «да», его нет — «не вышел»: stuck_at и заметка согласующему. */
 export const STUCK_MS = 6 * 3_600_000;
 const NETS = STYLE.networks;
-const SYSTEM = { addressee: "audience-head", voter: "system:board", author: "Доска" };
+const SYSTEM = { addressee: "audience-head", voter: "system:board", author: say("board.author") };
 
 export const TG_POSTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tg_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, links TEXT NOT NULL, cover TEXT,
@@ -71,7 +75,9 @@ export const TG_POSTS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS tg_posts_status ON tg_posts (status, created_at)",
 ];
 /** Поздняя колонка (schema.mjs, LATE_COLUMNS): вид строки — 'post' (пост о ролике), 'poll' (опрос) или 'text' (текстовый пост без ролика, №532). У старых строк — 'post'. */
-export const TG_POSTS_EXTRA = ["kind TEXT NOT NULL DEFAULT 'post'"];
+export const TG_POSTS_EXTRA = ["kind TEXT NOT NULL DEFAULT 'post'", "publish_at TEXT"];
+/** publish_at (№641) — «не раньше»: когда согласованный пост можно отдавать юзерботу, UTC ISO; пусто — сразу после «да». Индекс — для дневного лимита и фида. */
+export const TG_POSTS_LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS tg_posts_publish ON tg_posts (publish_at)"];
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
@@ -119,8 +125,10 @@ const draftOf = (r) => {
 
 // «Не вышел» — только факт сверки с каналом (stuck_at пишет checkPublished), не часы: снимок канала ночной, и пост, вышедший сразу
 // после «да», по часам числился бы ошибкой до следующего снимка.
-const rowOut = (r) => {
+// scheduled (№641) — «да» есть, а время выхода (publish_at) ещё не пришло: в фид юзерботу пост не отдаётся.
+const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
+  const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
   const poll = r.kind === "poll" ? parsePoll(r.text) : null; // у опроса text — канонический JSON вопроса и вариантов, title — вопрос
   return {
     id: r.id,
@@ -134,7 +142,8 @@ const rowOut = (r) => {
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
-    status: r.published_at ? "published" : stuck ? "stuck" : r.status,
+    status: r.published_at ? "published" : stuck ? "stuck" : scheduled ? "scheduled" : r.status,
+    ...(r.publish_at ? { publish_at: r.publish_at } : {}),
     ...(r.status === "pending" ? { at: r.created_at } : { reason: r.reason, by: r.by, at: r.decided_at }),
     ...(r.published_at ? { published_at: r.published_at, posts: parse(r.channel_posts, []) } : {}),
   };
@@ -143,7 +152,7 @@ const rowOut = (r) => {
 /** Посты со статусом: pending — ждёт решения; yes — согласован, юзербот опубликует; stuck — согласован, а в снимке канала, снятом
  *  позже STUCK_MS после «да», его нет; published — вышел (posts — id постов канала); no — отклонён. drafts — что ждёт решения,
  *  decided — последние решения. */
-export async function postsModel(env) {
+export async function postsModel(env, now = Date.now()) {
   const pending = (await env.DB.prepare("SELECT * FROM tg_posts WHERE status = 'pending' ORDER BY created_at").all())
     .results;
   const decided = (
@@ -151,14 +160,27 @@ export async function postsModel(env) {
       .bind(DECIDED_LIMIT)
       .all()
   ).results;
-  const out = decided.map(rowOut);
+  // запланированные (№641) — все, а не только среди последних DECIDED_LIMIT: план на полгода не вытесняет свежие решения
+  const planned = (
+    await env.DB.prepare(
+      "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL AND publish_at > ?1 ORDER BY publish_at LIMIT ?2",
+    )
+      .bind(new Date(now).toISOString(), PLAN_LIMIT)
+      .all()
+  ).results;
+  const seen = new Set(decided.map((r) => r.id));
+  const out = [...decided, ...planned.filter((r) => !seen.has(r.id))].map((r) => rowOut(r, now));
+  const scheduled = out.filter((d) => d.status === "scheduled").length;
   return {
-    drafts: pending.map(rowOut),
+    drafts: pending.map((r) => rowOut(r, now)),
     decided: out,
     counts: {
       pending: pending.length,
-      waiting: out.filter((d) => d.status === "yes").length,
+      waiting: out.filter((d) => d.status === "yes" || d.status === "scheduled").length,
+
       stuck: out.filter((d) => d.status === "stuck").length,
+      // ждут даты (№641): строки нет, пока ничего не запланировано — ответ без publish_at прежний
+      ...(scheduled ? { scheduled } : {}),
     },
   };
 }
@@ -179,6 +201,10 @@ export async function decide(env, input, now = Date.now()) {
   if (!VERDICTS.includes(verdict)) return { status: 400, ...refuse("tgposts.verdict_invalid") };
   const reason = oneLine(input?.reason, REASON_LIMIT);
   if (verdict === "no" && !reason) return { status: 400, ...refuse("tgposts.reason_required") };
+  // publish_at (№641): «не раньше» — выход по часам Вены; только с «да»; без него пост выходит сразу, как раньше
+  const when = parsePublishAt(input?.publish_at, now);
+  if (when.error) return { status: 400, ...when };
+  if (when.at && verdict !== "yes") return { status: 400, ...refuse("posts.publish_at_needs_yes") };
   const row = await env.DB.prepare("SELECT status, text, by, decided_at FROM tg_posts WHERE id = ?1").bind(id).first();
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
   if (row.status !== "pending")
@@ -194,12 +220,12 @@ export async function decide(env, input, now = Date.now()) {
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
   // WHERE status и text: параллельное второе решение и правка текста между чтением и записью ничего не перепишут
   const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5 WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
+    "UPDATE tg_posts SET status = ?2, reason = ?3, by = ?4, decided_at = ?5, publish_at = COALESCE(?7, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?6 RETURNING *",
   )
-    .bind(id, verdict, reason || null, by, new Date(now).toISOString(), row.text)
+    .bind(id, verdict, reason || null, by, new Date(now).toISOString(), row.text, when.at)
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.changed_while_deciding", { id }) };
-  return { status: 201, review: { ...rowOut(saved), verdict } };
+  return { status: 201, review: { ...rowOut(saved, now), verdict } };
 }
 
 /** Свой текст согласующего (задача №498: правила кодом): текст автора блоками (первая строка — заголовок, остальное — тело под
@@ -208,7 +234,7 @@ export async function decide(env, input, now = Date.now()) {
  *  post_drafts. Транскрипт ролика проверяет команда post_text на стороне сайта. Первая строка его текста — заголовок поста, остальные — тело;
  *  обложку ставит сайт, строку ссылок — роль сама в тексте («[подпись](адрес)», только адреса этого ролика, checkLinks). Текст хранится в picks.announce, поэтому пересборка поста опоздавшей сетью её не затирает — меняется
  *  только rev, и «да» нужно давать на новый rev. Правка нужна на прочитанный текст: rev обязателен. */
-export async function setText(env, input) {
+export async function setText(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_text")))
     return {
@@ -227,6 +253,8 @@ export async function setText(env, input) {
   if (!splitAuthorText(line).head) return { status: 400, ...refuse("tgposts.text_head_required") };
   const tokens = expandTokens(line);
   const why = checkBasis(input?.basis);
+  const when = parsePublishAt(input?.publish_at, now); // №641: время выхода хранится в строке; пустое поле прежнее значение не трогает
+  if (when.error) return { status: 400, ...when };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   // ссылки в тексте — только короткие ссылки этого ролика (post_drafts → links); без них в тексте — как проверяли раньше
   const own = checkLinks(tokens.text, Object.values(parse(row?.links, {})));
@@ -250,12 +278,12 @@ export async function setText(env, input) {
     return { status: 400, ...refuse("tgposts.post_too_long", { now: seen, max: POST_PLAIN_LIMIT }) };
   const picks = JSON.stringify(next);
   const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET text = ?2, picks = ?3 WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *",
+    "UPDATE tg_posts SET text = ?2, picks = ?3, publish_at = COALESCE(?5, publish_at) WHERE id = ?1 AND status = 'pending' AND text = ?4 RETURNING *",
   )
-    .bind(id, text, picks, row.text)
+    .bind(id, text, picks, row.text, when.at)
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.changed_while_editing", { id }) };
-  return { status: 201, draft: rowOut(saved), author_html: renderAuthorLine(tokens.text) };
+  return { status: 201, draft: rowOut(saved, now), author_html: renderAuthorLine(tokens.text) };
 }
 
 // Согласованные посты, которых ещё нет в канале, от давно согласованных: одна выборка для фида и для сверки с каналом.
@@ -265,19 +293,20 @@ const letters = (s) =>
     .toLowerCase()
     .replace(/ё/g, "е")
     .replace(/[^\p{L}\p{N}]/gu, "");
-const unpublished = async (env) =>
+// Запланированные (publish_at впереди, №641) сюда не попадают, пока время не пришло: ни в фид юзерботу, ни в сверку «вышел ли».
+const unpublished = async (env, now) =>
   (
     await env.DB.prepare(
-      "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL ORDER BY decided_at LIMIT ?1",
+      "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL AND (publish_at IS NULL OR publish_at <= ?1) ORDER BY decided_at LIMIT ?2",
     )
-      .bind(FEED_LIMIT)
+      .bind(new Date(now).toISOString(), FEED_LIMIT)
       .all()
   ).results;
 
 /** Публичная часть: согласованные и ещё не вышедшие посты целиком — ровно то, что юзербот опубликует. Вышедший пост из фида уходит:
  *  юзербот, потерявший память id, повторит только то, чего нет в снимке канала. Причин отказа, авторов и ждущих здесь нет. */
 export async function approvedFeed(env, now = Date.now()) {
-  const rows = await unpublished(env);
+  const rows = await unpublished(env, now);
   return {
     version: 2,
     generated_at: new Date(now).toISOString(),
@@ -285,7 +314,14 @@ export async function approvedFeed(env, now = Date.now()) {
     posts: rows.map((r) => {
       const poll = r.kind === "poll" ? parsePoll(r.text) : null;
       return poll
-        ? { id: r.id, kind: "poll", question: poll.question, options: poll.options, approved_at: r.decided_at }
+        ? {
+            id: r.id,
+            kind: "poll",
+            question: poll.question,
+            options: poll.options,
+            approved_at: r.decided_at,
+            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
+          }
         : {
             id: r.id,
             title: r.title,
@@ -294,6 +330,7 @@ export async function approvedFeed(env, now = Date.now()) {
             cover: r.cover,
             ...draftOf(r),
             approved_at: r.decided_at,
+            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
           };
     }),
   };
@@ -314,22 +351,16 @@ const feedDown = (err, byStatus, byMessage) =>
     ? refuse(byStatus, { status: err.params.status })
     : refuse(byMessage, { message: String(err?.message || err) });
 
-const noteText = (p) =>
-  `Пост о новом ролике «${p.title}» собран и ждёт решения (id ${p.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
-const archiveNoteText = (r) =>
-  `Пост об архивном ролике «${r.title}» собран и ждёт решения (id ${r.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз; no с причиной — пост не выйдет.";
+// The notes for the one who decides: the worker posts them on the board itself (the board speaks Russian), so it says them.
+const noteText = (p) => say("tgposts.note_new", { title: p.title, id: p.id });
+const archiveNoteText = (r) => say("tgposts.note_archive", { title: r.title, id: r.id });
 const pollNoteText = (r, poll) =>
-  `Опрос «${poll.question}» собран и ждёт решения (id ${r.id}, вариантов ${poll.options.length}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.";
+  say("tgposts.note_poll", { question: poll.question, id: r.id, options: poll.options.length });
 const stuckText = (r, fetchedAt) =>
-  `Пост «${r.title}» (id ${r.id}) согласован ${r.decided_at}, но в канале его нет: снимок канала ${fetchedAt} (инструмент telegram).\n` +
-  "Юзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.";
+  say("tgposts.note_stuck", { title: r.title, id: r.id, decided_at: r.decided_at, fetched_at: fetchedAt });
 
 const revokedText = (r, was, by) =>
-  `«Да» по посту «${r.title}» (id ${r.id}) отозвано (${by}): ${r.reason}.\n` +
-  `Он стоял согласованным с ${was.decided_at}; теперь статус no, из /post-approvals.json ушёл — юзербот его не опубликует.`;
+  say("tgposts.note_revoked", { title: r.title, id: r.id, by, reason: r.reason, decided_at: was.decided_at });
 
 async function notify(env, notes, o) {
   const created = [];
@@ -459,11 +490,14 @@ export async function markPublishedNow(env, row, o = {}) {
   return { ...row, published_at: first, channel_posts: posts };
 }
 
+/** С какого момента пост можно было публиковать: «да» или время выхода, что позже (№641) — отсюда считается «не вышел». */
+const readyAt = (r) => Math.max(Date.parse(r.decided_at), r.publish_at ? Date.parse(r.publish_at) : 0);
+
 /** Согласованные посты, которых ещё не видели в канале: пост канала с одной из ссылок поста — он вышел. Нет его в снимке канала,
  *  снятом позже STUCK_MS после «да», — stuck_at (время снимка) и заметка согласующему, одна на пост. Снимок канала обновляется
  *  ночью и кнопкой «Обновить». */
 export async function checkPublished(env, o) {
-  const waiting = await unpublished(env);
+  const waiting = await unpublished(env, o.now);
   if (!waiting.length) return { published: [], stuck: [] };
   const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   const fetched = Date.parse(channel?.fetched_at ?? "");
@@ -482,7 +516,7 @@ export async function checkPublished(env, o) {
         .bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b)))
         .run();
       published.push(r.id);
-    } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - Date.parse(r.decided_at) > STUCK_MS) {
+    } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - readyAt(r) > STUCK_MS) {
       await env.DB.prepare("UPDATE tg_posts SET stuck_at = ?2 WHERE id = ?1").bind(r.id, channel.fetched_at).run();
       stuck.push({ ref: `tg-post-stuck:${r.id}`, text: stuckText(r, channel.fetched_at) });
     }
@@ -520,9 +554,11 @@ export async function revoke(env, input, o = {}) {
   if (row.published_at) return { status: 409, ...refuse("tgposts.already_published", { id }) };
   const now = o.now ?? Date.now(),
     fetchFn = o.fetchFn ?? fetch;
-  let channel;
+  // запланированный пост, чьё время не пришло (№641), выйти не мог: снимок канала не нужен, отзыв не зависит от него
+  const early = Boolean(row.publish_at) && Date.parse(row.publish_at) > now;
+  let channel = { posts: [] };
   try {
-    channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
+    if (!early) channel = await readJson(fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   } catch (err) {
     return {
       status: 502,
@@ -559,7 +595,7 @@ export async function revoke(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, review: { ...rowOut(saved), verdict: "revoked" } };
+  return { status: 201, review: { ...rowOut(saved, now), verdict: "revoked" } };
 }
 
 /**
@@ -620,9 +656,7 @@ export async function createPoll(env, input, o = {}) {
   return { status: 201, draft: rowOut(saved) };
 }
 
-const textNoteText = (r) =>
-  `Текстовый пост без ролика собран и ждёт решения (id ${r.id}).\n` +
-  "Прочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз, без обложки и ссылок; no с причиной — пост не выйдет.";
+const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
 
 /**
  * Текстовый пост без ролика (команда post_own, задача №532): личный пост канала по образцу опроса. Проверки по порядку — кто (403),
@@ -653,17 +687,36 @@ export async function createTextPost(env, input, o = {}) {
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
-  const since = new Date(now - 86_400_000).toISOString();
-  const day = await env.DB.prepare(
-    "SELECT id FROM tg_posts WHERE status IN ('pending', 'yes') AND created_at >= ?1 AND kind = 'text' LIMIT 1",
-  )
-    .bind(since)
-    .first();
-  if (day) return { status: 429, ...refuse("tgposts.own_per_day", { max: TEXT_POSTS_PER_DAY, id: day.id }) };
+  const when = parsePublishAt(input?.publish_at, now);
+  if (when.error) return { status: 400, ...when };
+  // Лимит (№641): с publish_at — по дню выхода по Вене (в тот день уже стоит пост — 429), без него — как раньше, по сутки от создания;
+  // стоящий на сегодня по publish_at пост занимает и сегодняшний «сразу». Берём живые посты за двое суток и всё, что назначено позже.
+  const since = new Date(now - 2 * 86_400_000).toISOString();
+  const live = (
+    await env.DB.prepare(
+      "SELECT id, created_at, publish_at FROM tg_posts WHERE kind = 'text' AND status IN ('pending', 'yes') AND (created_at >= ?1 OR publish_at >= ?1)",
+    )
+      .bind(since)
+      .all()
+  ).results;
+  const dayOf = (r) => viennaDay(r.publish_at || r.created_at);
+  if (when.at) {
+    const taken = live.find((r) => dayOf(r) === viennaDay(when.at));
+    if (taken)
+      return {
+        status: 429,
+        ...refuse("posts.day_taken", { max: TEXT_POSTS_PER_DAY, day: viennaDay(when.at), id: taken.id }),
+      };
+  } else {
+    const day = live.find((r) =>
+      r.publish_at ? dayOf(r) === viennaDay(at) : Date.parse(r.created_at) >= now - 86_400_000,
+    );
+    if (day) return { status: 429, ...refuse("tgposts.own_per_day", { max: TEXT_POSTS_PER_DAY, id: day.id }) };
+  }
   const id = `own-${(o.rand ?? (() => crypto.randomUUID().replace(/-/g, "").slice(0, 8)))()}`;
   const title = oneLine(plainOf(splitAuthorText(text).head), 300);
   const saved = await env.DB.prepare(
-    "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, kind) VALUES (?1, ?2, ?3, '{}', NULL, ?4, 'pending', ?5, 'text') ON CONFLICT (id) DO NOTHING RETURNING *",
+    "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, kind, publish_at) VALUES (?1, ?2, ?3, '{}', NULL, ?4, 'pending', ?5, 'text', ?6) ON CONFLICT (id) DO NOTHING RETURNING *",
   )
     .bind(
       id,
@@ -671,6 +724,7 @@ export async function createTextPost(env, input, o = {}) {
       text,
       JSON.stringify({ basis: why.basis, by, ...(draftMsg ? { draft_msg_id: draftMsg } : {}) }),
       at,
+      when.at,
     )
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.own_id_taken") };
@@ -685,7 +739,7 @@ export async function createTextPost(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, draft: rowOut(saved), author_html: renderAuthorLine(tokens.text) };
+  return { status: 201, draft: rowOut(saved, now), author_html: renderAuthorLine(tokens.text) };
 }
 
 /**
@@ -799,8 +853,9 @@ export async function tgPostsTick(env, opts = {}) {
 
 /** Маршруты /api/tg-posts: GET — посты со статусом; GET ?feed=1 — публичная часть; POST { id, verdict, rev, reason, actor_id } — решение; POST { revoke: true, id, reason, actor_id } — отзыв «да» до выхода поста (№555); POST { id, rev, text, basis, actor_id } — своя строка поста; POST { own: true, text, basis, actor_id } — текстовый пост без ролика (№532); POST { question, options, basis, actor_id } — опрос; POST { archive: true, id, basis, actor_id } — черновик из архива (baseline → pending). Доступ — api(). */
 export async function handleTgPosts(request, env, url, opts = {}) {
+  const now = opts.now ?? Date.now();
   if (request.method === "GET")
-    return json(url.searchParams.get("feed") ? await approvedFeed(env) : await postsModel(env));
+    return json(url.searchParams.get("feed") ? await approvedFeed(env, now) : await postsModel(env, now));
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const body = await request.json().catch(() => null);
   if (body?.archive === true) {
@@ -824,11 +879,11 @@ export async function handleTgPosts(request, env, url, opts = {}) {
       : json({ ...refused(p), ...(p.duplicate_of ? { duplicate_of: p.duplicate_of } : {}) }, p.status);
   }
   if (body && "text" in body) {
-    const t = await setText(env, body);
+    const t = await setText(env, body, now);
     return t.draft
       ? json({ ok: true, draft: t.draft, author_html: t.author_html }, t.status)
       : json(refused(t), t.status);
   }
-  const r = await decide(env, body);
+  const r = await decide(env, body, now);
   return r.review ? json({ ok: true, review: r.review }, r.status) : json(refused(r), r.status);
 }
