@@ -39,7 +39,7 @@ const TRANSCRIPT = [
   "",
 ].join("\n");
 
-test("summarizeTranscript: копии одного ответа считаются один раз, служебные ответы и мусор пропускаются", () => {
+test("summarizeTranscript: copies of one answer count once, service answers and junk are skipped", () => {
   const s = summarizeTranscript(TRANSCRIPT);
   assert.equal(s.session_id, "sess-aaaa-bbbb");
   assert.equal(s.turns, 3);
@@ -58,12 +58,12 @@ test("summarizeTranscript: копии одного ответа считаютс
   assert.equal("<synthetic>" in s.models, false);
 });
 
-test("summarizeTranscript: без ответов модели — null", () => {
+test("summarizeTranscript: no model answers — null", () => {
   assert.equal(summarizeTranscript(""), null);
   assert.equal(summarizeTranscript(line({ type: "user", message: { role: "user", content: "x" } })), null);
 });
 
-test("priceOf: самое длинное совпадение; costUsd: сумма по прайсу, модель без цены — partial", () => {
+test("priceOf: the longest match; costUsd: a sum by the price list, a model without a price — partial", () => {
   assert.deepEqual(priceOf("claude-sonnet-5-5"), [2, 10, 0.1, 2.5]);
   assert.deepEqual(priceOf("claude-sonnet-5"), [2, 10, 0.2, 2.5]);
   assert.equal(priceOf("gpt-x"), null);
@@ -90,7 +90,7 @@ test("priceOf: самое длинное совпадение; costUsd: сумм
   });
 });
 
-test("parseReport: только свои алфавиты и неотрицательные целые; лишнее не принимается", () => {
+test("parseReport: only its own alphabets and non-negative integers; extra fields are not accepted", () => {
   const good = {
     session_id: "sess-aaaa-bbbb",
     actor: "analyst",
@@ -139,7 +139,7 @@ const report = (session, actor, turns, out, ended = "2026-12-03T10:00:00Z", mode
     models: { [model]: { turns, input: 10, output: out, cache_read: 1000, cache_create: 100 } },
   });
 
-test("recordReport: повтор сессии заменяет итоги, старый отчёт новее не затирает", async () => {
+test("recordReport: a repeated session replaces the totals, an old report does not overwrite a newer one", async () => {
   await recordReport(env, report("sess-0001-aaaa", "ceo", 2, 100), NOW);
   await recordReport(env, report("sess-0001-aaaa", "ceo", 5, 500), NOW);
   await recordReport(env, report("sess-0001-aaaa", "ceo", 3, 300), NOW); // a late one: fewer turns
@@ -149,7 +149,7 @@ test("recordReport: повтор сессии заменяет итоги, ст�
   assert.equal(JSON.parse(rows[0].models)["claude-sonnet-5-5"].output, 500);
 });
 
-test("tokenStats: по ролям, моделям и дням, дорогие сессии; период отсекает старое", async () => {
+test("tokenStats: by roles, models and days, expensive sessions; the period cuts off the old", async () => {
   await recordReport(env, report("sess-0001-aaaa", "ceo", 10, 1000), NOW);
   await recordReport(env, report("sess-0002-aaaa", "analyst", 2, 100, "2026-12-03T11:00:00Z", "claude-opus-5-5"), NOW);
   await recordReport(env, report("sess-0003-aaaa", "ceo", 4, 400, "2026-11-01T11:00:00Z"), NOW); // older than a week
@@ -164,7 +164,7 @@ test("tokenStats: по ролям, моделям и дням, дорогие с
   assert.ok(s.actors.every((a) => a.ctx_avg > 0 && a.usd >= 0));
 });
 
-test("handleTokens: POST пишет, кривое тело — 400, GET отдаёт сводку, другой метод — 405", async () => {
+test("handleTokens: POST writes, a broken body — 400, GET gives the summary, another method — 405", async () => {
   const post = (body) =>
     handleTokens(
       new Request("https://go.test/api/tokens", { method: "POST", body: JSON.stringify(body) }),
@@ -201,7 +201,7 @@ test("handleTokens: POST пишет, кривое тело — 400, GET отда
   );
 });
 
-test("хук: тело вызова tokens_report из транскрипта; без транскрипта — ничего", () => {
+test("hook: the tokens_report call body from the transcript; no transcript — nothing", () => {
   const r = reportFor({ session_id: "fallback-id", transcript_path: "/x.jsonl" }, () => TRANSCRIPT);
   assert.equal(r.session_id, "sess-aaaa-bbbb");
   assert.equal(r.turns, 3);
@@ -216,10 +216,10 @@ test("хук: тело вызова tokens_report из транскрипта; �
   const body = rpcBody(r);
   assert.equal(body.method, "tools/call");
   assert.equal(body.params.name, "tokens_report");
-  assert.equal(JSON.stringify(body).includes("привет"), false, "текст переписки не уходит");
+  assert.equal(JSON.stringify(body).includes("привет"), false, "the conversation text does not leave");
 });
 
-test("реестр: tokens_report — запись роли, tokens — только Тёма", async () => {
+test("registry: tokens_report is a role write, tokens is Tyoma only", async () => {
   const report = COMMANDS.find((c) => c.name === "tokens_report"),
     stats = COMMANDS.find((c) => c.name === "tokens");
   assert.equal(report.scope, "write");
@@ -235,12 +235,19 @@ test("реестр: tokens_report — запись роли, tokens — толь
     },
   };
   assert.equal((await report.run(ctx, { session_id: "sess-0001-aaaa", actor: "ceo", turns: 1, models: {} })).ok, true);
-  assert.equal(sent[0][1].actor, "analyst", "роль берётся из токена, а не из тела: подменить чужую нельзя");
+  assert.equal(
+    sent[0][1].actor,
+    "analyst",
+    "the role comes from the token, not the body: another one cannot be spoofed",
+  );
 });
 
 // ---- the "token usage by role" block of Team → Usage (functions/_lib/tokens-page.mjs, /admin/team/spend/#tokens) ----
 import { tokensPage, mln, usd } from "../functions/_lib/tokens-page.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const GROUP = (key, extra = {}) => ({
   key,
@@ -280,27 +287,31 @@ const DATA = {
   truncated: false,
 };
 
-test("страница токенов: цифры, таблицы по ролям и моделям, чужие строки экранируются, на телефоне колонки сворачиваются", async () => {
+test("tokens page: numbers, tables by roles and models, foreign strings are escaped, columns collapse on the phone", async () => {
   const html = await tokensPage({ d: DATA, days: 7 }).text();
-  assert.ok(html.includes("Токены сессий"));
-  assert.ok(html.includes("По ролям") && html.includes("По моделям") && html.includes("Самые дорогие сессии"));
+  assert.ok(html.includes(phrase("tokens.pageTitle")));
+  assert.ok(
+    html.includes(phrase("tokens.byRoles")) &&
+      html.includes(phrase("tokens.byModels")) &&
+      html.includes(phrase("tokens.top")),
+  );
   assert.ok(html.includes("<code>analyst</code>"));
-  assert.equal(html.includes("<img src=x"), false, "роль экранируется");
-  assert.ok(html.includes("m-hide"), "второстепенные колонки скрываются на телефоне");
-  assert.ok(html.includes('class="scroll wide"'), "широкая таблица — в .scroll.wide");
-  assert.ok(html.includes("≈ $1,23") && html.includes("≈ $1,23+"), "деньги — оценка; «+» у неполной суммы");
+  assert.equal(html.includes("<img src=x"), false, "the role is escaped");
+  assert.ok(html.includes("m-hide"), "secondary columns hide on the phone");
+  assert.ok(html.includes('class="scroll wide"'), "a wide table goes into .scroll.wide");
+  assert.ok(html.includes("≈ $1,23") && html.includes("≈ $1,23+"), "money is an estimate; «+» on an incomplete sum");
   assert.ok(
     html.includes(
-      '<p class="periods"><a href="/admin/team/spend/?days=1">сегодня</a><a href="/admin/team/spend/?days=7" class="cur">7 дней</a><a href="/admin/team/spend/?days=30">30 дней</a><a href="/admin/team/spend/?days=90">90 дней</a></p>',
+      `<p class="periods"><a href="/admin/team/spend/?days=1">${phrase("periods.today")}</a><a href="/admin/team/spend/?days=7" class="cur">${phrase("periods.days7")}</a><a href="/admin/team/spend/?days=30">${phrase("periods.days30")}</a><a href="/admin/team/spend/?days=90">${phrase("periods.days90")}</a></p>`,
     ),
-    "период — ссылками на «Расход», слова — из общего словаря периодов",
+    "the period is links to «Usage», the words come from the shared period dictionary",
   );
   assert.equal(
     (await tokensPage({ d: DATA, days: 7, nav: false }).text()).includes('class="periods"'),
     false,
-    "блоком «Расхода» — без своего переключателя: период у страницы один",
+    "as a block of «Usage» — without its own switcher: the page has one period",
   );
-  // a staff role — a chip linking to its card, as on the board; a key outside the staff stays a code, a session without a role — «без роли»
+  // a staff role — a chip linking to its card, as on the board; a key outside the staff stays a code, a session without a role — the «no role» phrase
   const roles = [{ id: "analyst", name: "Аналитик", kind: "worker", mode: "agent", state: "active" }];
   const chips = await tokensPage({
     d: {
@@ -314,27 +325,29 @@ test("страница токенов: цифры, таблицы по роля�
   assert.match(
     chips,
     /<tr><td><a class="tc" data-role="analyst" href="\/admin\/team\/staff\/analyst\/"[^>]*>(?:(?!<\/a>)[^])*<span class="tc-n">Аналитик<\/span><\/a><\/td><td class="num m-hide">2<\/td>/,
-    "по ролям — чип роли",
+    "by roles — a role chip",
   );
   assert.match(
     chips,
     /<tr><td><a class="tc" data-role="analyst" href="\/admin\/team\/staff\/analyst\/"[^>]*>(?:(?!<\/a>)[^])*<span class="tc-n">Аналитик<\/span><\/a><br><small class="muted">claude-sonnet-5-5<\/small><\/td>/,
-    "в дорогих сессиях — тоже чип",
+    "in expensive sessions — a chip too",
   );
   assert.match(
     chips,
-    /<tr><td><a class="tc" data-role="analyst"[^>]*>(?:(?!<\/a>)[^])*<\/a><\/td><td class="num m-hide">—<\/td><td class="num muted" colspan="4">нет данных<\/td>/,
-    "и в строке «нет данных»",
+    new RegExp(
+      `<tr><td><a class="tc" data-role="analyst"[^>]*>(?:(?!</a>)[^])*</a></td><td class="num m-hide">—</td><td class="num muted" colspan="4">${escapeRe(phrase("tokens.noData"))}</td>`,
+    ),
+    "and in the «no data» row",
   );
   assert.ok(
     !chips.includes("<code>analyst</code>") &&
       chips.includes("<td><code>stranger</code></td>") &&
-      />без роли<\/span>/.test(chips),
-    "латинского ключа роли штата нет; чужой ключ — кодом, пустой — «без роли»",
+      new RegExp(`>${escapeRe(phrase("tokens.noRole"))}</span>`).test(chips),
+    "no Latin key of a staff role; a foreign key as code, an empty one — «no role»",
   );
 });
 
-test("страница токенов: работающая роль без сессий — строка «нет данных», числа не придуманы, роль экранируется", async () => {
+test("tokens page: a working role without sessions — a «no data» row, no invented numbers, the role is escaped", async () => {
   const html = await tokensPage({
     d: {
       ...DATA,
@@ -347,7 +360,7 @@ test("страница токенов: работающая роль без се
   }).text();
   assert.ok(
     html.includes(
-      '<code>fincontrol</code></td><td class="num m-hide">—</td><td class="num muted" colspan="4">нет данных</td>',
+      `<code>fincontrol</code></td><td class="num m-hide">—</td><td class="num muted" colspan="4">${phrase("tokens.noData")}</td>`,
     ),
   );
   assert.equal(html.includes("<b>z</b>"), false);
@@ -364,11 +377,13 @@ test("страница токенов: работающая роль без се
     days: 7,
   }).text();
   assert.ok(
-    none.includes("За этот период сессий нет") && none.includes("<code>analyst</code>") && none.includes("нет данных"),
+    none.includes(phrase("tokens.noSessions")) &&
+      none.includes("<code>analyst</code>") &&
+      none.includes(phrase("tokens.noData")),
   );
 });
 
-test("команда tokens: no_data — активные агенты с токеном без сессий за период; список не получен — null", async () => {
+test("the tokens command: no_data — active agents with a token and no sessions in the period; the list not received — null", async () => {
   const cmd = COMMANDS.find((c) => c.name === "tokens");
   const roles = [
     { id: "admin", kind: "owner", state: "active", has_token: true, mode: "human", name: "админ" },
@@ -386,56 +401,60 @@ test("команда tokens: no_data — активные агенты с ток
   assert.deepEqual(
     ok.data.no_data.map((r) => r.id),
     ["astro-dev"],
-    "analyst прислал сессии, остальные — не работающие агенты",
+    "analyst sent sessions, the others are not working agents",
   );
   const lost = await cmd.run(make({ ok: false, status: 500, data: {} }), { days: 7 });
   assert.equal(lost.ok, true);
   assert.equal(lost.data.no_data, null);
 });
 
-test("страница токенов: пусто и ошибка — понятные состояния, без таблиц", async () => {
+test("tokens page: empty and error are clear states, without tables", async () => {
   const empty = await tokensPage({
     d: { ...DATA, total: GROUP("all", { sessions: 0 }), actors: [], models: [], daily: [], top_sessions: [] },
     days: 7,
   }).text();
-  assert.ok(empty.includes("За этот период сессий нет"));
+  assert.ok(empty.includes(phrase("tokens.noSessions")));
   assert.equal(empty.includes("<table"), false);
   const bad = await tokensPage({ d: null, days: 7, error: "<b>нет связи</b>" }).text();
-  assert.ok(bad.includes("Токены не получены"));
-  assert.equal(bad.includes("<b>нет связи</b>"), false, "текст ошибки экранируется");
+  assert.ok(bad.includes(phrase("tokens.failed")));
+  assert.equal(bad.includes("<b>нет связи</b>"), false, "the error text is escaped");
 });
 
-test("mln и usd: токены словами, доллары с запятой и «+» у неполной суммы", () => {
+test("mln and usd: tokens in words, dollars with a comma and «+» on an incomplete sum", () => {
   assert.equal(mln(27_610_050), "27,6 млн");
   assert.equal(mln(500), "500");
   assert.equal(usd(5.7), "≈ $5,70");
   assert.equal(usd(1, true), "≈ $1,00+");
 });
 
-test("маршрут: токены — блок «Расхода» (/admin/team/spend/#tokens); прежний адрес /admin/system/tokens/ переезжает, период идёт в команду, меню знает адрес", async () => {
+test("route: tokens are a block of «Usage» (/admin/team/spend/#tokens); the old address /admin/system/tokens/ moves, the period goes to the command, the menu knows the address", async () => {
   await withAdmin(async ({ hit, calls }) => {
     const was = await hit("/admin/system/tokens/?days=30");
     assert.deepEqual([was.status, was.headers.get("location")], [302, "/admin/team/spend/?days=30#tokens"]);
     assert.equal((await hit("/admin/system/tokens/")).headers.get("location"), "/admin/team/spend/#tokens");
-    assert.ok(!calls.some((c) => c.path === "/api/tokens"), "редирект команду не зовёт");
+    assert.ok(!calls.some((c) => c.path === "/api/tokens"), "the redirect does not call the command");
     const res = await hit("/admin/team/spend/?days=30");
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(
-      html.includes("<title>Расход — админка daetotyoma.com</title>") &&
-        html.includes('<details class="blk" id="tokens" open><summary><h2>Расход токенов по ролям</h2></summary>'),
+      html.includes(`<title>${phrase("spend.title")} — ${phrase("shell.titleSuffix")}</title>`) &&
+        html.includes(
+          `<details class="blk" id="tokens" open><summary><h2>${phrase("spend.tokensTitle")}</h2></summary>`,
+        ),
     );
     assert.match(
       html,
-      /<a href="\/admin\/team\/spend\/" class="cur" aria-current="page">Расход<\/a>/,
-      "пункт меню подсвечен",
+      new RegExp(
+        `<a href="/admin/team/spend/" class="cur" aria-current="page">${escapeRe(phrase("nav.team.spend"))}</a>`,
+      ),
+      "the menu item is highlighted",
     );
-    assert.doesNotMatch(html, />Токены<\/a>/, "пункта «Токены» в меню нет");
-    assert.equal(html.split('class="periods"').length - 1, 1, "переключатель периода один на страницу");
-    assert.ok(html.includes('<a href="/admin/team/spend/?days=30" class="cur">30 дней</a>'));
+    assert.doesNotMatch(html, />Токены<\/a>/, "the menu has no «Tokens» item");
+    assert.equal(html.split('class="periods"').length - 1, 1, "one period switcher per page");
+    assert.ok(html.includes(`<a href="/admin/team/spend/?days=30" class="cur">${phrase("periods.days30")}</a>`));
     assert.ok(
       calls.some((c) => c.path === "/api/tokens" && c.query.get("days") === "30"),
-      "период ушёл в воркер go",
+      "the period went to the go worker",
     );
   });
 });

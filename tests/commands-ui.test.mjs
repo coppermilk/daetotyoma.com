@@ -8,6 +8,9 @@ import { COMMANDS } from "../functions/_lib/commands.mjs";
 import { PAGES, SUBPAGES, href } from "../functions/_lib/nav.mjs";
 import { fieldsOf, formable, parseInput, tableRows, formHtml } from "../functions/_lib/commands-page.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // ui.page — the id of a menu item or a page inside an item: anything href(id) knows, nothing beyond the section map
 const ids = new Set([...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)]);
@@ -18,31 +21,36 @@ const post = (hit, path, fields, headers = {}) =>
     body: new URLSearchParams(fields),
   });
 
-test("паритет: у каждой из команд реестра есть интерфейс — страница, форма из схемы или пометка «только агенты/машины»", () => {
-  assert.ok(COMMANDS.length >= 82, "реестр не похудел");
+test("parity: every registry command has an interface — a page, a form from the schema or the «agents/machines only» mark", () => {
+  assert.ok(COMMANDS.length >= 82, "the registry did not shrink");
   for (const c of COMMANDS) {
     const ui = c.ui || {};
     assert.ok(
       ui.page || ui.caller || formable(c),
-      `${c.name}: нет ни ui.page, ни ui.caller, и формой из схемы её не выполнить — дайте команде интерфейс`,
+      `${c.name}: neither ui.page nor ui.caller, and a form from the schema cannot run it — give the command an interface`,
     );
     if (ui.page) {
-      assert.ok(ids.has(ui.page), `${c.name}: ui.page «${ui.page}» — нет такой страницы в nav.mjs`);
+      assert.ok(ids.has(ui.page), `${c.name}: ui.page «${ui.page}» — no such page in nav.mjs`);
       assert.match(
         href(ui.page),
         /^\/admin\/[a-z-]+\/(?:[a-z-]+\/)*$/,
-        `${c.name}: href(«${ui.page}») отдаёт адрес страницы`,
+        `${c.name}: href(«${ui.page}») gives the page address`,
       );
     }
-    if (ui.caller) assert.ok(["agent", "machine"].includes(ui.caller), `${c.name}: ui.caller — agent или machine`);
-    assert.ok(!(ui.page && ui.caller), `${c.name}: либо своя страница, либо «только агенты/машины»`);
+    if (ui.caller) assert.ok(["agent", "machine"].includes(ui.caller), `${c.name}: ui.caller is agent or machine`);
+    assert.ok(!(ui.page && ui.caller), `${c.name}: either its own page or «agents/machines only»`);
     if (c.confirm)
-      assert.equal(ui.danger, true, `${c.name}: у команды есть confirm — ей нужен ui.danger (подтверждение и причина)`);
-    if (ui.danger) assert.equal(typeof c.confirm, "function", `${c.name}: ui.danger без confirm — нечем спросить`);
+      assert.equal(
+        ui.danger,
+        true,
+        `${c.name}: the command has confirm — it needs ui.danger (confirmation and reason)`,
+      );
+    if (ui.danger)
+      assert.equal(typeof c.confirm, "function", `${c.name}: ui.danger without confirm — nothing to ask with`);
   }
 });
 
-test("паритет: 10 команд без страницы выполняются формой из схемы (4 записи и 6 чтения; карточку конкурента пишет форма на «Конкурентах»), остальное — со страницы или только агенты/машины", () => {
+test("parity: 10 commands without a page run through a form from the schema (4 writes and 6 reads; the competitor card is written by the form on «Competitors»), the rest — from a page or agents/machines only", () => {
   const bare = COMMANDS.filter((c) => !c.ui?.page && !c.ui?.caller)
     .map((c) => c.name)
     .sort();
@@ -94,7 +102,7 @@ test("паритет: 10 команд без страницы выполняют
   );
 });
 
-test("форма из схемы: enum — список, boolean — флажок, число — поле с пределами, массив — по строке, обязательные помечены", () => {
+test("a form from the schema: enum — a select, boolean — a checkbox, number — a field with bounds, array — one per line, required ones are marked", () => {
   const poll = COMMANDS.find((c) => c.name === "poll");
   const f = Object.fromEntries(fieldsOf(poll).map((x) => [x.name, x]));
   assert.equal(f.question.kind, "area");
@@ -107,11 +115,11 @@ test("форма из схемы: enum — список, boolean — флажо�
   const feeds = COMMANDS.find((c) => c.name === "feeds_log");
   assert.match(formHtml(feeds), /<select[^>]*name="platform"/);
   assert.match(formHtml(feeds), /type="number"[^>]*name="days"/);
-  assert.match(formHtml(feeds), /method="get"/, "чтение — GET: ответ открывается по адресу");
+  assert.match(formHtml(feeds), /method="get"/, "a read is GET: the answer opens by address");
   assert.match(formHtml(poll), /method="post"/);
 });
 
-test("разбор формы: пустое не попадает во вход, числа и списки приводятся, ошибки — по полям", () => {
+test("form parsing: empty values stay out of the input, numbers and lists are converted, errors are per field", () => {
   const links = COMMANDS.find((c) => c.name === "links");
   assert.deepEqual(parseInput(links, new URLSearchParams("q=снейп&limit=5")).input, { q: "снейп", limit: 5 });
   assert.deepEqual(parseInput(links, new URLSearchParams("q=&limit=")).input, {});
@@ -121,11 +129,11 @@ test("разбор формы: пустое не попадает во вход,
   assert.equal(ok.input.question, "Что лучше?");
   assert.deepEqual(ok.input.options, ["раз", "два", "три"]);
   assert.equal(ok.input.quiz, true);
-  assert.equal(ok.input.multiple_choice, false, "форма отправлена, флажок не отмечен — false");
+  assert.equal(ok.input.multiple_choice, false, "the form is submitted, the checkbox is unchecked — false");
   assert.equal(
     parseInput(poll, new URLSearchParams("question=x")).input.quiz,
     undefined,
-    "адрес без формы флажки не трогает",
+    "an address without the form leaves checkboxes alone",
   );
   const visitor = COMMANDS.find((c) => c.name === "visitor");
   assert.equal(typeof parseInput(visitor, new URLSearchParams("_form=1&code=")).errors, "object");
@@ -141,39 +149,45 @@ test("разбор формы: пустое не попадает во вход,
   assert.equal(tableRows({ a: 1 }), null);
 });
 
-test("маршруты: список со всеми командами и поиском, страница команды, чтение выполняется сразу, меню знает адрес", async () => {
+test("routes: a list with all commands and search, a command page, a read runs at once, the menu knows the address", async () => {
   await withAdmin(async ({ hit }) => {
     const list = await hit("/admin/team/commands/");
     assert.equal(list.status, 200);
     const html = await list.text();
-    for (const c of COMMANDS) assert.ok(html.includes(`/admin/team/commands/${c.name}/`), `в списке есть ${c.name}`);
-    assert.match(html, /<title>Команды — админка daetotyoma\.com<\/title>/);
+    for (const c of COMMANDS) assert.ok(html.includes(`/admin/team/commands/${c.name}/`), `the list has ${c.name}`);
     assert.match(
       html,
-      /<a href="\/admin\/team\/commands\/"[^>]*aria-current="page">Команды<\/a>/,
-      "пункт меню подсвечен",
+      new RegExp(escapeRe(`<title>${phrase("commandsPage.title")} — ${phrase("shell.titleSuffix")}</title>`)),
+    );
+    assert.match(
+      html,
+      new RegExp(
+        `<a href="/admin/team/commands/"[^>]*aria-current="page">${escapeRe(phrase("nav.team.commands"))}</a>`,
+      ),
+      "the menu item is highlighted",
     );
     assert.ok(
       html.includes(
-        '<label>Фильтр: имя, название или описание команды<input name="q" value="" placeholder="telegram" type="search"></label><button type="submit">Применить</button>',
-      ) && !/<button[^>]*>Найти<\/button>/.test(html),
-      "местный поиск — «Фильтр» с кнопкой «Применить»",
+        `<label>${phrase("commandsPage.list.filter")}<input name="q" value="" placeholder="telegram" type="search"></label><button type="submit">${phrase("commandsPage.list.apply")}</button>`,
+      ) && !new RegExp(`<button[^>]*>${escapeRe(phrase("search.submit"))}</button>`).test(html),
+      "the local search is «Filter» with an «Apply» button",
     );
     assert.ok(
-      html.includes('<a class="btn ghost" href="/admin/team/commands/access/">Матрица прав</a>') &&
-        !/>Доступы<\/a>/.test(html),
-      "права — по кнопке «Матрица прав», а не пунктом «Доступы»",
+      html.includes(
+        `<a class="btn ghost" href="/admin/team/commands/access/">${phrase("commandsPage.list.matrix")}</a>`,
+      ) && !/>Доступы<\/a>/.test(html),
+      "rights open with the «Rights matrix» button, not with an «Access» menu item",
     );
     const found = await (await hit("/admin/team/commands/?q=poll")).text();
     assert.ok(found.includes("/admin/team/commands/poll/") && !found.includes("/admin/team/commands/feeds/"));
-    assert.equal((await hit("/admin/team/commands")).status, 200, "и без завершающего «/»");
+    assert.equal((await hit("/admin/team/commands")).status, 200, "and without the trailing «/»");
     for (const [was, now] of [
       ["/admin/system/commands/", "/admin/team/commands/"],
       ["/admin/system/commands/poll/", "/admin/team/commands/poll/"],
       ["/admin/system/commands/?q=poll", "/admin/team/commands/?q=poll"],
     ]) {
       const r = await hit(was);
-      assert.deepEqual([r.status, r.headers.get("location")], [302, now], `прежний адрес ${was} переехал`);
+      assert.deepEqual([r.status, r.headers.get("location")], [302, now], `the old address ${was} moved`);
     }
     const one = await hit("/admin/team/commands/poll/");
     assert.equal(one.status, 200);
@@ -184,7 +198,7 @@ test("маршруты: список со всеми командами и по�
     assert.match(
       await read.text(),
       /Готово|не получилось/,
-      "чтение выполнено сразу, результат или причина на странице",
+      "the read ran at once, the result or the reason is on the page",
     );
     const agent = await (await hit("/admin/team/commands/memo/")).text();
     assert.match(agent, /только агенты/);
@@ -192,7 +206,7 @@ test("маршруты: список со всеми командами и по�
   });
 });
 
-test("запись: форма со своей страницы выполняет команду, с чужого сайта — отказ; ошибки полей не вызывают команду", async () => {
+test("write: a form from its own page runs the command, from another site — refused; field errors do not call the command", async () => {
   await withAdmin(async ({ hit, calls }) => {
     const foreign = await post(
       hit,
@@ -202,8 +216,8 @@ test("запись: форма со своей страницы выполняе
     );
     assert.equal(foreign.status, 403);
     const bad = await post(hit, "/admin/team/commands/poll", { question: "", options: "x" });
-    assert.match(await bad.text(), /обязательное поле/);
-    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "с ошибкой в поле команда не вызвана");
+    assert.match(await bad.text(), new RegExp(escapeRe(phrase("commandsPage.error.required"))));
+    assert.equal(calls.filter((c) => c.method === "POST").length, 0, "with a field error the command is not called");
     const ok = await post(hit, "/admin/team/commands/create_link", {
       url: "https://example.com/a",
       slug: "proba",
@@ -213,26 +227,29 @@ test("запись: форма со своей страницы выполняе
     assert.equal(ok.status, 200);
     assert.ok(
       calls.some((c) => c.method === "POST" && /links/.test(c.path)),
-      "команда дошла до воркера",
+      "the command reached the worker",
     );
     assert.match(await ok.text(), /Готово|не получилось/);
   });
 });
 
-test("необратимое: сначала вопрос словами команды, без причины не выполняется, с причиной — выполняется и пишется в журнал", async () => {
+test("irreversible: first a question in the command's words, without a reason it does not run, with a reason it runs and is logged", async () => {
   await withAdmin(async ({ hit, calls, kv }) => {
     const first = await post(hit, "/admin/team/commands/delete_link", { name: "snape", _form: "1" });
     const t = await first.text();
     assert.match(t, /Удалить короткую ссылку snape\?/);
     assert.match(t, /name="reason"/);
-    assert.ok(!calls.some((c) => c.method === "DELETE" || /delete/i.test(c.path)), "на первом шаге ничего не удалено");
+    assert.ok(
+      !calls.some((c) => c.method === "DELETE" || /delete/i.test(c.path)),
+      "nothing is deleted at the first step",
+    );
     const noReason = await post(hit, "/admin/team/commands/delete_link", {
       name: "snape",
       _form: "1",
       confirmed: "1",
       reason: "  ",
     });
-    assert.match(await noReason.text(), /Причина обязательна/);
+    assert.match(await noReason.text(), new RegExp(escapeRe(phrase("commandsPage.confirm.noReason"))));
     const done = await post(hit, "/admin/team/commands/delete_link", {
       name: "snape",
       _form: "1",
@@ -243,21 +260,21 @@ test("необратимое: сначала вопрос словами ком�
     const log = JSON.parse(kv.get("commands:danger"));
     assert.equal(log[0].name, "delete_link");
     assert.equal(log[0].reason, "дубль ссылки");
-    assert.match(await (await hit("/admin/team/commands/")).text(), /дубль ссылки/, "журнал виден на списке");
+    assert.match(await (await hit("/admin/team/commands/")).text(), /дубль ссылки/, "the log is visible on the list");
   });
 });
 
-test("«Конкуренты»: под карточками форма из схемы competitor_set, отправка — на страницу команд", async () => {
+test("«Competitors»: under the cards a form from the competitor_set schema, submitted to the commands page", async () => {
   await withAdmin(async ({ hit }) => {
     const was = await hit("/admin/analytics/competitors/");
     assert.deepEqual(
       [was.status, was.headers.get("location")],
       [302, "/admin/team/docs/competitors/"],
-      "прежний адрес «Конкурентов» переехал в «Документы»",
+      "the old «Competitors» address moved to «Documents»",
     );
     const html = await (await hit("/admin/team/docs/competitors/")).text();
     assert.match(html, /<form method="post" action="\/admin\/team\/commands\/competitor_set\/"/);
     assert.match(html, /name="strengths"/);
-    assert.match(html, /Сохранить карточку/);
+    assert.match(html, new RegExp(escapeRe(phrase("competitors.saveCard"))));
   });
 });
