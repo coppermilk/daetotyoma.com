@@ -1,6 +1,6 @@
-// Субтитры роликов (docs/SUBTITLES.md): порт нарезки на Node даёт те же файлы, что эталон scripts/reference/build_subtitles.py
-// (fixtures/subtitles/whisper.json — синтетические транскрипции Whisper и выход эталона), разбор .vtt сборки сходится с индексом,
-// привязка новых роликов к фидам работает на реальных подписях, а data/subtitles/ проходит проверку. Запуск: npm test.
+// Video subtitles (docs/SUBTITLES.md): the Node port of the cutting gives the same files as the reference scripts/reference/build_subtitles.py
+// (fixtures/subtitles/whisper.json — synthetic Whisper transcripts and the reference output), parsing the build's .vtt matches the index,
+// matching new videos to feeds works on real captions, and data/subtitles/ passes the check. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -34,7 +34,7 @@ test("нарезка Whisper → реплики совпадает с этало
       assert.equal(vttText(cues), c.vtt, `${name}: .vtt`);
       assert.equal(srtText(cues), c.srt, `${name}: .srt`);
     } else assert.equal(cues.length, 0, `${name}: эталон без файла — реплик быть не должно`);
-    // «empty» и «sensitive:» ставит запись целиком (buildEntry), а не нарезка
+    // "empty" and "sensitive:" are set by the whole entry (buildEntry), not by the cutting
     const own = (f) => f !== "empty" && !f.startsWith("sensitive:");
     assert.deepEqual(flags.filter(own), c.flags.filter(own), `${name}: флаги`);
     if (c.flags.includes("empty")) assert.equal(cues.length, 0, `${name}: эталон пометил пустым`);
@@ -50,7 +50,7 @@ test("мелкие правила: перенос двух строк по се�
   );
   assert.equal(joinWords(["О", "-ля", "-ля", "и", "всё"]), "О-ля-ля и всё");
   assert.equal(tsVtt(3661.5), "01:01:01.500");
-  assert.equal(tsVtt(0.0005), "00:00:00.000"); // 0.5 мс → к чётному, как round() в Python
+  assert.equal(tsVtt(0.0005), "00:00:00.000"); // 0.5 ms → to even, like round() in Python
   assert.equal(tsVtt(0.0015), "00:00:00.002");
 });
 
@@ -100,7 +100,7 @@ test("привязка к фидам: подпись из имени .mp4 нах
       key: normTitle("Дедушка тоже начинал с плана 👍 #мотивация #дедушка #скетч #комедия"),
       date: "2026-11-09T16:13:00.000Z",
     },
-    { id: "1", key: normTitle("Дедушка тоже начинал с плана"), date: "2025-11-09T16:13:00.000Z" }, // год назад — не он
+    { id: "1", key: normTitle("Дедушка тоже начинал с плана"), date: "2025-11-09T16:13:00.000Z" }, // a year ago — not it
   ];
   assert.equal(
     matchFeedItem(
@@ -133,12 +133,12 @@ test("привязка к фидам: подпись из имени .mp4 нах
   assert.equal(normTitle("feat. ГАНС"), "feat ганс", "латинские слова не трогаем");
 });
 
-// ---------- запасной источник: субтитры YouTube ----------
+// ---------- fallback source: YouTube subtitles ----------
 import { cuesFromYoutubeVtt, youtubeCaptionEntry } from "../scripts/subtitles.mjs";
 import { mergeYoutubeCaptions } from "../src/lib/subtitles-merge.ts";
 import { pickCaptionTrack, captionQueue } from "../workers/social/src/lib.mjs";
 
-// так captions.download отдаёт автоматические субтитры: бегущая строка, у новой строки — таймкод каждого слова
+// this is how captions.download serves automatic subtitles: a rolling line, the new line has a timecode for every word
 const ASR = `WEBVTT
 Kind: captions
 Language: ru

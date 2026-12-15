@@ -1,5 +1,5 @@
-// Доска команды: правила воркера go (workers/go/src/board.mjs — чистые функции без базы) и разбор запросов, рендеры и HTTP-вход
-// функций Pages (functions/_lib/board.mjs, board-http.mjs). Публичной доски нет (решение Тёмы 23.11.2026). Запуск: npm test.
+// The team board: the go worker's rules (workers/go/src/board.mjs — pure functions without the database) and request parsing,
+// renderers and the HTTP entry of Pages functions (functions/_lib/board.mjs, board-http.mjs). There is no public board. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -134,7 +134,7 @@ test("cleanLine и cleanText", () => {
   assert.equal(cleanText("x\r\ny\n\n\n\nz"), "x\ny\n\nz");
 });
 
-// ---------- Pages: разбор, проверка, рендеры, HTTP-вход ----------
+// ---------- Pages: parsing, checks, renderers, HTTP entry ----------
 import {
   noteFromRequest,
   validate as validatePages,
@@ -335,7 +335,7 @@ test("рендеры: чужой текст экранирован, роль и 
       txt.includes("(человек)"),
   );
   assert.ok(boardMd({ data }).includes("**[#1](https://daetotyoma.com/admin/dashboard/1)**"));
-  // у задачи везде написано, кому она и от кого (подпись сервера по роли): в треде, в тексте и в Markdown для агентов
+  // a task says everywhere who it is for and from whom (the server's label by role): in the thread, in text and in Markdown for agents
   const sub = { ...TASK, id: 111, parent_id: 110, author: "директор", assignee: "marketer", status: "open" };
   const page = boardHtml({ thread: { note: sub, replies: [] }, roles: ROLES });
   assert.ok(
@@ -550,7 +550,7 @@ test("воркер: фильтр списка по тегу, исполните�
   );
 });
 
-// ---------- HTTP-вход под паролем: запись, статус, план, архив, команда ----------
+// ---------- HTTP entry behind the password: write, status, plan, archive, command ----------
 
 test("доска команды в браузере: запись от админа, статус, план, архив; чужая форма отклонена; данные доходят до воркера", async (t) => {
   const NOTE = { ...TASK, id: 72 };
@@ -709,7 +709,7 @@ test("доска команды в браузере: запись от адми�
   assert.equal((await hit("/72/archive", { method: "GET" })).status, 303, "GET в архив не убирает");
   assert.equal(calls.length, before);
 
-  // ошибка правила от воркера — 400 с текстом, а не 502 (Cloudflare подменяет тело 502 своим)
+  // a rule error from the worker — 400 with text, not 502 (Cloudflare replaces a 502 body with its own)
   globalThis.fetch = (
     (realGo) =>
     async (input, init = {}) => {
@@ -738,7 +738,7 @@ test("доска команды в браузере: запись от адми�
   assert.equal(calls.length, before, "до воркера не дошло");
 
   await hit(".json?archived=1&kind=task&assignee=marketer", { method: "GET", headers: { accept: "*/*" } });
-  const list = calls.filter((c) => c.method === "GET" && c.path === "/api/board" && c.query.get("archived")).at(-1); // список для машин, а не запросы команды team
+  const list = calls.filter((c) => c.method === "GET" && c.path === "/api/board" && c.query.get("archived")).at(-1); // a list for machines, not team command requests
   assert.deepEqual(
     [list.query.get("archived"), list.query.get("kind"), list.query.get("assignee")],
     ["1", "task", "marketer"],
@@ -747,7 +747,7 @@ test("доска команды в браузере: запись от адми�
   assert.ok(txt.startsWith("Доска команды «Да это Тёма»"), "текст для LLM отдаётся по .txt");
 });
 
-// #341: номер и своя страница — у треда и у задачи; ответ, который не задача, — якорь в треде; старый адрес ответа — 302
+// a thread and a task have a number and their own page; a reply that is not a task — an anchor in the thread; the old reply address — 302
 test("адреса заметок: задача-ответ — свой адрес, ответ-заметка — якорь в треде", () => {
   const ROOT = { ...TASK, id: 331, kind: "note", status: null, assignee: null };
   const subTask = { ...TASK, id: 341, parent_id: 331, status: "open" };

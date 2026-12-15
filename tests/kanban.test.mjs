@@ -1,5 +1,5 @@
-// Канбан-доска страницы «Команда»: раскладка по колонкам и приоритет, короткое и длинное описание, рендер без скриптов в разметке,
-// HTTP-вход (виды, возврат на доску, массовый архив, ошибка воркера на самой странице), внешний скрипт public/admin/board.js.
+// The kanban board of the Team page: layout by columns and priority, short and long description, rendering without scripts in markup,
+// HTTP entry (views, return to the board, bulk archive, a worker error on the page itself), the external script public/admin/board.js.
 import test from "node:test";
 import { hasCode, codeIndex } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -205,7 +205,7 @@ test("исполнитель: фильтр по роли и «без испол�
 });
 
 test("старые исполнители словом: «админ» и «Admin» узнаются как роль, незнакомое слово — без исполнителя, без списка ролей — как есть", () => {
-  const R = ROLES.map((r) => (r.id === "admin" ? { ...r, name: "админ" } : r)); // как на проде: роль admin называется «админ»
+  const R = ROLES.map((r) => (r.id === "admin" ? { ...r, name: "админ" } : r)); // as in production: the admin role is called «админ»
   assert.deepEqual(
     ["admin", "админ", "Admin", " Директор ", "qwerty", "", null].map((v) => resolveAssignee(v, R).id),
     ["admin", "admin", "admin", "director", null, null, null],
@@ -262,7 +262,7 @@ test("кнопки перехода — подмножество машины п
   const cfg = boardConfig({ roles: ROLES });
   assert.deepEqual(cfg.next, NEXT, "скрипт получает машину переходов воркера как есть");
   const route = (from, to) => {
-    // тот же поиск в ширину, что в public/admin/board.js
+    // the same breadth-first search as in public/admin/board.js
     if (from === to) return [];
     const seen = new Set([from]),
       queue = [[from]];
@@ -647,7 +647,7 @@ test("разбор формы: title и details склеиваются в оди
   );
 });
 
-// ---------- HTTP-вход ----------
+// ---------- HTTP entry ----------
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -758,7 +758,7 @@ test("страница «Команда»: доска по умолчанию, �
     assert.ok(!/<script>/.test(html), "ни одного инлайн-скрипта");
     const q = calls.find(
       (c) => c.method === "GET" && c.path === "/api/board" && c.query.get("limit") === "500" && c.query.has("all"),
-    ).query; // свою выборку, не запросы команды team
+    ).query; // its own selection, not team command requests
     assert.deepEqual(
       [q.get("kind"), q.get("limit"), q.get("all")],
       ["task", "500", "1"],
@@ -1066,7 +1066,7 @@ test("канбан по отделам: чипы отделов, фильтр ?d
   const departments = [
     { id: "audience", name: "Аудитория" },
     { id: "sales", name: "Продажи" },
-  ]; // отделы — из базы (team → departments), в коде их нет
+  ]; // departments come from the database (team → departments), the code has none
   const k = kanban(t, { now: NOW, roles: R2, departments });
   assert.deepEqual(k.depts, [{ id: "audience", name: "Аудитория", count: 2 }], "чипы — только отделы с задачами");
   assert.deepEqual(
@@ -1097,7 +1097,7 @@ test("канбан по отделам: чипы отделов, фильтр ?d
   );
 });
 
-// ---------- «Мне / Агентам / Все», спокойная карточка, окно справа ----------
+// ---------- "Me / Agents / All", a calm card, the window on the right ----------
 
 test("заголовок для показа: адресат в начале («Тимлиду сайта · …», «Тёма, …») не повторяется на карточке", () => {
   assert.equal(
@@ -1177,7 +1177,7 @@ test("режимы доски: «Мне» — задачи владельца, �
     { count: 2, urgent: 1, overdue: 0, minutes: 15, unestimated: 0, review: 1, accept: 0 },
     "«ждёт меня» — то, что надо сделать самому: открытые и в работе, без сданных на проверку; «ждёт приёмки» — отдельным числом",
   );
-  // «ждёт приёмки» — одно определение (awaitingOwner): сданная задача не из архива, исполнитель которой подчиняется прямо владельцу и не человек
+  // "awaiting acceptance" has one definition (awaitingOwner): a handed-in task not from the archive whose assignee reports directly to the owner and is not a human
   const R = [
     ...ROLES.map((r) =>
       r.id === "director" || r.id === "mail"

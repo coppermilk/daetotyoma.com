@@ -1,6 +1,6 @@
-// Реакции постов Telegram (parseTgReactions в workers/social/src/lib.mjs): обычные, кастомные, платные (звёзды) и пост без реакций.
-// Настоящая разметка — снимок t.me/s от 20.11.2026 (tests/fixtures/telegram.html, пост 1160 — с платной); кастомные реакции и пост
-// без блока — tests/fixtures/telegram-reactions.html. Запуск: npm test.
+// Telegram post reactions (parseTgReactions in workers/social/src/lib.mjs): regular, custom, paid (stars) and a post without reactions.
+// Real markup is a t.me/s capture (tests/fixtures/telegram.html, post 1160 has a paid one); custom reactions and a post
+// without the block — tests/fixtures/telegram-reactions.html. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

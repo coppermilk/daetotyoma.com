@@ -1,6 +1,6 @@
-// Комментарии под постами канала (№213, часть Б): публичная страница t.me/s/ счёта комментариев не показывает, его видит юзербот
-// minion2 (Telethon: replies у поста) и шлёт файлом outbox/tg-comments.json во входящие (вид tg-comments); команда telegram
-// кладёт число в comments каждого поста. Запуск: npm test.
+// Comments under channel posts: the public t.me/s/ page does not show the comment count, the userbot minion2
+// sees it (Telethon: replies of a post) and sends the file outbox/tg-comments.json to the inbox (kind tg-comments); the telegram
+// command puts the number into each post's comments. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, INBOX_KINDS } from "../workers/go/src/inbox.mjs";
@@ -30,7 +30,7 @@ test("вход tg-comments: ключ машины, в базу — только 
   for (const posts of [{ 1175: -1 }, { 1175: 1.5 }, { abc: 1 }, { 1175: "2" }, { 1175: 1e300 }, []]) {
     const r = validateMessage({ body: { ...BODY, posts } }, "minion2-nas", "tg-comments");
     assert.equal(r.status, 400, JSON.stringify(posts));
-    // отказ — код (shared/refusal.mjs): не объект — один, мусор в счёте — другой
+    // a refusal is a code (shared/refusal.mjs): not an object — one, junk in the count — another
     assert.equal(r.error, Array.isArray(posts) ? "inbox.posts_invalid" : "inbox.post_count_invalid");
   }
   assert.equal(

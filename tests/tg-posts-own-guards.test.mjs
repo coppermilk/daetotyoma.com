@@ -1,6 +1,6 @@
-// Личный пост канала не уходит мимо черновиков Тёмы и в слот постов о роликах (№646): post_own отвечает 409 с подсказкой, если в
-// последнем файле @draft_tg лежит необработанный черновик или день выхода — понедельник либо четверг по Вене; без файла — предупреждение
-// в ответе, не блок. Основные правила постов — tg-posts.test.mjs, время выхода — tg-posts-schedule.test.mjs. Запуск: npm test.
+// A personal channel post does not go past Tyoma's drafts or into the video post slot: post_own answers 409 with a hint if
+// the last @draft_tg file holds an unprocessed draft or the publish day is Monday or Thursday in Vienna; without a file — a warning
+// in the answer, not a block. Main post rules — tg-posts.test.mjs, publish time — tg-posts-schedule.test.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isVideoSlotDay, weekdayOf, weekdayName } from "../shared/schedule.mjs";
@@ -14,9 +14,9 @@ const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
   DAY = 24 * H,
-  WED = Date.parse("2026-12-02T16:30:00Z"), // среда, 17:30 в Вене
-  THU = Date.parse("2026-12-03T16:30:00Z"), // четверг
-  MON = Date.parse("2026-12-07T16:30:00Z"); // понедельник
+  WED = Date.parse("2026-12-02T16:30:00Z"), // Wednesday, 17:30 in Vienna
+  THU = Date.parse("2026-12-03T16:30:00Z"), // Thursday
+  MON = Date.parse("2026-12-07T16:30:00Z"); // Monday
 const BASIS = "образец — пост 1170 канала; короче худших по просмотрам; транскрипта нет";
 const OWN = "тёплый пост про съёмки {e3}\n\nсегодня снимали ночью, соседи не в восторге";
 const msg = (msg_id, extra = {}) => ({
@@ -34,7 +34,7 @@ async function stack(now = WED) {
   const go = async (req) => {
     const url = new URL(req.url);
     if (url.pathname === "/api/tg-posts") return handleTgPosts(req, env, url, { now: state.now, rng: () => 0 });
-    // файл черновиков для команды на стороне сайта (findDraftMessage): тот же ответ, что у GET /api/inbox/tg-drafts
+    // the drafts file for the command on the site side (findDraftMessage): the same answer as GET /api/inbox/tg-drafts
     if (url.pathname === "/api/inbox/tg-drafts")
       return new Response(JSON.stringify({ history: await messageHistory(env, "tg-drafts", 1) }), { status: 200 });
     return new Response('{"error":"not found"}', { status: 404 });
@@ -44,7 +44,7 @@ async function stack(now = WED) {
     GO_URL: "https://go.test",
     ASSETS: { fetch: async () => new Response("", { status: 404 }) },
   };
-  /** Файл @draft_tg, как его кладёт NAS: сообщения в теле вида tg-drafts. */
+  /** The @draft_tg file as the NAS puts it: messages in a tg-drafts kind body. */
   const file = (messages) =>
     env.DB.raw
       .prepare("INSERT INTO inbox (kind, project, host, body, sent_at, received_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -145,7 +145,7 @@ test(
         assert.equal(r.params.status, 409, `${at}: слот роликов`);
         assert.equal(r.code, "posts.video_slot");
       }
-      // 23:30 среды по Вене — ещё среда (22:30Z), 00:30 четверга по Вене — уже четверг (23:30Z среды по UTC)
+      // 23:30 Wednesday in Vienna is still Wednesday (22:30Z), 00:30 Thursday in Vienna is already Thursday (23:30Z Wednesday UTC)
       assert.equal((await own(wed.pages, { publish_at: "2026-12-02T23:30" })).ok, true, "среда 23:30 Вены");
       const next = await stack(WED);
       await withGo(next.go, async () => {
@@ -170,7 +170,7 @@ test(
       assert.match(r.error, /\(3: 41, 42, 43\)/);
       assert.match(r.error, /draft_msg_id/);
       assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0);
-      // пост по черновику — это и есть его обработка: принят, остальные черновики его не блокируют
+      // a post from a draft is its processing: accepted, the other drafts do not block it
       const byDraft = await own(pages, { draft_msg_id: 41 });
       assert.equal(byDraft.ok, true, byDraft.error);
       assert.equal(byDraft.data.warning, undefined, "файл есть — предупреждения нет");
@@ -187,16 +187,16 @@ test(
     await withGo(go, async () => {
       const first = await own(pages, { draft_msg_id: 41 });
       assert.equal(first.ok, true, first.error);
-      // 41 взят (ждёт «да»), альбом 50+51 — один необработанный черновик, назван первым кадром
-      state.now += 2 * DAY; // пятница: суточный лимит и слот не мешают
+      // 41 is taken (waiting for "yes"), album 50+51 — one unprocessed draft, named by its first frame
+      state.now += 2 * DAY; // Friday: the daily limit and the slot do not interfere
       const blocked = await own(pages);
       assert.equal(blocked.params.status, 409);
       assert.match(blocked.error, /\(1: 50\)/, "альбом — один черновик");
-      // берём второй кадр альбома — обработан весь альбом
+      // taking the album's second frame — the whole album is processed
       const album = await own(pages, { draft_msg_id: 51 });
       assert.equal(album.ok, true, album.error);
-      state.now += 2 * DAY; // воскресенье
-      // решённый пост тоже «обработал» черновик: «нет» по 41 его не возвращает
+      state.now += 2 * DAY; // Sunday
+      // a decided post also "processed" the draft: "no" for 41 does not bring it back
       const row = env.DB.raw.prepare("SELECT id FROM tg_posts ORDER BY created_at LIMIT 1").get();
       env.DB.raw.prepare("UPDATE tg_posts SET status = 'no', reason = 'не то' WHERE id = ?").run(row.id);
       const done = await own(pages);
@@ -245,7 +245,7 @@ test(
       assert.equal(r.ok, true, r.error);
       assert.equal(r.data.warning, undefined);
     });
-    // пост по черновику без файла: draft_msg_id проверяет сам сайт (tg_drafts_missing), воркер ничего не предполагает
+    // a post from a draft without a file: the site checks draft_msg_id itself (tg_drafts_missing), the worker assumes nothing
     const byDraft = await stack();
     await withGo(byDraft.go, async () => {
       const r = await own(byDraft.pages, { draft_msg_id: 41 });

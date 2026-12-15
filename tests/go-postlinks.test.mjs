@@ -1,6 +1,6 @@
-// Ссылки постов канала (№423, дефект №418): ссылка ролика заводится заранее, а не первым переходом; переход по ссылке из поста
-// без источника пишется как telegram; ссылка находится по адресу из поста; сверка «ссылки постов × база». Воркер go на настоящем
-// SQLite (node:sqlite; нет его — тесты с базой пропускаются). Запуск: npm test.
+// Channel post links: a video's link is created in advance, not by the first click; a click from a post link
+// without a source is written as telegram; the link is found by the address from the post; the "post links × database" check.
+// The go worker on real SQLite (node:sqlite; without it the database tests are skipped). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { linksUpkeep } from "../workers/go/src/index.mjs";
@@ -20,7 +20,7 @@ import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
-// кэш дата-центра Cloudflare (счётчик частоты переходов) — в памяти
+// the Cloudflare data-center cache (click rate counter) — in memory
 const store = new Map();
 globalThis.caches = {
   default: {
@@ -45,7 +45,7 @@ const PHONE = {
   "accept-language": "ru",
 };
 
-/** База с чужой ссылкой youtube-ajjd и профилем telegram; fetch отдаёт фиды роликов и фид канала с постами posts(код ролика). */
+/** A database with a foreign link youtube-ajjd and a telegram profile; fetch serves video feeds and a channel feed with posts posts(video code). */
 async function setup(posts) {
   const env = await migratedEnv();
   env.DASHBOARD_PASSWORD = "secret";
@@ -247,7 +247,7 @@ test(
       const bad = await worker
         .fetch(new Request("https://go.daetotyoma.com/api/sync", { method: "POST", headers: AUTH }), t.env, {})
         .then((r) => r.json());
-      // синхронизация по фиду сама возвращает ссылке ролика верный адрес, поэтому неверной остаётся только «bitaya»
+      // syncing by the feed itself gives the video's link the right address back, so only «bitaya» stays wrong
       // why is a refusal with a code (shared/refusal.mjs); the site puts the phrase together
       assert.deepEqual(bad.check.broken, [{ slug: "bitaya", why: refuse("go.link_unparsable") }]);
       assert.deepEqual(bad.check.missing, [{ post: 1162, href: "https://tiktok.daetotyoma.com/zzzzzz9" }]);
@@ -371,9 +371,9 @@ test(
         (await get(`/api/links?url=${encodeURIComponent("https://youtube.daetotyoma.com/zzzz")}`)).status,
         404,
       );
-      // поиск ничего не заводит: неизвестный код ролика из фида создаёт только настоящий переход
+      // search creates nothing: an unknown video code from the feed is created only by a real click
       assert.equal(t.env.DB.raw.prepare("SELECT COUNT(*) n FROM links").get().n, 3);
-      // чужой адрес ищется, как раньше, по тому, куда ведёт ссылка
+      // a foreign address is looked up, as before, by where the link leads
       assert.equal(
         (await get(`/api/links?url=${encodeURIComponent(`https://www.tiktok.com/@da_eto_tyoma/video/${VIDEO_ID}`)}`))
           .slug,

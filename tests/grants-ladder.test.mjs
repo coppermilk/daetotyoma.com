@@ -1,4 +1,4 @@
-// Лесенка выдачи прав (решение Тёмы 15.12.2026, задача №697): выдать можно только своё и только вниз, снятие идёт каскадом.
+// The rights grant ladder: a role may grant only what it has and only downward; revoking cascades.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ladderCheck, subtreeOf, bossesOf, cascadeOf, mayRevoke, GIVE_ACTION } from "../shared/grants.mjs";

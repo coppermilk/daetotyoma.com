@@ -1,4 +1,4 @@
-// Черновики Тёмы из @draft_tg (№627): вход tg-drafts, команда tg_drafts и draft_msg_id у post_own. Запуск: npm test.
+// Tyoma's drafts from @draft_tg: the tg-drafts input, the tg_drafts command and draft_msg_id in post_own. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, INBOX_KINDS, TG_DRAFTS_MAX, TG_DRAFT_TEXT_LIMIT } from "../workers/go/src/inbox.mjs";
@@ -29,7 +29,7 @@ test("вход tg-drafts: ключ машины, в базу — msg_id, at, tex
 test("вход tg-drafts: пределы и мусор — 400 с причиной", () => {
   const many = (n) => Array.from({ length: n }, (_, i) => ({ ...MSG, msg_id: i + 1 }));
   assert.equal(check({ ...BODY, messages: many(TG_DRAFTS_MAX) }).ok, true);
-  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   const refused = (messages) => {
     const { error, params } = check({ ...BODY, messages });
     return [error, params];

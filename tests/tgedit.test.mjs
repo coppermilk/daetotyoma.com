@@ -60,10 +60,10 @@ test("фид редактора: повтор id роняет сборку", () 
   assert.throws(() => buildFeed({ "1-test.json": ok, "1-test-copy.json": { ...ok } }));
 });
 
-// ---------- итог движка: выполненное уходит из фида ----------
+// ---------- the engine's result: what is done leaves the feed ----------
 import { readReports, splitFeed, UNREPORTED } from "../shared/tgedit.mjs";
 
-/** Отчёт движка в истории версий (как его отдаёт воркер go: details уже разобран), новые сверху. */
+/** An engine report in the version history (as the go worker serves it: details already parsed), newest first. */
 const row = (packages, reported_at = "2026-11-26T12:00:05.000Z") => ({
   project: "minion2-tgedit",
   event: "heartbeat",
@@ -196,7 +196,7 @@ test("итог движка: пакет, выпавший из всех 50 от�
   const old = { ...ok, id: "1-old" },
     fresh = { ...ok, id: "2-fresh" };
   const feed = buildFeed({ "1-old.json": old, "2-fresh.json": fresh });
-  // движок вытеснил старый пакет из свежего итога (dropped: 1), а отчёт, где он был, уже ушёл за 50 строк истории
+  // the engine pushed an old package out of the fresh result (dropped: 1), and the report that had it is already past the 50 history rows
   const lost = splitFeed(
     feed,
     readReports(
@@ -213,7 +213,7 @@ test("итог движка: пакет, выпавший из всех 50 от�
     ["1-old"],
     "пакет вернулся в фид — и это видно числом",
   );
-  // пока старый отчёт с пакетом в истории — итог не потерян
+  // while the old report with the package is in the history, the result is not lost
   const kept = readReports([
     { ...row([onPass(fresh)]), details: { ...row([onPass(fresh)]).details, dropped: 1 } },
     row([onPass(old)], "2026-11-26T11:00:00.000Z"),
@@ -227,7 +227,7 @@ test("итог движка: пакет, выпавший из всех 50 от�
   );
 });
 
-// ---------- пакет В3: реплика из ролика и вопрос под названием автопоста ----------
+// ---------- package V3: a line from the video and a question under the autopost title ----------
 import { checkQuotePackage, quoteOf } from "../shared/tgedit.mjs";
 
 const TAG = '<tg-emoji emoji-id="5413595874750148652">💬</tg-emoji>';

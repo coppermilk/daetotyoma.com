@@ -1,6 +1,6 @@
-// Поиск по доске и «@id» в тексте (решение Тёмы 25.11.2026): разбор упоминаний (shared/wake.mjs), будильник по упоминанию
-// (workers/go/src/wake.mjs), поиск воркера на настоящем SQLite (workers/go/src/board.mjs), строка поиска и «ещё нашлось» на канбане,
-// упоминание ссылкой на карточку роли. Запуск: npm test.
+// Board search and "@id" in text: parsing mentions (shared/wake.mjs), the wake on a mention
+// (workers/go/src/wake.mjs), the worker's search on real SQLite (workers/go/src/board.mjs), the search line and "more found" on
+// the kanban, a mention as a link to the role card. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mentionsOf, MENTION_MAX, EVENT_NAMES, RANK } from "../shared/wake.mjs";
@@ -211,7 +211,8 @@ test(
     const r = await listNotes(env, new URLSearchParams({ board: "admin", q: "отчёт", limit: "1" }));
     assert.deepEqual([r.q, r.found, r.notes.length], ["отчет", 1, 1]);
     assert.ok(!(await ids({})).includes(reply.id), "без поиска ответы по-прежнему только в треде");
-    // архив (#267, #286): поиск без archived ищет и в архиве и помечает находку; без поиска архива в списке нет; archived=0 — поиск без архива
+    // archive: search without archived also searches the archive and marks the hit; without search the archive is not listed;
+    // archived=0 — search without the archive
     const old = await post("ceo", { text: "Старая заметка про кассу", kind: "note" });
     const a = await archive(env, old.id, { board: "admin", actor_id: "ceo", reason: "дубль #1" }, null);
     assert.equal(a.status, 200, a.body.error);

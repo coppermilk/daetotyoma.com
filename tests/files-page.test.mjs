@@ -1,4 +1,4 @@
-// Блок «Файлы» админки (задача №686): список, пустое состояние, поля загрузки, удаление с подтверждением.
+// The admin Files block: the list, the empty state, upload fields, deletion with confirmation.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filesBlock, FILES_SHOWN } from "../functions/_lib/files-page.mjs";

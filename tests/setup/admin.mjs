@@ -1,5 +1,5 @@
-// Общий помощник тестов админки: роутер с подставным воркером go (тред задачи и заметки находится, остальное — пустой ответ),
-// вход паролем и хранилище KV в памяти. Живёт отдельно от tests/admin-routes.test.mjs, чтобы его импорт не запускал те тесты заново.
+// A shared helper for admin tests: the router with a fake go worker (a task thread and notes are found, the rest — an empty answer),
+// password sign-in and KV storage in memory. Lives apart from tests/admin-routes.test.mjs so importing it does not rerun those tests.
 export const PASSWORD = "p".repeat(24);
 export const auth = { authorization: `Basic ${Buffer.from(`tema:${PASSWORD}`).toString("base64")}` };
 export const NOTE = {
@@ -29,7 +29,7 @@ export const NOTE = {
   related: [],
 };
 
-/** Роутер админки с подставным воркером go: тред задачи и заметки находится, остальное — пустой ответ. */
+/** The admin router with a fake go worker: a task thread and notes are found, the rest — an empty answer. */
 export async function withAdmin(fn, { kv = new Map() } = {}) {
   const { onRequest } = await import("../../functions/admin/[[path]].js");
   const real = globalThis.fetch,

@@ -1,5 +1,6 @@
-// Шаблон промпта роли и старт запуска (№255): первая строка «шаблон vN», порядок start → тред в tokenPrompt (curl — после initialize) и
-// MCP_INSTRUCTIONS, сверка версии и хеш регламента в ответе catchup (обёртка Pages, functions/_lib/commands.mjs). Запуск: npm test.
+// The role prompt template and the run start: the first line «шаблон vN», the order start → thread in tokenPrompt (curl — after
+// initialize) and MCP_INSTRUCTIONS, the version check and the team rules hash in the catchup answer (the Pages wrapper,
+// functions/_lib/commands.mjs). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +14,7 @@ test("tokenPrompt: первая строка — текущая версия ш�
   const p = tokenPrompt({ role: ROLE });
   assert.equal(p.split("\n")[0], `шаблон v${PROMPT_VERSION}`);
   assert.ok(Number.isInteger(PROMPT_VERSION) && PROMPT_VERSION >= 1);
-  // родные инструменты: initialize делает сам клиент, шаг 2 — start (с v4, №381), потом тред; запасной путь curl'ом — initialize первым
+  // native tools: the client does initialize itself, step 2 — start, then the thread; the curl fallback — initialize first
   assert.ok(/\n2\. start /.test(p) && before(p, "\n2. start", "\n3. Тред"), "порядок start → тред");
   assert.ok(!/\n2\. catchup/.test(p), "шаг 2 — не catchup");
   assert.match(p, /curl'ом \([^)]*первым — initialize\)/);

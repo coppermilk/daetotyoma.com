@@ -1,6 +1,7 @@
-// Схема D1 воркера go (workers/go/src/schema.mjs) и сторож чтения (tests/setup/d1-guard.mjs) на настоящем SQLite.
-// Ловят заранее, до деплоя, ошибки записи и чтения, которые иначе всплывают только в боевой базе: колонку дописали в CREATE TABLE,
-// а в старой базе её нет (INSERT падает «no such column»); ALTER сломан, но ошибка проглочена; запрос читает всю таблицу (#262).
+// The go worker's D1 schema (workers/go/src/schema.mjs) and the read guard (tests/setup/d1-guard.mjs) on real SQLite.
+// They catch write and read errors before the deploy that otherwise surface only in the live database: a column was added to
+// CREATE TABLE but the old database lacks it (INSERT fails with "no such column"); ALTER is broken but the error is swallowed;
+// a query reads the whole table.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -75,7 +76,7 @@ test(
   { skip },
   async () => {
     const env = await migratedEnv();
-    await addColumn(env.DB, "board_notes", BOARD_EXTRA[0]); // уже есть — это норма
+    await addColumn(env.DB, "board_notes", BOARD_EXTRA[0]); // already there — that is normal
     assert.ok(
       (await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first()).n > 0,
       "в таблице есть строки — как в боевой базе",

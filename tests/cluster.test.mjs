@@ -1,5 +1,5 @@
-// Склейка роликов в скетчи (src/lib/cluster.ts) на снимке фидов: ожидаемые группы — реальные случаи из фидов Тёмы
-// (docs/ANNOUNCE.md, «Как ролики склеиваются в один скетч»). Запуск: npm test (node --experimental-strip-types --test tests/).
+// Merging videos into sketches (src/lib/cluster.ts) on the feed snapshot: the expected groups are real cases from Tyoma's feeds
+// (docs/ANNOUNCE.md, «Как ролики склеиваются в один скетч»). Run: npm test (node --experimental-strip-types --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -15,7 +15,7 @@ const members = (id) => {
   return g ? g.ids.filter((x) => !g.repeats.includes(x)).sort() : null;
 };
 
-// имена ссылок TikTok · YouTube · Instagram
+// link names TikTok · YouTube · Instagram
 const EXPECTED = {
   "Роберто в порядке": ["n7su53s", "xcdzzzk", "qq9js2c"],
   "Дедушка / лопата": ["2ghuct7", "upqcgg2", "ju8z82w"],

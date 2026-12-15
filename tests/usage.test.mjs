@@ -1,6 +1,6 @@
-// Бывшее «Использование» (№342, слова Тёмы в №269 п.6): вызовы инструментов MCP, страницы и кнопки без нажатий, функции без
-// вызовов — команда usage реестра; своей страницы больше нет (шаг 8 плана 08.12.2026): вызовы MCP — блок «Команд» (?calls=1, #calls),
-// счётчики админки, сайта и кода — «Состояние» (?dev=1, #usage). Поиск мёртвого кода — scripts/deadcode.mjs.
+// Former Usage page: MCP tool calls, pages and buttons without clicks, functions without
+// calls — the registry command usage; it has no page of its own: MCP calls are a block of Commands (?calls=1, #calls),
+// admin, site and code counters — State (?dev=1, #usage). Dead code search — scripts/deadcode.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deadExports, deadcodeReport } from "../scripts/deadcode.mjs";
@@ -9,7 +9,7 @@ import { ADMIN_CSS } from "./setup/admin-css.mjs";
 import { COMMANDS, context, run } from "../functions/_lib/commands.mjs";
 
 const f = (file, text) => ({ file, text });
-/** Страница админки через роутер, как её просит браузер под паролем (воркеры — подставной fetch теста). */
+/** An admin page through the router, as a browser behind the password asks for it (workers — the test's fake fetch). */
 const ADMIN_PASSWORD = "p".repeat(24),
   ADMIN_STORE = new Map();
 const ADMIN_KV = {
@@ -196,7 +196,7 @@ test("страница: итоги, инструменты с ролями по 
       !/href="\/admin\/(system|team\/activity)\//.test(html),
     "ссылки — на сегодняшние адреса: «Активность» — блок «Расхода»",
   );
-  // своей страницы у «Использования» нет: «Команды» берут часть mcp, «Состояние» — часть dev; период задаёт страница-хозяин (nav: false)
+  // Usage has no page of its own: Commands take the mcp part, State the dev part; the host page sets the period (nav: false)
   const mcp = usageBody({ d: DATA, roles: [{ id: "site-lead", name: "Тимлид сайта" }], part: "mcp", nav: false });
   assert.ok(
     mcp.includes("1 из 2") &&

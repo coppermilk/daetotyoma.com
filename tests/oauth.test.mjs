@@ -1,5 +1,5 @@
-// Вход через OAuth в MCP (решение Тёмы 28.11.2026): данные сервера авторизации в D1 воркера go (workers/go/src/oauth.mjs) и общие
-// правила (shared/oauth.mjs) — регистрация, код, PKCE, обмен, ротация refresh, кто за токеном, отзыв, уборка. Запуск: npm test.
+// OAuth sign-in to MCP: authorization server data in the go worker's D1 (workers/go/src/oauth.mjs) and shared
+// rules (shared/oauth.mjs) — registration, code, PKCE, exchange, refresh rotation, who is behind a token, revoking, cleanup. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -185,7 +185,7 @@ test("регистрация: чужой адрес возврата — отк�
   const pub = await client(env);
   assert.ok(pub.client_id.startsWith("dtcl_"));
   assert.equal(pub.client_secret, undefined);
-  const conf = await register(env, { client_name: "X", redirect_uris: ["http://localhost:9999/cb"] }); // по RFC 7591 умолчание — client_secret_basic
+  const conf = await register(env, { client_name: "X", redirect_uris: ["http://localhost:9999/cb"] }); // per RFC 7591 the default is client_secret_basic
   assert.equal(conf.body.token_endpoint_auth_method, "client_secret_basic");
   assert.ok(conf.body.client_secret.startsWith("dts_"));
   const row = await env.DB.prepare("SELECT secret_hash FROM oauth_clients WHERE id = ?")
@@ -398,9 +398,9 @@ test("refresh: новая пара при каждом обновлении; с�
     "старый access стёрт",
   );
   assert.equal((await whoisAccess(env, r1.body.access_token, RESOURCE, { now: now + 2000 })).status, 200);
-  const retry = await ref(t.refresh_token, now + 30_000); // клиент не получил ответ и повторил
+  const retry = await ref(t.refresh_token, now + 30_000); // the client got no answer and retried
   assert.equal(retry.status, 200);
-  const late = await ref(r1.body.refresh_token, now + 30_000 + REUSE_GRACE_MS + 1000); // r1 заменён повтором — всплыл поздно
+  const late = await ref(r1.body.refresh_token, now + 30_000 + REUSE_GRACE_MS + 1000); // r1 replaced by the retry — surfaced late
   assert.equal(late.body.error, "invalid_grant");
   assert.deepEqual(
     (await whoisAccess(env, retry.body.access_token, RESOURCE, { now: now + 40_000 })).body,
@@ -562,7 +562,7 @@ test("HTTP /api/oauth/*: регистрация 201, whois 401/404, список
   assert.equal((await call("/api/oauth/register", null, "PUT")).status, 405);
 });
 
-// Б1 ревью #1205: CIMD без входа не должен ни качать без предела, ни писать в базу, ни подсказывать статус чужого адреса.
+// CIMD without sign-in must neither download without limit, nor write to the database, nor hint at the status of a foreign address.
 const lazyBody = (total, chunk = 4096) => {
   const seen = { bytes: 0 };
   const body = new ReadableStream({
@@ -734,7 +734,7 @@ test("эпоха владельца: воркер без пароля сверя
   const a = await login(env, { now });
   const id = (await listGrants(env))[0].id;
   const epoch = await ownerEpoch("pw-1");
-  // пароль ушёл из воркера: сверка только по эпохе, которую прислал сайт
+  // the password left the worker: the check is only by the epoch the site sent
   delete env.DASHBOARD_PASSWORD;
   assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch })).status, 200, "эпоха сайта пускает");
   const blind = await whoisAccess(env, a.t.access_token, RESOURCE, { now });
@@ -745,7 +745,7 @@ test("эпоха владельца: воркер без пароля сверя
     200,
     "с эпохой снова пускает",
   );
-  // пароль сменили на сайте — эпоха другая: подключение гаснет
+  // the password changed on the site — another epoch: the connection dies
   const changed = await whoisAccess(env, a.t.access_token, RESOURCE, { now, epoch: await ownerEpoch("pw-2") });
   assert.deepEqual(changed.body, { error: "revoked" });
   assert.equal(await pwOf(env, id), null, "у погашенного отпечаток стёрт");
@@ -762,7 +762,7 @@ test("эпоха владельца: строка прежнего вида (p1)
   assert.match(await pwOf(env, id), /^p1:/);
   assert.equal((await whoisAccess(env, a.t.access_token, RESOURCE, { now })).status, 200);
   assert.equal(await pwOf(env, id), await epochPw(await ownerEpoch("pw-1"), id), "переписана отпечатком эпохи");
-  // уборка такие строки не трогает: без эпохи и без пароля сверить нечем, а гасить нельзя
+  // cleanup leaves such rows alone: without an epoch and a password there is nothing to check against, and they must not be killed
   delete env.DASHBOARD_PASSWORD;
   await purgeOAuth(env, { now });
   assert.match(await pwOf(env, id), /^p2:/, "уборка без пароля отпечаток эпохи не гасит");
@@ -778,7 +778,7 @@ test("эпоха владельца: заголовок от сайта дохо
   const env = await setup();
   const now = Date.now();
   const a = await login(env, { now });
-  delete env.DASHBOARD_PASSWORD; // воркер пароля не знает
+  delete env.DASHBOARD_PASSWORD; // the worker does not know the password
   const ask = (h) =>
     handleOAuth(
       new Request("https://go.daetotyoma.com/api/oauth/whois", {

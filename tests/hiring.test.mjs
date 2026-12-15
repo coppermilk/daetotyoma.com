@@ -1,6 +1,6 @@
-// Найм агентами по обоснованию (#661, workers/go/src/hiring.mjs): ceo и роль hr нанимают из плана только агента, только по заметке-
-// обоснованию с числами старше 24 ч, без возражения и не чаще раза в 7 дней; токен агенту не выдаётся, Тёме — задача someday,
-// через 14 дней будильник зовёт нанявшего. База — node:sqlite в памяти (как board-db.test.mjs); без него тесты пропускаются.
+// Hiring by agents on justification (workers/go/src/hiring.mjs): ceo and the hr role hire from the plan only an agent, only by a
+// justification note with numbers older than 24 h, without an objection and at most once in 7 days; the agent gets no token, Tyoma
+// gets a someday task, after 14 days the wake calls the hirer. The database is node:sqlite in memory (as board-db.test.mjs); without it the tests are skipped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA } from "../workers/go/src/board.mjs";
@@ -78,7 +78,7 @@ async function freshEnv() {
   }
   return env;
 }
-/** Заметка прямо в базу: так задаётся её возраст. */
+/** A note straight into the database: this is how its age is set. */
 async function note(
   env,
   { role = "strateg", kind = "report", tags = "найм", text = GOOD, hoursAgo = 25, parent = null } = {},
@@ -218,15 +218,15 @@ test(
       t.text,
       new RegExp(`Нанята роль Аналитик-2 \\(analyst-2\\), обоснование #${good}\\. Отменить — «расстаться» в «Штате»`),
     );
-    // Тёма выдаёт токен, когда подключает рутину
+    // Tyoma issues the token when connecting the routine
     assert.ok((await setState(env, "analyst-2", "rotate")).body.token);
-    // второй агентский найм за 7 дней — нет, даже по годному обоснованию
+    // a second agent hire within 7 days — no, even with a good justification
     const second = await note(env);
     assert.deepEqual((await activate(env, "scout", "strateg", second)).body, {
       error: "hiring.weekly_limit",
       params: { roles: "analyst-2", max: 1 },
     });
-    // найм Тёмой лимит не трогает и не требует обоснования; токен — сразу
+    // a hire by Tyoma does not touch the limit and needs no justification; the token — at once
     const own = await activate(env, "scout", "admin");
     assert.deepEqual([own.status, !!own.body.token, own.body.role.hired_by], [200, true, "admin"]);
   },
@@ -239,13 +239,13 @@ test("роль hr нанимает как ceo; через 7 дней лимит 
     201,
   );
   const old = new Date(Date.now() - 8 * DAY).toISOString();
-  await env.DB.prepare("UPDATE team_roles SET hired_by = 'strateg', hired_at = ? WHERE id = 'lead'").bind(old).run(); // найм агентом 8 дней назад
+  await env.DB.prepare("UPDATE team_roles SET hired_by = 'strateg', hired_at = ? WHERE id = 'lead'").bind(old).run(); // a hire by an agent 8 days ago
   const r = await activate(env, "analyst-2", "hr", await note(env, { role: "hr" }));
   assert.deepEqual([r.status, r.body.role?.hired_by], [200, "hr"], r.body.error);
 });
 
 test("через 14 дней — один сигнал нанявшему проверить МЕТРИКУ", { skip }, async () => {
-  const now = Date.parse("2026-11-20T11:00:00Z"); // полдень по Вене: тихие часы не откладывают сигнал
+  const now = Date.parse("2026-11-20T11:00:00Z"); // noon Vienna time: quiet hours do not defer the signal
   const roles = [
     { id: "strateg", kind: "ceo", state: "active", mode: "agent" },
     { id: "admin", kind: "owner", state: "active", mode: "human" },
@@ -284,7 +284,7 @@ test("через 14 дней — один сигнал нанявшему про
   const byId = new Map(roles.map((r) => [r.id, r]));
   assert.deepEqual(hireChecks(roles, byId, now), [{ role: "strateg", event: "hire_check", note: 9, urgent: false }]);
   assert.deepEqual(hireChecks(roles, byId, now + DAY + HIRE_RULES.checkWindowMs), [], "окно прошло у обеих — не будим");
-  // обход: сигнал уходит один раз за окно
+  // the sweep: the signal goes once per window
   const env = { WAKE_DRY_RUN: "1" },
     store = memoryStore();
   const run = (at) =>
@@ -296,7 +296,7 @@ test("через 14 дней — один сигнал нанявшему про
     });
   await run(now);
   assert.equal(await store.sentFor("strateg", "hire_check", 9, 0), true, "сигнал записан как отправленный");
-  await run(now + 21 * HOUR); // обычное напоминание повторилось бы через 20 ч, проверка найма — нет
+  await run(now + 21 * HOUR); // a normal reminder would repeat after 20 h, the hire check does not
   assert.equal(await store.sentFor("strateg", "hire_check", 9, now + HOUR), false, "второго сигнала нет");
 });
 
@@ -311,7 +311,7 @@ test(
       201,
     );
     const byCeo = await note(env),
-      byHr = await note(env, { role: "hr" }); // заметки заранее: оба activate стартуют в одном такте
+      byHr = await note(env, { role: "hr" }); // notes in advance: both activate start in one tick
     const [a, b] = await Promise.all([
       activate(env, "analyst-2", "strateg", byCeo),
       activate(env, "scout", "hr", byHr),
@@ -340,7 +340,7 @@ test("одно обоснование — один найм", { skip }, async ()
   assert.equal((await activate(env, "analyst-2", "strateg", good)).status, 200);
   await env.DB.prepare("UPDATE team_roles SET hired_at = ? WHERE id = 'analyst-2'")
     .bind(new Date(Date.now() - 8 * DAY).toISOString())
-    .run(); // лимит недели прошёл
+    .run(); // the weekly limit has passed
   assert.deepEqual((await activate(env, "scout", "strateg", good)).body, {
     error: "hiring.note_used",
     params: { id: good, role: "analyst-2" },

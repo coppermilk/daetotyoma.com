@@ -1,5 +1,5 @@
-// «Контент» → «Очередь» (/admin/content/queue/, functions/_lib/publish.mjs): одна модель «скетч × сеть × время × статус» для четырёх прежних
-// «автопостингов», недельный календарь со слотами, время по Вене (этап 4 плана рефакторинга). Запуск: npm test.
+// Content → Queue (/admin/content/queue/, functions/_lib/publish.mjs): one model "sketch × network × time × status" for the four
+// former "autoposts", a weekly calendar with slots, Vienna time. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -30,7 +30,7 @@ import { withAdmin } from "./setup/admin.mjs";
 import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 
-const NOW = Date.parse("2026-12-01T18:08:00Z"); // вторник, 19:08 по Вене
+const NOW = Date.parse("2026-12-01T18:08:00Z"); // Tuesday, 19:08 Vienna time
 const form = (o) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(o)) f.set(k, v);
@@ -297,7 +297,7 @@ test("список и форма: действия по статусу, текс
     ),
     "адреса входа нет — «Подключить» ведёт в «Подключения»",
   );
-  // ошибку можно закрыть: форма несёт ключ строки и отпечаток причины; у остальных статусов такой кнопки нет
+  // an error can be closed: the form carries the row key and the cause fingerprint; other statuses have no such button
   const errs = rows.filter((r) => r.status === "error");
   assert.equal(
     html.split('action="/admin/content/queue/close"').length - 1,
@@ -379,7 +379,8 @@ test("страница: каналы в одном списке, фильтр п
       !html.includes("/admin/publish/queue/"),
     "фильтры — на новом адресе страницы",
   );
-  // пять разделов: страница — «Очередь» раздела «Контент»; подхват с Диска и права публикации переехали в «Подключения», посты канала — в «Видео», правки канала — в журнал «Состояния»
+  // five sections: the page is Queue of the Content section; Drive pickup and publishing rights moved to Connections, channel posts —
+  // to Video, channel edits — to the State log
   assert.ok(
     html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>') &&
       html.includes('<a href="/admin/content/queue/" class="cur" aria-current="page">Очередь</a>'),
@@ -450,7 +451,7 @@ test("закрыть ошибку: ключ и отпечаток причины
   const a1 = rows.find((r) => r.id === "video:a1"),
     ds = rows.find((r) => r.id === "telegram:ds"),
     ig = rows.find((r) => r.id === "comment:instagram");
-  // ключ — «queue:<id строки>» (годится хранилищу отметок), отпечаток — время строки, а если времени нет — текст причины
+  // the key is "queue:<row id>" (fits the marks store), the fingerprint is the row's time, and without a time — the cause text
   assert.deepEqual(
     [closeKey(a1), closeKey(ds), closeKey(ig)],
     ["queue:video:a1", "queue:telegram:ds", "queue:comment:instagram"],
@@ -473,7 +474,7 @@ test("закрыть ошибку: ключ и отпечаток причины
   const before = countByStatus(rows);
   assert.deepEqual(before, { approval: 1, error: 4, queued: 4, draft: 1, published: 3 });
   assert.deepEqual(applyClosed(rows, {}, NOW), rows, "отметок нет — строки те же");
-  // закрыты ролик (по времени) и автокомментарий (по тексту причины): обе ошибки ушли из счётчика
+  // a video (by time) and the autocomment (by cause text) are closed: both errors left the counter
   const acks = {
     [closeKey(a1)]: { closed: NOW - 3_600_000, sig: closeSig(a1) },
     [closeKey(ig)]: { closed: NOW - 3_600_000, sig: closeSig(ig) },
@@ -501,7 +502,7 @@ test("закрыть ошибку: ключ и отпечаток причины
     rows.find((r) => r.id === "video:a1").status === "error" && !("closed_error" in a1),
     "исходные строки не меняются",
   );
-  // причина изменилась — ошибка возвращается сама: ролик упал снова в другое время, у автокомментария другой текст
+  // the cause changed — the error comes back by itself: the video failed again at another time, the autocomment has another text
   const again = publications({
     ...SOURCES,
     autopost: {
@@ -513,7 +514,7 @@ test("закрыть ошибку: ключ и отпечаток причины
   });
   assert.deepEqual(countByStatus(applyClosed(again, acks, NOW)), before, "новая причина — обе ошибки снова в счётчике");
   assert.ok(applyClosed(again, acks, NOW).every((r) => !r.closed_error));
-  // отметка «принято» (число) у ошибки очереди действует до срока; забытая «закрыто» не прячет ошибку дольше CLOSE_MS
+  // an "acknowledged" mark (a number) on a queue error holds until its expiry; a forgotten "closed" does not hide the error longer than CLOSE_MS
   assert.equal(countByStatus(applyClosed(rows, { [closeKey(a1)]: NOW + 1 }, NOW)).error, 3);
   assert.equal(countByStatus(applyClosed(rows, { [closeKey(a1)]: NOW - 1 }, NOW)).error, 4);
   assert.equal(
@@ -525,7 +526,7 @@ test("закрыть ошибку: ключ и отпечаток причины
     4,
     "срок закрытия вышел",
   );
-  // закрывается только ошибка: отметка с ключом строки другого статуса ничего не меняет
+  // only an error is closed: a mark with the key of a row of another status changes nothing
   const a2 = rows.find((r) => r.id === "video:a2");
   assert.deepEqual(applyClosed(rows, { [closeKey(a2)]: { closed: NOW, sig: closeSig(a2) } }, NOW), rows);
 });
@@ -637,7 +638,7 @@ test("страница: закрытые ошибки — отдельным с�
 });
 
 test("закрыть и вернуть ошибку: после записи страница открывается с сообщением (?msg= в запросе) и на списке (#list — после запроса)", async () => {
-  // сообщение читает сервер из запроса: якорь должен стоять после него, иначе «?msg=…» уходит в якорь — сообщения нет и #list не находится
+  // the server reads the message from the request: the anchor must come after it, otherwise "?msg=…" goes into the anchor — no message and #list is not found
   await withAdmin(async ({ hit }) => {
     const post = (path, body) =>
       hit(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });

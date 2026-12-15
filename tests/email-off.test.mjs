@@ -1,10 +1,10 @@
-// Каждая ссылка mailto: на страницах с адресом — внутри <EmailOff>: иначе Cloudflare Email Obfuscation превращает её в
-// /cdn-cgi/l/email-protection, и без JS кнопка ведёт не в письмо (#224, #293). Запуск: npm test.
+// Every mailto: link on pages with an address is inside <EmailOff>: otherwise Cloudflare Email Obfuscation turns it into
+// /cdn-cgi/l/email-protection, and without JS the button does not open an email. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// «Написать мне» теперь ведёт к форме брифа (BRIEF_HREF), письмо — вторая ссылка в Cta и адрес на «Контактах», в подвале и в справке In English
+// «Написать мне» now leads to the brief form (BRIEF_HREF), email is the second link in Cta and the address on Contacts, in the footer and in the In English note
 const FILES = [
   "src/pages/collabs.astro",
   "src/pages/contact.astro",
@@ -34,7 +34,7 @@ for (const file of FILES) {
   });
 }
 
-// «Актёрство»: адреса агента, менеджера и Тёмы собираются функциями, а не email.href
+// Acting: the addresses of the agent, the manager and Tyoma are built by functions, not email.href
 test("src/pages/acting.astro: все ссылки на почту внутри <EmailOff>", () => {
   const src = readFileSync("src/pages/acting.astro", "utf8");
   const rows = src.split("\n").filter((l) => l.includes('class="rep"'));

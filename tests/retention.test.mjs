@@ -1,5 +1,5 @@
-// Срок хранения 48 месяцев (#254, workers/go/src/retention.mjs): крон сворачивает старые дни переходов и событий в суммы по дням
-// и удаляет их строки. Главное правило — сумма за всё время до и после чистки одна и та же (links, ссылка, сводка, поведение).
+// Retention of 48 months (workers/go/src/retention.mjs): the cron folds old days of clicks and events into daily sums
+// and deletes their rows. The main rule: the all-time sum before and after cleanup is the same (links, link, summary, behavior).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -16,7 +16,7 @@ const iso = (ms) => new Date(ms).toISOString();
 async function fixture() {
   const env = await migratedEnv();
   const db = env.DB.raw;
-  globalThis.fetch = async () => new Response("", { status: 404 }); // карта сайта для «битых адресов» — не ходим в сеть
+  globalThis.fetch = async () => new Response("", { status: 404 }); // the sitemap for "broken addresses" — no network
   db.prepare(
     "INSERT INTO links (slug, url, note, created_at) VALUES ('tiktok/a', 'https://example.com/a', '', ?), ('telegram', 'https://t.me/x', '', ?)",
   ).run(iso(NOW - 60 * 30 * DAY), iso(NOW - 60 * 30 * DAY));
@@ -26,7 +26,7 @@ async function fixture() {
   const event = db.prepare(
     "INSERT INTO events (ts, visitor, host, path, type, session, value) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );
-  // 50 и 49 месяцев назад (под чистку), граница суток Вены (23:30 UTC), и свежие — за последние дни
+  // 50 and 49 months ago (to be cleaned), the Vienna day boundary (23:30 UTC), and fresh ones — the last days
   const times = [
     NOW - 50 * 30.5 * DAY,
     NOW - 49 * 30.5 * DAY,

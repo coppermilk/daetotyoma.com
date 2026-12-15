@@ -1,5 +1,6 @@
-// Табель — блок «Активность по часам» страницы «Команда» → «Расход» (/admin/team/spend/#activity; бывш. «Время», «Активность»): воркер считает, когда роли работали, по часам суток по Вене (workers/go/src/timesheet.mjs), страница и
-// команда team_time показывают это квадратами, как клетки вклада на GitHub (functions/_lib/timesheet.mjs). Только факт из базы.
+// The timesheet is the "activity by hour" block of Team → Usage (/admin/team/spend/#activity): the worker counts when roles
+// worked, by hour of the day in Vienna (workers/go/src/timesheet.mjs), the page and the team_time command show it as squares,
+// like GitHub contribution cells (functions/_lib/timesheet.mjs). Only facts from the database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { teamTime, viennaHourOf, viennaMidnight, TIME_DAYS } from "../workers/go/src/timesheet.mjs";
@@ -15,11 +16,11 @@ import {
   TIME_DAYS as PAGE_DAYS,
 } from "../functions/_lib/timesheet.mjs";
 import { ADMIN_CSS } from "./setup/admin-css.mjs";
-const TIME_CSS = ADMIN_CSS; // стили табеля — в общем файле
+const TIME_CSS = ADMIN_CSS; // timesheet styles are in the shared file
 import { PAGES } from "../functions/_lib/nav.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
 
-/** Страница админки через роутер, как её просит браузер под паролем (воркеры — подставной fetch теста). */
+/** An admin page through the router, as a browser behind the password asks for it (workers — the test's fake fetch). */
 const ADMIN_PASSWORD = "p".repeat(24),
   ADMIN_STORE = new Map();
 const ADMIN_KV = {
@@ -100,7 +101,7 @@ const note = (env, role, at) =>
       "INSERT INTO board_notes (board, kind, author, text, tags, source, voter, created_at, updated_at, role, human) VALUES ('admin', 'note', ?, 'заметка', '', 'post', ?, ?, ?, ?, 0)",
     )
     .run(role, `agent:${role}`, at, at, role);
-const NOW = Date.parse("2026-11-25T09:30:00Z"); // 10:30 по Вене (зима, UTC+1)
+const NOW = Date.parse("2026-11-25T09:30:00Z"); // 10:30 Vienna time (winter, UTC+1)
 
 test("часы — по Вене: зимой UTC+1, летом UTC+2", () => {
   assert.equal(viennaHourOf("2026-11-25T06:57:51Z"), 7);
@@ -114,12 +115,12 @@ test(
   { skip },
   async () => {
     const env = await freshEnv();
-    note(env, "ceo", "2026-11-25T06:15:00Z"); // 07 по Вене
-    note(env, "ceo", "2026-11-24T06:40:00Z"); // 07, вчера
+    note(env, "ceo", "2026-11-25T06:15:00Z"); // 07 Vienna time
+    note(env, "ceo", "2026-11-24T06:40:00Z"); // 07, yesterday
     note(env, "dev", "2026-11-25T08:05:00Z"); // 09
     note(env, "night", "2026-11-24T22:30:00Z"); // 23
-    note(env, "admin", "2026-11-25T07:00:00Z"); // Тёма, 08
-    note(env, "dev", "2026-11-10T08:05:00Z"); // за пределами 7 дней
+    note(env, "admin", "2026-11-25T07:00:00Z"); // Tyoma, 08
+    note(env, "dev", "2026-11-10T08:05:00Z"); // beyond 7 days
     env.DB.db
       .prepare("INSERT INTO board_votes (note_id, voter, dir, created_at) VALUES (1, 'agent:dev', 1, ?)")
       .run("2026-11-25T08:20:00Z");
@@ -165,9 +166,9 @@ test(
   { skip },
   async () => {
     const env = await freshEnv();
-    note(env, "night", "2026-11-24T22:30:00Z"); // вчера 23:30 по Вене — меньше суток до NOW (10:30)
-    note(env, "night", "2026-11-24T19:00:00Z"); // вчера 20:00 по Вене
-    note(env, "dev", "2026-11-24T23:05:00Z"); // сегодня 00:05 по Вене
+    note(env, "night", "2026-11-24T22:30:00Z"); // yesterday 23:30 Vienna time — less than a day before NOW (10:30)
+    note(env, "night", "2026-11-24T19:00:00Z"); // yesterday 20:00 Vienna time
+    note(env, "dev", "2026-11-24T23:05:00Z"); // today 00:05 Vienna time
     const day = await teamTime(env, 1, NOW);
     assert.equal(day.since, "2026-11-24T23:00:00.000Z", "начало — полночь по Вене");
     const by = Object.fromEntries(day.roles.map((r) => [r.id, r]));

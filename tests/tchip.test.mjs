@@ -1,6 +1,6 @@
-// Единые аватарки и чипы команды (functions/_lib/tchip.mjs): цвет по отделу из задников Fragment, две кириллические буквы,
-// чёрная плитка админа и CEO, состояния, зелёная точка «на связи», чужое имя — только экранированным. Состав команды — тестовый
-// снимок tests/fixtures/team.mjs (в коде сайта отделов и ролей нет).
+// Shared team avatars and chips (functions/_lib/tchip.mjs): colour by department from the Fragment backdrops, two Cyrillic letters,
+// a black tile for the admin and CEO, states, the green "online" dot, someone else's name — only escaped. Team members are the test
+// snapshot tests/fixtures/team.mjs (the site's code has no departments or roles).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -18,7 +18,7 @@ import {
   TOP_LETTER,
 } from "../functions/_lib/tchip.mjs";
 import { ADMIN_CSS } from "./setup/admin-css.mjs";
-const CSS = ADMIN_CSS; // стили аватарок и чипов — в общем файле
+const CSS = ADMIN_CSS; // avatar and chip styles are in the shared file
 import { LIVE_MS } from "../shared/org.mjs";
 import { DEPARTMENTS, CHART } from "./fixtures/team.mjs";
 

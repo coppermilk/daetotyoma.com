@@ -1,5 +1,5 @@
-// Топ коротких видео «Контента» (src/lib/top.ts) на снимке фидов: tests/fixtures/feeds.json (TikTok, YouTube Shorts, Instagram)
-// и tests/fixtures/pinterest.json (пины доски «Скетчи»). Склейка — общий модуль cluster.ts, как в сборке.
+// The Content top of short videos (src/lib/top.ts) on the feed snapshot: tests/fixtures/feeds.json (TikTok, YouTube Shorts, Instagram)
+// and tests/fixtures/pinterest.json (pins of the Sketches board). The merge is the shared module cluster.ts, as in the build.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -39,7 +39,7 @@ const items = [
   ...feeds.instagram.items.map((v) => short("instagram", v.id, v.title, v.views, v.timestamp)),
 ];
 
-/** Скетчи как в shorts.ts: лучшая копия по просмотрам + остальные в copies, по убыванию просмотров. */
+/** Sketches as in shorts.ts: the best copy by views + the rest in copies, by views descending. */
 function sketches(list) {
   const byId = new Map(list.map((s) => [`${s.platform}:${s.id}`, s]));
   const input = list.map((s) => ({
@@ -65,12 +65,12 @@ test("снимок фидов: в топе есть instagram, youtube и pinter
   const top = pickTop(sketches(items), ["tiktok", "youtube", "instagram"], cfg, pins.boards);
   for (const p of ["instagram", "youtube", "pinterest"]) assert.ok(nets(top).has(p), `нет ${p} в ${[...nets(top)]}`);
   const pin = top.find((t) => t.item.platform === "pinterest").item;
-  assert.equal(pin.id, "1010354497683331321"); // самый свежий пин-видео (23.11.2026), его скетча в топе нет
-  assert.equal(pin.embed, ""); // адрес виджета строит страница (pinEmbedUrl)
-  assert.equal(pin.video, true); // пин-видео — на «Контенте» виджет пина Pinterest (Player.astro)
-  assert.equal(pin.cover, null); // в снимке картинок нет; в сборке — /images/pinterest/<id>.webp
-  assert.equal(pin.views, 0); // просмотров у пинов нет — на странице их не выводим
-  assert.equal(top.at(-1).item.platform, "pinterest"); // последнее место
+  assert.equal(pin.id, "1010354497683331321"); // the freshest video pin, its sketch is not in the top
+  assert.equal(pin.embed, ""); // the page builds the widget address (pinEmbedUrl)
+  assert.equal(pin.video, true); // a video pin — on Content it is the Pinterest pin widget (Player.astro)
+  assert.equal(pin.cover, null); // the snapshot has no images; in the build — /images/pinterest/<id>.webp
+  assert.equal(pin.views, 0); // pins have no views — the page does not show them
+  assert.equal(top.at(-1).item.platform, "pinterest"); // last place
 });
 
 test("пин подклеен к скетчу из топа — отдельного места нет, ссылка у скетча", () => {
@@ -86,8 +86,8 @@ test("пин подклеен к скетчу из топа — отдельно
 
 test("лучший пин — копия скетча из топа, есть пин скетча вне топа: своё место ему, ссылки у скетча нет (№157)", () => {
   const draco = pins.boards[0].pins.filter((p) => p.title.startsWith("Драко"));
-  const other = pins.boards[0].pins.find((p) => p.id === "1010354497683331321"); // его скетча в топе нет
-  // пин Драко лучше по числу, без правила он встал бы ссылкой у скетча
+  const other = pins.boards[0].pins.find((p) => p.id === "1010354497683331321"); // its sketch is not in the top
+  // the Draco pin is better by number; without the rule it would become a link at the sketch
   const board = {
     ...pins.boards[0],
     pins: [
@@ -107,7 +107,7 @@ test("полный топ: пин вытесняет последнее мест
     top.map((t) => t.item.platform),
     ["tiktok", "pinterest"],
   );
-  assert.equal(top[0].item.views, 40941); // лучший TikTok остался, вытеснен второй
+  assert.equal(top[0].item.views, 40941); // the best TikTok stayed, the second was pushed out
 });
 
 test("без фида Pinterest топ прежний; выбор пина — свежий пин-видео, без видео — любой", () => {

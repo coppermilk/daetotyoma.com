@@ -1,5 +1,5 @@
-// Круглый аватар и общий лайтбокс (задача №335): аватар — настоящий круг с прозрачными углами, а не квадрат под маской;
-// жесты лайтбокса — свайп вверх/вниз закрывает, вбок листает. Запуск: npm test.
+// A round avatar and the shared lightbox: the avatar is a real circle with transparent corners, not a square under a mask;
+// lightbox gestures — swipe up/down closes, sideways pages. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

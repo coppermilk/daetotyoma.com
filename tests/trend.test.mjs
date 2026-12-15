@@ -1,4 +1,4 @@
-// Цвет графиков админки по итогу (shared/trend.mjs): конец выше начала — up (зелёный), ниже — down (красный), равно — flat.
+// Admin chart colour by result (shared/trend.mjs): end above start — up (green), below — down (red), equal — flat.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

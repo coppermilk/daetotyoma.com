@@ -1,6 +1,6 @@
-// VideoObject в разметке: у каждого узла есть thumbnailUrl со стабильным адресом (Search Console 10.12.2026: «Missing field thumbnailUrl»).
-// YouTube — i.ytimg.com, TikTok — своя копия обложки (/images/tiktok/<id>.webp, scripts/fetch-feeds.mjs); временные ссылки сетей в разметку
-// не идут, а ролик без обложки не получает узла вовсе. Проверка dist — после сборки.
+// VideoObject in the markup: every node has a thumbnailUrl with a stable address (Search Console: «Missing field thumbnailUrl»).
+// YouTube — i.ytimg.com, TikTok — our own copy of the cover (/images/tiktok/<id>.webp, scripts/fetch-feeds.mjs); temporary network
+// links do not go into the markup, and a video without a cover gets no node at all. The dist check runs after the build.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

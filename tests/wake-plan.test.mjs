@@ -1,6 +1,6 @@
-// Расписание и модель роли из карточки (просьба Тёмы №271, задача №339): cron по Вене в карточке роли, по нему обход воркера go
-// будит роль событием «schedule»; модель — выбор в карточке и задача Тёме на щелчок в рутине (API рутин модель не меняет).
-// Права по дереву (shared/org.mjs → mayTuneWake), потолки платформы /fire держатся всегда. Запуск: npm test.
+// The role's schedule and model from the card: a cron in Vienna time in the role card, by which the go worker's sweep
+// wakes the role with a "schedule" event; the model — a choice in the card and a task for Tyoma to click in the routine (the routines API
+// does not change the model). Rights by the tree (shared/org.mjs → mayTuneWake), the platform /fire ceilings always hold. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -37,7 +37,7 @@ const fakeFetch = () => {
   f.calls = calls;
   return f;
 };
-// 01.12.2026 — вторник; зимой Вена = UTC+1: 08:00Z — 09:00 по Вене
+// 01.12.2026 is a Tuesday; in winter Vienna = UTC+1: 08:00Z is 09:00 in Vienna
 const TUE_0900 = Date.parse("2026-12-01T08:00:00Z");
 
 test("parseWakeCron: минута одна из 0/15/30/45 (не чаще раза в час), часы и дни недели — числа, диапазоны, шаги, списки", () => {
@@ -134,15 +134,15 @@ test("обход: роль с расписанием будится в своё 
   const text = JSON.parse(f.calls[0].init.body).text;
   assert.match(text, /плановый запуск по расписанию из карточки роли/);
   assert.equal(f.calls[0].url, "https://api.anthropic.com/v1/claude_code/routines/trig_ppppp1/fire");
-  // второй обход в том же окне (крон сработал дважды) — второго запуска нет
+  // a second sweep in the same window (the cron fired twice) — no second run
   assert.deepEqual(await scheduleEvents(roles, store, TUE_0900 + 5 * 60_000), []);
-  // следующее окно — расписание не совпадает
+  // the next window — the schedule does not match
   assert.deepEqual(await scheduleEvents(roles, memoryStore(), TUE_0900 + 15 * 60_000), []);
   assert.equal(wakeText([{ event: "schedule" }]).includes("плановый запуск"), true);
 });
 
 test("плановый запуск ночью идёт (тихие часы его не держат), а пауза между запусками — держит и дожимается обходом", async () => {
-  const night = Date.parse("2026-12-01T02:00:00Z"); // 03:00 по Вене
+  const night = Date.parse("2026-12-01T02:00:00Z"); // 03:00 Vienna time
   const roles = [R("dev", "worker", { wake_cron: "0 3 * * *" })];
   const [r] = await sweep(env({ WAKE_QUIET: "23-7" }), {
     store: memoryStore(),
@@ -224,7 +224,7 @@ test("ручной запуск из «Штата» обходит свои по
 });
 
 test("осенний перевод часов: 02:00 по Вене бывает дважды — плановый запуск один, и после ушедшего, и после отложенного", async () => {
-  // 25.10.2026, воскресенье: 00:00Z — 02:00 летнего времени, 01:00Z — снова 02:00, уже зимнего
+  // 25.10.2026, Sunday: 00:00Z is 02:00 summer time, 01:00Z is 02:00 again, already winter time
   const first = Date.parse("2026-10-25T00:00:00Z"),
     again = Date.parse("2026-10-25T01:00:00Z");
   assert.ok(cronDue("0 2 * * *", first) && cronDue("0 2 * * *", again), "окно расписания совпадает оба раза");
@@ -238,11 +238,11 @@ test("осенний перевод часов: 02:00 по Вене бывает
   const deferred = memoryStore();
   deferred.rows.push({ role: "dev", event: "schedule", note_id: null, at: first, state: "held" });
   assert.deepEqual(await scheduleEvents(roles, deferred, again), [], "после отложенного — тоже: он уйдёт сам");
-  const nextDay = Date.parse("2026-10-26T01:00:00Z"); // 02:00 зимнего — следующий день
+  const nextDay = Date.parse("2026-10-26T01:00:00Z"); // 02:00 winter time — the next day
   assert.equal((await scheduleEvents(roles, store, nextDay)).length, 1, "следующий день — свой запуск");
 });
 
-// ---------- HTTP воркера: POST /api/team/<id>/wake ----------
+// ---------- the worker's HTTP: POST /api/team/<id>/wake ----------
 
 async function teamEnv() {
   const e = await migratedEnv();
@@ -307,14 +307,14 @@ test("POST /wake: смена модели руководителем — зад�
   assert.equal(t.length, 1);
   assert.deepEqual([t[0].assignee, t[0].level], ["admin", "week"]);
   assert.match(t[0].text, /claude\.ai\/code\/routines\/trig_/);
-  // туда-обратно и та же модель снова — дубля нет
+  // there and back and the same model again — no duplicate
   await post(e, "dev", { model: "Model Y", actor_id: "lead-site" });
   await post(e, "dev", { model: "Model X 2", actor_id: "lead-site" });
   assert.equal((await tasksWithRef(e, modelRef("dev", "Model X 2"))).length, 1);
   assert.equal((await post(e, "dev", { model_ok: true, actor_id: "lead-site" })).status, 403);
   const done = await post(e, "dev", { model_ok: true, actor_id: "admin" });
   assert.deepEqual([done.body.role.model_ok, done.body.role.model_waits], ["Model X 2", false]);
-  // Тёма меняет модель сам — задачи себе не ставит, пометка висит до его отметки
+  // Tyoma changes the model himself — sets no task for himself, the mark stays until he clears it
   const self = await post(e, "dev", { model: "Model Z", actor_id: "admin" });
   assert.equal(self.body.owner_task, undefined);
   assert.equal(self.body.role.model_waits, true);

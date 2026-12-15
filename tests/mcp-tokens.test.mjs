@@ -1,5 +1,5 @@
-// Вход MCP по роли (functions/_lib/mcp-tokens.mjs) и права команд доски по роли (functions/_lib/commands.mjs). Решения Тёмы 21.11
-// и 23.11.2026: один агент не подпишется другим, запись — только роли из команды, принимает работу тимлид. Запуск: npm test.
+// MCP sign-in by role (functions/_lib/mcp-tokens.mjs) and board command rights by role (functions/_lib/commands.mjs): one agent
+// cannot sign as another, only team roles write, the lead accepts work. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -142,7 +142,7 @@ test("board_status и board_archive: approved/rejected и архив — тол�
     [ceo.calls[1].path, ceo.calls[1].body.due, ceo.calls[1].body.expect],
     ["/api/board/7/plan", "2026-12-01", ""],
   );
-  // вышестоящее руководство убирает задачи в архив (решение 25.11.2026): ceo — как руководитель отдела
+  // higher management archives tasks: ceo — as a department boss
   assert.equal(
     (await run("board_archive", ceo.ctx, { id: 7, reason: "заменена → #9" })).ok,
     true,

@@ -1,6 +1,6 @@
-// Плееры только нативные (решение Тёмы #537 по №116: «Никаких кнопок на плееры, плееры только нативные»; docs/DECISIONS.md):
-// Player.astro отдаёт оригинальный iframe сети с готовым src и loading="lazy" — без нашей обложки и кнопки play поверх.
-// Проверка dist — после сборки.
+// Players are native only (docs/DECISIONS.md): Player.astro serves the network's original iframe with a ready src and
+// loading="lazy" — without our own cover and play button on top.
+// The dist check runs after the build.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -34,7 +34,7 @@ const walk = (d) =>
           ? [path.join(d, e.name)]
           : [],
     );
-const pages = fs.existsSync(dist) ? walk(dist) : []; // все страницы сайта, кроме админки
+const pages = fs.existsSync(dist) ? walk(dist) : []; // every site page except the admin
 
 test(
   'в собранных страницах: iframe = число плееров, все нативные и ленивые, class="play" нет (только после npm run build)',
@@ -55,15 +55,15 @@ test(
       }
       count[rel] = frames.length;
     }
-    // «События» — свои видеофайлы (VideoFile, решение Тёмы 06.12), iframe-плееров там нет
+    // Events use our own video files (VideoFile), there are no iframe players there
     for (const p of ["content/index.html", "collabs/index.html"]) {
       assert.ok(count[p] > 0, `${p}: нет ни одного плеера`);
     }
   },
 );
 
-// Видео Pinterest (решение Тёмы 26.11, №157): официальный виджет пина только iframe'ом — в CSP один новый домен в frame-src,
-// script-src не расширен (без pinit.js), scrolling="no" — без полос прокрутки.
+// Pinterest videos: the official pin widget only as an iframe — one new domain in frame-src in the CSP,
+// script-src not widened (no pinit.js), scrolling="no" — no scrollbars.
 test("Player.astro рисует виджет пина Pinterest; в CSP assets.pinterest.com только в frame-src, ровно один раз", () => {
   const player = read("src/components/Player.astro");
   assert.match(player, /assets\\\.pinterest\\\.com\\\/ext\\\/embed\\\.html/);
@@ -113,22 +113,22 @@ test(
     const html = read(path.join(dist, "content/index.html"));
     const pins =
       html.match(/<iframe\b[^>]*src="https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=\d+"[^>]*>/g) || [];
-    // пин подклеен к скетчу из топа (top.ts) — тогда он ссылкой под плеером скетча, а не вторым видео того же скетча
+    // the pin is attached to a sketch from the top (top.ts) — then it is a link under the sketch's player, not a second video of the same sketch
     const hosted = /<figcaption><a href="[^"]*pinterest[^"]*"/.test(html);
     assert.ok(pins.length >= 1 || hosted, "нет ни виджета пина Pinterest, ни ссылки на пин под скетчем");
     for (const fr of pins) assert.match(fr, /scrolling="no"/);
   },
 );
 
-// Пин в сетке «Контента» — тот же прямоугольник, что соседние плееры (№244): кадр 9:16 шириной width, как у всех, а виджет
-// родного размера PIN_W × PIN_H уменьшен до высоты кадра; литерал в atan2 обязан совпадать с PIN_H.
+// A pin in the Content grid is the same rectangle as the neighbouring players: a 9:16 frame of width width, like all, and the widget
+// of native size PIN_W × PIN_H is scaled down to the frame height; the literal in atan2 must match PIN_H.
 test("Player.astro: кадр пина 9:16 той же ширины, виджет уменьшен по высоте кадра на PIN_H", () => {
   const player = read("src/components/Player.astro");
   const pinH = (player.match(/const PIN_H = (\d+);/) || [])[1];
   assert.ok(pinH, "PIN_H объявлен");
   assert.match(player, new RegExp(`scale\\(tan\\(atan2\\(100cqh, ${pinH}px\\)\\)\\)`), "scale = высота кадра / PIN_H");
   assert.match(player, /\.player\.pinterest \{ container-type: size;/);
-  // свой размер кадра — только у карточки Instagram (ниже тест на неё), у пина и остальных плееров его нет
+  // only the Instagram card has its own frame size (a test for it below), the pin and the other players do not
   const withoutInstagram = player
     .split("\n")
     .filter((l) => !/\.player\.instagram/.test(l))
@@ -146,8 +146,8 @@ test("Player.astro: кадр пина 9:16 той же ширины, видже�
   );
 });
 
-// Карточка Instagram выше кадра 9:16 (шапка 54px + кадр 4:5 + подвал ≈150px): в кадре 9:16 у неё появлялась своя полоса прокрутки
-// (аудит №580, №603). Кадр растёт под содержимое, соседи в ряду «Скетчей» растягиваются до той же высоты.
+// The Instagram card is taller than a 9:16 frame (54px header + 4:5 frame + ≈150px footer): in a 9:16 frame it got its own
+// scrollbar. The frame grows to the content, neighbours in the Sketches row stretch to the same height.
 test("Player.astro: у Instagram высота кадра по содержимому, у соседей в ряду — растяжение", () => {
   const player = read("src/components/Player.astro");
   assert.match(player, /instagram: !!ig/, "класс instagram ставится по адресу встраивания");

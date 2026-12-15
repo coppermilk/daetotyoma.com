@@ -1,5 +1,5 @@
-// Автопостинг, подхват с Диска (№426, эталон — описание Тёмы в №409): правило слотов, настройки, опрос папки и блок админки.
-// Запуск: npm test.
+// Autopost, pickup from Drive: the slot rule, settings, polling the folder and the admin block.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, nextSlotStart, planSlots, zonedMs } from "../shared/slots.mjs";
@@ -30,7 +30,7 @@ import { refuse, Refused } from "../shared/refusal.mjs";
 import { refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
 
 const iso = (ms) => new Date(ms).toISOString();
-const SUN = Date.parse("2026-11-22T21:00:00Z"); // воскресенье 22.11, 22:00 по Вене — как в примере Тёмы (№409)
+const SUN = Date.parse("2026-11-22T21:00:00Z"); // Sunday 22.11, 22:00 Vienna time — as in Tyoma's example
 const FOLDER = "1FolderIdOfVideoLibrary";
 
 test("слоты: пн и чт 17:00–19:00 по Вене; идущий слот — первый, законченный — нет; летом смещение другое", () => {
@@ -234,7 +234,7 @@ const FILES = [
     createdTime: "2026-11-22T20:27:00.000Z",
   },
 ];
-/** Диск: список папки и файлы по id; calls — все запросы. */
+/** Drive: the folder list and files by id; calls — every request. */
 function fakeDrive(files, calls = []) {
   return async (url, init) => {
     calls.push([url, init.headers.Authorization]);
@@ -306,7 +306,7 @@ test("checkDrive: отменённый ролик второй раз не пр�
   await checkDrive(env, { google, now: SUN, fetchImpl: fakeDrive(FILES) });
   const beauty = JSON.parse(kv.get(AUTOPOST_KEY)).find((x) => x.drive_id === "file-beauty-0002");
   const realNow = Date.now;
-  Date.now = () => SUN; // отмена пересчитывает слоты от «сейчас»
+  Date.now = () => SUN; // cancelling recounts slots from "now"
   try {
     assert.equal((await handleAutopost(env, post({ id: beauty.id }), "cancel", null, json)).status, 200);
   } finally {
@@ -465,7 +465,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     access: true,
     last: { at: "2026-12-01T11:00:00Z", ok: true, found: 1, added: ["<b>новый</b>.mp4"] },
   });
-  // блок живёт в «Подключениях»: название — один раз, в строке блока; у карточки внутри заголовка нет, только подпись для читалок
+  // the block lives in Connections: the title once, in the block's row; the card inside has no heading, only a screen-reader label
   assert.ok(
     html.includes(
       '<details class="blk" id="drive"><summary><h2>Подхват с Диска</h2></summary><div class="blk-b"><section class="card pb-new" aria-label="Подхват с Диска">',
@@ -502,7 +502,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       /name="networks" value="youtube" checked/.test(section(html)) &&
       /name="networks" value="tiktok">/.test(section(html)),
   );
-  // неделя и форма «Поставить публикацию» остались на «Очереди» и берут то же расписание; самого блока там больше нет
+  // the week and the "schedule a publication" form stayed on Queue and use the same schedule; the block itself is gone from there
   const queue = queueView({
     q: {
       ...base,
@@ -594,7 +594,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     !section(okHtml).includes("Войти заново") && !okHtml.includes("Войти в Google для Диска"),
     "доступ есть — кнопки входа в блоке нет: она в строке «Google Диск» таблицы сетей",
   );
-  // право на Диск — в таблице сетей, строкой «Google Диск»: состояние, кнопка входа, последняя проверка папки и её ошибка
+  // the Drive right is in the networks table, the «Google Диск» row: state, sign-in button, last folder check and its error
   const withDrive = { rows: [...conn.rows, { id: "gdrive", name: "Google Диск", state: "planned" }] };
   const driveCells = (drive, c = withDrive) => view(drive, c).split('<tr id="net-gdrive">')[1].split("</tr>")[0];
   const rowOk = driveCells({
@@ -677,7 +677,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     "старый воркер без поля drive — карточки нет",
   );
   assert.ok(!/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), "скрипты только внешними файлами");
-  // страница и формы: «Проверить сейчас» и настройки возвращают в «Подключения», к блоку (#drive после запроса)
+  // page and forms: "check now" and settings return to Connections, to the block (#drive after the request)
   await withAdmin(async ({ hit, calls }) => {
     const page = await hit("/admin/settings/connections/");
     assert.equal(page.status, 200);
@@ -825,7 +825,7 @@ test("checkDrive: оборванная копия становится ошиб�
   assert.equal(after.filter((x) => x.status === "ready").length, 2);
 });
 
-/** Ответ Drive с ошибкой: тело как у Google. */
+/** A Drive error response: the body as Google sends it. */
 const driveFails = (status, error) => async () => Response.json({ error }, { status });
 
 test("причина отказа Диска словами (№479): API выключен, нет права, 401, папка не открыта, прочее — по телу ответа Google", async () => {
@@ -920,7 +920,7 @@ test("причина отказа при копии файла (метаданн
   const meta = (status, error) => async (url, init) =>
     new URL(url).pathname.split("/files/")[1] ? Response.json({ error }, { status }) : Response.json({ files: FILES });
   const copy = async (status, error) => {
-    // свежая очередь на каждый случай: файлы прошлой проверки уже «виденные»
+    // a fresh queue for each case: files of the previous check are already "seen"
     const { env } = fakeEnv();
     await handleAutopost(
       env,

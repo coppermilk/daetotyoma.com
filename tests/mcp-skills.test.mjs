@@ -1,6 +1,6 @@
-// Скиллы MCP (расширение io.modelcontextprotocol/skills; functions/_lib/skills.mjs, functions/_lib/mcp-server.mjs; решение Тёмы 28.11.2026
-// «реализуй современный MCP»): список SKILLS из реестра, записи с хешами и размерами, чтение файлов, skills/get, обе эпохи протокола.
-// Запуск: npm test.
+// MCP skills (the io.modelcontextprotocol/skills extension; functions/_lib/skills.mjs, functions/_lib/mcp-server.mjs): the SKILLS
+// list from the registry, entries with hashes and sizes, reading files, skills/get, both protocol eras.
+// Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -27,13 +27,13 @@ import {
   SOURCE as SKILLS_DIR,
 } from "../scripts/skills-gen.mjs";
 
-/** Фронтматтер файла скилла так, как его проверяет и разбирает SDK (skillEntry: имя как папка, описание 1–1024). */
+/** A skill file's frontmatter as the SDK checks and parses it (skillEntry: name as the folder, description 1–1024). */
 const sdkFrontmatter = async (name, text) =>
   (await skillEntry(name, { "SKILL.md": text }, { baseUri: "skill://" })).frontmatter;
 import { OWNER } from "../functions/_lib/mcp-tokens.mjs";
 
 const OPEN = SKILLS.filter((s) => !s.file).map((s) => s.name);
-/** Скиллы ролей из skills/ — так, как их кладёт сборка (src/pages/admin/skills.json.ts). */
+/** Role skills from skills/ — as the build lays them out (src/pages/admin/skills.json.ts). */
 const roleSkills = {
   generated_at: "r1",
   skills: Object.fromEntries(
@@ -73,7 +73,7 @@ beforeEach(async () => {
   )
     .bind(await tokenHash("dt_analyst"), at)
     .run();
-  // скиллы роли — в её карточке (колонка skills), не в реестре: Стратегу назначен Тинькова, как в бою после переноса
+  // a role's skills are in its card (the skills column), not in the registry: the Strategist is assigned Tinkov, as in production
   await goEnv.DB.prepare(
     "INSERT INTO team_roles (id, name, kind, state, token_hash, skills, created_at, updated_at) VALUES ('strateg', 'Стратег-CEO', 'ceo', 'active', ?1, '[\"tinkov-management\"]', ?2, ?2)",
   )
@@ -129,7 +129,7 @@ async function legacy(method, params = {}, token = "dt_analyst") {
   return { status: res.status, body: await res.json() };
 }
 const sha = (text) => `sha256:${createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex")}`;
-/** Фронтматтер SKILL.md так, как его разберёт клиент: строки между «---», name — как есть, description — строка в двойных кавычках. */
+/** SKILL.md frontmatter as a client parses it: lines between "---", name as is, description — a double-quoted string. */
 function frontmatterOf(text) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
   assert.ok(m, "SKILL.md начинается с фронтматтера");
@@ -156,7 +156,7 @@ test("реестр SKILLS: имена по Agent Skills, без повторов
       1,
       `${s.name}: источник — промпт, ресурс или файл, один`,
     );
-    if (s.file) continue; // файлы skills/ проверяет следующий тест
+    if (s.file) continue; // the next test checks the skills/ files
     const src = s.prompt ? PROMPTS.find((p) => p.name === s.prompt) : RESOURCES.find((r) => r.key === s.resource);
     assert.ok(src, `${s.name}: нет источника`);
     assert.ok(src.description.length <= DESCRIPTION_MAX, `${s.name}: описание длиннее ${DESCRIPTION_MAX}`);
@@ -224,7 +224,7 @@ test("skills/get: известный — та же запись, что в сп�
   assert.equal((await modern("skills/get", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
   assert.equal((await legacy("skills/get", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
   assert.equal((await modern("resources/read", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
-  // файлы скиллов отдаёт расширение SDK: «нет такого» — -32602 и в старой эпохе (общие ресурсы там — -32002, клиенты принимают оба)
+  // skill files are served by the SDK extension: "no such" is -32602 in the old era too (shared resources there — -32002, clients accept both)
   assert.equal((await legacy("resources/read", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
 });
 
@@ -258,7 +258,7 @@ test("скиллы ролей в skills/: SKILL.md с фронтматтером
   assert.ok(files.length >= 6);
   for (const s of files) {
     assert.equal(s.file, `skills/${s.name}/SKILL.md`, `${s.name}: файл — skills/<имя>/SKILL.md`);
-    const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // бросит, если файл не проходит проверки Agent Skills
+    const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // throws if the file does not pass the Agent Skills checks
     assert.equal(fm.name, s.name);
     assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
     assert.equal(s.for, undefined, `${s.name}: кому виден — в карточке роли (team_skills), не в реестре`);

@@ -1,6 +1,6 @@
-// Агент не зовёт роль, которой нет в работе (решение Тёмы 04.12.2026, №455): @<id>, тег для-<id>, исполнитель задачи и ask к роли
-// на паузе, «в плане» или расставшейся — отказ 422 «пиши её руководителю», заметка не записывается; Тёма проходит, будильник
-// паузу не будит (workers/go/src/team.mjs, unreachableProblem). Запуск: npm test.
+// An agent does not call a role that is not active: @<id>, the tag для-<id>, a task assignee and ask to a role
+// that is paused, planned or departed — refusal 422 "write to its boss", the note is not written; Tyoma passes, the wake
+// does not wake a paused role (workers/go/src/team.mjs, unreachableProblem). Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -64,7 +64,7 @@ test("задача с исполнителем на паузе — 422; живо
   assert.equal(bad.status, 422);
   const ok = await post("site-lead", { ...task, assignee: "dev" });
   assert.equal(ok.status, 201);
-  const mail = await post("dev", { kind: "note", text: "пишу на адрес me@example.com и @nobody" }); // не роль — не отказ
+  const mail = await post("dev", { kind: "note", text: "пишу на адрес me@example.com и @nobody" }); // not a role — not a refusal
   assert.equal(mail.status, 201);
 });
 

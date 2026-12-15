@@ -1,6 +1,6 @@
-// Счётчик вызовов MCP (№342; workers/go/src/mcpcalls.mjs, functions/_lib/mcp-server.mjs → countCall): воркер go принимает только
-// имена из реестра и команды, складывает вызовы в сумму дня и отдаёт по инструментам за период; сайт шлёт вызов после каждого
-// tools/call — с ролью по токену и признаком ошибки — в фоне (waitUntil), не задерживая ответ. Запуск: npm test.
+// The MCP call counter (workers/go/src/mcpcalls.mjs, functions/_lib/mcp-server.mjs → countCall): the go worker accepts only
+// names from the registry and commands, adds calls to the day's sum and returns them per tool over a period; the site sends a call
+// after each tools/call — with the role by token and an error flag — in the background (waitUntil), not delaying the answer. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -45,7 +45,7 @@ test("parseCall: имя инструмента и роли — только из
 test("recordCall: один день × инструмент × роль — одна строка; ошибки считаются отдельно, last_at — последний вызов", async () => {
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: true }, NOW);
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: false }, new Date(NOW.getTime() + 60_000));
-  await recordCall(goEnv, { tool: "board", actor: "ceo", ok: true }, new Date(NOW.getTime() + DAY)); // другой день — своя строка
+  await recordCall(goEnv, { tool: "board", actor: "ceo", ok: true }, new Date(NOW.getTime() + DAY)); // another day — its own row
   const rows = goEnv.DB.raw.prepare("SELECT * FROM mcp_calls ORDER BY day").all();
   assert.equal(rows.length, 2);
   assert.deepEqual(
@@ -59,7 +59,7 @@ test("callStats: суммы за период по инструментам и �
   for (let i = 0; i < 3; i++) await recordCall(goEnv, { tool: "start", actor: "analyst", ok: true }, at(0));
   await recordCall(goEnv, { tool: "start", actor: "ceo", ok: true }, at(6));
   await recordCall(goEnv, { tool: "board", actor: "ceo", ok: false }, at(1));
-  await recordCall(goEnv, { tool: "links", actor: "ceo", ok: true }, at(7)); // восьмой день назад — вне 7 дней
+  await recordCall(goEnv, { tool: "links", actor: "ceo", ok: true }, at(7)); // eight days ago — outside the 7 days
   const s = await callStats(goEnv, 7, NOW);
   assert.deepEqual([s.days, s.since, s.total], [7, "2026-11-25", 5]);
   assert.deepEqual(

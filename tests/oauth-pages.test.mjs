@@ -1,6 +1,6 @@
-// Вход через OAuth в MCP на сайте (functions/_lib/oauth.mjs, functions/mcp.js): метаданные, экран входа паролем админки, /token,
-// /revoke и /mcp с токеном OAuth. Воркер go — настоящий (workers/go/src/oauth.mjs и team.mjs на D1 понарошку), сайт зовёт его через
-// подменённый fetch. Запуск: npm test.
+// OAuth sign-in to MCP on the site (functions/_lib/oauth.mjs, functions/mcp.js): metadata, the admin password sign-in screen, /token,
+// /revoke and /mcp with an OAuth token. The go worker is real (workers/go/src/oauth.mjs and team.mjs on a pretend D1), the site calls
+// it through a replaced fetch. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -24,7 +24,7 @@ const CB = "https://claude.ai/api/mcp/auth_callback";
 const VERIFIER = "a".repeat(50);
 const PW = "pw-site";
 
-// Cache API Cloudflare (счётчик регистраций shared/rate.mjs) — в памяти
+// the Cloudflare Cache API (the registration counter shared/rate.mjs) — in memory
 const cacheStore = new Map();
 globalThis.caches ??= {
   default: {

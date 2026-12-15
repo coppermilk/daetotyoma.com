@@ -1,14 +1,14 @@
-// Ключи верхнего уровня wrangler.toml воркера go (workers/go/wrangler.toml) стоят ДО первой таблицы.
-// В TOML всё после заголовка [таблицы] принадлежит ей: пока workers_dev, keep_vars и routes стояли под [version_metadata], wrangler их
-// не видел — деплой 25.11.2026 оставил включённым адрес *.workers.dev и не опубликовал домены (лог сборки: «Deployed … triggers»
-// с адресом workers.dev и без доменов). Запуск: npm test.
-// У воркера social раскладка исправлена 11.12.2026 (workers/social/wrangler.toml); оба файла сверяет и tests/trust.test.mjs.
+// Top-level keys of the go worker's wrangler.toml (workers/go/wrangler.toml) stand BEFORE the first table.
+// In TOML everything after a [table] header belongs to it: while workers_dev, keep_vars and routes sat under [version_metadata],
+// wrangler did not see them — a deploy left the *.workers.dev address on and did not publish the domains (build log:
+// «Deployed … triggers» with the workers.dev address and no domains). Run: npm test.
+// The social worker's layout is fixed too (workers/social/wrangler.toml); tests/trust.test.mjs also checks both files.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const toml = readFileSync(new URL("../workers/go/wrangler.toml", import.meta.url), "utf8");
-const firstTable = toml.search(/^\[/m); // начало первой таблицы: «[build]», «[[d1_databases]]» и т. п.
+const firstTable = toml.search(/^\[/m); // the start of the first table: «[build]», «[[d1_databases]]» etc.
 const top = toml.slice(0, firstTable);
 const section = (name) => {
   const m = new RegExp(`^\\[${name}\\]\\s*\\n([^\\[]*)`, "m").exec(toml);

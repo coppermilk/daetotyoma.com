@@ -1,6 +1,6 @@
-// Короткий режим списка инструментов MCP (functions/_lib/commands/brief.mjs; docs/ARCHITECTURE.md, фаза 2; docs/MCP.md, «Короткие
-// описания»): у каждой команды есть brief, список с короткими описаниями укладывается в бюджет и вдвое короче полного, а полное
-// описание достаётся одним вызовом (tool_help, ресурс docs://tools/<имя>). Кому короткий список — BRIEF_ROLES. Запуск: npm test.
+// The short mode of the MCP tool list (functions/_lib/commands/brief.mjs; docs/ARCHITECTURE.md, phase 2; docs/MCP.md, «Короткие
+// описания»): every command has a brief, the list with short descriptions fits the budget and is half the size of the full one,
+// and the full description takes one call (tool_help, the docs://tools/<name> resource). Who gets the short list — BRIEF_ROLES. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -53,7 +53,7 @@ test("бюджет: короткий список владельца — не б
     `короткий ${short.tokens}, полный ${full.tokens}: должен быть вдвое короче`,
   );
   assert.ok(short.chars < full.chars);
-  // оценка — та же, что в замере А3: кириллица 2,6 знака на токен, остальное 3,6
+  // the estimate is the same as in measurement A3: Cyrillic 2.6 characters per token, the rest 3.6
   assert.equal(Math.round(estimateTokens("а".repeat(26))), 10);
   assert.equal(Math.round(estimateTokens("a".repeat(36))), 10);
 });
@@ -80,7 +80,7 @@ test("tool_help отдаёт полное описание и схему вхо�
   assert.ok(toolDoc(c).includes(c.description) && toolDoc(c).includes('"required"'));
 });
 
-// ---------- сервер: что видит роль с коротким списком и роль с полным ----------
+// ---------- the server: what a role with the short list and a role with the full one see ----------
 const ORIGIN = "https://daetotyoma.com";
 const GO = "https://go.test";
 const SHORT = BRIEF_ROLES.find((r) => r !== "*" && r !== "admin") || (BRIEF_ROLES.includes("*") ? "short-role" : null);

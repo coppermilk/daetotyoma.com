@@ -1,5 +1,5 @@
-// География зрителей на сайте скрыта (решение Тёмы 15.12.2026, №685): страны и доли по странам не выходят ни на страницы, ни в
-// /media-kit.json, /llms.txt, /truth.json. Данные остаются в data/audience.json — их читает только админка. Запуск: npm test.
+// Viewer geography on the site is hidden: countries and country shares reach neither the pages nor
+// /media-kit.json, /llms.txt, /truth.json. The data stays in data/audience.json — only the admin reads it. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -1,6 +1,6 @@
-// Условия сотрудничества (data/offer.json → src/lib/offer.ts): пока Тёма ничего не заполнил — нигде ничего нет; заполненное
-// выходит на трёх языках, а немецкого нет — берётся английское. Поля — по языкам ({ ru, en, de }), схема —
-// shared/localized.mjs. Запуск: npm test.
+// Collaboration terms (data/offer.json → src/lib/offer.ts): until Tyoma fills anything in, nothing shows anywhere; what is filled
+// goes out in three languages, and when German is missing the English is taken. Fields are per language ({ ru, en, de }), schema —
+// shared/localized.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,14 +19,14 @@ const FIELDS = [
   "brand_categories",
   "exclusions",
 ];
-// Заполнено решением Тёмы 15.12.2026: срок от брифа до выхода и срок ответа; цену он публиковать не стал.
+// Filled in by Tyoma: the time from brief to release and the reply time; he chose not to publish a price.
 const FILLED = {
   turnaround: { ru: "от 7 дней", en: "from 7 days", de: "ab 7 Tagen" },
   response_time: { ru: "в течение 7 дней", en: "within 7 days", de: "innerhalb von 7 Tagen" },
 };
 
 test("data/offer.json: поля на трёх языках; заполнены только два срока Тёмы, цены нет — её не публикуем", () => {
-  const offer = OfferData.parse(offerJson); // схема: каждое поле — { ru, en, de }, лишних ключей нет
+  const offer = OfferData.parse(offerJson); // schema: every field is { ru, en, de }, no extra keys
   for (const field of FIELDS) {
     assert.deepEqual(Object.keys(offer[field]).sort(), [...LOCALES].sort(), `${field}: все языки сайта`);
     for (const lang of LOCALES) {

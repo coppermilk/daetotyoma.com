@@ -1,5 +1,5 @@
-// Журнал использования админки (functions/_lib/admin-usage.mjs): счётчик переходов по страницам в KV — этап 0 плана рефакторинга.
-// Запуск: npm test.
+// Admin usage log (functions/_lib/admin-usage.mjs): a counter of page visits in KV.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -124,7 +124,7 @@ test("сводка и блок страницы «Использование»: 
   );
 });
 
-// ---------- счётчик кнопок и ссылок (просьба Тёмы 08.12.2026) ----------
+// ---------- button and link counter ----------
 
 test("цель элемента приводится к маршруту: номера, имена ролей, ссылок и скетчей — звёздочкой, действие в хвосте остаётся", () => {
   assert.equal(shapeOf("/admin/dashboard/2073/status/done"), "/admin/dashboard/*/status/done");

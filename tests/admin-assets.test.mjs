@@ -1,5 +1,5 @@
-// Общие файлы оболочки админки (public/admin/assets/): версия по содержимому не разошлась с файлами, токены проходят контраст
-// WCAG 2.2 AA, встроенного CSS в страницах функций нет (этап 1 плана рефакторинга). Запуск: npm test.
+// Shared admin shell files (public/admin/assets/): the content version matches the files, tokens pass WCAG 2.2 AA
+// contrast, function pages have no inline CSS. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

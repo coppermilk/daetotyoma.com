@@ -1,5 +1,5 @@
-// Отложенный срочный сигнал (№653): 14.12 ролик вышел в 17:00 UTC, стоп запусков держал роль до 22:30, а потом копилка теряла срочность
-// и упиралась в тихие часы — запуск ушёл в 06:00 UTC. Срочное в копилке остаётся срочным, пока не вышли сутки. Без сети и базы.
+// A deferred urgent signal: a video came out at 17:00 UTC, the run stop held the role until 22:30, and then the backlog lost
+// the urgency and ran into quiet hours — the run went at 06:00 UTC. Urgent stays urgent in the backlog until a day passes. No network or database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch, sweep, memoryStore } from "../workers/go/src/wake.mjs";

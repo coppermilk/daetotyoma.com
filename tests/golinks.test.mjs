@@ -1,10 +1,10 @@
-// Публичный вид имени ссылки в воркере go (workers/go/src/index.mjs → publicUrl): ролик — слово и код на поддомене, профиль и
-// своя страница под именем-словом — корень поддомена, остальные свои имена — страница сайта или без публичного адреса (null). Запуск: npm test.
+// The public form of a link name in the go worker (workers/go/src/index.mjs → publicUrl): a video — word and code on the subdomain,
+// a profile and an own page under a word name — the subdomain root, other own names — a site page or no public address (null). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { publicUrl, ROOT_RESERVED } from "../workers/go/src/index.mjs";
 
-const env = {}; // домен, профили и поддомены сервисов воркер берёт из shared/site.mjs (data/links.json), не из окружения
+const env = {}; // the worker takes the domain, profiles and service subdomains from shared/site.mjs (data/links.json), not from the environment
 
 test("publicUrl: ролик — слово сети и код на поддомене", () => {
   assert.equal(publicUrl(env, "tiktok/n23x885", "tiktok:7708801898266004758"), "https://tiktok.daetotyoma.com/n23x885");

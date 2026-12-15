@@ -1,6 +1,6 @@
-// Чтение D1 доской (#266, 25.11.2026): список и тред не читают всю таблицу board_notes. SQL берётся из настоящих listNotes и thread
-// (workers/go/src/board.mjs), план — EXPLAIN QUERY PLAN на схеме BOARD_SCHEMA в node:sqlite. Плюс: админка отличает замок перебора
-// от лимита Cloudflare (functions/_lib/html.mjs → workerProblem). Запуск: npm test.
+// D1 reads by the board: the list and the thread do not read the whole board_notes table. The SQL comes from the real listNotes
+// and thread (workers/go/src/board.mjs), the plan — EXPLAIN QUERY PLAN on the BOARD_SCHEMA schema in node:sqlite. Plus: the admin
+// tells a brute-force lock from a Cloudflare limit (functions/_lib/html.mjs → workerProblem). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { workerProblem, platformLimit, LOCK_ERROR } from "../functions/_lib/html
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
 
-/** База со схемой доски и D1 понарошку, который запоминает каждый SQL; plan(sql) — EXPLAIN QUERY PLAN одной строкой на шаг. */
+/** A database with the board schema and a pretend D1 that records every SQL; plan(sql) — EXPLAIN QUERY PLAN, one line per step. */
 function recorder() {
   const db = new sqlite.DatabaseSync(":memory:");
   for (const s of BOARD_SCHEMA) db.exec(s);

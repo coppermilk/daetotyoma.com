@@ -1,4 +1,4 @@
-// Кодинг-агенты в GitHub Actions (scripts/agents.mjs, .github/agents.json): описания, зоны записи, конфиг без секретов.
+// Coding agents in GitHub Actions (scripts/agents.mjs, .github/agents.json): descriptions, write zones, a config without secrets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tokenPrompt } from "../functions/_lib/team.mjs";

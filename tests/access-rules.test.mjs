@@ -1,6 +1,6 @@
-// Правки прав ролей («Команда» → «Доступы», этап 6в плана рефакторинга админки): Тёма выключает команду виду ролей или одной роли,
-// сервер MCP решает по тем же правкам, каждое изменение — в журнале и откатывается. Писать правки может только страница админки из
-// сессии Тёмы: команды реестра для этого нет. Запуск: npm test.
+// Rights matrix edits (Team → Access): Tyoma turns a command off for a role kind or for one role, the MCP server decides
+// by the same edits, every change goes to the log and can be rolled back. Only the admin page in Tyoma's session may write
+// edits: the command registry has no command for it. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -50,7 +50,7 @@ const who = (id, rules) =>
     rules,
   );
 
-/** Хранилище админки в памяти; fail — чтение падает (как сбой KV). */
+/** Admin storage in memory; fail — reads throw (like a KV failure). */
 function kvOf(init = {}) {
   const map = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)]));
   const kv = {
@@ -72,7 +72,7 @@ const formOf = (fields, checked = []) => {
   for (const c of checked) f.append("c", c);
   return f;
 };
-/** Все клетки, что страница показала отмеченными: так форма уходит, если ничего не трогать. */
+/** Every cell the page showed as checked: this is what the form sends if nothing is touched. */
 const checkedOf = (m, opts) =>
   shownCells(m, opts)
     .filter((x) => x.was)
@@ -274,7 +274,7 @@ test("сервер MCP решает по правкам: выключенное 
     refusal(cmd("create_link"), locked, { paused: null }),
     /Права ролей сейчас не прочитаны — запись закрыта/,
   );
-  // матрица показывает ровно это решение
+  // the matrix shows exactly this decision
   const m = accessModel({ roles: ROLES, departments: DEPTS, rules });
   for (const [j, col] of m.cols.entries())
     for (const row of m.rows)
@@ -340,13 +340,13 @@ test("сохранение матрицы: меняется только то, �
   const opts = { shown: ["diff", "same"], only: "" };
   const all = checkedOf(base, opts);
   const now = new Date("2026-12-01T18:00:00Z");
-  // ничего не трогали
+  // nothing touched
   assert.deepEqual(
     await saveAccess({ env, form: formOf({ rev: 0, shown: "diff,same" }, all), roles: ROLES, departments: DEPTS, now }),
     { ok: true, text: "Изменений нет" },
   );
   assert.equal(kv.map.has("access:rules"), false);
-  // выключили виду и одной роли; клетки ролей вида скрипт снял вместе с видом — журнал о них молчит
+  // turned off for a kind and for one role; the script unchecked the kind's role cells with the kind — the log says nothing about them
   const off = all.filter(
     (k) => !["k:worker:create_link", "r:dev:create_link", "r:smm:create_link", "r:lead:refresh"].includes(k),
   );
@@ -370,7 +370,7 @@ test("сохранение матрицы: меняется только то, �
       ["1.1", "kind", "worker", "create_link", false],
     ],
   );
-  // страница открыта со старой версией
+  // the page was opened with an old version
   const stale = await saveAccess({
     env,
     form: formOf({ rev: 0, shown: "diff,same" }, all),
@@ -380,7 +380,7 @@ test("сохранение матрицы: меняется только то, �
   });
   assert.equal(stale.ok, false);
   assert.match(stale.text, /успели измениться/);
-  // без скрипта: сняли только флажок вида — роли вида идут за ним сами, исключений не появляется
+  // without the script: only the kind's checkbox was cleared — the kind's roles follow it, no exceptions appear
   const rules1 = await loadAccess(env, { fresh: true });
   const m1 = accessModel({ roles: ROLES, departments: DEPTS, rules: rules1 });
   assert.deepEqual(
@@ -390,7 +390,7 @@ test("сохранение матрицы: меняется только то, �
     ["k:worker:create_link", "r:dev:create_link", "r:smm:create_link"],
     "пауза и Тёма — не переключатели",
   );
-  // исключение: вернуть запись одной роли — нужна причина
+  // exception: giving write back to one role needs a reason
   const grant = [...checkedOf(m1, { shown: ["diff"] }), "r:dev:create_link"];
   const noReason = await saveAccess({
     env,
@@ -417,7 +417,7 @@ test("сохранение матрицы: меняется только то, �
     roles: { lead: { refresh: false }, dev: { create_link: true } },
   });
   assert.equal(JSON.parse(kv.map.get("access:log"))[0].reason, "ведёт ссылки кампании");
-  // свёрнутые строки и чужие колонки не меняются: форма одной роли трогает только её клетки
+  // collapsed rows and other columns do not change: one role's form touches only its own cells
   const m2 = accessModel({ roles: ROLES, departments: DEPTS, rules: rules2 });
   const oneCol = checkedOf(m2, { shown: ["diff"], only: "r:smm" });
   await saveAccess({
@@ -432,7 +432,7 @@ test("сохранение матрицы: меняется только то, �
     2,
     "в списке одной роли ничего не трогали — прав других ролей это не задело",
   );
-  // выключение чтения причины не требует
+  // turning read off needs no reason
   const offRead = checkedOf(m2, { shown: ["diff", "same"], only: "r:smm" }).filter((k) => k !== "r:smm:growth");
   assert.equal(
     (
@@ -447,7 +447,7 @@ test("сохранение матрицы: меняется только то, �
     true,
   );
   assert.equal(JSON.parse(kv.map.get("access:rules")).roles.smm.growth, false);
-  // откат строки журнала
+  // rolling back a log row
   const undo = await undoAccess({ env, id: "1.1", roles: ROLES, now });
   assert.deepEqual([undo.ok, undo.text], [true, "Откат: create_link для «исполнители» — снова можно"]);
   const after = JSON.parse(kv.map.get("access:rules"));
@@ -456,7 +456,7 @@ test("сохранение матрицы: меняется только то, �
   assert.deepEqual([log[0].undo_of, log[0].now, log.find((e) => e.id === "1.1").undone], ["1.1", true, true]);
   assert.match((await undoAccess({ env, id: "1.1", roles: ROLES })).text, /уже откатана/);
   assert.match((await undoAccess({ env, id: "9.9", roles: ROLES })).text, /нет/);
-  // хранилище не читается — не сохраняем вслепую
+  // storage cannot be read — do not save blindly
   forgetAccess();
   kv.fail = true;
   assert.equal(
@@ -513,7 +513,7 @@ test("менять права может только страница адми�
       /^\/admin\/team\/commands\/access\/\?open=same&msg=Права\+сохранены:\+1\+изменение$/,
     );
     assert.deepEqual(JSON.parse(kv.map.get("access:rules")).roles, { dev: { growth: false } });
-    // страница показывает сохранённое и журнал
+    // the page shows what was saved and the log
     const page = new URL("https://daetotyoma.com/admin/team/commands/access/");
     const html = await (
       await boardAdmin(new Request(page, { headers: { accept: "text/html" } }), env, page, "", { view: "access" })
