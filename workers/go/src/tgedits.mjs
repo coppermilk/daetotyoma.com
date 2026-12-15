@@ -7,6 +7,8 @@
 // снимка канала, право — grant tgedit.edit в области all.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
+import { LINK_TO, LINK_TO_LIMIT } from "../../../shared/tgedit.mjs";
+import { LINK_DOMAIN } from "../../../shared/site.mjs";
 /** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
 export const LINE_EMOJI_MAX = 3;
 import { TEXT_LIMIT, markPublishedNow, listed, readChannel } from "./tgposts.mjs";
@@ -28,6 +30,8 @@ export const TG_EDITS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS tg_edits_at ON tg_edits (created_at, id)",
   "CREATE INDEX IF NOT EXISTS tg_edits_post ON tg_edits (post, created_at)",
 ];
+/** Колонка, появившаяся позже таблицы (schema.mjs, LATE_COLUMNS): адрес, на который правка ставит ссылку (link_to), пусто — обычная правка текста. */
+export const TG_EDITS_EXTRA = ["link_to TEXT"];
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
@@ -110,6 +114,21 @@ export function builtEditsOf(raw, post) {
     .map((e) => ({ old: e.old, new: e.new }));
 }
 
+/** Адрес ссылки правки: один https-адрес сайта — сам сайт или его поддомен (короткие ссылки сети.daetotyoma.com и страницы). → код отказа или null. */
+export function checkLinkTo(url) {
+  if (typeof url !== "string" || url.length > LINK_TO_LIMIT || !LINK_TO.test(url))
+    return refuse("tgedits.link_invalid");
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return refuse("tgedits.link_invalid");
+  }
+  if (host !== LINK_DOMAIN && !host.endsWith(`.${LINK_DOMAIN}`))
+    return refuse("tgedits.link_host", { domain: LINK_DOMAIN });
+  return null;
+}
+
 const oneLine = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
@@ -120,7 +139,7 @@ const oneLine = (s, n) =>
 /** Проверки правки по тексту поста (чистая функция, без базы): отказ кодом { error, params } (shared/refusal.mjs) или { ok: true }. cells — текст поста с прежними правками.
  *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » (у поста канала по номеру, anywhere, — в любой одной строке) и мимо премиум-эмодзи; новый — строка автора
  *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше LINE_EMOJI_MAX), без угловых скобок вне тегов. */
-export function checkEdit(cells, old, next, { anywhere = false } = {}) {
+export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}) {
   // посты прежнего вида начинаются с «@da_eto_tyoma »: правка идёт после него; у постов нового вида первая строка — заголовок целиком
   const legacy = `${plainOf(STYLE.author)} `;
   const head = !anywhere && cells.text.startsWith(legacy) ? legacy.length : 0;
@@ -130,7 +149,12 @@ export function checkEdit(cells, old, next, { anywhere = false } = {}) {
   if (!next) return refuse("tgedits.new_required");
   if (next.length > TEXT_LIMIT) return refuse("tgedits.new_too_long", { max: TEXT_LIMIT });
   if (/[\r\n]/.test(next)) return refuse("tgedits.new_multiline");
-  if (next === old) return refuse("tgedits.new_same");
+  if (next === old && !link) return refuse("tgedits.new_same");
+  if (link) {
+    const bad = checkLinkTo(link);
+    if (bad) return bad;
+    if (next.includes("<tg-emoji")) return refuse("tgedits.link_emoji");
+  }
   const rules = checkAuthorLine(next, LINE_EMOJI_MAX);
   const bad = [...rules.errors, ...checkDuration(next)];
   if (bad.length) return listed("tgedits.new_rules", bad);
@@ -172,7 +196,9 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, ...why };
   const old = String(input?.old ?? ""),
-    next = String(input?.new ?? "");
+    link = String(input?.link_to ?? "").trim(),
+    // ссылка на слова без замены текста: new не передан — слова остаются теми же
+    next = String(input?.new ?? "") || (link ? old : "");
   const earlier = (
     await env.DB.prepare("SELECT old, new, created_at FROM tg_edits WHERE post = ?1 ORDER BY created_at, id")
       .bind(post)
@@ -184,18 +210,32 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
   // Порядок как в фиде /tgedit.json: сначала пакеты сборки (по номеру пакета), затем правки из tg_edits по времени (№528)
   if (!builtSkip) for (const e of builtEditsOf(input?.built, post)) cells = apply(cells, e.old, e.new);
   for (const e of earlier) if (since === null || e.created_at > since) cells = apply(cells, e.old, e.new);
-  const checked = checkEdit(cells, old, next, { anywhere });
+  const checked = checkEdit(cells, old, next, { anywhere, link });
   if (checked.error) return { status: 400, ...checked };
   const at = new Date(now).toISOString();
   const sec = Math.floor(now / 1000);
   for (let n = 0; n < 5; n++) {
     const id = `${sec}-self${n ? `-${n + 1}` : ""}`;
     const saved = await env.DB.prepare(
-      "INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING RETURNING id",
+      "INSERT INTO tg_edits (id, draft_id, post, old, new, basis, by, created_at, link_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT (id) DO NOTHING RETURNING id",
     )
-      .bind(id, draft, post, old, next, why.basis, by, at)
+      .bind(id, draft, post, old, next, why.basis, by, at, link || null)
       .first();
-    if (saved) return { status: 201, edit: { id, draft_id: draft, post, old, new: next, basis: why.basis, by, at } };
+    if (saved)
+      return {
+        status: 201,
+        edit: {
+          id,
+          draft_id: draft,
+          post,
+          old,
+          new: next,
+          basis: why.basis,
+          by,
+          at,
+          ...(link ? { link_to: link } : {}),
+        },
+      };
   }
   return { status: 409, ...refuse("tgedits.id_taken") };
 }
@@ -268,6 +308,7 @@ const rowOut = (r) => ({
   basis: r.basis,
   by: r.by,
   at: r.created_at,
+  ...(r.link_to ? { link_to: r.link_to } : {}),
 });
 
 /** Пакеты для /tgedit.json: по пакету на правку, за последние FEED_DAYS дней (выполненное движок не повторит — apply_once). */
@@ -285,11 +326,11 @@ export async function editsFeed(env, now = Date.now()) {
       r.draft_id === CHANNEL_DRAFT
         ? say("tgedits.why_channel", { post: r.post, basis: oneLine(r.basis, 160) })
         : say("tgedits.why_own", { draft: r.draft_id, post: r.post, basis: oneLine(r.basis, 160) }),
-    edits: [{ post: r.post, action: "edit", old: r.old, new: r.new }],
+    edits: [{ post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) }],
   }));
 }
 
-/** Маршруты /api/tg-edits: GET — { packages, edits } (пакеты для фида и журнал с основанием за FEED_DAYS дней); POST { id, post, old, new, basis, actor_id } — правка. Доступ — api(). */
+/** Маршруты /api/tg-edits: GET — { packages, edits } (пакеты для фида и журнал с основанием за FEED_DAYS дней); POST { id, post, old, new, link_to, basis, actor_id } — правка. Доступ — api(). */
 export async function handleTgEdits(request, env) {
   if (request.method === "GET") {
     const since = new Date(Date.now() - FEED_DAYS * 86_400_000).toISOString();

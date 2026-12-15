@@ -5,7 +5,14 @@ import assert from "node:assert/strict";
 import { STYLE } from "../shared/tgpost.mjs";
 import { checkPackage } from "../shared/tgedit.mjs";
 import { handleTgPosts, tgPostsTick } from "../workers/go/src/tgposts.mjs";
-import { handleTgEdits, cellsOf, checkEdit, builtEditsOf, EDITS_PER_POST } from "../workers/go/src/tgedits.mjs";
+import {
+  handleTgEdits,
+  cellsOf,
+  checkEdit,
+  checkLinkTo,
+  builtEditsOf,
+  EDITS_PER_POST,
+} from "../workers/go/src/tgedits.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -262,6 +269,108 @@ test(
       state.channel.fetched_at = new Date(Date.now() + H).toISOString();
       const second = await run("tgedit_edit", ah, { post: 1190, old: "пёс", new: "лиса", basis: BASIS });
       assert.equal(second.ok, true, second.error);
+    } finally {
+      done();
+    }
+  },
+);
+
+test("checkLinkTo (№672): только https-адрес сайта — сам сайт или его поддомен", () => {
+  for (const ok of [
+    "https://tiktok.daetotyoma.com/devochke-tsvety",
+    "https://daetotyoma.com/collabs/?s=tg-post",
+    "https://YOUTUBE.daetotyoma.com/x",
+  ])
+    assert.equal(checkLinkTo(ok), null, ok);
+  for (const bad of [
+    "",
+    "tiktok.daetotyoma.com",
+    "http://tiktok.daetotyoma.com/x",
+    "https://a.b/ <x>",
+    "https://x.y/a b",
+  ])
+    assert.equal(checkLinkTo(bad).error, "tgedits.link_invalid", bad);
+  for (const bad of [
+    "https://vm.tiktok.com/ZN8X5C98D/",
+    "https://evildaetotyoma.com/x",
+    "https://daetotyoma.com.evil.io/x",
+    "https://daetotyoma.com@evil.io/x",
+  ])
+    assert.equal(checkLinkTo(bad).error, "tgedits.link_host", bad);
+  const c = cellsOf("рассвет жатвы\n\nсмотри тут", false);
+  const link = "https://tiktok.daetotyoma.com/x";
+  assert.equal(
+    checkEdit(c, "тут", "тут", { anywhere: true }).error,
+    "tgedits.new_same",
+    "без ссылки замена на то же — отказ",
+  );
+  assert.equal(checkEdit(c, "тут", "тут", { anywhere: true, link }).ok, true, "со ссылкой слова остаются");
+  assert.equal(checkEdit(c, "тут", "тут", { anywhere: true, link: "https://a.b/" }).error, "tgedits.link_host");
+  assert.equal(
+    checkEdit(c, "тут", '<tg-emoji emoji-id="5413511100685658345">🐱</tg-emoji> тут', { anywhere: true, link }).error,
+    "tgedits.link_emoji",
+  );
+});
+
+test(
+  "tgedit_edit link_to (№672): слова поста получают ссылку, пакет несёт link_to, видимых тегов нет",
+  { skip },
+  async () => {
+    const { ah, env, state, done } = await published();
+    try {
+      await give(env, "audience-head", "all");
+      state.channel.posts.push({
+        id: 1190,
+        date: "2026-12-03T19:00:00Z",
+        text: "☀️ рассвет жатвы\n\nсмотри: TikTok · YouTube",
+      });
+      const tiktok = "https://tiktok.daetotyoma.com/devochke-tsvety";
+      const base = { post: 1190, old: "TikTok", link_to: tiktok, basis: BASIS };
+      // адрес не сайта, не https, с тегом — отказ кодом; <a> в new по-прежнему отказ
+      assert.match(
+        (await run("tgedit_edit", ah, { ...base, link_to: "https://vm.tiktok.com/ZN8X5C98D/" })).error,
+        /только на адрес сайта/,
+      );
+      assert.match(
+        (await run("tgedit_edit", ah, { ...base, link_to: "javascript:alert(1)" })).error,
+        /link_to: один адрес/,
+      );
+      assert.match(
+        (await run("tgedit_edit", ah, { ...base, new: `<a href="${tiktok}">TikTok</a>` })).error,
+        /знаки < и >/,
+      );
+      assert.match(
+        (await run("tgedit_edit", ah, { ...base, new: "TikTok", link_to: "" })).error,
+        /new совпадает с old/,
+      );
+      assert.match((await run("tgedit_edit", ah, { ...base, old: "нет такого" })).error, /не найден/);
+      // new не передан — слова остаются, ссылка встаёт
+      const r = await run("tgedit_edit", ah, base);
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.edit.link_to, tiktok);
+      assert.equal(r.data.edit.new, "TikTok");
+      const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [{ post: 1190, action: "edit", old: "TikTok", new: "TikTok", link_to: tiktok }]);
+      assert.deepEqual(checkPackage(pkg), [], "пакет по схеме движка");
+      assert.equal(/<a\b|&lt;a/.test(JSON.stringify(pkg)), false, "в пакете нет ни тега ссылки, ни его экранирования");
+      // замена слов вместе со ссылкой; следующая правка идёт по тексту с прежними
+      const second = await run("tgedit_edit", ah, {
+        ...base,
+        old: "YouTube",
+        new: "ютуб",
+        link_to: "https://youtube.daetotyoma.com/devochke-tsvety",
+      });
+      assert.equal(second.ok, true, second.error);
+      assert.equal(second.data.edit.new, "ютуб");
+      // правка без link_to не несёт ключа
+      const plain = await run("tgedit_edit", ah, { post: 1190, old: "смотри", new: "глянь", basis: BASIS });
+      assert.equal(plain.ok, true, plain.error);
+      assert.equal("link_to" in plain.data.edit, false);
+      const feed = (await run("tgedit", ah)).data.feed.packages;
+      assert.equal("link_to" in feed.find((p) => p.id === plain.data.edit.id).edits[0], false);
+      // журнал воркера показывает адрес
+      const log = await (await handleTgEdits(new Request("https://go.test/api/tg-edits"), env)).json();
+      assert.equal(log.edits.filter((e) => e.link_to).length, 2);
     } finally {
       done();
     }

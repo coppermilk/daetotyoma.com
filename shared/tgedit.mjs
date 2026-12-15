@@ -6,7 +6,10 @@
 export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new"];
 export const CHANNEL_ACTIONS = ["desc", "pin_new"];
 export const RULES = { max_deletes: 15, min_pause_sec: 10, apply_once: true, old_must_match_once: true };
-const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty"]);
+const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to"]);
+/** Адрес, на который правка ставит ссылку (link_to): один https-адрес без пробелов, кавычек и угловых скобок — та же проверка у движка (`_ADDRESS`). */
+export const LINK_TO = /^https:\/\/[^\s<>"'\u0000-\u001f\u007f]+$/;
+export const LINK_TO_LIMIT = 2000;
 const PKG_KEYS = new Set(["id", "author", "why", "edits"]);
 const ID = /^\d+-[a-z0-9-]+$/;
 
@@ -42,6 +45,11 @@ export function checkPackage(pkg, file = "") {
     }
     for (const k of ["old", "new"]) if (k in e && typeof e[k] !== "string") at(`${n}: ${k} — текст`);
     if ("only_if_empty" in e && typeof e.only_if_empty !== "boolean") at(`${n}: only_if_empty — true/false`);
+    if ("link_to" in e) {
+      if (typeof e.link_to !== "string" || e.link_to.length > LINK_TO_LIMIT || !LINK_TO.test(e.link_to))
+        at(`${n}: link_to — один https-адрес`);
+      else if (e.action !== "edit" || !e.new) at(`${n}: link_to — у edit с непустым new`);
+    }
     const onChannel = CHANNEL_ACTIONS.includes(e.action);
     if (onChannel !== (e.post === 0)) at(`${n}: ${e.action} — post ${onChannel ? "0" : "> 0"}`);
     if (["edit", "link"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
@@ -177,6 +185,7 @@ export function splitFeed(feed, reports) {
         reason,
         old: edit.old ?? null,
         new: edit.new ?? null,
+        ...(edit.link_to ? { link_to: edit.link_to } : {}),
       };
       (status === "applied" ? archive : skipped).push(row);
     }

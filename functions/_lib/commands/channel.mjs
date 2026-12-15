@@ -285,7 +285,11 @@ export const commands = [
       id: z.string().describe(t("fields.tgedit_edit.id")).optional(),
       post: z.int().describe(t("fields.tgedit_edit.post")).optional(),
       old: z.string().describe(t("fields.tgedit_edit.old")),
-      new: z.string().describe(t("fields.tgedit_edit.new", { lt: "<", gt: ">" })),
+      new: z
+        .string()
+        .describe(t("fields.tgedit_edit.new", { lt: "<", gt: ">" }))
+        .optional(),
+      link_to: z.string().describe(t("fields.tgedit_edit.link_to")).optional(),
       basis: z.string().describe(t("fields.tgedit_edit.basis")),
     }),
     run: async (ctx, input = {}) => {
@@ -302,6 +306,7 @@ export const commands = [
           built,
           old: input.old == null ? "" : String(input.old),
           new: input.new == null ? "" : String(input.new),
+          link_to: input.link_to == null ? "" : String(input.link_to),
           basis: input.basis == null ? "" : String(input.basis),
           ...actorBody(ctx),
         }),
