@@ -1,8 +1,8 @@
-// Токены сессий Claude Code по ролям (хук scripts/usage-hook.mjs → команда tokens_report → сюда). Строка — сессия: хук после каждого
-// хода шлёт накопленные итоги, поэтому запись перезаписывает строку той же сессии, но только если ходов не меньше (опоздавший
-// старый отчёт новее не затирает). Текста переписки здесь нет, только счётчики: роль (actor — id роли, не токен), модели и токены.
-// Деньги — оценка по прайсу API (shared/tokens.mjs): подписка токены в доллары не переводит. Сроков хранения нет: строка — сумма
-// сессии, её размер не растёт с длиной переписки (политика /privacy/: суммы по дням — без срока).
+// Claude Code session tokens by role (hook scripts/usage-hook.mjs → tokens_report command → here). A row is a session: after every
+// turn the hook sends the accumulated totals, so a write overwrites the row of the same session, but only if the turn count is not lower (a late
+// old report does not overwrite a newer one). No conversation text here, only counters: role (actor — role id, not a token), models and tokens.
+// Money is an estimate by the API price list (shared/tokens.mjs): a subscription does not convert tokens into dollars. No retention limit: a row is a session
+// sum, its size does not grow with the conversation length (/privacy/ policy: daily sums are kept without a limit).
 import { costUsd, totals } from "../../../shared/tokens.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
@@ -29,7 +29,7 @@ const stamp = (v) => {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 };
 
-/** Тело отчёта → запись или null: id сессии, роль и модели — только из знаков своих алфавитов, числа — неотрицательные целые. */
+/** Report body → a record or null: session id, role and models only from characters of their alphabets, numbers non-negative integers. */
 export function parseReport(body) {
   if (!body || typeof body !== "object") return null;
   const session_id = String(body.session_id ?? ""),
@@ -67,7 +67,7 @@ export function parseReport(body) {
   };
 }
 
-/** Записать итоги сессии: новая строка или замена прежней, если ходов не меньше. День — по последнему ходу (UTC). */
+/** Write session totals: a new row or a replacement of the previous one if the turn count is not lower. The day — by the last turn (UTC). */
 export async function recordReport(env, r, now = new Date()) {
   const last = r.ended_at || now.toISOString();
   await env.DB.prepare(
@@ -105,7 +105,7 @@ const parseModels = (text) => {
 };
 const rounded = (n) => Math.round(n * 100) / 100;
 
-/** Одна группа (роль, модель, день) → её итоги: сессий, ходов, токены, оценка в долларах, самый длинный контекст. */
+/** One group (role, model, day) → its totals: sessions, turns, tokens, dollar estimate, the longest context. */
 function summary(key, models, sessions, ctxMax) {
   const t = totals(models),
     cost = costUsd(models);
@@ -121,8 +121,8 @@ function summary(key, models, sessions, ctxMax) {
 }
 
 /**
- * Токены за days дней (сегодня — последний из них): по ролям, моделям и дням, дорогие сессии. Всё — из строк сессий; цена — оценка по
- * прайсу API. ctx_avg — средний контекст на ход (вход + кэш): чем он длиннее, тем дороже каждый ход, это главный рычаг расхода.
+ * Tokens for days days (today is the last of them): by role, model and day, expensive sessions. Everything from session rows; the price is an estimate by the
+ * API price list. ctx_avg — average context per turn (input + cache): the longer it is, the more each turn costs, the main lever of spend.
  */
 export async function tokenStats(env, days, now = new Date()) {
   const span = Math.min(Math.max(Math.trunc(Number(days)) || 7, 1), MAX_DAYS);
@@ -185,7 +185,7 @@ const json = (data, status = 200) =>
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
-/** POST /api/tokens — записать итоги сессии ({ session_id, actor, models, … }); GET /api/tokens?days=7 — сводка. Оба — под паролем сайта. */
+/** POST /api/tokens — write session totals ({ session_id, actor, models, … }); GET /api/tokens?days=7 — summary. Both under the site password. */
 export async function handleTokens(request, env, url) {
   if (request.method === "POST") {
     const report = parseReport(await request.json().catch(() => null));

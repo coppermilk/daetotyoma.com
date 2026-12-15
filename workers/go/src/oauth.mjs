@@ -1,13 +1,13 @@
-// Вход через OAuth в MCP сайта (решение Тёмы 28.11.2026): данные сервера авторизации — клиенты, коды и подключения. Сайт
-// (functions/oauth/, functions/mcp.js) показывает экран входа, проверяет пароль админки и ходит сюда под тем же паролем
-// (/api/oauth/*, как /api/team/whois). Правила, не зависящие от хранилища (адреса возврата, resource, PKCE), — shared/oauth.mjs.
+// OAuth sign-in to the site's MCP: authorization server data — clients, codes and connections. The site
+// (functions/oauth/, functions/mcp.js) shows the sign-in screen, checks the admin password and calls here under the same password
+// (/api/oauth/*, like /api/team/whois). Rules that do not depend on storage (redirect addresses, resource, PKCE) — shared/oauth.mjs.
 //
-// Кто стоит за подключением (principal): admin — Тёма-владелец (все команды, подпись «админ»), иначе id роли из team_roles
-// (права роли; пауза — только чтение; увольнение гасит подключение сразу). Токены — только хешем SHA-256, как токены ролей.
-// Владельческое подключение помнит отпечаток пароля админки (PBKDF2 с солью — id подключения): сменил DASHBOARD_PASSWORD — все
-// входы владельца погасли. От имени роли входят только агенты (AGENT_KINDS): human и owner-по-роли — отказ.
-// refresh-токен меняется при каждом обновлении; предыдущий, пришедший позже двух минут, гасит подключение целиком (утечка).
-// Подробно — docs/MCP.md («Доступ»), workers/go/README.md («OAuth для MCP»).
+// Who stands behind a connection (principal): admin — Tyoma the owner (all commands, signed «админ»), otherwise a role id from team_roles
+// (the role's rights; paused — read only; firing kills the connection at once). Tokens are stored only as SHA-256 hashes, like role tokens.
+// An owner connection remembers a fingerprint of the admin password (PBKDF2 salted with the connection id): change DASHBOARD_PASSWORD and all
+// owner sign-ins die. Only agents (AGENT_KINDS) sign in as a role: human and owner-by-role are refused.
+// The refresh token changes on every refresh; a previous one arriving later than two minutes kills the whole connection (a leak).
+// Details — docs/MCP.md («Доступ»), workers/go/README.md («OAuth для MCP»).
 
 import { grantsForRole } from "./grants.mjs";
 import { tokenHash, getRole } from "./team.mjs";
@@ -32,10 +32,10 @@ import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
 export const OWNER_ID = "admin";
-export const MAX_DCR_CLIENTS = 200; // регистрация открыта (её ждёт claude.ai), поэтому строк не больше этого: старые без подключений вытесняются
-export const KEEP_MS = 30 * 86_400_000; // отозванные, просроченные и неиспользованные записи живут 30 дней, затем уборка в 02:30
-export const REUSE_GRACE_MS = 2 * 60_000; // повтор старого refresh в пределах двух минут — сетевой повтор клиента, а не утечка
-export const CIMD_TTL_MS = 60 * 60_000; // документ клиента по адресу (CIMD) — кэш на час, в базе — только после «Разрешить»
+export const MAX_DCR_CLIENTS = 200; // registration is open (claude.ai expects it), so there are at most this many rows: old ones without connections are pushed out
+export const KEEP_MS = 30 * 86_400_000; // revoked, expired and unused records live 30 days, then the 02:30 cleanup
+export const REUSE_GRACE_MS = 2 * 60_000; // a repeat of an old refresh within two minutes is a client's network retry, not a leak
+export const CIMD_TTL_MS = 60 * 60_000; // a client document by address (CIMD) — cached for an hour, in the database only after "Allow"
 const CIMD_MAX_BYTES = 16_384;
 
 export const OAUTH_SCHEMA = [
@@ -78,11 +78,11 @@ const ownerFingerprint = async (env, grantId, given) => {
   const epoch = await epochFor(env, given);
   return epoch ? epochPw(epoch, grantId) : null;
 };
-const OWNER_PW_ITERATIONS = 100_000; // предел PBKDF2 в Workers; считается раз в минуту на подключение (кэш whois на сайте)
+const OWNER_PW_ITERATIONS = 100_000; // the PBKDF2 limit in Workers; computed once a minute per connection (whois cache on the site)
 
 /**
- * Отпечаток пароля админки для владельческого подключения: смена пароля его гасит. PBKDF2-SHA256 с солью — id подключения, чтобы
- * утечка D1 не давала перебирать пароль одним проходом по всем строкам. Без пароля — null (вход владельца невозможен).
+ * Admin password fingerprint for an owner connection: changing the password kills it. PBKDF2-SHA256 salted with the connection id, so that
+ * a D1 leak does not allow brute-forcing the password in one pass over all rows. Without a password — null (owner sign-in impossible).
  */
 export async function ownerPw(env, grantId) {
   if (!env.DASHBOARD_PASSWORD) return null;
@@ -97,8 +97,8 @@ export async function ownerPw(env, grantId) {
 }
 
 /**
- * Пароль владельца не менялся с входа? Строки до 01.12.2026 хранят несолёный SHA-256("oauth:"+пароль): совпал — переписываем
- * солёным на месте, чтобы живые подключения не гасли молча. Ветку убрать, когда в базе не останется строк без OWNER_PW_PREFIX.
+ * Has the owner password stayed the same since sign-in? Older rows store an unsalted SHA-256("oauth:"+password): on a match it is rewritten
+ * salted in place, so live connections do not die silently. Remove the branch when no rows without OWNER_PW_PREFIX are left in the database.
  */
 async function ownerPwOk(env, g, given = "") {
   if (!g.pw) return false;
@@ -119,9 +119,9 @@ async function ownerPwOk(env, g, given = "") {
   return true;
 }
 
-// ---------- клиенты ----------
+// ---------- clients ----------
 
-/** Регистрация клиента (RFC 7591). Публичный клиент (none) — без секрета; client_secret_* — секрет выдаётся один раз, хранится хеш. */
+/** Client registration (RFC 7591). A public client (none) — no secret; client_secret_* — the secret is issued once, the hash is stored. */
 export async function register(env, meta, { now = Date.now() } = {}) {
   if (!meta || typeof meta !== "object" || Array.isArray(meta))
     return err(400, "invalid_client_metadata", refuse("oauth.metadata_not_object"));
@@ -131,7 +131,7 @@ export async function register(env, meta, { now = Date.now() } = {}) {
   const bad = uris.filter((u) => !redirectAllowed(u));
   if (bad.length)
     return err(400, "invalid_redirect_uri", refuse("oauth.redirect_not_allowed", { uri: line(bad[0], 120) }));
-  const method = meta.token_endpoint_auth_method ?? "client_secret_basic"; // умолчание RFC 7591
+  const method = meta.token_endpoint_auth_method ?? "client_secret_basic"; // RFC 7591 default
   if (!AUTH_METHODS.includes(method))
     return err(400, "invalid_client_metadata", `token_endpoint_auth_method: ${AUTH_METHODS.join(", ")}`);
   const grants = meta.grant_types ?? ["authorization_code"];
@@ -164,7 +164,7 @@ export async function register(env, meta, { now = Date.now() } = {}) {
   };
 }
 
-/** Места под нового клиента DCR: при MAX_DCR_CLIENTS вытесняется самый старый без подключений (старше 10 минут — не тот, кто входит прямо сейчас). */
+/** Room for a new DCR client: at MAX_DCR_CLIENTS the oldest one without connections is pushed out (older than 10 minutes — not the one signing in right now). */
 async function makeRoom(env, now) {
   const n =
     (
@@ -194,12 +194,12 @@ const clientShape = (r) =>
     secret_hash: r.secret_hash || null,
   };
 
-/** client_id — адрес https с путём: клиент по документу метаданных (CIMD). */
+/** client_id is an https address with a path: a client by metadata document (CIMD). */
 export const isCimdId = (id) => {
   try {
     const u = new URL(String(id)),
       host = u.hostname;
-    const own = host === LINK_DOMAIN || host.endsWith(`.${LINK_DOMAIN}`); // свою зону не качаем: воркер не ходит сам к себе и не служит разведчиком
+    const own = host === LINK_DOMAIN || host.endsWith(`.${LINK_DOMAIN}`); // our own zone is not fetched: the worker does not call itself and does not serve as a scout
     return (
       u.protocol === "https:" &&
       u.pathname.length > 1 &&
@@ -215,7 +215,7 @@ export const isCimdId = (id) => {
   }
 };
 
-/** Тело ответа текстом, но не больше max байт: дальше чтение обрывается (null), чтобы чужой сервер не прокачал через воркер мегабайты. */
+/** Response body as text, but at most max bytes: reading stops after that (null), so a foreign server cannot pump megabytes through the worker. */
 async function readCapped(res, max) {
   if (Number(res.headers.get("content-length")) > max) {
     await res.body?.cancel().catch(() => {});
@@ -244,10 +244,10 @@ async function readCapped(res, max) {
   return new TextDecoder().decode(all);
 }
 
-/** Документ клиента по адресу (CIMD): только https, без IP, localhost и своей зоны, 5 секунд, тело обрывается на 16 КБ, без редиректов; client_id — тот же адрес. */
+/** Client document by address (CIMD): https only, no IP, localhost or own zone, 5 seconds, the body is cut at 16 KB, no redirects; client_id is the same address. */
 async function fetchCimd(id, fetcher) {
   let res;
-  const unavailable = refuse("oauth.cimd_unavailable"); // без статуса и текста ошибки: экран входа — не разведчик чужих адресов
+  const unavailable = refuse("oauth.cimd_unavailable"); // no status or error text: the sign-in screen is not a scout of foreign addresses
   try {
     res = await fetcher(id, {
       headers: { Accept: "application/json" },
@@ -289,9 +289,9 @@ async function fetchCimd(id, fetcher) {
 
 // { error, params } below is a refusal with a code (shared/refusal.mjs): the site puts its phrase in.
 /**
- * Клиент по client_id: зарегистрированный (DCR) или по адресу (CIMD, документ кэшируется на час). { client } или { error }.
- * Документ CIMD пишется в базу только с persist (код после «Разрешить») или поверх уже записанного: экран входа открыт без пароля,
- * и без этого чужие адреса /c1, /c2… забили бы oauth_clients мимо MAX_DCR_CLIENTS.
+ * Client by client_id: registered (DCR) or by address (CIMD, the document is cached for an hour). { client } or { error }.
+ * A CIMD document is written to the database only with persist (the code after "Allow") or over an already written one: the sign-in screen is open without a password,
+ * and without this foreign addresses /c1, /c2… would fill oauth_clients past MAX_DCR_CLIENTS.
  */
 export async function resolveClient(env, clientId, { now = Date.now(), fetcher = fetch, persist = false } = {}) {
   const id = String(clientId || "");
@@ -319,7 +319,7 @@ export async function resolveClient(env, clientId, { now = Date.now(), fetcher =
   };
 }
 
-/** Клиент и адрес возврата для экрана входа: адрес должен быть у клиента и в списке разрешённых. { client } или { error }. */
+/** Client and redirect address for the sign-in screen: the address must belong to the client and be in the allowed list. { client } or { error }. */
 export async function checkRedirect(env, clientId, redirectUri, opts) {
   const r = await resolveClient(env, clientId, opts);
   if (r.error) return r;
@@ -330,7 +330,7 @@ export async function checkRedirect(env, clientId, redirectUri, opts) {
   };
 }
 
-/** Проверка клиента на /token: публичному секрет не нужен, конфиденциальному — тот, что выдан при регистрации. */
+/** Client check on /token: a public one needs no secret, a confidential one needs the one issued at registration. */
 async function clientAuth(env, clientId, secret, opts) {
   const r = await resolveClient(env, clientId, opts);
   if (r.error) return { error: err(401, "invalid_client", refuse(r.error, r.params)) };
@@ -341,9 +341,9 @@ async function clientAuth(env, clientId, secret, opts) {
   return { client: r.client };
 }
 
-// ---------- кто стоит за подключением ----------
+// ---------- who stands behind a connection ----------
 
-/** Роль, от имени которой можно подключиться: агент (AGENT_KINDS), нанят (active) или на паузе (paused — только чтение). Владелец — admin. */
+/** A role one may connect as: an agent (AGENT_KINDS), hired (active) or paused (paused — read only). The owner is admin. */
 async function principalOk(env, principal) {
   if (principal === OWNER_ID) return { id: OWNER_ID, owner: true };
   const role = await getRole(env, String(principal || "").toLowerCase());
@@ -351,9 +351,9 @@ async function principalOk(env, principal) {
   return { id: role.id, owner: false, role };
 }
 
-// ---------- код ----------
+// ---------- code ----------
 
-/** Код после «Разрешить» (пароль сайт уже проверил). Клиент, адрес возврата, PKCE и resource проверяются здесь же ещё раз. */
+/** The code after "Allow" (the site has already checked the password). Client, redirect address, PKCE and resource are checked here once more. */
 export async function issueCode(env, input, { now = Date.now(), fetcher } = {}) {
   const ok = await checkRedirect(env, input.client_id, input.redirect_uri, { now, fetcher, persist: true });
   if (ok.error) return err(400, "invalid_request", refuse(ok.error, ok.params));
@@ -379,7 +379,7 @@ export async function issueCode(env, input, { now = Date.now(), fetcher } = {}) 
   return { status: 200, body: { code, expires_in: CODE_TTL_MS / 1000 } };
 }
 
-// ---------- токены ----------
+// ---------- tokens ----------
 
 const tokenBody = (access, refresh) => ({
   access_token: access,
@@ -389,7 +389,7 @@ const tokenBody = (access, refresh) => ({
   scope: SCOPE,
 });
 
-/** /token: обмен кода (authorization_code) или обновление (refresh_token). Ответ — тело RFC 6749 и статус. */
+/** /token: code exchange (authorization_code) or refresh (refresh_token). The answer is an RFC 6749 body and a status. */
 export async function token(env, input, opts = {}) {
   const now = opts.now ?? Date.now();
   if (input.grant_type === "authorization_code") return exchange(env, input, { ...opts, now });
@@ -404,7 +404,7 @@ async function exchange(env, input, opts) {
     .first();
   if (!code) return err(400, "invalid_grant", refuse("oauth.code_not_found"));
   if (code.used) {
-    // повтор кода — признак перехвата: гасим выданное по нему (RFC 6749, 4.1.2)
+    // a repeated code is a sign of interception: kill what was issued for it (RFC 6749, 4.1.2)
     if (code.grant_id) await revokeGrant(env, code.grant_id, { now });
     return err(400, "invalid_grant", refuse("oauth.code_used"));
   }
@@ -452,7 +452,7 @@ async function exchange(env, input, opts) {
   return { status: 200, body: tokenBody(access, refreshTok) };
 }
 
-/** Подключение ещё живо: не отозвано, роль на месте, у владельца не сменился пароль. Иначе — гасим и null. */
+/** The connection is still alive: not revoked, the role is in place, the owner's password has not changed. Otherwise kill it and return null. */
 async function stillValid(env, g, now, epoch = "") {
   if (g.revoked_at) return false;
   if (g.principal === OWNER_ID) {
@@ -479,11 +479,11 @@ async function refresh(env, input, opts) {
     const prev = await env.DB.prepare("SELECT * FROM oauth_grants WHERE prev_refresh_hash = ?").bind(h).first();
     if (!prev) return err(400, "invalid_grant", refuse("oauth.refresh_not_found"));
     if (prev.revoked_at || now - (prev.refreshed_at || 0) > REUSE_GRACE_MS) {
-      // старый refresh всплыл позже — утечка: гасим подключение
+      // an old refresh surfaced later — a leak: kill the connection
       await revokeGrant(env, prev.id, { now });
       return err(400, "invalid_grant", refuse("oauth.refresh_reused"));
     }
-    g = prev; // сетевой повтор в первые две минуты — выдаём новую пару ещё раз
+    g = prev; // a network retry within the first two minutes — issue a new pair once more
   }
   if (String(input.client_id || "") !== g.client_id)
     return err(400, "invalid_grant", refuse("oauth.refresh_other_client"));
@@ -515,9 +515,9 @@ async function refresh(env, input, opts) {
 }
 
 /**
- * Кто за access-токеном. 200 — { grant, owner: true } или { grant, role }; 401 — токен известен, но просрочен или подключение
- * погашено ({ error: "expired" | "revoked" }: такие отказы сайт не считает перебором — клиент сам обновит токен или позовёт войти);
- * 404 — токен не наш. resource — адрес MCP, куда пришёл токен: чужой ресурс — как не наш токен.
+ * Who is behind an access token. 200 — { grant, owner: true } or { grant, role }; 401 — the token is known but expired or the connection
+ * is killed ({ error: "expired" | "revoked" }: the site does not count such refusals as brute force — the client refreshes the token itself or asks to sign in);
+ * 404 — not our token. resource — the MCP address the token came to: a foreign resource counts as not our token.
  */
 export async function whoisAccess(env, accessToken, resource, { now = Date.now(), epoch = "" } = {}) {
   const g = await env.DB.prepare("SELECT * FROM oauth_grants WHERE access_hash = ?")
@@ -552,7 +552,7 @@ export async function whoisAccess(env, accessToken, resource, { now = Date.now()
   };
 }
 
-/** Отзыв по токену (RFC 7009): access или refresh — гаснет всё подключение. Неизвестный токен — тоже «готово» (так велит RFC). */
+/** Revocation by token (RFC 7009): access or refresh — the whole connection dies. An unknown token is "done" too (as the RFC says). */
 export async function revokeToken(env, tok, { now = Date.now() } = {}) {
   const h = await tokenHash(String(tok || ""));
   const g =
@@ -562,7 +562,7 @@ export async function revokeToken(env, tok, { now = Date.now() } = {}) {
   return { status: 200, body: {} };
 }
 
-/** Погасить подключение (отпечаток пароля стирается сразу): строка с хешами остаётся 30 дней — для списка в «Штате» и чтобы погасший токен узнавался (401, не перебор). */
+/** Kill a connection (the password fingerprint is erased at once): the row with hashes stays 30 days — for the list on the staff page and so a dead token is recognised (401, not brute force). */
 export async function revokeGrant(env, id, { now = Date.now() } = {}) {
   const r = await env.DB.prepare(
     "UPDATE oauth_grants SET revoked_at = ?1, pw = NULL WHERE id = ?2 AND revoked_at IS NULL",
@@ -572,7 +572,7 @@ export async function revokeGrant(env, id, { now = Date.now() } = {}) {
   return r.meta?.changes === 1;
 }
 
-/** Подключения для «Штата»: живые сверху; principal — только этой роли (admin — владелец). */
+/** Connections for the staff page: live ones first; principal — only of this role (admin — the owner). */
 export async function listGrants(env, { principal = null, now = Date.now() } = {}) {
   const sql = `SELECT g.*, r.name AS principal_name FROM oauth_grants g LEFT JOIN team_roles r ON r.id = g.principal
     ${principal ? "WHERE g.principal = ?1" : "/* scan: подключений единицы, отозванные живут 30 дней */"} ORDER BY g.revoked_at IS NOT NULL, g.created_at DESC LIMIT 100`;
@@ -595,8 +595,8 @@ export async function listGrants(env, { principal = null, now = Date.now() } = {
 }
 
 /**
- * Уборка в 02:30: просроченные коды; отозванные и истёкшие подключения старше 30 дней; клиенты без подключений старше 30 дней.
- * Заодно — отпечатки пароля старого вида (несолёный SHA-256): у погашенных стираются, живые переписываются солёными или гаснут.
+ * The 02:30 cleanup: expired codes; revoked and expired connections older than 30 days; clients without connections older than 30 days.
+ * Also old-style password fingerprints (unsalted SHA-256): erased on dead connections, rewritten salted or killed on live ones.
  */
 export async function purgeOAuth(env, { now = Date.now() } = {}) {
   const old = now - KEEP_MS;
@@ -625,7 +625,7 @@ export async function purgeOAuth(env, { now = Date.now() } = {}) {
   for (const g of legacy) if ((await ownerPwOk(env, g)) === false) await revokeGrant(env, g.id, { now });
 }
 
-// ---------- HTTP: /api/oauth/* (под паролем админки, зовёт только сайт) ----------
+// ---------- HTTP: /api/oauth/* (under the admin password, called only by the site) ----------
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
@@ -639,8 +639,8 @@ const json = (data, status = 200) =>
 const out = (r) => json(r.body, r.status);
 
 /**
- * POST /api/oauth/register (метаданные клиента) · POST /api/oauth/client { client_id, redirect_uri } · POST /api/oauth/code
- * { client_id, redirect_uri, code_challenge, code_challenge_method, resource, principal } · POST /api/oauth/token (поля формы /token)
+ * POST /api/oauth/register (client metadata) · POST /api/oauth/client { client_id, redirect_uri } · POST /api/oauth/code
+ * { client_id, redirect_uri, code_challenge, code_challenge_method, resource, principal } · POST /api/oauth/token (/token form fields)
  * · POST /api/oauth/whois { token, resource } · POST /api/oauth/revoke { token } · GET /api/oauth/grants?principal= ·
  * POST /api/oauth/grants/<id>/revoke.
  */

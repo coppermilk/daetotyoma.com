@@ -1,15 +1,15 @@
-// Правки своих вышедших анонсов без тимлида сайта (задача №499, решение ceo по просьбе Тёмы, №495): Тёма или роль с выданным
-// grant tgedit.edit (эпик №496, задача №534; own — посты, вышедшие по её «да») ставит правку первой строки поста канала, который вышел по её «да» (tg_posts: status yes, published_at). Правка — один пакет
-// action=edit; воркер проверяет её по тексту поста, а фид /tgedit.json добавляет его к пакетам сборки (functions/_lib/commands.mjs,
-// команда tgedit), движок minion2 выполняет его по тем же правилам, что пакет из PR. Удалений, чужих постов и ручного
-// «опубликовать» здесь нет: одно действие, права — только по grant. Пост Тёмы или другой пост канала, которого нет среди согласованных
-// (задача №667, «универсальное решение, а не история версий»), правится тем же действием по номеру поста канала: текст берётся из
-// снимка канала, право — grant tgedit.edit в области all.
+// Edits of our own published announcements without the site team lead: Tyoma or a role granted
+// tgedit.edit (own — posts published on its "yes") sets an edit of the first line of a channel post published on its "yes" (tg_posts: status yes, published_at). An edit is one package
+// action=edit; the worker checks it against the post text, and the /tgedit.json feed adds it to the build packages (functions/_lib/commands.mjs,
+// the tgedit command); the minion2 engine runs it by the same rules as a package from a PR. No deletions, no others' posts and no manual
+// "publish" here: one action, rights only by grant. A Tyoma post or another channel post that is not among the approved ones
+// (a general solution, not a version history) is edited with the same action by channel post number: the text is taken from the
+// channel snapshot, the right is grant tgedit.edit in scope all.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
 import { LINK_TO, LINK_TO_LIMIT, ABOUT_LIMIT, PIN_STATES } from "../../../shared/tgedit.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
-/** Правка вышедшего поста меняет кусок одной первой строки: эмодзи в нём — не больше трёх (у текста поста целиком лимит свой). */
+/** An edit of a published post changes a piece of the first line only: at most three emoji in it (the whole post text has its own limit). */
 export const LINE_EMOJI_MAX = 3;
 import { TEXT_LIMIT, markPublishedNow, listed, readChannel } from "./tgposts.mjs";
 import { mayAct } from "./grants.mjs";
@@ -17,11 +17,11 @@ import { refusal } from "../../../shared/grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
-/** Сколько правок одного поста можно поставить и как долго пакет остаётся в фиде. */
+/** How many edits of one post can be set and how long a package stays in the feed. */
 export const EDITS_PER_POST = 10;
 export const FEED_DAYS = 30;
 export const FEED_LIMIT = 100;
-/** draft_id правки поста канала, у которого нет согласованного поста (по номеру поста канала, текст — из снимка канала). */
+/** draft_id of an edit of a channel post that has no approved post (by channel post number, the text from the channel snapshot). */
 export const CHANNEL_DRAFT = "channel";
 
 export const TG_EDITS_SCHEMA = [
@@ -30,9 +30,9 @@ export const TG_EDITS_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS tg_edits_at ON tg_edits (created_at, id)",
   "CREATE INDEX IF NOT EXISTS tg_edits_post ON tg_edits (post, created_at)",
 ];
-/** Колонка, появившаяся позже таблицы (schema.mjs, LATE_COLUMNS): адрес, на который правка ставит ссылку (link_to), пусто — обычная правка текста. */
+/** A column added after the table (schema.mjs, LATE_COLUMNS): the address the edit links to (link_to); empty — an ordinary text edit. */
 export const TG_EDITS_EXTRA = ["link_to TEXT", "action TEXT"];
-/** Действия, поставленные не правкой текста: закреп существующего поста (pin, new — on|off) и замена описания канала (about, post 0). У прежних строк action пуст — это edit. */
+/** Actions that are not text edits: pinning an existing post (pin, new — on|off) and replacing the channel description (about, post 0). Older rows have an empty action — that is edit. */
 export const OTHER_ACTIONS = ["pin", "about"];
 
 const json = (data, status = 200) =>
@@ -55,8 +55,8 @@ const unescape = (s) =>
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
 
-/** Текст поста по знакам: { text, prot } — prot[i] true, если знак принадлежит премиум-эмодзи (движок их не трогает, правка, которая
- *  их задевает, пропускается). markup — текст поста с разметкой (tg_posts.text, ссылки <a> снимаются) или строка с тегами. */
+/** Post text by characters: { text, prot } — prot[i] is true if the character belongs to a premium emoji (the engine does not touch them, an edit that
+ *  touches them is skipped). markup — the post text with markup (tg_posts.text, <a> links are stripped) or a string with tags. */
 export function cellsOf(markup, escaped = true) {
   let text = "",
     prot = [];
@@ -77,17 +77,17 @@ export function cellsOf(markup, escaped = true) {
   return { text, prot };
 }
 
-/** Где old встречается в тексте (в том числе внахлёст). */
+/** Where old occurs in the text (overlaps included). */
 function hits(text, old) {
   const out = [];
   for (let i = text.indexOf(old); i >= 0; i = text.indexOf(old, i + 1)) out.push(i);
   return out;
 }
 
-/** Применить правку к знакам: old уже проверен (одно вхождение). */
+/** Apply an edit to the characters: old is already checked (one occurrence). */
 function apply(cells, old, next) {
   const [i] = hits(cells.text, old);
-  if (i === undefined || hits(cells.text, old).length !== 1) return cells; // прежняя правка не легла: движок её тоже пропустит
+  if (i === undefined || hits(cells.text, old).length !== 1) return cells; // an earlier edit did not apply: the engine will skip it too
   const fresh = cellsOf(next, false);
   return {
     text: cells.text.slice(0, i) + fresh.text + cells.text.slice(i + old.length),
@@ -95,8 +95,8 @@ function apply(cells, old, next) {
   };
 }
 
-/** Правки поста из пакетов сборки (data/tgedit/*.json, порядок фида): { post, old, new }[] → только edit этого поста с текстовым old.
- *  Пакеты сборки живут в статике сайта, воркер их не видит, поэтому команда tgedit_edit присылает их в теле запроса (built). */
+/** Post edits from build packages (data/tgedit/*.json, feed order): { post, old, new }[] → only edits of this post with a text old.
+ *  Build packages live in the site's static files, the worker cannot see them, so the tgedit_edit command sends them in the request body (built). */
 export function builtEditsOf(raw, post) {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -116,7 +116,7 @@ export function builtEditsOf(raw, post) {
     .map((e) => ({ old: e.old, new: e.new }));
 }
 
-/** Адрес ссылки правки: один https-адрес сайта — сам сайт или его поддомен (короткие ссылки сети.daetotyoma.com и страницы). → код отказа или null. */
+/** Edit link address: one https address of the site — the site itself or its subdomain (short links network.daetotyoma.com and pages). → a refusal code or null. */
 export function checkLinkTo(url) {
   if (typeof url !== "string" || url.length > LINK_TO_LIMIT || !LINK_TO.test(url))
     return refuse("tgedits.link_invalid");
@@ -138,11 +138,11 @@ const oneLine = (s, n) =>
     .trim()
     .slice(0, n);
 
-/** Проверки правки по тексту поста (чистая функция, без базы): отказ кодом { error, params } (shared/refusal.mjs) или { ok: true }. cells — текст поста с прежними правками.
- *  Старый кусок — ровно один раз, целиком внутри первой строки после «@da_eto_tyoma » (у поста канала по номеру, anywhere, — в любой одной строке) и мимо премиум-эмодзи; новый — строка автора
- *  по правилам post_text (эмодзи только из набора, без ⬇️, не больше LINE_EMOJI_MAX), без угловых скобок вне тегов. */
+/** Edit checks against the post text (a pure function, no database): a refusal as a code { error, params } (shared/refusal.mjs) or { ok: true }. cells — the post text with earlier edits.
+ *  The old piece — exactly once, wholly inside the first line after "@da_eto_tyoma " (for a channel post by number, anywhere, — in any one line) and clear of premium emoji; the new one — an author line
+ *  by the post_text rules (emoji only from the set, no ⬇️, at most LINE_EMOJI_MAX), no angle brackets outside tags. */
 export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}) {
-  // посты прежнего вида начинаются с «@da_eto_tyoma »: правка идёт после него; у постов нового вида первая строка — заголовок целиком
+  // old-style posts begin with "@da_eto_tyoma ": the edit goes after it; in new-style posts the first line is the whole title
   const legacy = `${plainOf(STYLE.author)} `;
   const head = !anywhere && cells.text.startsWith(legacy) ? legacy.length : 0;
   if (!old) return refuse("tgedits.old_required");
@@ -171,9 +171,9 @@ export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}
   return { ok: true, at: i };
 }
 
-/** Кто правит: Тёма (admin) всегда; остальным нужен grant tgedit.edit — own для постов, вышедших по их «да» (tg_posts.by), all для любых
- *  (и для любого поста канала по номеру: у него нет автора-роли). Права по виду роли не дают ничего: без grant — отказ кодом с причиной
- *  и готовой заявкой (shared/grants.mjs, refusal). */
+/** Who edits: Tyoma (admin) always; others need grant tgedit.edit — own for posts published on their "yes" (tg_posts.by), all for any
+ *  (and for any channel post by number: it has no author role). Rights by role kind give nothing: without a grant — a refusal code with a reason
+ *  and a ready request (shared/grants.mjs, refusal). */
 async function tgEditDenied(env, by, scope, action = "tgedit.edit") {
   if (by === "admin") return null;
   const verdict = await mayAct(env, by, action, { scope });
@@ -191,15 +191,15 @@ async function tgEditDenied(env, by, scope, action = "tgedit.edit") {
   };
 }
 
-/** Сохранить правку по тексту поста (общий хвост обоих путей): basis, не больше EDITS_PER_POST правок, проверка old/new по тексту с легшими правками,
- *  запись в tg_edits. cells — текст поста; fresh — только правки, поставленные после этой отметки (у поста канала по номеру текст берётся из снимка
- *  канала, а он уже несёт то, что движок успел применить: старее отметки правку второй раз не накладываем, дальше — сухая сверка движка). */
+/** Save an edit against the post text (the shared tail of both paths): basis, at most EDITS_PER_POST edits, old/new checked against the text with applied edits,
+ *  a write to tg_edits. cells — the post text; fresh — only edits set after this mark (for a channel post by number the text comes from the channel snapshot,
+ *  which already carries what the engine applied: an edit older than the mark is not applied a second time, after it — the engine's dry check). */
 async function place(env, { by, draft, post, cells, input, now, anywhere = false, builtSkip = false, since = null }) {
   const why = checkBasis(input?.basis);
   if (why.error) return { status: 400, ...why };
   const old = String(input?.old ?? ""),
     link = String(input?.link_to ?? "").trim(),
-    // ссылка на слова без замены текста: new не передан — слова остаются теми же
+    // a link on words without replacing the text: new not passed — the words stay the same
     next = String(input?.new ?? "") || (link ? old : "");
   const earlier = (
     await env.DB.prepare(
@@ -210,8 +210,8 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
   ).results;
   if (earlier.length >= EDITS_PER_POST)
     return { status: 429, ...refuse("tgedits.too_many_edits", { max: EDITS_PER_POST }) };
-  // прежние правки поста считаем легшими: не легшая — пропущена движком, тогда эта тоже пропустится и это видно в tgedit.
-  // Порядок как в фиде /tgedit.json: сначала пакеты сборки (по номеру пакета), затем правки из tg_edits по времени (№528)
+  // earlier edits of the post count as applied: one that did not apply is skipped by the engine, then this one is skipped too, and that is visible in tgedit.
+  // Order as in the /tgedit.json feed: build packages first (by package number), then edits from tg_edits by time
   if (!builtSkip) for (const e of builtEditsOf(input?.built, post)) cells = apply(cells, e.old, e.new);
   for (const e of earlier) if (since === null || e.created_at > since) cells = apply(cells, e.old, e.new);
   const checked = checkEdit(cells, old, next, { anywhere, link });
@@ -219,7 +219,7 @@ async function place(env, { by, draft, post, cells, input, now, anywhere = false
   return insertEdit(env, { draft, post, old, next, basis: why.basis, by, now, link });
 }
 
-/** Записать строку в tg_edits под свободным id «секунды-self»: { status: 201, edit } или 409, если id заняты. action — pin/about; у правки текста пуст. */
+/** Write a row to tg_edits under a free id "seconds-self": { status: 201, edit } or 409 if the ids are taken. action — pin/about; empty for a text edit. */
 async function insertEdit(env, { draft, post, old, next, basis, by, now, link = "", action = null }) {
   const at = new Date(now).toISOString();
   const sec = Math.floor(now / 1000);
@@ -250,8 +250,8 @@ async function insertEdit(env, { draft, post, old, next, basis, by, now, link = 
   return { status: 409, ...refuse("tgedits.id_taken") };
 }
 
-/** Закрепить существующий пост канала или снять закреп (задача №692): input.post — номер поста канала, input.state — on | off. Право — grant tg.pin (область all);
- *  пост должен быть в снимке канала. Встаёт пакетом action=pin; движок minion2 применяет его один раз, откат — то же с противоположным state. */
+/** Pin an existing channel post or unpin it: input.post — the channel post number, input.state — on | off. Right — grant tg.pin (scope all);
+ *  the post must be in the channel snapshot. Goes as an action=pin package; the minion2 engine applies it once, rollback — the same with the opposite state. */
 async function addPin(env, input, by, now, o) {
   const denied = await tgEditDenied(env, by, "all", "tg.pin");
   if (denied) return denied;
@@ -284,8 +284,8 @@ async function addPin(env, input, by, now, o) {
   });
 }
 
-/** Заменить описание канала целиком (задача №692): input.old — текущее описание точно (сверяет движок по живому описанию; в снимке канала описания нет), input.new — новое, до ABOUT_LIMIT знаков
- *  обычным текстом (Telegram не принимает премиум-эмодзи в описании, поэтому правило канала про них здесь не действует). Право — grant tg.about (область all). Откат — пакет с old и new наоборот. */
+/** Replace the channel description whole: input.old — the current description exactly (the engine checks it against the live description; the channel snapshot has no description), input.new — the new one, up to ABOUT_LIMIT characters
+ *  of plain text (Telegram does not accept premium emoji in a description, so the channel rule about them does not apply here). Right — grant tg.about (scope all). Rollback — a package with old and new swapped. */
 async function addAbout(env, input, by, now) {
   const denied = await tgEditDenied(env, by, "all", "tg.about");
   if (denied) return denied;
@@ -307,8 +307,8 @@ async function addAbout(env, input, by, now) {
   return insertEdit(env, { draft: CHANNEL_DRAFT, post: 0, old, next, basis: why.basis, by, now, action: "about" });
 }
 
-/** Правка поста канала по номеру (задача №667): поста нет среди согласованных (пост Тёмы, чужой анонс), текст — из снимка канала воркера social.
- *  Право — grant tgedit.edit в области all (у такого поста нет автора-роли); правит любую одну строку поста, пост-опрос не правится. */
+/** Edit of a channel post by number: the post is not among the approved ones (a Tyoma post, someone else's announcement), the text comes from the social worker's channel snapshot.
+ *  Right — grant tgedit.edit in scope all (such a post has no author role); edits any one line of the post, a poll post is not editable. */
 async function addChannelEdit(env, input, by, now, o) {
   const denied = await tgEditDenied(env, by, "all");
   if (denied) return denied;
@@ -320,7 +320,7 @@ async function addChannelEdit(env, input, by, now, o) {
   const found = (channel?.posts || []).find((p) => p?.id === post);
   if (!found) return { status: 404, ...refuse("tgedits.channel_post_missing", { post }) };
   if (found.poll) return { status: 400, ...refuse("tgedits.channel_is_poll", { post }) };
-  // текст снимка — как его видит читатель, без разметки: премиум-эмодзи в нём не отличить (движок их не трогает и пропустит задевшую правку)
+  // the snapshot text is as the reader sees it, without markup: premium emoji cannot be told apart in it (the engine does not touch them and skips an edit that touches them)
   const text = String(found.text ?? "");
   const cells = { text, prot: Array.from({ length: text.length }, () => false) };
   return place(env, {
@@ -336,8 +336,8 @@ async function addChannelEdit(env, input, by, now, o) {
   });
 }
 
-/** Сохранить правку: проверки по порядку — кто, чей пост, тот ли кусок. → { status, edit } или { status, error, params } — отказ
- *  кодом; у отказа по правам (tgEditDenied) — ещё готовая заявка (request), как их собирает shared/grants.mjs. Без id — пост канала по номеру (addChannelEdit). */
+/** Save an edit: checks in order — who, whose post, the right piece. → { status, edit } or { status, error, params } — a refusal
+ *  as a code; a rights refusal (tgEditDenied) also carries a ready request (request), as shared/grants.mjs builds them. Without an id — a channel post by number (addChannelEdit). */
 export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   if (input?.action === "pin") return addPin(env, input, by, now, o);
@@ -353,7 +353,7 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
   const denied = await tgEditDenied(env, by, row.by === by ? "own" : "all");
   if (denied) return denied;
   if (row.kind === "poll") return { status: 400, ...refuse("tgedits.is_poll", { id: draft }) };
-  if (!row.published_at) row = await markPublishedNow(env, row, { ...o, now }); // вышел, а обход ещё не отметил: сверяем со снимком канала сейчас
+  if (!row.published_at) row = await markPublishedNow(env, row, { ...o, now }); // published, but the pass has not marked it yet: check against the channel snapshot now
   if (!row.published_at) return { status: 409, ...refuse("tgedits.not_published", { id: draft }) };
   const channel = parse(row.channel_posts, []).filter(Number.isInteger);
   const post =
@@ -381,14 +381,14 @@ const rowOut = (r) => ({
   ...(r.action ? { action: r.action } : {}),
 });
 
-/** Правка пакета по строке tg_edits: pin и about — как их читает движок (у pin old нет), прежние строки — edit. */
+/** The package edit from a tg_edits row: pin and about — as the engine reads them (pin has no old), older rows — edit. */
 function feedItem(r) {
   if (r.action === "pin") return { post: r.post, action: "pin", new: r.new };
   if (r.action === "about") return { post: 0, action: "about", old: r.old, new: r.new };
   return { post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) };
 }
 
-/** Строка «зачем» пакета: у закрепа и описания — своя фраза, у правки поста канала по номеру — своя, у правки своего анонса — своя. */
+/** The "why" line of a package: pin and description have their own phrase, an edit of a channel post by number its own, an edit of our own announcement its own. */
 function whyOf(r) {
   const basis = oneLine(r.basis, 160);
   if (r.action === "pin") return say("tgedits.why_pin", { post: r.post, basis });
@@ -397,7 +397,7 @@ function whyOf(r) {
   return say("tgedits.why_own", { draft: r.draft_id, post: r.post, basis });
 }
 
-/** Пакеты для /tgedit.json: по пакету на правку, за последние FEED_DAYS дней (выполненное движок не повторит — apply_once). */
+/** Packages for /tgedit.json: one package per edit, for the last FEED_DAYS days (the engine does not repeat what is done — apply_once). */
 export async function editsFeed(env, now = Date.now()) {
   const since = new Date(now - FEED_DAYS * 86_400_000).toISOString();
   const rows = (
@@ -413,7 +413,7 @@ export async function editsFeed(env, now = Date.now()) {
   }));
 }
 
-/** Маршруты /api/tg-edits: GET — { packages, edits } (пакеты для фида и журнал с основанием за FEED_DAYS дней); POST { id, post, old, new, link_to, basis, actor_id } — правка. Доступ — api(). */
+/** Routes /api/tg-edits: GET — { packages, edits } (packages for the feed and the log with the basis for FEED_DAYS days); POST { id, post, old, new, link_to, basis, actor_id } — an edit. Access — api(). */
 export async function handleTgEdits(request, env) {
   if (request.method === "GET") {
     const since = new Date(Date.now() - FEED_DAYS * 86_400_000).toISOString();

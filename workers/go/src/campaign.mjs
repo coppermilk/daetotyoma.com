@@ -1,7 +1,7 @@
-// Метки размещения из адреса: utm_* или короткие s/src/from/c/p — где именно стояла ссылка или посадочная страница.
-// Значение чистится: остаются буквы, цифры и «_ . - + :». Мусор из шаблона сообщения (обратная кавычка в хвосте ?s=tg-dm`, пробел,
-// кавычка, скобка) иначе делал из одной метки две («tg-dm» и «tg-dm`»), и сумма по источнику расходилась. Пробел — разделитель
-// между метками в строке, поэтому в значении ему не место.
+// Placement tags from the address: utm_* or short s/src/from/c/p — where exactly the link or landing page was placed.
+// The value is cleaned: letters, digits and "_ . - + :" remain. Junk from a message template (a backtick at the end of ?s=tg-dm`, a space,
+// a quote, a bracket) otherwise made two tags out of one ("tg-dm" and "tg-dm`"), and the per-source sum diverged. A space is the separator
+// between tags in a string, so it has no place in a value.
 const KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "s", "src", "from", "c", "p"];
 export const cleanTag = (v) =>
   String(v ?? "")

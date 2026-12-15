@@ -1,10 +1,10 @@
-// Ссылки, которые стоят в постах канала Telegram, и сверка ссылок (№423, дефект №418).
-// Telegram не отдаёт источник перехода: переход по ссылке из поста приходит без referrer и до правки записывался как direct
-// (19.11–01.12.2026: telegram — 2 перехода из 865). Поэтому воркер сам знает, какие ссылки стоят в постах: раз в час (крон будильника,
-// своего крона нет) читает фид канала у воркера social (/telegram/feed.json), каждый короткий адрес поста переводит в имя ссылки тем же
-// правилом, что и редирект, и запоминает имя в post_links. Переход по такой ссылке без источника и без метки пишется как telegram
-// с меткой tg-post (postPlacement). Строка из post_links не удаляется: фид отдаёт только последние посты, а ссылка в старом посте
-// остаётся ссылкой поста. Итог обхода — одна строка link_check: её отдают GET /api/links и POST /api/sync, оттуда она идёт в MCP.
+// Links that appear in Telegram channel posts, and the link check.
+// Telegram sends no click source: a click on a link from a post comes without a referrer and used to be recorded as direct
+// (telegram got 2 clicks of 865 that way). So the worker itself knows which links are in posts: once an hour (the wake cron,
+// it has no cron of its own) it reads the channel feed from the social worker (/telegram/feed.json), turns each short address of a post into a link name by the same
+// rule as the redirect, and remembers the name in post_links. A click on such a link without a source and without a tag is recorded as telegram
+// with the tg-post tag (postPlacement). A row in post_links is never deleted: the feed gives only the latest posts, and a link in an old post
+// stays a post link. The pass result is one link_check row: GET /api/links and POST /api/sync return it, from there it goes to MCP.
 import { SOCIAL_URL } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
@@ -13,15 +13,15 @@ export const POST_LINKS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS link_check (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL, result TEXT NOT NULL)",
 ];
 
-/** Сколько адресов постов разбирается одновременно (каждый — 2–3 коротких запроса к базе). */
+/** How many post addresses are resolved at once (each is 2–3 short database queries). */
 export const RESOLVE_AT_ONCE = 20;
 
-/** Метка размещения «ссылка стоит в посте канала» — та же, что ставят руками (?s=tg-post у tg-collabs). */
+/** The placement tag "the link is in a channel post" — the same one set by hand (?s=tg-post for tg-collabs). */
 export const POST_LABEL = "tg-post";
 
 /**
- * Источник и метка перехода с учётом канала. Меняется только переход без источника (direct): метка размещения tg-… (её ставят
- * на ссылки канала: tg-post, tg-pin, tg-desc) или ссылка из поста без метки — это Telegram. Остальное — как было.
+ * Click source and tag with the channel in mind. Only a click without a source (direct) changes: a tg-… placement tag (set
+ * on channel links: tg-post, tg-pin, tg-desc) or a link from a post without a tag means Telegram. The rest stays as it was.
  */
 export function postPlacement({ app, campaign }, inPost) {
   if (app !== "direct") return { app, campaign };
@@ -30,11 +30,11 @@ export function postPlacement({ app, campaign }, inPost) {
   return { app, campaign };
 }
 
-/** Стоит ли ссылка с этим именем в посте канала. */
+/** Is a link with this name in a channel post. */
 export const inPost = async (env, slug) =>
   Boolean(await env.DB.prepare("SELECT 1 FROM post_links WHERE slug = ?").bind(slug).first());
 
-/** Короткие адреса постов фида: Map(адрес → номер самого свежего поста, где он стоит). Чистая функция. */
+/** Short addresses of feed posts: Map(address → number of the freshest post it appears in). A pure function. */
 export function postHrefs(feed) {
   const out = new Map();
   for (const p of feed?.posts || []) {
@@ -46,9 +46,9 @@ export function postHrefs(feed) {
 }
 
 /**
- * Обход постов: адрес → имя ссылки (resolve(href): имя; null — записи в базе нет; undefined — адрес не короткая ссылка, а страница
- * сайта) → post_links. Возвращает { feed, feed_at, posts, post_links, missing: [{ post, href }] }; фид не ответил — feed: false,
- * в базе ничего не меняется. Не бросает на сбое фида: сверка пишет «посты не сверены», а не падает.
+ * Pass over posts: address → link name (resolve(href): name; null — no record in the database; undefined — the address is not a short link but a site
+ * page) → post_links. Returns { feed, feed_at, posts, post_links, missing: [{ post, href }] }; the feed did not answer — feed: false,
+ * nothing changes in the database. Does not throw on a feed failure: the check writes "posts not checked" instead of crashing.
  */
 export async function syncPostLinks(env, resolve, o = {}) {
   const fetchFn = o.fetchFn || fetch,
@@ -63,8 +63,8 @@ export async function syncPostLinks(env, resolve, o = {}) {
   if (!Array.isArray(feed?.posts)) return { feed: false, feed_at: null, posts: 0, post_links: 0, missing: [] };
   const found = new Map(),
     missing = [];
-  // Адреса разбираются пачками: по одному — 2–3 запроса к базе на адрес подряд, на сотне адресов POST /api/sync не укладывался
-  // в 25 секунд ожидания сайта (02.12.2026, сразу после выпуска). Порядок итога — как в фиде.
+  // Addresses are resolved in batches: one at a time it is 2–3 database queries per address in a row, and on a hundred addresses POST /api/sync did not fit
+  // into the site's 25-second wait. The result order is as in the feed.
   const hrefs = [...postHrefs(feed)];
   for (let i = 0; i < hrefs.length; i += RESOLVE_AT_ONCE) {
     const batch = hrefs.slice(i, i + RESOLVE_AT_ONCE);
@@ -91,7 +91,7 @@ export async function syncPostLinks(env, resolve, o = {}) {
   };
 }
 
-/** Итог сверки одной строкой — её читают люди и роли в MCP (команды links и sync_links). Только числа обхода. */
+/** The check result as one line — people and roles read it in MCP (the links and sync_links commands). Only the pass numbers. */
 export function checkLine(c) {
   // coded words with the numbers as parameters: the edge (call() of the site) turns them into the line under the field of
   // their own (`line`, the code alongside in `line_code`)
@@ -115,7 +115,7 @@ export async function saveCheck(env, check) {
     .run();
 }
 
-/** Последняя сверка или null — её ещё не было. */
+/** The latest check or null — there has been none yet. */
 export async function lastCheck(env) {
   const row = await env.DB.prepare("SELECT result FROM link_check WHERE id = 1").first();
   return row ? JSON.parse(row.result) : null;

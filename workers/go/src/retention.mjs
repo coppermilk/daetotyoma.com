@@ -1,30 +1,30 @@
-// Срок хранения (решение Тёмы 25.11.2026, #165/#229, политика /privacy/ «Основание и срок хранения»): отдельные записи
-// переходов (clicks) и событий маячка (events) хранятся 48 месяцев, затем удаляются; суммы по дням — без срока.
-// Крон в 02:30 UTC (тот же */15, новый не заводится) сворачивает каждый старый день в таблицы сумм и удаляет его строки —
-// свёртка и удаление одного дня идут одной транзакцией D1 (batch), так сумма за всё время до и после чистки одна и та же.
-// День — как у «по дням» поведения: date(ts, '+1 hour'). Чтения «всего» и долгих периодов складывают сырые строки и суммы.
+// Retention (/privacy/ policy «Основание и срок хранения»): individual records
+// of clicks (clicks) and beacon events (events) are kept 48 months, then deleted; daily sums are kept without a limit.
+// The 02:30 UTC cron (the same */15 one, no new cron) folds each old day into the sum tables and deletes its rows —
+// folding and deleting one day run in one D1 transaction (batch), so the all-time sum is the same before and after the cleanup.
+// A day is as in the behavior "by day": date(ts, '+1 hour'). Reads of "total" and long periods add up raw rows and sums.
 
 export const RETENTION_MONTHS = 48;
-const DAYS_PER_RUN = 31; // дней за запуск: после 48 месяцев — один новый день за ночь, запас на догон
+const DAYS_PER_RUN = 31; // days per run: after 48 months it is one new day a night, with headroom to catch up
 
 export const RETENTION_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS click_days (d TEXT NOT NULL, slug TEXT NOT NULL, clicks INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0, last TEXT, PRIMARY KEY (d, slug))",
   "CREATE INDEX IF NOT EXISTS click_days_slug ON click_days (slug, d)",
   "CREATE TABLE IF NOT EXISTS event_days (d TEXT NOT NULL, host TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '', views INTEGER NOT NULL DEFAULT 0, visitors INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, loads INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (d, host, path))",
-  // итоги дня целиком: «разные люди» за день — не сумма по ссылкам или страницам (один человек нажал две ссылки — это один человек)
+  // whole-day totals: "distinct people" per day is not a sum over links or pages (one person who clicked two links is one person)
   "CREATE TABLE IF NOT EXISTS click_totals (d TEXT PRIMARY KEY, clicks INTEGER NOT NULL DEFAULT 0, bots INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS event_totals (d TEXT PRIMARY KEY, views INTEGER NOT NULL DEFAULT 0, visitors INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, loads INTEGER NOT NULL DEFAULT 0)",
 ];
 
 const HOUR = 3_600_000;
-/** Граница срока: строки с ts < before — старше 48 месяцев целыми днями (день — date(ts, '+1 hour')). */
+/** The retention boundary: rows with ts < before are older than 48 months in whole days (day — date(ts, '+1 hour')). */
 export function retentionCutoff(now = Date.now(), months = RETENTION_MONTHS) {
   const c = new Date(now);
   c.setUTCMonth(c.getUTCMonth() - months);
   const day = c.toISOString().slice(0, 10);
   return { day, before: new Date(Date.parse(`${day}T00:00:00Z`) - HOUR).toISOString() };
 }
-/** День ISO-времени по правилу свёртки и полуинтервал его строк [from, to). */
+/** The day of an ISO time by the folding rule and the half-open interval of its rows [from, to). */
 export const dayOf = (iso) => new Date(Date.parse(iso) + HOUR).toISOString().slice(0, 10);
 const rangeOf = (day) => {
   const start = Date.parse(`${day}T00:00:00Z`) - HOUR;
@@ -46,7 +46,7 @@ const EVENT_ROLLUP = `INSERT INTO event_days (d, host, path, views, visitors, cl
   FROM events WHERE ts >= ?2 AND ts < ?3 AND COALESCE(bot, 0) = 0 AND COALESCE(own, 0) = 0 GROUP BY COALESCE(host, ''), COALESCE(path, '')
   ON CONFLICT (d, host, path) DO UPDATE SET views = views + excluded.views, visitors = visitors + excluded.visitors, clicks = clicks + excluded.clicks, loads = loads + excluded.loads`;
 
-/** Свернуть и удалить дни таблицы старше срока, по дню на транзакцию. Возвращает число свёрнутых дней. */
+/** Fold and delete a table's days older than the limit, one day per transaction. Returns the number of folded days. */
 async function purgeTable(db, table, rollups, before, limit) {
   let days = 0;
   while (days < limit) {
@@ -64,7 +64,7 @@ async function purgeTable(db, table, rollups, before, limit) {
   return days;
 }
 
-/** Чистка по сроку хранения: переходы и события старше 48 месяцев → суммы по дням, строки удаляются. */
+/** Retention cleanup: clicks and events older than 48 months → daily sums, the rows are deleted. */
 export async function purgeOld(env, now = Date.now(), { months = RETENTION_MONTHS, limit = DAYS_PER_RUN } = {}) {
   const { before } = retentionCutoff(now, months);
   return {
@@ -74,7 +74,7 @@ export async function purgeOld(env, now = Date.now(), { months = RETENTION_MONTH
   };
 }
 
-/** Суммы удалённых дней по ссылкам: { slug: { clicks, bots, uniques, last } } (пусто, пока чистка не шла). */
+/** Sums of deleted days per link: { slug: { clicks, bots, uniques, last } } (empty until the cleanup has run). */
 export async function clickDaysBySlug(db) {
   const rows = (
     await db
@@ -85,7 +85,7 @@ export async function clickDaysBySlug(db) {
   ).results;
   return Object.fromEntries(rows.map((r) => [r.slug, r]));
 }
-/** Суммы удалённых дней одной ссылки. */
+/** Sums of deleted days of one link. */
 export async function clickDaysOf(db, slug) {
   return db
     .prepare(
@@ -94,14 +94,14 @@ export async function clickDaysOf(db, slug) {
     .bind(slug)
     .first();
 }
-/** Итоги удалённых дней по всем ссылкам с дня since (ISO). */
+/** Totals of deleted days across all links from day since (ISO). */
 export async function clickDaysSince(db, since) {
   return db
     .prepare("SELECT SUM(clicks) AS clicks, SUM(bots) AS bots, SUM(uniques) AS uniques FROM click_totals WHERE d >= ?")
     .bind(dayOf(since))
     .first();
 }
-/** Суммы удалённых дней событий с дня since (ISO): итоги, по дням и по страницам. */
+/** Sums of deleted event days from day since (ISO): totals, by day and by page. */
 export async function eventDaysSince(db, since) {
   const d = dayOf(since);
   const totals = await db
@@ -124,10 +124,10 @@ export async function eventDaysSince(db, since) {
   return { totals, by_day, pages };
 }
 
-// Журнал событий (event_log, docs/EVENTS.md): закрытые строки живут 90 дней. woken не трогаем — их ждёт контроль (tick).
+// Event journal (event_log, docs/EVENTS.md): closed rows live 90 days. woken rows are not touched — the follow-up (tick) waits for them.
 export const EVENT_LOG_DAYS = 90;
 const EVENT_LOG_CLOSED = ["done", "stale", "capped", "escalated"];
-/** Удалить закрытые строки журнала событий старше 90 дней. Возвращает число удалённых. */
+/** Delete closed event journal rows older than 90 days. Returns the number deleted. */
 export async function purgeEventLog(env, now = Date.now(), days = EVENT_LOG_DAYS) {
   const marks = EVENT_LOG_CLOSED.map(() => "?").join(", ");
   const res = await env.DB.prepare(`DELETE FROM event_log WHERE at < ? AND state IN (${marks})`)

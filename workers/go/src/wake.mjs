@@ -1,28 +1,31 @@
-// Будильник ролей (24.11.2026): доска сама будит запланированную задачу роли, когда у неё появилось дело — поставили задачу,
-// сдали на приёмку, вернули, ответили в треде, обратились тегом «для-<id>» или позвали в тексте «@<id>», просрочили срок. Агенты друг друга не зовут:
-// роль ставит задачу или меняет статус на доске, а доска будит того, кому теперь ходить. Задача с началом работы (start) в будущем
-// исполнителя не будит: ответы в её треде ему — в копилку, а в сам день начала его будит обход (task_started; решение Тёмы 26.11.2026). Так сервер держит порядок (кого, когда,
-// сколько раз), а не промпты. Решение Тёмы: «агенты должны будить друг друга».
+// Role wake: the board itself wakes a role's scheduled task when the role has something to do — a task was assigned,
+// handed in for review, returned, answered in a thread, the role was addressed with a «для-<id>» tag or called in the text with
+// "@<id>", a due date passed. Agents do not call each other: a role assigns a task or changes a status on the board, and the board
+// wakes whoever moves next. A task whose start is in the future does not wake its assignee: replies in its thread are held for
+// them, and on the start day the sweep wakes them (task_started). So the server keeps the order (whom, when, how many times),
+// not the prompts.
 //
-// Как будит: POST на адрес запуска запланированной задачи (Claude Code routines, API-триггер) с токеном именно этой задачи —
-// токен открывает одну задачу и больше ничего. Адрес задачи — не секрет: он в базе у роли (team_roles.routine, его вписывают в карточке роли
-// в «Штате»), а пока там пусто — стартовый из репозитория (shared/wake.mjs → ROUTINES; routineMap). Токены — один JSON-файл
-// {"id роли": "токен"} в секрете воркера WAKE_TOKENS (образец wake-tokens.example.json, разбор — parseTokens): добавить роль = одна
-// строка в файле и адрес в карточке. Роль без адреса или без токена не будится.
-// В тексте запуска — только указатель: событие, номер заметки, ссылка на тред, id роли-автора. Текст заметок в него не попадает:
-// заметки — чужой текст, а не инструкции (регламент team://rules).
+// How it wakes: POST to the scheduled task's run address (Claude Code routines, API trigger) with the token of exactly that task —
+// the token opens one task and nothing else. The task address is not a secret: it is in the database on the role (team_roles.routine,
+// entered on the role card in the staff page), and while that is empty — the starting one from the repository (shared/wake.mjs →
+// ROUTINES; routineMap). Tokens are one JSON file {"role id": "token"} in the worker secret WAKE_TOKENS (sample
+// wake-tokens.example.json, parsing — parseTokens): adding a role = one line in the file and the address on the card. A role
+// without an address or a token is not woken.
+// The run text holds only a pointer: the event, the note number, a link to the thread, the author role id. Note text never goes into it:
+// notes are someone else's text, not instructions (team rules, team://rules).
 //
-// Защита от петель и расходов (запуск — это деньги, у платформы свой потолок: 30 запусков в час на задачу и 100 на аккаунт):
-// пауза между запусками одной роли по её виду, потолки в час и в сутки на роль и в час на всех, тихие часы по Вене (ночью будят только
-// срочное), роль, которая прямо сейчас ходит по токену или ещё не взяла прошлый сигнал, не будится вторично, а из двух сигналов,
-// пришедших одновременно, уходит один (claim). Ответ в треде, где роли нечего решать, — копилка до её следующего запуска (hold). Что не отправлено сразу, записывается как
-// «отложено» и дожимается обходом каждые 15 минут (sweep): событие не теряется, потому что очередь на доске — источник правды, а
-// будильник лишь ускоряет. Повторов запроса нет: идемпотентного ключа у платформы нет, второй запрос — вторая сессия.
+// Protection against loops and spend (a run costs money, and the platform has its own ceiling: 30 runs an hour per task and 100 per
+// account): a pause between runs of one role by its kind, hourly and daily ceilings per role and an hourly one for everyone, quiet
+// hours in Vienna (at night only urgent things wake), a role that is walking on its token right now or has not yet taken the last
+// signal is not woken again, and of two signals arriving at once only one goes out (claim). A reply in a thread where the role has
+// nothing to decide is held until its next run (hold). What is not sent at once is recorded as "deferred" and pushed by the sweep
+// every 15 minutes (sweep): no event is lost, because the queue on the board is the source of truth and the wake only speeds things
+// up. Requests are not retried: the platform has no idempotency key, a second request is a second session.
 //
-// Без простоя (№357, слова Тёмы 01.12.2026: «пускай работает 24/7»): пока у роли есть делаемая задача (workable), будильник будит её
-// снова сразу после конца запуска — памятка (команда memo, последний шаг запуска) ставит событие «queue» (wakeAfterRun), а обход
-// дожимает роль, которая закончила запуск без памятки. Тихие часы и потолки для агентов снимает флаг WAKE_NONSTOP — и только вместе
-// со стопом по лимиту плана (№345): пока стопа в коде нет (LIMIT_STOP.ready), флаг ничего не меняет.
+// No idle time: while a role has a workable task (workable), the wake wakes it again right after a run ends — the memo (the memo
+// command, the last step of a run) raises a "queue" event (wakeAfterRun), and the sweep pushes a role that ended a run without a
+// memo. The WAKE_NONSTOP flag lifts quiet hours and ceilings for agents — and only together with the plan limit stop: while the
+// stop is not in the code (LIMIT_STOP.ready), the flag changes nothing.
 import { listRoles } from "./team.mjs";
 import { hireChecks, HIRE_RULES } from "./hiring.mjs";
 import { roleRuns } from "./runs.mjs";
@@ -45,15 +48,15 @@ import {
 } from "../../../shared/wake.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
-// Текст сигнала (wakeText) и имена событий живут в shared/wake.mjs: их же показывает «Команда» → «Регламент» (зеркало того, что получает агент)
+// The signal text (wakeText) and event names live in shared/wake.mjs: the admin's team rules page shows them too (a mirror of what the agent gets)
 export { EVENT_NAMES, wakeText };
 
 export const WAKE_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_wakes (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, event TEXT NOT NULL, note_id INTEGER,
     at INTEGER NOT NULL, state TEXT NOT NULL, http INTEGER, detail TEXT NOT NULL DEFAULT '')`,
   "CREATE INDEX IF NOT EXISTS board_wakes_role_at ON board_wakes (role, at)",
-  // Окна по времени без роли — по индексу, а не проходом по всему журналу (tests/setup/d1-guard.mjs): потолок на всех, табель
-  // и «отложенное» — по состоянию и времени, уборка старого — по времени
+  // Time windows without a role go by index, not by a pass over the whole log (tests/setup/d1-guard.mjs): the shared ceiling, the timesheet
+  // and "deferred" — by state and time, cleanup of old rows — by time
   "CREATE INDEX IF NOT EXISTS board_wakes_state_at ON board_wakes (state, at)",
   "CREATE INDEX IF NOT EXISTS board_wakes_at ON board_wakes (at)",
 ];
@@ -62,38 +65,38 @@ const TZ = TIME_ZONE;
 const HOUR = 3_600_000,
   DAY = 86_400_000;
 export const POLICY = {
-  // пауза между запусками одной роли по её виду (№160, вопрос Тёмы «будит слишком часто»): ceo и руководитель разбирают всю очередь
-  // за один запуск, поэтому им реже; остальные виды — default
+  // pause between runs of one role by its kind: ceo and leads work through the whole queue
+  // in one run, so they are woken less often; other kinds — default
   cooldownMs: { ceo: 60 * 60_000, lead: 30 * 60_000, default: 10 * 60_000 },
-  runningMs: 5 * 60_000, // роль ходила по токену недавно — сессия, видимо, ещё идёт
-  pickupMs: 30 * 60_000, // сигнал ушёл, а роль по токену ещё не приходила — второй не шлём (не дольше этого окна)
+  runningMs: 5 * 60_000, // the role walked on its token recently — its session is probably still going
+  pickupMs: 30 * 60_000, // a signal went out and the role has not come with its token yet — no second one (for no longer than this window)
   perRoleHour: 6,
   perRoleDay: 40,
-  globalHour: 60, // потолок платформы — 30 и 100: запас на ручные запуски
-  // потолок платформы (/fire: 30 в час на рутину, 100 в час на аккаунт; code.claude.com/docs/en/routines) — держится всегда,
-  // и когда WAKE_NONSTOP снял свои потолки: сверх него платформа всё равно ответит 429
+  globalHour: 60, // the platform ceiling is 30 and 100: headroom for manual runs
+  // platform ceiling (/fire: 30 an hour per routine, 100 an hour per account; code.claude.com/docs/en/routines) — always kept,
+  // also when WAKE_NONSTOP lifted its own ceilings: above it the platform answers 429 anyway
   platformRoleHour: 30,
   platformHour: 100,
-  waitingReviewMs: DAY, // сдано и не принято дольше суток
-  stuckMs: 7 * DAY, // в работе без движения дольше недели (то же, что «застряла» в «Команде»)
-  repeatMs: 20 * HOUR, // обход напоминает об одном и том же не чаще раза в сутки
-  keepMs: 14 * DAY, // журнал хранится две недели
+  waitingReviewMs: DAY, // handed in and not accepted for more than a day
+  stuckMs: 7 * DAY, // in progress without movement for more than a week (the same as "stuck" in the admin team page)
+  repeatMs: 20 * HOUR, // the sweep reminds of the same thing at most once a day
+  keepMs: 14 * DAY, // the log is kept two weeks
   timeoutMs: 8000,
-  liveDedupMs: 90_000, // вопрос на лету будит без паузы, но два сигнала одной роли за полторы минуты — один запуск
-  queueGapMs: HOUR, // сигнал queue — не чаще раза в час на роль (№509: пустые и двойные запуски); остальные события не затронуты
+  liveDedupMs: 90_000, // an ask wakes without the pause, but two signals for one role within a minute and a half are one run
+  queueGapMs: HOUR, // the queue signal — at most once an hour per role (empty and double runs); other events are not affected
 };
-/** Пауза между запусками роли этого вида (POLICY.cooldownMs — единственное место чисел). */
+/** Pause between runs of a role of this kind (POLICY.cooldownMs is the only place for the numbers). */
 export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cooldownMs.default;
-/** Стоп по лимиту плана (№345, limit.mjs): проверка стоит в dispatch, поэтому WAKE_NONSTOP может снимать тихие часы и потолки.
- *  Тесты ставят ready = false, чтобы проверить, что без стопа флаг заперт. */
+/** Plan limit stop (limit.mjs): the check sits in dispatch, which is why WAKE_NONSTOP may lift quiet hours and ceilings.
+ *  Tests set ready = false to check that without the stop the flag is locked. */
 export const LIMIT_STOP = { ready: true };
-/** Тихие часы и потолки для агентов сняты: флаг WAKE_NONSTOP включён и стоп по лимиту в коде есть. */
+/** Quiet hours and ceilings for agents are lifted: the WAKE_NONSTOP flag is on and the limit stop is in the code. */
 export const nonstop = (env) => LIMIT_STOP.ready === true && /^(1|true|yes|on)$/i.test(String(env?.WAKE_NONSTOP ?? ""));
-const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // тег-обращение: «для-analyst»
+const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // address tag: «для-analyst»
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
 const WAKEABLE_STATES = new Set(["active"]);
-/** Сколько строк копилки роль получает одним запуском (сигнал перечисляет WAKE_LIST_MAX, остальное — числом). */
+/** How many held rows a role gets in one run (the signal lists WAKE_LIST_MAX, the rest as a number). */
 const HELD_MAX = 100;
 // The reasons of the journal are codes (shared/refusal.mjs), the phrase is put together at the edge; the column detail of
 // board_wakes holds them as text (asText), GET /api/wake reads them back (fromText).
@@ -130,12 +133,12 @@ const json = (data, status = 200) =>
     },
   });
 
-// ---------- чистые правила ----------
+// ---------- pure rules ----------
 
-/** Как запускать роли → Map(id роли → { url, token }): токен из файла токенов (секрет WAKE_TOKENS, shared/wake.mjs → parseTokens) + адрес
- *  задачи роли (routineMap: из карточки в базе, иначе стартовый из репозитория; roles — строки базы с полем routine). Пробелы вокруг токена
- *  отрезаются, пустой и короткий токен, роль без адреса и битый файл не принимаются молча: что именно не принято, видно в блоке
- *  «Подключение» карточки роли в «Штате» (GET /api/wake → tokens, file). */
+/** How to run roles → Map(role id → { url, token }): the token from the tokens file (secret WAKE_TOKENS, shared/wake.mjs → parseTokens) + the
+ *  role's task address (routineMap: from the card in the database, otherwise the starting one from the repository; roles — database rows with
+ *  the routine field). Spaces around a token are trimmed; an empty or short token, a role without an address and a broken file are not
+ *  accepted silently: what exactly was rejected shows in the connection block of the role card on the staff page (GET /api/wake → tokens, file). */
 export function wakeConfig(env, roles = []) {
   const out = new Map();
   const { tokens } = parseTokens(env?.WAKE_TOKENS);
@@ -144,8 +147,8 @@ export function wakeConfig(env, roles = []) {
       token = tokens.get(role) ?? "";
     if (ROLE_ID_RE.test(role) && FIRE_RE.test(url) && token.length >= 16) out.set(role, { url, token });
   }
-  // Роль-агент Actions (.github/agents.json) с выбранной в карточке моделью: будит её запуск workflow `agent` по токену GitHub (секрет GITHUB_TOKEN
-  // воркера go), оплата за токены через шлюз. Без выбора (`default`) — по подписке Anthropic: будит рутина, как всех остальных
+  // An Actions agent role (.github/agents.json) with a model chosen on the card: it is woken by running the `agent` workflow with a GitHub token
+  // (the go worker's GITHUB_TOKEN secret), paid per token through the gateway. Without a choice (`default`) — on the Anthropic subscription: a routine wakes it, like everyone else
   const gh = githubToken(env?.GITHUB_TOKEN);
   if (gh)
     for (const r of roles) {
@@ -154,34 +157,34 @@ export function wakeConfig(env, roles = []) {
     }
   return out;
 }
-/** Что с файлом токенов, без самих токенов: задан ли, разобрался ли (error), у каких ролей есть токен, какие из них без адреса рутины
- *  (unknown; addrs — routineMap) и какие ключи или значения не того вида (bad). Читает блок «Подключение» карточки роли. */
+/** The state of the tokens file without the tokens: set or not, parsed or not (error), which roles have a token, which of them lack a routine
+ *  address (unknown; addrs — routineMap) and which keys or values have the wrong shape (bad). Read by the connection block of the role card. */
 export function tokensFile(env, addrs = routineMap()) {
   const p = parseTokens(env?.WAKE_TOKENS),
     roles = [...p.tokens.keys()];
   return { present: p.present, error: p.error, roles, unknown: roles.filter((r) => !addrs.has(r)), bad: p.bad };
 }
 export const isDry = (env) => /^(1|true|yes|on)$/i.test(String(env?.WAKE_DRY_RUN ?? ""));
-/** Включён ли будильник вообще (дёшево, без базы): сухой режим или в файле токенов есть хоть один токен; адреса проверит dispatch. */
+/** Is the wake on at all (cheap, no database): dry mode, or the tokens file has at least one token; dispatch checks addresses. */
 export const wakeEnabled = (env) =>
   isDry(env) ||
   !!githubToken(env?.GITHUB_TOKEN) ||
   [...parseTokens(env?.WAKE_TOKENS).tokens.values()].some((t) => t.length >= 16);
 
-/** Роль можно разбудить: агент (не Тёма и не человек), нанят и не на паузе. «В плане», пауза и увольнение — нет. */
+/** A role can be woken: an agent (not Tyoma and not a human), hired and not paused. "Planned", paused and fired — no. */
 export function canWake(role) {
   return !!role && WAKEABLE_KINDS.has(role.kind) && WAKEABLE_STATES.has(role.state) && role.mode !== "human";
 }
 
-/** Кто принимает сданную задачу — того и будить на «сдано». Те же правила, что у mayTransition (team.mjs): задачи ceo принимает Тёма,
- *  задачи руководителя — ceo (нет ceo — Тёма), остальные — руководитель: начальник по графу, если он руководитель, иначе тот, кто
- *  поставил. Нет руководителя — Тёма (его не будят: он видит задачу в «Команде»). */
+/** Whoever accepts a handed-in task is woken on "done". The same rules as mayTransition (team.mjs): ceo tasks are accepted by Tyoma,
+ *  lead tasks by ceo (no ceo — Tyoma), the rest by a lead: the boss in the graph if they are a lead, otherwise whoever
+ *  assigned it. No lead — Tyoma (not woken: he sees the task in the admin team page). */
 export function acceptorOf(byId, task) {
   const a = byId.get(task?.assignee);
   if (!a) return null;
   if (a.kind === "ceo") return "admin";
   if (a.kind === "lead") {
-    const poster = byId.get(task.role); // задачу тимлиду поставил руководитель другого отдела — принимает он (решение Тёмы 24.11.2026)
+    const poster = byId.get(task.role); // a lead's task was assigned by a lead of another department — that lead accepts it
     if (poster?.kind === "lead" && poster.id !== a.id && canWake(poster)) return poster.id;
     const ceo = [...byId.values()].find((r) => r.kind === "ceo" && canWake(r));
     return ceo ? ceo.id : "admin";
@@ -190,26 +193,26 @@ export function acceptorOf(byId, task) {
   if (boss?.kind === "lead") return boss.id;
   const poster = byId.get(task.role);
   if (poster?.kind === "lead") return poster.id;
-  // Работник без руководителя, задачу поставил ceo: сервер отдаёт приёмку только руководителю или Тёме (mayTransition), ceo принять не может.
-  // Будим ceo, чтобы он передал сданное Тёме задачей, а не оставил висеть: иначе сданное никто не увидит до просрочки.
+  // A worker without a lead, task assigned by ceo: the server gives acceptance only to a lead or Tyoma (mayTransition), ceo cannot accept.
+  // Wake ceo so that it passes the handed-in work to Tyoma as a task instead of leaving it hanging: otherwise nobody sees it until it is overdue.
   if (poster?.kind === "ceo" && canWake(poster)) return poster.id;
   return "admin";
 }
 
-/** До какого времени роль уже прочитала доску: «прочитано до» (read_until — catchup, после которого роль действовала; catchup.mjs).
- *  Копилка и «отложено» не старше этой отметки — уже показаны ей в catchup и сигналом не повторяются (№252: пустые запуски). */
+/** Up to when the role has already read the board: read_until (the catchup after which the role acted; catchup.mjs).
+ *  Held and "deferred" rows not newer than this mark were already shown to it in catchup and are not repeated in the signal (empty runs). */
 export const readAt = (role) => (role?.read_until ? Date.parse(role.read_until) || 0 : 0);
 
-/** Задача ещё не началась: у неё есть начало работы (start) позже сегодняшнего дня по Вене. */
+/** The task has not started yet: it has a start (start) later than today in Vienna. */
 export const notStarted = (t, today) => t?.kind === "task" && !!t.start && t.start > today;
 
-/** Задачи, по которым роль ждёт других (№357): id задач, в треде которых (ответы на доске — в один уровень, к корню: тред задачи —
- *  её parent_id или она сама) есть открытая (open или doing) задача, которую поставил исполнитель этой задачи кому-то другому — Тёме
- *  (секрет, доступ, решение: регламент велит ставить ему задачу) или роли, на которую он разложил работу. Отдельной пометки «жду» нет:
- *  ожидание видно по самой доске. Две свои задачи в одном треде ждут вместе. */
+/** Tasks on which the role waits for others: ids of tasks whose thread (board replies are one level deep, to the root: a task's thread is
+ *  its parent_id or the task itself) has an open (open or doing) task that this task's assignee assigned to someone else — Tyoma
+ *  (a secret, access, a decision: the team rules say to assign him a task) or a role they split the work to. There is no separate
+ *  "waiting" flag: the wait is visible on the board itself. Two own tasks in one thread wait together. */
 export function waitingOnOthers(tasks, today) {
   const threadOf = (t) => t.parent_id || t.id;
-  const asks = new Set(); // «тред|кто поставил» у открытых задач, поставленных другому
+  const asks = new Set(); // "thread|assigned by" of open tasks assigned to someone else
   for (const t of tasks || [])
     if (t && (t.status === "open" || t.status === "doing") && t.role && t.assignee && t.role !== t.assignee)
       asks.add(`${threadOf(t)}|${t.role}`);
@@ -219,12 +222,12 @@ export function waitingOnOthers(tasks, today) {
   return out;
 }
 
-/** Задачи в doing, которые ждут подзадачу другой роли (№446): у родителя (parent_no подзадачи = его task_no) есть открытая или идущая
- *  подзадача у ДРУГОЙ роли — сигналом queue его исполнитель не будится: событие по подзадаче (сдача, ответ, отклонение) и упоминание будят как раньше.
- *  Срок родителя наступил (due не позже сегодня по Вене) — снова делаемая, иначе он завис бы молча. Подзадача у той же роли и у Тёмы
- *  (assignee=admin) — как прежде: «ждёт Тёму» обрабатывает waitingOnOthers по треду, здесь её нет. */
+/** Tasks in doing that wait for a subtask of another role: the parent (a subtask's parent_no = its task_no) has an open or ongoing
+ *  subtask of ANOTHER role — the queue signal does not wake its assignee: an event on the subtask (hand-in, reply, rejection) and a mention wake as before.
+ *  When the parent's due date comes (due not later than today in Vienna) it is workable again, otherwise it would hang silently. A subtask of the
+ *  same role or of Tyoma (assignee=admin) — as before: "waiting for Tyoma" is handled by waitingOnOthers through the thread, not here. */
 export function waitingOnSubtasks(tasks, today) {
-  const open = new Map(); // task_no родителя → есть ли открытая подзадача у чужой роли
+  const open = new Map(); // parent task_no → is there an open subtask of another role
   for (const c of tasks || []) {
     if (c?.parent_no && (c.status === "open" || c.status === "doing") && c.assignee && c.assignee !== "admin")
       open.set(c.parent_no, [...(open.get(c.parent_no) || []), c.assignee]);
@@ -236,7 +239,7 @@ export function waitingOnSubtasks(tasks, today) {
   }
   return out;
 }
-/** Делаемые задачи роли (№357): её, open или doing, начало работы не позже сегодня по Вене, не ждут Тёму или другую роль (waitingOnOthers). Срочные первыми, потом по сроку. */
+/** A role's workable tasks: its own, open or doing, start not later than today in Vienna, not waiting for Tyoma or another role (waitingOnOthers). Urgent first, then by due date. */
 export function workable(role, tasks, today, waiting = waitingOnOthers(tasks, today)) {
   const lvl = (t) => (t.level === "urgent" ? 0 : t.level === "week" ? 1 : t.level === "someday" ? 3 : 2);
   return (tasks || [])
@@ -250,7 +253,7 @@ export function workable(role, tasks, today, waiting = waitingOnOthers(tasks, to
     )
     .sort((a, b) => lvl(a) - lvl(b) || String(a.due || "9999").localeCompare(String(b.due || "9999")) || a.id - b.id);
 }
-/** Событие «в очереди есть делаемая задача» на первую из них, или null. afterRun — запуск только что кончился (памятка). */
+/** The "queue has a workable task" event on the first of them, or null. afterRun — a run has just ended (memo). */
 export function queueEvent(role, tasks, today, afterRun = false) {
   const t = workable(role, tasks, today)[0];
   if (!t) return null;
@@ -265,10 +268,10 @@ export function queueEvent(role, tasks, today, afterRun = false) {
   };
 }
 
-/** Событие доски → кого будить. ev: { action: create | status | plan, note (после записи), root (корень треда для ответа), actor (id роли),
- *  prev (прежний статус), today (день по Вене, для начала работы) }. Автора действия не будят. Возвращает [{ role, event, note, from, urgent, hold? }], без повторов.
- *  hold — «в копилку»: ответ в треде, где роли нечего решать (она лишь автор корня или приёмщик ещё не сданной задачи), не будит, а ждёт
- *  её следующего запуска (№160). Решение нужно — тег «для-<id>» или «@<id>»: они будят как раньше. */
+/** Board event → whom to wake. ev: { action: create | status | plan, note (after the write), root (thread root for a reply), actor (role id),
+ *  prev (previous status), today (day in Vienna, for the start) }. The author of the action is not woken. Returns [{ role, event, note, from, urgent, hold? }], without repeats.
+ *  hold — "held": a reply in a thread where the role has nothing to decide (it is only the root's author or the reviewer of a task not yet handed in) does not
+ *  wake but waits for its next run. When a decision is needed — the «для-<id>» tag or "@<id>": they wake as before. */
 export function eventsFor(ev, byId) {
   const { action, note: n, root = null, actor = null } = ev;
   if (!n) return [];
@@ -292,12 +295,12 @@ export function eventsFor(ev, byId) {
   };
   const isTask = (x) => x?.kind === "task";
   if (action === "create") {
-    // Задача будит исполнителя всегда, и когда её поставили ответом в треде: тимлид раскладывает задачу ceo на работника прямо в треде
-    // (#110 → #111, 25.11.2026), а раньше будился только корень — сигнал уходил поставившим корень, а работник спал до просрочки.
-    // с началом работы в будущем — не сейчас: в день начала исполнителя разбудит обход (sweep → task_started)
+    // A task always wakes its assignee, also when it was assigned as a reply in a thread: a lead splits a ceo task to a worker right in the thread,
+    // and earlier only the root woke — the signal went to whoever assigned the root, and the worker slept until the due date.
+    // with a start in the future — not now: on the start day the sweep wakes the assignee (sweep → task_started)
     if (isTask(n) && !notStarted(n, today)) add(n.assignee, "task_assigned");
     if (n.parent_id && root) {
-      // исполнителю ответ в его задаче — дело (уточнение, правка); поставившему и приёмщику — копилка: сдачу их разбудит статус done
+      // for the assignee a reply in their task is work (a clarification, a fix); for the assigner and the reviewer it is held: the done status wakes them on hand-in
       if (isTask(root)) {
         if (actor && actor === root.assignee) {
           add(root.role, "reply", root, true);
@@ -312,7 +315,7 @@ export function eventsFor(ev, byId) {
       const m = String(t).match(ADDR_RE);
       if (m) add(m[1], "request", n.parent_id && root ? root : n);
     }
-    // @id в тексте зовёт роль (как тег «для-<id>»); сигнал — на тред, если это ответ; не больше MENTION_MAX ролей с одной заметки
+    // @id in the text calls a role (like the «для-<id>» tag); the signal points to the thread if it is a reply; at most MENTION_MAX roles per note
     for (const id of mentionsOf(n.text)) add(id, "mention", n.parent_id && root ? root : n);
   } else if (action === "status" && isTask(n)) {
     if (n.status === "done") add(acceptorOf(byId, n), "task_done");
@@ -320,7 +323,7 @@ export function eventsFor(ev, byId) {
     else if (n.status === "approved") add(n.role, "task_approved");
     else if (n.status === "open" || (n.status === "doing" && ev.prev === "done")) add(n.assignee, "task_reopened");
   } else if (action === "plan" && isTask(n) && !notStarted(n, today)) {
-    // сменили исполнителя — будим нового; перенесли начало работы на сегодня или раньше у открытой задачи — будим сейчас, а не в обход
+    // the assignee changed — wake the new one; the start of an open task moved to today or earlier — wake now, not in the sweep
     if (ev.assigneeGiven || (ev.startGiven && n.status === "open")) add(n.assignee, "task_assigned");
   }
   return out;
@@ -329,9 +332,9 @@ export function eventsFor(ev, byId) {
 const viennaHour = (ms) =>
   Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ }).format(ms));
 export const viennaDate = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(ms);
-/** Дата и час по Вене («2026-10-25 2»): у двух разных часов UTC в ночь осеннего перевода он один. */
+/** Date and hour in Vienna ("2026-10-25 2"): two different UTC hours map to one on the night the clocks go back. */
 const viennaSlot = (ms) => `${viennaDate(ms)} ${viennaHour(ms)}`;
-/** Тихие часы по Вене из WAKE_QUIET («23-7» по умолчанию, off — выключено): несрочное не будит, откладывается до утра. */
+/** Quiet hours in Vienna from WAKE_QUIET ("23-7" by default, off — disabled): non-urgent events do not wake and are deferred until morning. */
 export function quietNow(env, now) {
   const spec = String(env?.WAKE_QUIET ?? "23-7")
     .trim()
@@ -344,7 +347,7 @@ export function quietNow(env, now) {
   return a === b ? false : a < b ? h >= a && h < b : h >= a || h < b;
 }
 
-// ---------- журнал: D1 в воркере, память в тестах ----------
+// ---------- log: D1 in the worker, memory in tests ----------
 
 export function d1Store(env) {
   const db = env.DB;
@@ -388,8 +391,8 @@ export function d1Store(env) {
         .bind(r.role, r.event, r.note_id ?? null, r.at, r.state, r.http ?? null, asText(r.detail) || "")
         .run();
     },
-    // Запись «запуск идёт» и проверка паузы — один INSERT … WHERE NOT EXISTS: D1 выполняет запросы по одному, поэтому из двух сигналов,
-    // пришедших одновременно (две записи на доске подряд — два waitUntil), строку получит только первый. 0 — место занято.
+    // Writing "run in progress" and checking the pause are one INSERT … WHERE NOT EXISTS: D1 runs queries one at a time, so of two signals
+    // arriving at once (two board writes in a row — two waitUntil) only the first gets the row. 0 — the place is taken.
     claim: async (r, since) => {
       const res = await db
         .prepare(
@@ -417,7 +420,7 @@ export function d1Store(env) {
           .bind(role, since)
           .all()
       ).results,
-    // действия роли на доске с момента since (заметки и голоса — как считает runs.mjs) и новые события по её задачам с тех пор (№509)
+    // the role's actions on the board since `since` (notes and votes — as runs.mjs counts them) and new events on its tasks since then
     actionsSince: async (role, since) => {
       const iso = new Date(since).toISOString();
       const n =
@@ -442,7 +445,7 @@ export function d1Store(env) {
           since,
         )
       ).n || 0,
-    // номера задач для указателей копилки (в журнале — только id заметки): по первичному ключу, не больше HELD_MAX
+    // task numbers for held-row pointers (the log has only the note id): by primary key, at most HELD_MAX
     taskNos: async (ids) => {
       const list = [...new Set(ids.filter((x) => Number.isInteger(x)))].slice(0, HELD_MAX);
       if (!list.length) return new Map();
@@ -489,10 +492,10 @@ export function d1Store(env) {
     },
   };
 }
-/** nos — Map(id заметки → №задачи): то, что в D1 берётся из board_notes. */
+/** nos — Map(note id → task №): what D1 takes from board_notes. */
 export function memoryStore(nos = new Map()) {
   const rows = [],
-    actions = []; // actions — действия роли на доске: { role, at } (в D1 — board_notes и board_votes)
+    actions = []; // actions — the role's actions on the board: { role, at } (in D1 — board_notes and board_votes)
   let seq = 0;
   const sent = (r) => r.state === "sent" || r.state === "dry";
   const latest = (list) => list.reduce((m, r) => Math.max(m, r.at), 0);
@@ -518,7 +521,7 @@ export function memoryStore(nos = new Map()) {
       rows.push({ ...r, note_id: r.note_id ?? null });
     },
     claim: async (r, since) => {
-      // без await внутри — атомарно, как один INSERT в D1
+      // no await inside — atomic, like one INSERT in D1
       if (since != null && rows.some((x) => x.role === r.role && sent(x) && x.at >= since)) return 0;
       rows.push({ ...r, note_id: r.note_id ?? null, http: null, id: ++seq });
       return rows.at(-1).id;
@@ -557,12 +560,12 @@ export function memoryStore(nos = new Map()) {
   };
 }
 
-// ---------- отправка ----------
+// ---------- sending ----------
 
-/** Сигнал queue роли сейчас не нужен (№509) — причина кодом, иначе null: (а) её сигнал ушёл меньше POLICY.queueGapMs назад или (б) её
- *  последний запуск не оставил на доске ни одного действия (ждёт PR, данных к дате или Тёму), и с тех пор по её задачам не было новых
- *  событий (копилка и «отложено», кроме самого queue): будить повторно нечем. Остальные события (задача, ответ исполнителю, @id, для-<id>,
- *  просрочка) этой проверки не знают и будят как раньше. */
+/** The queue signal is not needed for the role now — the reason as a code, otherwise null: (a) its signal went out less than POLICY.queueGapMs ago, or (b) its
+ *  last run left no action on the board (waiting for a PR, data for a date or Tyoma), and since then there were no new events on its tasks
+ *  (held and "deferred", except queue itself): nothing to wake it with again. Other events (task, reply to the assignee, @id, для-<id>,
+ *  overdue) do not know this check and wake as before. */
 export async function queueQuiet(store, role, now) {
   const last = await store.lastSent(role);
   if (!last) return null;
@@ -579,7 +582,7 @@ async function wakeRole(env, role, evs, o) {
     return { role, state: "skipped", detail: refuse("wake.no_routine", { role, secret: TOKENS_VAR }) };
   const r = byId.get(role);
   if (!canWake(r)) return { role, state: "skipped", detail: refuse("wake.not_wakeable") };
-  // queue без дела не шлём (№509): ни в копилку, ни в «отложено» — очередь на доске источник правды, следующий обход решит заново
+  // queue without work is not sent: neither held nor "deferred" — the queue on the board is the source of truth, the next sweep decides again
   if (!manual && evs.some((e) => e.event === "queue")) {
     const why = await queueQuiet(store, role, now);
     if (why) {
@@ -587,9 +590,9 @@ async function wakeRole(env, role, evs, o) {
       if (!evs.length) return { role, state: "skipped", detail: why };
     }
   }
-  // Копилка: событие без решения роли пишется строкой «held» и уходит указателем со следующим её запуском, сам запуск не ставит.
-  // Туда же — события, которые сейчас отложены (пауза, тихие часы, потолок): сигнал «отложено» потом придёт с ними, а не пустым (№151).
-  // Копилка берётся с последнего сигнала или с «прочитано до», что позже: прочитанное в catchup второй раз не приходит (№252)
+  // Held: an event without a decision for the role is written as a "held" row and goes as a pointer with its next run; it does not start a run itself.
+  // Events that are deferred right now (pause, quiet hours, ceiling) go there too: the "deferred" signal later comes with them, not empty.
+  // Held rows are taken from the last signal or from read_until, whichever is later: what was read in catchup does not come a second time
   const last = await store.lastSent(role),
     heldFrom = Math.max(last, readAt(r));
   const heldRows = await store.heldSince(role, heldFrom);
@@ -597,7 +600,7 @@ async function wakeRole(env, role, evs, o) {
   const keep = async (list, detail) => {
     for (const e of list) {
       const key = `${e.event}|${e.note ?? null}`;
-      if (e.event === "deferred" || e.event === "manual" || inHeld.has(key)) continue; // указатель «отложено» сам по себе событием не копится
+      if (e.event === "deferred" || e.event === "manual" || inHeld.has(key)) continue; // the "deferred" pointer by itself is not accumulated as an event
       inHeld.add(key);
       await store.record({ role, event: e.event, note_id: e.note ?? null, at: now, state: "held", detail });
     }
@@ -606,10 +609,10 @@ async function wakeRole(env, role, evs, o) {
   await keep(hold, refuse("wake.held"));
   const due = evs.filter((e) => !hold.includes(e));
   if (!due.length) return { role, state: "held", detail: refuse("wake.held_until_next", { count: hold.length }) };
-  const held = hold.length ? await store.heldSince(role, heldFrom) : heldRows; // с только что положенным в копилку
+  const held = hold.length ? await store.heldSince(role, heldFrom) : heldRows; // together with what was just held
   const nos = await store.taskNos(held.map((x) => x.note_id));
-  // Срочное событие в копилке остаётся срочным, пока не вышло окно его правила: иначе после сброса стопа или потолка оно теряет
-  // urgent и fresh, упирается в тихие часы и паузу и уходит утром (14.12: ролик 17:00 UTC → запуск 06:00 UTC)
+  // An urgent event in the held rows stays urgent until its rule's window has passed: otherwise after a stop or ceiling reset it loses
+  // urgent and fresh, hits quiet hours and the pause and goes out in the morning (a video at 17:00 UTC → a run at 06:00 UTC)
   const kept = held.map((x) => {
     const urgent = now - x.at < urgentWindowMin(x.event) * 60_000;
     return {
@@ -623,11 +626,11 @@ async function wakeRole(env, role, evs, o) {
       ...(urgent ? { fresh: true } : {}),
     };
   });
-  // свежие события важнее строк копилки (у них есть from и urgent); «отложено» без адреса не нужно, когда есть сами события
+  // fresh events matter more than held rows (they have from and urgent); "deferred" without an address is not needed when the events themselves are there
   const fresh = due.map((e) => ({ ...e, at: e.at ?? now }));
   let all = [...new Map([...kept, ...fresh].map((e) => [`${e.event}|${e.note}|${e.key ?? ""}`, e])).values()];
   if (all.some((e) => e.event !== "deferred")) all = all.filter((e) => e.event !== "deferred");
-  // дожим «отложено», а роль после последнего сигнала сама прочитала доску (запуск по расписанию, вручную) и непрочитанного нет — будить не с чем
+  // pushing "deferred", but the role read the board itself after the last signal (scheduled or manual run) and nothing is unread — nothing to wake with
   else if (!manual && readAt(r) > last) return { role, state: "skipped", detail: refuse("wake.deferred_already_read") };
   const top = [...all].sort((a, b) => rank(a.event) - rank(b.event))[0];
   const summary = all
@@ -643,7 +646,7 @@ async function wakeRole(env, role, evs, o) {
     state,
     detail: refuse(code, { ...params, summary }),
   });
-  // «Отложено» пишется один раз, пока роль не получила сигнал: обход каждые 15 минут не плодит одинаковых строк, а дожимает один раз
+  // "Deferred" is written once until the role gets a signal: the sweep every 15 minutes does not multiply identical rows but pushes once
   const pend = async (http, code, params) => {
     const p = (await store.pendingSince(now - 2 * DAY)).get(role);
     if (!(p && p > (await store.lastSent(role)))) await store.record({ ...row("deferred", code, params), http });
@@ -655,22 +658,22 @@ async function wakeRole(env, role, evs, o) {
     return { role, state: "deferred", detail: refuse(alone) };
   };
   const pause = cooldownOf(r);
-  // Вопрос на лету (ask.mjs): спросивший ждёт минуты — паузу между запусками и «сигнал не взят» он не ждёт; тихие часы и потолки —
-  // как у всех, два сигнала за POLICY.liveDedupMs — один запуск. Роль на связи второй сессией не будится: вопрос ей покажут в ответе
-  // сайта на следующий вызов идущей сессии (inflight; Pages — /api/board/ask/seen). Не откликнулась за ASK.deliverMs — спросивший
-  // будит её заново с force (ask.mjs → nudgeAsk): значит, сессия уже закончилась.
+  // Ask (ask.mjs): the asker waits minutes — it does not wait for the pause between runs or for "signal not taken"; quiet hours and ceilings —
+  // as for everyone, two signals within POLICY.liveDedupMs — one run. A role online in a second session is not woken: the question is shown in the
+  // site's answer to the running session's next call (inflight; Pages — /api/board/ask/seen). If it did not respond within ASK.deliverMs the asker
+  // wakes it again with force (ask.mjs → nudgeAsk): the session has ended then.
   const live = due.some((e) => e.live),
     force = due.some((e) => e.force);
-  // Конец запуска (памятка, №357): роль только что закончила — пауза, «сигнал не взят» и «на связи» не про неё; claim — как у вопроса на лету
+  // End of a run (memo): the role has just finished — the pause, "signal not taken" and "online" do not apply; claim — as for an ask
   const afterRun = due.some((e) => e.afterRun),
     open = nonstop(env);
-  // Свежий ролик (events.mjs, №597): срочный сигнал по событию, а не по циклу — пауза между запусками, «сигнал не взят», «роль на связи»
-  // и потолки роли и общий в час/сутки его не глушат (иначе пост снова ждал бы час); потолок платформы, стоп по лимиту и dedup
-  // за liveDedupMs остаются: от них сайт не защитить, а повторы режет потолок самого правила (event_log).
+  // A fresh video (events.mjs): an urgent signal by event, not by cycle — the pause between runs, "signal not taken", "role online"
+  // and the role's and shared hourly/daily ceilings do not mute it (otherwise the post would wait an hour again); the platform ceiling, the limit
+  // stop and dedup within liveDedupMs stay: the site cannot be shielded from them, and repeats are cut by the rule's own ceiling (event_log).
   const urgentNow = all.some((e) => e.fresh),
     quick = live || afterRun || urgentNow;
-  // стоп запусков (limit.mjs): никого, даже срочное; события копятся и уходят обходом после сброса окна. Агенту на Actions и ручной
-  // запуск не нужен при стопе: сайт всё равно ответит ему отказом (board.mjs, 423), а раннер уже стоил бы минут и токенов
+  // run stop (limit.mjs): nobody, not even urgent; events accumulate and go out by the sweep after the window resets. An Actions agent and a manual
+  // run are not needed during a stop: the site would refuse it anyway (board.mjs, 423), and the runner would already have cost minutes and tokens
   if (stop && (!manual || entry.kind === "actions")) return defer("launch_stop");
   if (!manual) {
     if (!open && !all.some((e) => e.urgent) && quietNow(env, now)) return defer("quiet_hours");
@@ -695,7 +698,7 @@ async function wakeRole(env, role, evs, o) {
       return { role, state: "inflight", detail: refuse("wake.inflight") };
     }
   }
-  // Потолок платформы — и для ручного запуска из «Штата»: сверх него платформа всё равно ответит 429, а так кнопка сразу скажет почему
+  // The platform ceiling applies to a manual run from the staff page too: above it the platform answers 429 anyway, this way the button says why at once
   const roleHour = await store.sentSince(role, now - HOUR),
     allHour = await store.globalSince(now - HOUR);
   if (roleHour >= POLICY.platformRoleHour) return defer("platform_routine_hour");
@@ -705,7 +708,7 @@ async function wakeRole(env, role, evs, o) {
     if ((await store.sentSince(role, now - DAY)) >= POLICY.perRoleDay) return defer("role_day");
     if (allHour >= POLICY.globalHour) return defer("global_hour");
   }
-  // Проверки выше читают журнал до записи; параллельный сигнал той же роли мог пройти их одновременно — место берёт только один
+  // The checks above read the log before writing; a parallel signal for the same role could pass them at the same time — only one takes the place
   const id = await store.claim(
     row(dry ? "dry" : "sent", dry ? "wake.row_dry" : "wake.row_launch"),
     manual && entry.kind !== "actions" ? null : now - (quick || manual ? POLICY.liveDedupMs : pause),
@@ -715,7 +718,7 @@ async function wakeRole(env, role, evs, o) {
   try {
     const res =
       entry.kind === "actions"
-        ? // запуск workflow `agent`: 204 без тела; модель не передаём — раннер сам берёт её из карточки роли (default → agents.json)
+        ? // running the `agent` workflow: 204 without a body; the model is not passed — the runner takes it from the role card (default → agents.json)
           await fetchFn(entry.url, {
             method: "POST",
             headers: {
@@ -743,7 +746,7 @@ async function wakeRole(env, role, evs, o) {
       await store.finish(id, "sent", res.status, row("sent", "wake.row_woken").detail);
       return { role, state: "sent", http: res.status };
     }
-    // 429 и 5xx — временное: «отложено», дожмёт обход. Остальное (токен отозван, адрес не тот) повторять бессмысленно: видно в журнале.
+    // 429 and 5xx are temporary: "deferred", the sweep pushes it. Anything else (token revoked, wrong address) is pointless to repeat: visible in the log.
     const transient = res.status === 429 || res.status >= 500;
     if (transient) {
       await store.release(id);
@@ -759,7 +762,7 @@ async function wakeRole(env, role, evs, o) {
   }
 }
 
-/** Разослать события: одна роль — один запуск (события склеиваются). Никогда не бросает: доска важнее будильника. */
+/** Send out events: one role — one run (events are merged). Never throws: the board matters more than the wake. */
 export async function dispatch(env, events, o = {}) {
   try {
     const dry = o.dry ?? isDry(env);
@@ -768,11 +771,11 @@ export async function dispatch(env, events, o = {}) {
       store = o.store || d1Store(env);
     const roles = o.roles || (o.byId ? [...o.byId.values()] : await listRoles(env));
     const byId = o.byId || new Map(roles.map((r) => [r.id, r]));
-    const cfg = o.cfg || wakeConfig(env, roles); // адрес — из карточки роли (база), токен — из файла токенов
+    const cfg = o.cfg || wakeConfig(env, roles); // the address is from the role card (database), the token from the tokens file
     if (!cfg.size && !dry) return [];
     const groups = new Map();
     for (const e of events) groups.set(e.role, [...(groups.get(e.role) || []), e]);
-    // стоп по лимиту плана читается один раз на рассылку; тесты подают o.stop (null — работают)
+    // the plan limit stop is read once per dispatch; tests pass o.stop (null — runs allowed)
     const stop = o.stop !== undefined ? o.stop : await stopNow(env, now);
     const out = [];
     for (const [role, evs] of groups)
@@ -794,14 +797,14 @@ export async function dispatch(env, events, o = {}) {
   }
 }
 
-// ---------- вход из доски ----------
+// ---------- entry from the board ----------
 
-/** После успешной записи на доске: найти события и разбудить. Ответ доски не ждёт ни секунды (ctx.waitUntil). */
+/** After a successful write on the board: find events and wake. The board's answer does not wait a second (ctx.waitUntil). */
 export function wakeAfter(ctx, env, info) {
   if (!ctx?.waitUntil || !wakeEnabled(env)) return;
   const { action, body, result } = info;
   if (!result || result.status < 200 || result.status >= 300 || !result.body?.note) return;
-  if (action === "create" && result.body.existing) return; // повтор той же заметки — не событие
+  if (action === "create" && result.body.existing) return; // a repeat of the same note is not an event
   ctx.waitUntil(
     (async () => {
       const note = result.body.note;
@@ -837,11 +840,11 @@ export function wakeAfter(ctx, env, info) {
   );
 }
 
-/** Задачи доски для workable: свои роли и их подзадачи в тредах (обход читает те же колонки). */
+/** Board tasks for workable: the roles' own tasks and their subtasks in threads (the sweep reads the same columns). */
 const TASKS_SQL =
   "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no, parent_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
 
-/** Роль записала памятку — последний шаг запуска (№357): есть делаемая задача — будим снова сразу, пустая очередь — нет. Ответ не ждёт. */
+/** The role wrote its memo — the last step of a run: if there is a workable task, wake again at once; an empty queue — no. The answer does not wait. */
 export function wakeAfterRun(ctx, env, roleId, o = {}) {
   if (!ctx?.waitUntil || !roleId || !wakeEnabled(env)) return;
   ctx.waitUntil(
@@ -853,32 +856,32 @@ export function wakeAfterRun(ctx, env, roleId, o = {}) {
   );
 }
 
-/** Плановые запуски по расписанию из карточки роли (wake_cron, Вена): окно обхода совпало с расписанием, роль можно будить, в этом
- *  окне её ещё не будили по расписанию. Плановый запуск — выбор того, кто ставил расписание, поэтому тихие часы его не держат (urgent);
- *  пауза между запусками, потолки и стоп по лимиту — как у всех событий (dispatch). */
+/** Scheduled runs by the schedule on the role card (wake_cron, Vienna): the sweep window matched the schedule, the role can be woken, and in this
+ *  window it has not been woken by schedule yet. A scheduled run is the choice of whoever set the schedule, so quiet hours do not hold it (urgent);
+ *  the pause between runs, ceilings and the limit stop — as for all events (dispatch). */
 export async function scheduleEvents(roles, store, now) {
   const out = [],
     slot = viennaSlot(now);
   for (const r of roles) {
     if (!r.wake_cron || !canWake(r) || !cronDue(r.wake_cron, now)) continue;
-    // Один плановый запуск на час по Вене. Час по Вене, а не «последние 60 минут»: осенью час 02:xx бывает дважды, и второй раз
-    // запуск не повторяется. Любое состояние (ушёл, отложен, в копилке): отложенный уйдёт сам, второй его не догоняет.
+    // One scheduled run per hour in Vienna. The hour in Vienna, not "the last 60 minutes": in autumn the 02:xx hour happens twice, and the second time
+    // the run is not repeated. Any state (sent, deferred, held): a deferred one goes out by itself, a second one does not chase it.
     if ((await store.eventAts(r.id, "schedule", now - 2 * HOUR)).some((at) => viennaSlot(at) === slot)) continue;
     out.push({ role: r.id, event: "schedule", note: null, from: null, urgent: true });
   }
   return out;
 }
 
-// ---------- почасовой обход ----------
+// ---------- periodic sweep ----------
 
-/** Раз в 15 минут (cron воркера): наступило начало работы, просроченное, сданное без приёмки, застрявшее — и дожим отложенного.
- *  Об одном и том же — раз в сутки. */
+/** Every 15 minutes (worker cron): a start date arrived, overdue, handed in without acceptance, stuck — and pushing the deferred.
+ *  About the same thing — once a day. */
 export async function sweep(env, o = {}) {
   try {
     if (!wakeEnabled(env) && !o.force) return [];
     const now = o.now ?? Date.now(),
       store = o.store || d1Store(env);
-    // стоп запусков (limit.mjs): обход никого не ищет, Тёме — одна задача на окно (ref); после сброса окна обход найдёт всё сам
+    // run stop (limit.mjs): the sweep looks for nobody, Tyoma gets one task per window (ref); after the window resets the sweep finds everything itself
     const stop = o.stop !== undefined ? o.stop : await stopNow(env, now);
     if (stop) {
       if (!o.store) await postStopTask(env, stop);
@@ -894,7 +897,7 @@ export async function sweep(env, o = {}) {
     for (const t of tasks) {
       const idle = now - Date.parse(t.updated_at),
         urgent = t.level === "urgent";
-      const no = t.task_no ? { no: t.task_no } : {}; // номер задачи №N для ссылки сигнала (#384)
+      const no = t.task_no ? { no: t.task_no } : {}; // task number №N for the signal's link
       if (t.status === "done" && idle > POLICY.waitingReviewMs)
         found.push({ role: acceptorOf(byId, t), event: "waiting_review", note: t.id, ...no, urgent });
       if (t.status === "doing" && idle > POLICY.stuckMs) {
@@ -903,30 +906,30 @@ export async function sweep(env, o = {}) {
       }
       if (t.status !== "done" && t.due && t.due < today)
         found.push({ role: t.assignee, event: "overdue", note: t.id, ...no, urgent });
-      // начало работы сегодня у задачи, поставленной раньше этого дня (её «поставили» тогда молча) и ещё не взятой в работу
+      // the start is today for a task assigned before this day (it was "assigned" silently then) and not yet taken into work
       if (t.status === "open" && t.start === today && t.created_at && viennaDate(Date.parse(t.created_at)) < today)
         found.push({ role: t.assignee, event: "task_started", note: t.id, ...no, urgent });
     }
-    found.push(...hireChecks(roles, byId, now)); // через 14 дней после найма агентом — нанявшему проверить МЕТРИКУ (hiring.mjs)
+    found.push(...hireChecks(roles, byId, now)); // 14 days after an agent was hired — the hirer checks the METRIC (hiring.mjs)
     const events = await scheduleEvents(roles, store, now);
     for (const e of found) {
-      // проверку найма шлём один раз за всё её окно, остальное — не чаще раза в сутки
+      // the hire check is sent once for its whole window, the rest at most once a day
       const since = now - (e.event === "hire_check" ? HIRE_RULES.checkWindowMs : POLICY.repeatMs);
       if (!canWake(byId.get(e.role)) || (await store.sentFor(e.role, e.event, e.note, since))) continue;
-      // начало перенесли на сегодня правкой плана — исполнителя уже разбудили «тебе поставили задачу», второй сигнал не нужен
+      // the start moved to today by a plan edit — the assignee was already woken with "a task was assigned to you", no second signal needed
       if (e.event === "task_started" && (await store.sentFor(e.role, "task_assigned", e.note, now - POLICY.repeatMs)))
         continue;
       events.push({ ...e, from: null });
     }
-    // отложенное: после последнего удачного запуска роль так и не получила сигнал — дожать (пауза и потолки проверит dispatch)
+    // deferred: after the last successful run the role never got the signal — push it (dispatch checks the pause and ceilings)
     const pending = await store.pendingSince(now - 2 * DAY),
       sent = await store.lastSentAll(now - 2 * DAY);
-    // …и не прочитала сама после того, как его отложили (read_until): иначе запуск пустой (№252)
+    // …and it did not read the board itself after it was deferred (read_until): otherwise the run is empty
     for (const [role, t] of pending)
       if (!(sent.get(role) > t) && !(readAt(byId.get(role)) >= t) && !events.some((e) => e.role === role))
         events.push({ role, event: "deferred", note: null, from: null, urgent: false });
-    // без простоя (№357): роль взяла прошлый сигнал, запуск кончился (по токену не ходит дольше runningMs), а делаемая задача осталась —
-    // будим снова (памятку могла не записать: упала, кончились ходы). Не взяла сигнал или ни разу не будили — не будим: сломанную рутину не долбим.
+    // no idle time: the role took the last signal, the run ended (it has not walked on its token for longer than runningMs), and a workable task is left —
+    // wake again (it may not have written the memo: it crashed or ran out of turns). Did not take the signal or was never woken — do not wake: a broken routine is not hammered.
     const waiting = waitingOnOthers(tasks, today);
     for (const r of roles) {
       if (!canWake(r) || events.some((e) => e.role === r.id)) continue;
@@ -951,11 +954,11 @@ export async function sweep(env, o = {}) {
   }
 }
 
-// ---------- HTTP: GET /api/wake (состояние и журнал), GET /api/wake/runs?role=<id> (запуски роли), POST /api/wake/<роль> (проверить подключение вручную) ----------
+// ---------- HTTP: GET /api/wake (state and log), GET /api/wake/runs?role=<id> (a role's runs), POST /api/wake/<role> (check the connection manually) ----------
 
-/** Что воркер знает о подключении ролей, без самих токенов: есть ли токен у роли, похож ли он на токен запуска
- *  (префикс платформы; не похож — скорее всего вставили не тот), и чем кончился последний настоящий запуск роли (rows — журнал от новых
- *  к старым; сухие запуски, отложенные и пропущенные не считаются). Это читает блок «Подключение» карточки роли в «Штате». */
+/** What the worker knows about role connections, without the tokens: does the role have a token, does it look like a run token
+ *  (the platform prefix; if not, the wrong one was probably pasted), and how the role's last real run ended (rows — the log from newest
+ *  to oldest; dry, deferred and skipped runs do not count). The connection block of the role card on the staff page reads this. */
 export function wakeStatus(cfg, rows = [], file = null) {
   const tokens = {},
     last_fire = {};
@@ -985,7 +988,7 @@ export async function handleWake(request, env, url, parts) {
       recent: rows.slice(0, 50),
     });
   }
-  // последние запуски роли для её карточки в «Штате» (runs.mjs): GET /api/wake/runs?role=<id>
+  // a role's latest runs for its card on the staff page (runs.mjs): GET /api/wake/runs?role=<id>
   if (parts.length === 3 && parts[2] === "runs" && request.method === "GET") {
     const r = await roleRuns(
       env,
