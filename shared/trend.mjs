@@ -1,7 +1,8 @@
-// Цвет графика админки по итогу: конец ряда выше начала — «up» (тот же зелёный, что у числа роста), ниже — «down» (красный),
-// равно или данных мало — «flat» (цвет как был). Один помощник на все графики-ряды: линия по дням (ui.mjs), спарклайн KPI,
-// месячная линия «Роликов» (src/lib/admin-charts.ts). Столбики и сравнение лет — не ряд «от начала к концу», их цвет иной.
-/** values — числа по порядку (или null/NaN — пропускаются); меньше двух чисел — «flat». */
+// Admin chart color by outcome: the end of the series above the start — "up" (the same green as a growth number), below —
+// "down" (red), equal or too little data — "flat" (color unchanged). One helper for every series chart: the daily line
+// (ui.mjs), the KPI sparkline, the monthly line of «Ролики» (src/lib/admin-charts.ts). Bars and year comparisons are not a
+// start-to-end series; their color is different.
+/** values — numbers in order (null/NaN are skipped); fewer than two numbers — "flat". */
 export function trendOf(values) {
   const v = (values || []).filter((x) => x != null && x !== "" && Number.isFinite(+x)).map(Number);
   if (v.length < 2) return "flat";

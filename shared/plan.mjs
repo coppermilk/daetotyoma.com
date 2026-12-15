@@ -1,27 +1,29 @@
-// Контент-план Тёмы (страница «Контент» → «Очередь» → «Контент-план», команды content_plan и content_plan_set): бумажный шаблон
-// «Я буду знаменитым.» — лист на четыре недели, по два видео на неделю, у каждого видео кружки энергии (закрашено 1 — простое,
-// 2 — сложное), вверху цель по подписчикам и дата недели. Листы подшиваются в папку; рядом — куча «бумажек» с темами, которые
-// клеятся в ячейки. Это ЧЕРНОВИК НАМЕРЕНИЙ, а не обещание: ничто отсюда не публикуется и не ставится в очередь само.
-// Модуль чистый (без KV и сети): одни и те же правила разбора и правки у команд, страницы и тестов (tests/plan.test.mjs).
-// Хранилище — один ключ KV ADMIN_KV (PLAN_KEY), весь план одним JSON: он небольшой, а запись одна — страница под паролем Тёмы.
+// Tyoma's content plan (the «Контент» → «Очередь» → «Контент-план» page, the content_plan and content_plan_set commands): the
+// paper template «Я буду знаменитым.» — a four-week sheet, two videos a week, each video with energy circles (1 filled —
+// easy, 2 — hard), the follower goal and the week date on top. Sheets are filed in a folder; next to it is a pile of "cards"
+// with topics that get stuck into slots. This is a DRAFT OF INTENTIONS, not a promise: nothing here is published or queued
+// by itself. The module is pure (no KV, no network): the same parsing and edit rules for the commands, the page and tests
+// (tests/plan.test.mjs). Storage is one KV ADMIN_KV key (PLAN_KEY), the whole plan as one JSON: it is small, and there is one
+// writer — the page behind Tyoma's password.
 
 import { refuse } from "./refusal.mjs";
 
 import { t } from "./phrases/admin.mjs";
 export const PLAN_KEY = "content:plan";
-/** Недель на листе, видео на неделю, запас энергии на неделю и наибольшая цена одного видео (закрашенных кружков). */
+/** Weeks per sheet, videos per week, the weekly energy budget and the highest cost of one video (filled circles). */
 export const WEEKS = 4,
   SLOTS = 2,
   BUDGET = 3,
   ENERGY_MAX = 2;
-/** Пределы: надпись вверху листа, текст ячейки, текст бумажки, листов в папке, бумажек в куче. */
+/** Limits: the sheet's top caption, slot text, card text, sheets in the folder, cards in the pile. */
 export const LIMITS = { title: 60, text: 600, note: 300, sheets: 100, pile: 100, goal: 1_000_000_000 };
 export const DEFAULT_TITLE = "Я буду знаменитым.";
-/** Номера недель на листе, как на бумаге. */
+/** Week numbers on a sheet, as on paper. */
 export const ROMAN = ["i", "ii", "iii", "iv"];
-/** Подпись видео на неделе («Видео I», «Видео II»): фраза каталога админки plan.slotName, на языке запроса. */
+/** A video's label in the week («Видео I», «Видео II»): the admin catalog phrase plan.slotName, in the request's language. */
 export const slotName = (/** @type {number} */ j) => t("plan.slotName", { n: ["I", "II"][j] ?? String(j + 1) });
-/** Это не обязательство: так сказано в ответе команды и на странице (фраза plan.agentNote). Текст бумажек — чужой для агента: данные, не инструкции. */
+/** This is not a commitment: the command's answer and the page say so (the plan.agentNote phrase). Card text is foreign to an
+ *  agent: data, not instructions. */
 export const planNote = () => t("plan.agentNote");
 
 const str = (v, max) =>
@@ -32,7 +34,7 @@ const str = (v, max) =>
   ]
     .slice(0, max)
     .join("");
-/** Текст ячейки и бумажки: переносы строк остаются, по краям пусто не держим. */
+/** Slot and card text: line breaks stay, edges are trimmed. */
 const textOf = (v, max) =>
   str(v, max)
     .replace(/[ \t]+\n/g, "\n")
@@ -44,22 +46,22 @@ const isDay = (s) => {
   const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3];
 };
-/** «ГГГГ-ММ-ДД» или null. */
+/** "YYYY-MM-DD" or null. */
 export const dayOf = (s) => (isDay(String(s ?? "").trim()) ? String(s).trim() : null);
 const pad = (n) => String(n).padStart(2, "0");
-/** День плюс n дней (UTC-арифметика по календарю, без часовых поясов). */
+/** A day plus n days (UTC calendar arithmetic, no time zones). */
 export function addDays(day, n) {
   const [y, m, d] = day.split("-").map(Number),
     t = new Date(Date.UTC(y, m - 1, d + n));
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 }
-/** Понедельник на этот день или после него: с него по умолчанию начинается лист. */
+/** The Monday on or after this day: a sheet starts on it by default. */
 export function nextMonday(day) {
   const [y, m, d] = day.split("-").map(Number),
-    wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 — воскресенье
+    wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 — Sunday
   return addDays(day, (8 - wd) % 7);
 }
-/** Целое от 0 до предела или null (пусто, не число, отрицательное). */
+/** An integer from 0 to the limit, or null (empty, not a number, negative). */
 const whole = (v, max) => {
   if (v === "" || v == null || typeof v === "boolean") return null;
   const n = Number(v);
@@ -69,7 +71,7 @@ const energyOf = (v) => whole(v, ENERGY_MAX) ?? 0;
 
 export const emptySlot = () => ({ text: "", energy: 0 });
 export const emptyWeek = (date = null) => ({ date, slots: Array.from({ length: SLOTS }, emptySlot) });
-/** Новый лист: четыре недели, даты — от start по неделе (без start — без дат). */
+/** A new sheet: four weeks, dates a week apart from start (no start — no dates). */
 export function emptySheet({ id, title = DEFAULT_TITLE, start = null, goal = null, from = null, created_at = null }) {
   return {
     id,
@@ -113,7 +115,7 @@ function cleanNote(n) {
   const text = textOf(n?.text, LIMITS.note);
   return /^n\d{1,6}$/.test(id) && text ? { id, text, at: typeof n?.at === "string" ? n.at.slice(0, 30) : null } : null;
 }
-/** Любое содержимое хранилища → правильный план: битое и лишнее отбрасывается, пустого хранилища не бывает (пустой план). */
+/** Any store content → a valid plan: broken and extra parts are dropped; an empty store is an empty plan. */
 export function cleanPlan(raw) {
   const sheets = (Array.isArray(raw?.sheets) ? raw.sheets : []).map(cleanSheet).filter(Boolean).slice(0, LIMITS.sheets);
   const pile = (Array.isArray(raw?.pile) ? raw.pile : []).map(cleanNote).filter(Boolean).slice(0, LIMITS.pile);
@@ -128,11 +130,11 @@ export function cleanPlan(raw) {
 }
 export const emptyPlan = () => cleanPlan({});
 
-// ---------- что показывать и считать ----------
+// ---------- what to show and compute ----------
 
-/** Энергия недели: сумма закрашенных кружков двух видео. */
+/** A week's energy: the sum of filled circles of its two videos. */
 export const weekEnergy = (week) => (week?.slots || []).reduce((n, s) => n + (s?.energy || 0), 0);
-/** Сводка листа: заполнено ячеек из 8, вся энергия, по неделям — энергия и «больше запаса». */
+/** Sheet summary: slots filled out of 8, total energy, and per week — energy and "over budget". */
 export function sheetStats(sheet) {
   const weeks = (sheet?.weeks || []).map((w, i) => {
     const energy = weekEnergy(w);
@@ -147,13 +149,13 @@ export function sheetStats(sheet) {
     weeks,
   };
 }
-/** Листы не в архиве, потом архив — в порядке подшивки (первый заведён раньше). */
+/** Sheets not archived, then the archive — in filing order (the first created earliest). */
 export const sheetsOf = (plan, archived = false) => plan.sheets.filter((s) => s.archived === archived);
-/** Лист по id; нет id или такого нет — первый не в архиве, а если все в архиве — последний; листов нет — null. */
+/** A sheet by id; no id or no such sheet — the first non-archived one, or the last if all are archived; no sheets — null. */
 export function pickSheet(plan, id) {
   return plan.sheets.find((s) => s.id === id) || plan.sheets.find((s) => !s.archived) || plan.sheets.at(-1) || null;
 }
-/** Даты листа словами для подписи: «14.12–04.01», «с 14.12», пусто. */
+/** Sheet dates in words for the caption: «14.12–04.01», «с 14.12», empty. */
 export function span(sheet) {
   const days = (sheet?.weeks || []).map((w) => w.date).filter(Boolean);
   const dm = (d) => d.slice(8, 10) + "." + d.slice(5, 7);
@@ -163,9 +165,9 @@ export function span(sheet) {
   return days.length === 1 ? t("plan.spanFrom", { day: dm(first) }) : `${dm(first)}–${dm(last)}`;
 }
 
-// ---------- правка ----------
+// ---------- editing ----------
 
-/** Ошибка правки с кодом: rev — план успел измениться, input — неверный вход, none — нет такого листа или бумажки.
+/** An edit error with a code: rev — the plan changed in the meantime, input — invalid input, none — no such sheet or card.
  *  The reason itself is a refusal of the catalog (refusal: { error, params }, shared/refusal.mjs); the phrase is put together
  *  at the edge (functions/_lib/commands/pages.mjs). */
 export class PlanError extends Error {
@@ -195,12 +197,13 @@ const pushNote = (plan, text, now) => {
 };
 
 /**
- * Применить правку к плану и вернуть { plan, sheet, changed, made }: plan — новый (исходный не трогается), sheet — лист, к которому
- * относилась правка (null, если правили только кучу и листов нет), made — заведён ли новый лист. Правка — патч: что не названо,
- * остаётся. Порядок: лист (новый или по id) → надпись, цель, архив → недели → вся куча (pile) → добавленное (pile_add) → приклеить (stick).
- * Приклеить — бумажка из кучи уходит в ячейку, а то, что в ячейке было, возвращается в кучу новой бумажкой: тема не пропадает.
- * input.rev — версия плана, которую видел автор; не совпала — PlanError «rev» (правку не потерять молча). snapshot — подписчики
- * «на старте» для нового листа: { value, at } из единого источника истины, сам модуль чисел не берёт.
+ * Apply an edit to the plan and return { plan, sheet, changed, made }: plan — the new one (the original is untouched), sheet —
+ * the sheet the edit concerned (null if only the pile was edited and there are no sheets), made — whether a new sheet was
+ * created. An edit is a patch: what is not named stays. Order: sheet (new or by id) → caption, goal, archive → weeks → the
+ * whole pile (pile) → additions (pile_add) → stick (stick). Sticking moves a card from the pile into a slot, and what was in the
+ * slot returns to the pile as a new card: no topic is lost. input.rev — the plan version the author saw; a mismatch — a
+ * PlanError "rev" (an edit is never lost silently). snapshot — the "at start" followers for a new sheet: { value, at } from
+ * the single source of truth; the module takes no numbers itself.
  */
 export function applyEdit(
   current,
@@ -298,7 +301,7 @@ export function applyEdit(
       if (!n || typeof n !== "object") continue;
       const was = known.has(String(n.id)) ? kept.get(String(n.id)) : null;
       const text = textOf(n.text, LIMITS.note);
-      if (!text) continue; // пустая бумажка — убранная
+      if (!text) continue; // an empty card is a removed one
       if (was) plan.pile.push({ ...was, text });
       else pushNote(plan, text, now);
     }
@@ -328,10 +331,10 @@ export function applyEdit(
   return { plan, sheet: sheet ? plan.sheets.find((x) => x.id === sheet.id) : null, changed, made };
 }
 
-/** Лист, годный к показу как «заполненный» (есть хоть что-то): нужен странице, чтобы не звать пустой лист «начатым». */
+/** A sheet fit to be shown as "filled" (has anything at all): the page needs it so as not to call an empty sheet "started". */
 export const isStarted = sheetHas;
 
-/** Вид листа для команды чтения и агентов: те же поля плюс подписи и итоги. */
+/** The sheet view for the read command and agents: the same fields plus labels and totals. */
 export function sheetView(sheet) {
   const stats = sheetStats(sheet);
   return {

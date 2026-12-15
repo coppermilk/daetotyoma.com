@@ -1,44 +1,46 @@
-// Один источник адресов и имён сайта — для сайта, функций Pages, воркеров go и social, сборки и скриптов.
-// Всё берётся из data/links.json (его правит Тёма): домен ссылок, адрес сокращателя, профили соцсетей. Остальное выводится из них:
-// сайт — https://<домен>, воркер фидов — https://social.<домен>, страница ссылок из профиля — https://link.<домен>/.
-// В переменных Cloudflare, в wrangler.toml и в коде этих значений больше нет: новый домен или профиль — правка data/links.json
-// (docs/SECRETS.md, «Один источник»). Секретов здесь нет и быть не может.
-// Поля data/links.json сюда попадают через shared/links.gen.mjs (npm run site): сборщик Pages Functions не читает JSON с атрибутом импорта.
+// The one source of the site's addresses and names — for the site, Pages functions, the go and social workers, the build and
+// scripts. Everything comes from data/links.json (Tyoma edits it): the link domain, the shortener address, social profiles. The
+// rest is derived: the site — https://<domain>, the feed worker — https://social.<domain>, the profile link page —
+// https://link.<domain>/. Cloudflare variables, wrangler.toml and code no longer hold these values: a new domain or profile is
+// an edit of data/links.json (docs/SECRETS.md, «Один источник»). There are no secrets here and there cannot be.
+// Fields of data/links.json reach this file through shared/links.gen.mjs (npm run site): the Pages Functions bundler does not
+// read JSON with an import attribute.
 import raw from "./links.gen.mjs";
 
 const clean = (v) => String(v ?? "").trim();
 
-/** Домен сайта и коротких ссылок (daetotyoma.com): по нему же узнают «свои» адреса в постах и поддомены ссылок. */
+/** Domain of the site and short links (daetotyoma.com): it also identifies "our" addresses in posts and link subdomains. */
 export const LINK_DOMAIN = clean(raw.domain).toLowerCase();
-/** Сайт (Cloudflare Pages), без косой черты в конце. */
+/** The site (Cloudflare Pages), without a trailing slash. */
 export const SITE_URL = `https://${LINK_DOMAIN}`;
-/** Сокращатель (воркер go). */
+/** The shortener (go worker). */
 export const GO_URL = clean(raw.go).replace(/\/+$/, "");
-/** Хост сокращателя (go.<домен>): служебный, людям его не показываем и не выдаём (решение Тёмы 08.12.2026: «go.» — флаг нейрослопа). */
+/** The shortener host (go.<domain>): internal, never shown or handed out to people ("go." reads as AI slop). */
 export const GO_HOST = GO_URL.replace(/^https?:\/\//, "")
   .replace(/[/:?#].*$/, "")
   .toLowerCase();
-// без new URL: этот файл попадает и в окна MCP Apps, а их сборку проверяет тест на «url(» (внешние файлы)
+// no new URL: this file also goes into MCP app windows, whose build a test checks for "url(" (external files)
 const GO_ADDRESS_RE = /^https?:\/\/([^/:?#\s]+)(?::\d+)?(\/[^\s]*)?$/i;
-/** Адрес на служебном хосте go.? Такие ссылки продолжают работать, но их не создают и не показывают. */
+/** An address on the internal go. host? Such links keep working, but they are not created or shown. */
 export const isGoAddress = (s) => GO_ADDRESS_RE.exec(String(s).trim())?.[1].toLowerCase() === GO_HOST;
-/** Поддомены сервисов зоны (кроме go и коротких ссылок): страница ссылок, алиас сайта, воркер фидов. Новый поддомен сервиса — сюда
- *  и передеплоить воркер go: wildcard-маршрут `*.<домен>/*` ловит все поддомены, и без этой записи вместо сервиса ответит сокращатель. */
+/** Service subdomains of the zone (besides go and short links): the link page, the site alias, the feed worker. A new service
+ *  subdomain goes here and the go worker is redeployed: the `*.<domain>/*` wildcard route catches all subdomains, and without
+ *  this entry the shortener answers instead of the service. */
 export const SERVICE_SUBDOMAINS = Object.freeze({ links: "link", site: "www", social: "social" });
-/** Те же поддомены списком: воркер go отдаёт их origin'у как есть и не занимает под короткие имена. */
+/** The same subdomains as a list: the go worker passes them to the origin as is and never takes them for short names. */
 export const PASS_HOSTS = new Set(Object.values(SERVICE_SUBDOMAINS));
-/** Воркер фидов сетей (воркер social). */
+/** The network feed worker (social worker). */
 export const SOCIAL_URL = `https://${SERVICE_SUBDOMAINS.social}.${LINK_DOMAIN}`;
-/** Страница ссылок из профиля TikTok (Pages, поддомен link.). */
+/** The link page from the TikTok profile (Pages, the link. subdomain). */
 export const LINKS_URL = `https://${SERVICE_SUBDOMAINS.links}.${LINK_DOMAIN}/`;
-// Канал Telegram без адреса и @: da_eto_tyoma.
+// Telegram channel without the address and @: da_eto_tyoma.
 export const TELEGRAM_CHANNEL = clean(raw.telegram)
   .replace(/^https?:\/\/t\.me\//, "")
   .replace(/^@/, "")
   .replace(/\/.*$/, "");
-/** Revolut Тёмы для страницы донатов (/donate/): только https-адрес, иначе пусто — и страница не собирается (shared/pages.mjs). */
+/** Tyoma's Revolut for the donation page (/donate/): only an https address, otherwise empty — and the page is not built (shared/pages.mjs). */
 export const DONATE_URL = /^https:\/\/\S+$/.test(clean(raw.donate)) ? clean(raw.donate) : "";
-/** Профили, на которые сайт ведёт через go.<домен>/<имя>: имя → адрес. Пустые адреса не попадают. */
+/** Profiles the site links to through go.<domain>/<name>: name → address. Empty addresses are left out. */
 export const PROFILES = Object.freeze(
   Object.fromEntries(
     Object.entries({

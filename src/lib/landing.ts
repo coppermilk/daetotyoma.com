@@ -8,9 +8,10 @@ import { untranslated } from "../../shared/localized.mjs";
 import { isoDay, type Locale } from "../../shared/i18n.mjs";
 
 /**
- * Общие куски посадочных страниц под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): вопросы и ответы, ролики-примеры и
- * серия. Тексты — только из утверждённых (форматы mediaKitFormats, BIO, кейс) и данных; цифры — из единого источника истины.
- * Слова — каталог landing на языке страницы: у каждой функции, которая пишет текст, язык — обязательный параметр.
+ * Shared parts of the landing pages for a client's task: questions and answers, example videos and a series. Texts come only
+ * from approved ones (mediaKitFormats formats, BIO, the case) and data; numbers come from the single source of truth.
+ * Words come from the `landing` catalog in the page's language: every function that writes text takes the locale as a
+ * required parameter.
  */
 export interface Faq {
   q: string;
@@ -19,7 +20,7 @@ export interface Faq {
 
 export const SERIES_KEY = "если бы я учился в хогвартсе";
 export { SERIES_PLAYLIST };
-/** Название серии на языке страницы. */
+/** The series title in the page's language. */
 export const seriesTitle = (locale: Locale) => phrases("landing", locale).series.title;
 const GENERIC_TAGS = new Set([
   "гаррипоттер",
@@ -34,38 +35,38 @@ const GENERIC_TAGS = new Set([
 ]);
 export const HP_TAGS = ["гаррипоттер", "гаррипотер", "хогвартс", "снейп", "дамблдор", "макгонагалл"];
 
-/** Скетч «Гарри Поттер»: хештеги про вселенную; лучшие по просмотрам — первыми (allSketches уже отсортирован). */
+/** A "Harry Potter" sketch: hashtags about the universe; best by views first (allSketches is already sorted). */
 export async function hpSketches(limit: number): Promise<Short[]> {
   const { sketches } = await allSketches();
   return sketches.filter((s) => s.kind === "short" && s.tags.some((t) => HP_TAGS.includes(t))).slice(0, limit);
 }
 
-/** Самые популярные скетчи любой тематики — для общей посадочной «Реклама у блогера». */
+/** The most popular sketches on any topic — for the general «Реклама у блогера» landing. */
 export async function topSketches(limit: number): Promise<Short[]> {
   const { sketches } = await allSketches();
   return sketches.filter((s) => s.kind === "short").slice(0, limit);
 }
 
-/** Выпуски серии «Если бы я учился в Хогвартсе»: скетчи с этим названием, лучшие по просмотрам первыми. */
+/** Episodes of the «Если бы я учился в Хогвартсе» series: sketches with this title, best by views first. */
 export async function seriesEpisodes(): Promise<Short[]> {
   const { sketches } = await allSketches();
   return sketches.filter((s) => s.kind === "short" && s.key === SERIES_KEY);
 }
 
-/** Тема выпуска — первый хештег, который не общий («#гиппогриф», «#доширак»); без него — пусто. */
+/** The episode's topic — the first hashtag that is not a common one («#гиппогриф», «#доширак»); none — empty. */
 export const episodeTag = (s: Short): string => s.tags.find((t) => !GENERIC_TAGS.has(t)) ?? "";
 
-/** Ролики «Пересказов фильмов» из data/videos.json (id и адреса, без цифр). */
+/** Videos of «Пересказы фильмов» from data/videos.json (ids and addresses, no numbers). */
 export const recapVideos = (): Video[] => videos.filter((v) => v.playlist === "Пересказы фильмов");
 
-/** День выпуска «2025-04-21» — по часовому поясу сайта, как и дата под плеером (formatDate). */
+/** Episode day "2025-04-21" — in the site's time zone, like the date under the player (formatDate). */
 const day = (iso: string | null) => (iso ? isoDay(new Date(iso)) : "");
 export const episodeName = (s: Short, locale: Locale) =>
   `${fill(phrases("landing", locale).series.episode, { series: seriesTitle(locale), date: day(s.published) })}${episodeTag(s) ? ` (#${episodeTag(s)})` : ""}`;
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** Что показывать про зрителей: одна фраза с цифрами из истины и снимка TikTok Studio. */
+/** What to show about viewers: one phrase with numbers from the truth and the TikTok Studio snapshot. */
 function whoWatches(t: Truth, locale: Locale): string {
   const ph = phrases("landing", locale);
   const v = audience.viewers_7_days;
@@ -76,9 +77,10 @@ function whoWatches(t: Truth, locale: Locale): string {
 }
 
 /**
- * Вопросы и ответы страницы. Видны на странице целиком и в разметке FAQPage без отличий. topic: 'collabs' — общий набор,
- * 'collabs' — страница «Брендам» (форма брифа на ней самой), 'hp' — реклама по «Гарри Поттеру», 'recaps' — пересказы к премьере.
- * Кейс в ответе — текст данных только по-русски: на странице другого языка сборка назовёт поле (untranslated).
+ * The page's questions and answers. Shown in full on the page and in the FAQPage markup, identically. topic: 'collabs' — the
+ * general set, for the «Брендам» page (the brief form is on it), 'hp' — "Harry Potter" ads, 'recaps' — recaps for a
+ * premiere. The case in an answer is data text in Russian only: on a page in another language the build names the field
+ * (untranslated).
  */
 export async function faqFor(topic: "collabs" | "hp" | "recaps", locale: Locale): Promise<Faq[]> {
   const ph = phrases("landing", locale);
@@ -123,7 +125,7 @@ export async function faqFor(topic: "collabs" | "hp" | "recaps", locale: Locale)
       how,
       where,
     ];
-  // «Брендам» — форма брифа внизу этой же страницы
+  // «Брендам» — the brief form is at the bottom of this same page
   const howHere: Faq = ph.faq.collabs.how;
   return [
     {

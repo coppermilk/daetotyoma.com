@@ -1,9 +1,9 @@
 /**
- * Последние известные просмотры рилсов Instagram — подстраховка топа «Контента». Просмотры Instagram приходят только из insights,
- * и когда Meta их не отдаёт (23.11.2026: «(#10) Application does not have permission» — у токена пропало право
- * instagram_manage_insights), рилсы не выпадают из топа, а ранжируются по последнему известному числу из снимка
- * data/instagram-views.json. Снимок пишет сборка, когда фид пришёл с просмотрами (как data/truth.json), и коммитится вместе с ним.
- * Истина (src/lib/truth.ts) снимок не использует: числа на сайте остаются «либо полные, либо прошлые целиком».
+ * Last known views of Instagram reels — a fallback for the «Контент» top. Instagram views come only from insights, and when
+ * Meta does not return them (e.g. "(#10) Application does not have permission" — the token lost instagram_manage_insights),
+ * reels do not drop out of the top but are ranked by the last known number from the data/instagram-views.json snapshot. The
+ * build writes the snapshot when the feed came with views (like data/truth.json), and it is committed with it.
+ * The truth (src/lib/truth.ts) does not use this snapshot: numbers on the site stay "either complete or entirely past".
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +17,7 @@ type Viewed = { id: string; views: number | null };
 
 const FILE = path.join(process.cwd(), "data", "instagram-views.json");
 
-/** Просмотры по id из роликов фида; null — ни у одного ролика просмотров нет (insights не ответили). */
+/** Views by id from the feed's videos; null — no video has views (insights did not answer). */
 export function viewsOf(items: Viewed[]): Record<string, number> | null {
   const out: Record<string, number> = {};
   for (const i of items) if (i.views != null) out[i.id] = i.views;
@@ -25,8 +25,8 @@ export function viewsOf(items: Viewed[]): Record<string, number> | null {
 }
 
 /**
- * Если ни у одного ролика нет просмотров, а снимок есть — подставить последние известные по id (ролик, которого в снимке нет, —
- * новый, без просмотров остаётся 0); иначе ролики как есть. carried — подставили ли, as_of — дата снимка.
+ * If no video has views and a snapshot exists — fill in the last known ones by id (a video missing from the snapshot is new and
+ * stays at 0); otherwise the videos as they are. carried — whether they were filled in, as_of — the snapshot date.
  */
 export function carryViews<T extends Viewed>(
   items: T[],
@@ -47,7 +47,7 @@ export function readIgViews(): IgViewsSnapshot | null {
     return null;
   }
 }
-/** Снимок пишется, только если просмотры изменились (ключи — по порядку, чтобы diff был читаемым). */
+/** The snapshot is written only if views changed (keys sorted so the diff stays readable). */
 export function writeIgViews(snap: IgViewsSnapshot): void {
   if (!SNAPSHOT_WRITE) return;
   const ordered = Object.fromEntries(Object.entries(snap.views).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

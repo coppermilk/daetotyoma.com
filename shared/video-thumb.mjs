@@ -1,15 +1,15 @@
-// Обложка ролика для VideoObject.thumbnailUrl (Search Console: «Missing field thumbnailUrl»): только стабильный адрес.
-// YouTube — i.ytimg.com по id; TikTok — своя копия на сайте (/images/tiktok/<id>.webp, scripts/fetch-feeds.mjs, поле thumb);
-// временные ссылки сетей (cover_image_url, Instagram CDN) сюда не попадают. Нет обложки — null, и узла VideoObject нет.
+// Video thumbnail for VideoObject.thumbnailUrl (Search Console: "Missing field thumbnailUrl"): only a stable address.
+// YouTube — i.ytimg.com by id; TikTok — our own copy on the site (/images/tiktok/<id>.webp, scripts/fetch-feeds.mjs, field
+// thumb); temporary network links (cover_image_url, Instagram CDN) never get here. No thumbnail — null, and no VideoObject node.
 const YT = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/;
 const YT_URL = /[?&]v=([\w-]{11})|shorts\/([\w-]{11})/;
 
-/** Своя обложка скетча: у самого ролика или у любой его копии в другой сети (тот же ролик). */
+/** Our own thumbnail of a sketch: on the video itself or on any of its copies on another network (the same video). */
 export function thumbOf(s) {
   return s.thumb ?? s.copies?.find((c) => c.thumb)?.thumb ?? null;
 }
 
-/** Абсолютный адрес обложки ролика { url, embed, platform, thumbnail } или null. site — URL сайта. */
+/** Absolute thumbnail URL of a video { url, embed, platform, thumbnail }, or null. site — the site URL. */
 export function videoThumbnail(site, v) {
   const yt =
     v.embed.match(YT)?.[1] ?? (v.platform === "youtube" ? v.url.match(YT_URL)?.slice(1).find(Boolean) : undefined);
@@ -17,8 +17,9 @@ export function videoThumbnail(site, v) {
   return v.thumbnail ? new URL(v.thumbnail, site).href : null;
 }
 
-/** Размеры обложки YouTube от лучшей к худшей: maxresdefault 1280×720, sddefault 640×480, hqdefault 480×360 (есть у каждого ролика).
- *  Пост канала с hqdefault выглядел «шакальным» (№608/№609): 480 px против цели ≥1280. maxres есть не у всех роликов — адрес проверяем. */
+/** YouTube thumbnail sizes from best to worst: maxresdefault 1280×720, sddefault 640×480, hqdefault 480×360 (every video has
+ *  it). A channel post with hqdefault looked blurry: 480 px against a target of ≥1280. Not every video has maxres — so the
+ *  address is checked. */
 export const YT_COVER_SIZES = ["maxresdefault", "sddefault", "hqdefault"];
 const ytCoverMemo = new Map();
 export function youtubeCover(id, fetchFn = fetch) {
@@ -31,7 +32,7 @@ export function youtubeCover(id, fetchFn = fetch) {
         const res = await fetchFn(url, { method: "HEAD", signal: AbortSignal.timeout(5_000) });
         if (res.ok) return url;
       } catch {
-        /* сеть недоступна — берём следующий размер, в конце всегда hqdefault */
+        /* network unavailable — try the next size; hqdefault is always last */
       }
     }
     return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;

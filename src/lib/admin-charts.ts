@@ -6,12 +6,14 @@ import { fmtNumber } from "../../shared/i18n.mjs";
 import { adminIntl, t } from "../../shared/phrases/admin.mjs";
 
 /**
- * Графики админки — SVG, собранный при сборке (на сайте нет внешних библиотек: CSP пускает только свои скрипты).
- * По принципу «показывай не данные, а смысл» (картинки Тёмы): разброс между сетями (гантель в таблице), отклонение
- * свежих роликов от медианы (цель), сезоны год к году и причины провалов (пометки на графике).
- * Цвета сетей проверены валидатором палитры (skills/dataviz): различимы при дальтонизме и контрастны на тёмном фоне админки («ночной неон»: docs/ADMIN.md, «Дизайн-система»; значения C — те же токены, что в admin.css).
+ * Admin charts — SVG built at build time (the site has no external libraries: the CSP allows only our own scripts).
+ * On the principle "show meaning, not data": the spread across networks (a dumbbell in the table), how fresh videos deviate
+ * from the median (target), seasons year over year and reasons for dips (markers on the chart).
+ * Network colors were checked with the palette validator (skills/dataviz): distinguishable with color blindness and with
+ * enough contrast on the admin's dark background ("night neon": docs/ADMIN.md, «Дизайн-система»; the C values are the same
+ * tokens as in admin.css).
  */
-// Только сети с просмотрами: Pinterest в графиках «Роликов» не участвует (в склейку не идёт, src/lib/shorts.ts)
+// Only networks with views: Pinterest is not in the «Ролики» charts (it is not merged, src/lib/shorts.ts)
 export const PLATFORM_COLORS: Partial<Record<Platform, string>> = {
   tiktok: "#39c5cf",
   youtube: "#ff7b72",
@@ -19,7 +21,7 @@ export const PLATFORM_COLORS: Partial<Record<Platform, string>> = {
 };
 const C = {
   good: "#39ff88",
-  bad: "#ff4d4d", // выше / ниже цели (плюс подписи со знаком — не только цвет)
+  bad: "#ff4d4d", // above / below target (plus signed labels — not color alone)
   base: "#6b72b0",
   grid: "#23264a",
   track: "#343868",
@@ -28,7 +30,7 @@ const C = {
   muted: "#9096c4",
   accent: "#ff3d9a",
   grey1: "#9096c4",
-  grey2: "#6b72b0", // акцент текущего года и приглушённые прошлые
+  grey2: "#6b72b0", // current year accent and muted past years
 };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fmt = (n: number) => fmtNumber(Math.round(n), adminIntl());
@@ -57,7 +59,7 @@ const monthName = (m: number) => t(MONTH_KEYS[m]);
 const monthOf = (p: { month: number; year: number }) =>
   t("videoCharts.monthYear", { month: monthName(p.month), year: p.year });
 
-/** Шаг сетки: 1, 2 или 5 × 10^k, чтобы делений было около parts (3–6 при parts = 4). */
+/** Grid step: 1, 2 or 5 × 10^k, so that there are about `parts` ticks (3–6 for parts = 4). */
 function niceStep(max: number, parts = 4): number {
   const raw = Math.max(max, 1) / parts;
   const p = 10 ** Math.floor(Math.log10(raw));
@@ -65,13 +67,13 @@ function niceStep(max: number, parts = 4): number {
   return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
 }
 
-/** Полоса со скруглённым концом справа (4px), прямым у основания. */
+/** A bar rounded at the right end (4px), square at the base. */
 function barPath(x: number, y: number, w: number, h: number, r = 4): string {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   return `M${r1(x)} ${r1(y)}H${r1(x + w - rr)}Q${r1(x + w)} ${r1(y)} ${r1(x + w)} ${r1(y + rr)}V${r1(y + h - rr)}Q${r1(x + w)} ${r1(y + h)} ${r1(x + w - rr)} ${r1(y + h)}H${r1(x)}Z`;
 }
 
-/** Гантель разброса по сетям для строки таблицы: позиция маркера = просмотры / максимум по строке. */
+/** Dumbbell of the spread across networks for a table row: marker position = views / row maximum. */
 export function spanSvg(row: SketchRow, width = 150): string {
   const h = 22,
     pad = 9;
@@ -88,15 +90,15 @@ export function spanSvg(row: SketchRow, width = 150): string {
 ${xs.map((d) => `<circle cx="${r1(d.x)}" cy="${h / 2}" r="5" fill="${PLATFORM_COLORS[d.p]}" stroke="${C.surface}" stroke-width="2"/>`).join("")}</svg>`;
 }
 
-/** Легенда сетей для гантелей. */
+/** Network legend for the dumbbells. */
 export function platformLegend(): string {
   return (Object.keys(PLATFORM_COLORS) as Platform[])
     .map((p) => `<span class="key"><i style="background:${PLATFORM_COLORS[p]}"></i>${PLATFORM_NAMES[p]}</span>`)
     .join("");
 }
 
-/** «Покажи точку»: свежие ролики против медианы просмотров за год — серое до цели, зелёное сверх, красное — недобор.
- *  narrow — версия для телефона (360px): название над полосой, а не слева от неё. */
+/** "Show the point": fresh videos against the yearly median of views — grey up to the target, green above, red short of it.
+ *  narrow — the phone version (360px): the title above the bar, not to its left. */
 export function pointChart(rows: SketchRow[], median: number, narrow = false): string {
   if (!rows.length || !median) return "";
   const W = narrow ? 360 : 760,
@@ -112,7 +114,7 @@ export function pointChart(rows: SketchRow[], median: number, narrow = false): s
   const H = top + rows.length * rowH + bottom;
   const max = Math.max(median, ...rows.map((r) => r.views)) * 1.04;
   const x = (v: number) => left + (plotW * v) / max;
-  const step = niceStep(max, narrow ? 2 : 4); // на телефоне делений меньше, иначе подписи налезают
+  const step = niceStep(max, narrow ? 2 : 4); // fewer ticks on a phone, otherwise labels overlap
   let grid = "";
   for (let v = 0; v <= max; v += step) {
     grid += `<line x1="${r1(x(v))}" y1="${top - 6}" x2="${r1(x(v))}" y2="${H - bottom}" stroke="${C.grid}"/><text x="${r1(x(v))}" y="${H - bottom + 16}" text-anchor="middle" class="tick">${v === 0 ? "0" : esc(views(v))}</text>`;
@@ -156,7 +158,7 @@ export interface MonthPoint {
   top: SketchRow | null;
 }
 
-/** Просмотры по месяцу выхода: сумма просмотров во всех сетях у роликов, вышедших в этом месяце; месяцы без роликов — нули. */
+/** Views by upload month: the sum of views across all networks of videos uploaded that month; months without videos are zeros. */
 export function byMonth(rows: SketchRow[]): MonthPoint[] {
   const dated = rows.filter((r) => r.published);
   if (!dated.length) return [];
@@ -174,7 +176,7 @@ export function byMonth(rows: SketchRow[]): MonthPoint[] {
   return out;
 }
 
-/** Медиана. */
+/** Median. */
 export const median = (values: number[]): number => {
   const s = [...values].sort((a, b) => a - b);
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
@@ -197,7 +199,7 @@ function yAxis(
   return { grid, y };
 }
 
-/** Подписи оси X по месяцам без наползания: годы всегда, кварталы — если до соседней подписи есть место. */
+/** Monthly X-axis labels without overlap: years always, quarters if there is room before the neighboring label. */
 function monthLabels(points: MonthPoint[], x: (i: number) => number, y: number, minGap: number): string {
   const cands = points
     .map((p, i) => ({
@@ -223,8 +225,8 @@ function monthLabels(points: MonthPoint[], x: (i: number) => number, y: number, 
     .join("");
 }
 
-/** «Покажи причину»: линия по месяцам с пометками — где у Instagram нет данных о просмотрах и какой ролик дал пик.
- *  narrow — версия для телефона (360px): поля уже, подписи короче. */
+/** "Show the reason": a monthly line with markers — where Instagram has no view data and which video made a peak.
+ *  narrow — the phone version (360px): narrower margins, shorter labels. */
 export function timelineChart(points: MonthPoint[], igSince: string | null, narrow = false): string {
   if (points.length < 2) return "";
   const W = narrow ? 360 : 760,
@@ -250,7 +252,7 @@ export function timelineChart(points: MonthPoint[], igSince: string | null, narr
   }
   const tone = { up: C.good, down: C.bad, flat: C.accent }[
     trendOf(points.map((p) => p.views)) as "up" | "down" | "flat"
-  ]; // цвет по итогу: конец выше начала — зелёный, ниже — красный (shared/trend.mjs)
+  ]; // color by outcome: end above start — green, below — red (shared/trend.mjs)
   const line = points.map((p, i) => `${i ? "L" : "M"}${r1(x(i))} ${r1(y(p.views))}`).join("");
   const area = `${line}L${r1(x(points.length - 1))} ${r1(y(0))}L${r1(x(0))} ${r1(y(0))}Z`;
   const dots = points
@@ -294,7 +296,7 @@ export function timelineChart(points: MonthPoint[], igSince: string | null, narr
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart" role="img" aria-label="${esc(t("videoCharts.timelineLabel"))}">${grid}${shade}<path d="${area}" fill="${tone}" fill-opacity="0.08"/><path d="${line}" fill="none" stroke="${tone}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peakLabel}${xl}${emptyNote}</svg>`;
 }
 
-/** «Покажи сезоны»: те же месяцы, но год к году — текущий год красным, прошлые серым. narrow — версия для телефона (360px). */
+/** "Show the seasons": the same months year over year — the current year in red, past years grey. narrow — the phone version (360px). */
 export function seasonsChart(points: MonthPoint[], narrow = false): string {
   const years = [...new Set(points.map((p) => p.year))].sort();
   if (years.length < 2) return "";
