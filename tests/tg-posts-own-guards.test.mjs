@@ -9,7 +9,7 @@ import { handleTgPosts, DRAFT_WATCH_DAYS } from "../workers/go/src/tgposts.mjs";
 import { messageHistory } from "../workers/go/src/inbox.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const H = 3_600_000,
@@ -78,7 +78,7 @@ const run = async (...a) => (await import("../functions/_lib/commands.mjs")).run
 const own = async (pages, extra = {}) =>
   run("post_own", await as(pages, "audience-head"), { text: OWN, basis: BASIS, ...extra });
 
-test("дни недели по Вене: пн и чт — слот постов о роликах, остальные — личные", () => {
+test("weekdays by Vienna: Mon and Thu are the video-post slot, the rest are personal", () => {
   assert.deepEqual(["2026-12-07", "2026-12-10"].map(isVideoSlotDay), [true, true]);
   assert.deepEqual(["2026-12-08", "2026-12-09", "2026-12-11", "2026-12-12", "2026-12-13"].map(isVideoSlotDay), [
     false,
@@ -87,11 +87,11 @@ test("дни недели по Вене: пн и чт — слот постов 
     false,
     false,
   ]);
-  assert.deepEqual([weekdayOf("2026-12-07"), weekdayOf("2026-12-13")], [1, 7], "пн — 1, вс — 7");
+  assert.deepEqual([weekdayOf("2026-12-07"), weekdayOf("2026-12-13")], [1, 7], "Mon is 1, Sun is 7");
   assert.equal(weekdayName("2026-12-10"), "четверг");
 });
 
-test("фразы отказов: слот называет день и день недели, черновики — число и номера сообщений, предупреждение — файл", () => {
+test("refusal phrases: the slot names the date and the weekday, drafts give the count and message numbers, the warning names the file", () => {
   assert.match(
     refusalPhrase("posts.video_slot", { day: "2026-12-10", weekday: "четверг" }),
     /2026-12-10 \(четверг, по Вене\).*слот постов о роликах \(пн и чт\)/,
@@ -101,7 +101,7 @@ test("фразы отказов: слот называет день и день 
 });
 
 test(
-  "post_own в четверг и в понедельник без publish_at — 409 со словом про слот; в среду — принят",
+  "post_own on Thursday and Monday without publish_at is 409 mentioning the slot; on Wednesday it is accepted",
   { skip },
   async () => {
     for (const [now, day] of [
@@ -117,7 +117,7 @@ test(
         assert.equal(r.code, "posts.video_slot");
         assert.ok(r.error.includes(day), r.error);
         assert.match(r.error, /другой день/);
-        assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0, "отказ ничего не кладёт");
+        assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0, "a refusal stores nothing");
       });
     }
     const { go, pages } = await stack(WED);
@@ -129,7 +129,7 @@ test(
 );
 
 test(
-  "слот считается по ДНЮ ВЫХОДА: в четверг можно назначить на пятницу, а в среду на четверг и понедельник — нельзя; границу суток даёт Вена",
+  "the slot is counted by the PUBLISH DAY: on Thursday one may schedule for Friday, on Wednesday not for Thursday or Monday; Vienna sets the day boundary",
   { skip },
   async () => {
     const thu = await stack(THU);
@@ -142,22 +142,22 @@ test(
     await withGo(wed.go, async () => {
       for (const at of ["2026-12-03T18:00", "2026-12-07T09:00"]) {
         const r = await own(wed.pages, { publish_at: at });
-        assert.equal(r.params.status, 409, `${at}: слот роликов`);
+        assert.equal(r.params.status, 409, `${at}: video slot`);
         assert.equal(r.code, "posts.video_slot");
       }
       // 23:30 Wednesday in Vienna is still Wednesday (22:30Z), 00:30 Thursday in Vienna is already Thursday (23:30Z Wednesday UTC)
-      assert.equal((await own(wed.pages, { publish_at: "2026-12-02T23:30" })).ok, true, "среда 23:30 Вены");
+      assert.equal((await own(wed.pages, { publish_at: "2026-12-02T23:30" })).ok, true, "Wednesday 23:30 Vienna");
       const next = await stack(WED);
       await withGo(next.go, async () => {
         const r = await own(next.pages, { publish_at: "2026-12-03T00:30" });
-        assert.equal(r.params.status, 409, "четверг 00:30 Вены — слот, хотя по UTC ещё среда");
+        assert.equal(r.params.status, 409, "Thursday 00:30 Vienna is the slot, though in UTC it is still Wednesday");
       });
     });
   },
 );
 
 test(
-  "необработанный черновик Тёмы: post_own без draft_msg_id — 409 с числом и номерами; с draft_msg_id — принят; после — следующий без draft_msg_id снова ждёт остальных",
+  "Tyoma's unprocessed draft: post_own without draft_msg_id is 409 with the count and numbers; with draft_msg_id accepted; then the next one without draft_msg_id waits for the rest again",
   { skip },
   async () => {
     const { env, go, pages, file } = await stack();
@@ -173,13 +173,13 @@ test(
       // a post from a draft is its processing: accepted, the other drafts do not block it
       const byDraft = await own(pages, { draft_msg_id: 41 });
       assert.equal(byDraft.ok, true, byDraft.error);
-      assert.equal(byDraft.data.warning, undefined, "файл есть — предупреждения нет");
+      assert.equal(byDraft.data.warning, undefined, "the file exists: no warning");
     });
   },
 );
 
 test(
-  "черновик, по которому уже есть пост (ждущий или решённый), и альбом с взятым кадром не считаются; все обработаны — обычный успех",
+  "a draft that already has a post (pending or decided) and an album with a taken frame do not count; all processed means plain success",
   { skip },
   async () => {
     const { env, go, pages, state, file } = await stack();
@@ -191,7 +191,7 @@ test(
       state.now += 2 * DAY; // Friday: the daily limit and the slot do not interfere
       const blocked = await own(pages);
       assert.equal(blocked.params.status, 409);
-      assert.match(blocked.error, /\(1: 50\)/, "альбом — один черновик");
+      assert.match(blocked.error, /\(1: 50\)/, "an album is one draft");
       // taking the album's second frame — the whole album is processed
       const album = await own(pages, { draft_msg_id: 51 });
       assert.equal(album.ok, true, album.error);
@@ -207,7 +207,7 @@ test(
 );
 
 test(
-  `черновик старше ${DRAFT_WATCH_DAYS} дней блок не держит: забытая заметка не стопорит все личные посты`,
+  `a draft older than ${DRAFT_WATCH_DAYS} days does not block: a forgotten note does not stop all personal posts`,
   { skip },
   async () => {
     const { go, pages, file } = await stack();
@@ -222,13 +222,13 @@ test(
     const noTime = await stack();
     noTime.file([msg(41, { at: null })]);
     await withGo(noTime.go, async () =>
-      assert.equal((await own(noTime.pages)).params.status, 409, "без времени — считается"),
+      assert.equal((await own(noTime.pages)).params.status, 409, "without a time it counts"),
     );
   },
 );
 
 test(
-  "файла @draft_tg не было — пост принят и в ответе предупреждение (не блок); пустой файл — предупреждения нет",
+  "no @draft_tg file: the post is accepted with a warning in the answer (not a block); an empty file gives no warning",
   { skip },
   async () => {
     const { go, pages } = await stack();
@@ -249,7 +249,7 @@ test(
     const byDraft = await stack();
     await withGo(byDraft.go, async () => {
       const r = await own(byDraft.pages, { draft_msg_id: 41 });
-      assert.equal(r.ok, false, "без файла черновика взять нечего");
+      assert.equal(r.ok, false, "without the drafts file there is nothing to take");
     });
   },
 );

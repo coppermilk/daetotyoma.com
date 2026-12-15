@@ -16,7 +16,7 @@ const video = (id, hoursAgo = 1) => ({
 });
 const on = { ...BANK, enabled: { youtube: true, instagram: true } };
 
-test("банк: утверждённые 38 вопросов из #112 без 20 и 33, номера уникальны, публикация включена в обеих сетях (ок Тёмы, #296, #300)", () => {
+test("bank: the 38 approved questions from #112 without 20 and 33, unique numbers, publishing on in both networks (Tyoma's ok, #296, #300)", () => {
   const ns = BANK.questions.map((x) => x.n);
   assert.equal(ns.length, 38);
   assert.equal(new Set(ns).size, 38);
@@ -30,7 +30,7 @@ test("банк: утверждённые 38 вопросов из #112 без 20
   );
 });
 
-test("выключенный флаг → пробный режим, ничего не публикуется (даже с правом)", () => {
+test("flag off → dry run, nothing is published (even with the permission)", () => {
   const off = { ...BANK, enabled: { youtube: false, instagram: false } };
   const d = decide({ network: "youtube", bank: off, video: video("a"), canComment: true, now: NOW });
   assert.equal(d.action, "dry-run");
@@ -38,13 +38,13 @@ test("выключенный флаг → пробный режим, ничег�
   assert.equal(d.question.n, 1);
 });
 
-test("пустой банк → пропуск, даже если включено и право есть", () => {
+test("empty bank → skip, even when on and permitted", () => {
   for (const bank of [{ ...on, questions: [] }, { enabled: { youtube: true } }, null]) {
     assert.equal(decide({ network: "youtube", bank, video: video("a"), canComment: true, now: NOW }).action, "skip");
   }
 });
 
-test("нет права на комментарий → пробный режим с подсказкой, как дать право", () => {
+test("no comment permission → dry run with a hint on how to grant it", () => {
   const d = decide({ network: "youtube", bank: on, video: video("a"), canComment: false, now: NOW });
   assert.equal(d.action, "dry-run");
   assert.deepEqual(d.reason, {
@@ -57,12 +57,12 @@ test("нет права на комментарий → пробный режи�
   );
 });
 
-test("включено и право есть → публикация; TikTok и прочие сети — никогда", () => {
+test("on and permitted → publish; TikTok and other networks never", () => {
   assert.equal(decide({ network: "youtube", bank: on, video: video("a"), canComment: true, now: NOW }).action, "post");
   assert.equal(decide({ network: "tiktok", bank: on, video: video("a"), canComment: true, now: NOW }).action, "skip");
 });
 
-test("один комментарий на ролик: после публикации тот же ролик — пропуск", () => {
+test("one comment per video: after publishing, the same video is skipped", () => {
   const d = decide({ network: "youtube", bank: on, video: video("a"), canComment: true, now: NOW });
   const state = remember({}, "a", d.question, iso(NOW));
   const again = decide({
@@ -81,7 +81,7 @@ test("один комментарий на ролик: после публика
   );
 });
 
-test("дата публикации не разобралась — пропуск с причиной, а не публикация (и в пробном превью тоже)", () => {
+test("an unparsable publish date gives a skip with a reason, not a publication (in the dry-run preview too)", () => {
   for (const published_at of [undefined, null, "", "вчера", "not-a-date"]) {
     const d = decide({ network: "youtube", bank: on, video: { id: "x", published_at }, canComment: true, now: NOW });
     assert.equal(d.action, "skip", `published_at=${published_at}`);
@@ -103,7 +103,7 @@ test("дата публикации не разобралась — пропус
   }
 });
 
-test("старый ролик не комментируем: включили флаг — под старыми ничего не появится", () => {
+test("old videos are not commented: turning the flag on adds nothing under old ones", () => {
   assert.equal(
     decide({ network: "youtube", bank: on, video: video("old", 24 * 10), canComment: true, now: NOW }).action,
     "skip",
@@ -121,7 +121,7 @@ test("старый ролик не комментируем: включили ф
   );
 });
 
-test("ротация: ни один вопрос не повторяется за 30 дней (ролик каждый день 90 дней подряд)", () => {
+test("rotation: no question repeats within 30 days (a video every day for 90 days)", () => {
   let state = {};
   const last = new Map();
   for (let day = 0; day < 90; day++) {
@@ -134,18 +134,18 @@ test("ротация: ни один вопрос не повторяется з�
       canComment: true,
       now,
     });
-    assert.equal(d.action, "post", `день ${day}: ${d.reason}`);
+    assert.equal(d.action, "post", `day ${day}: ${d.reason}`);
     if (last.has(d.question.n))
       assert.ok(
         now - last.get(d.question.n) >= 30 * DAY,
-        `вопрос ${d.question.n} повторился через ${(now - last.get(d.question.n)) / DAY} дн.`,
+        `question ${d.question.n} repeated after ${(now - last.get(d.question.n)) / DAY} days`,
       );
     last.set(d.question.n, now);
     state = remember(state, `v${day}`, d.question, iso(now));
   }
 });
 
-test("ротация: банк кончился раньше 30 дней → пропуск; самый давний возвращается первым", () => {
+test("rotation: the bank ran out before 30 days → skip; the oldest comes back first", () => {
   const small = {
     ...on,
     questions: [
@@ -169,7 +169,7 @@ test("ротация: банк кончился раньше 30 дней → п�
   );
 });
 
-test("ротация раздельная по сетям: память одной сети не тратит вопросы другой", () => {
+test("rotation is per network: one network's memory does not use up another's questions", () => {
   const yt = remember({}, "a", { n: 1 }, iso(NOW));
   assert.equal(
     decide({ network: "youtube", bank: on, state: yt, video: video("b"), canComment: true, now: NOW }).question.n,
@@ -181,13 +181,13 @@ test("ротация раздельная по сетям: память одно
   );
 });
 
-test("убрали вопрос из банка — ротация идёт по номерам, а не по позиции", () => {
+test("a question removed from the bank: rotation goes by numbers, not positions", () => {
   const cut = { ...on, questions: on.questions.filter((x) => x.n !== 1) };
   assert.equal(pickQuestion(cut, {}, NOW).n, 2);
   assert.equal(pickQuestion(cut, { 2: iso(NOW) }, NOW).n, 3);
 });
 
-test("журнал: пробный режим и ошибка — понятная строка с роликом, текстом и причиной", () => {
+test("log: dry run and error give a clear line with the video, the text and the reason", () => {
   const d = decide({ network: "youtube", bank: BANK, video: video("a"), canComment: false, now: NOW });
   const e = logEntry({ network: "youtube", video: video("a"), decision: d, at: iso(NOW) });
   assert.equal(e.platform, "autocomment");

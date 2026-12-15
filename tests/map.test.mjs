@@ -19,24 +19,27 @@ const rows = MAP.split("\n")
   );
 const start = COMMANDS.find((c) => c.name === "start");
 
-test("docs://map — внутренний ресурс на docs/MAP.md, адрес назван в инструкции сервера", () => {
+test("docs://map is an internal resource on docs/MAP.md, its address is named in the server instructions", () => {
   const r = RESOURCES.find((x) => x.uri === "docs://map");
-  assert.ok(r && r.file === "docs/MAP.md" && r.internal === true, "справочник внутренний: на /developers/ его нет");
+  assert.ok(
+    r && r.file === "docs/MAP.md" && r.internal === true,
+    "the reference is internal: it is not on /developers/",
+  );
   assert.ok(MCP_INSTRUCTIONS.includes("docs://map") && MCP_INSTRUCTIONS.includes("map_hash"));
 });
 
-test("строки справочника: четыре колонки, дата ДД.ММ.ГГГГ, первая строка — черновики Тёмы в @draft_tg", () => {
-  assert.ok(rows.length >= 15, `строк ${rows.length}`);
+test("reference rows: four columns, a DD.MM.YYYY date, the first row is Tyoma's drafts in @draft_tg", () => {
+  assert.ok(rows.length >= 15, `rows: ${rows.length}`);
   for (const r of rows) {
-    assert.equal(r.length, 4, `колонок не четыре: ${r.join(" | ")}`);
-    assert.ok(r.every(Boolean), `пустая ячейка: ${r.join(" | ")}`);
+    assert.equal(r.length, 4, `not four columns: ${r.join(" | ")}`);
+    assert.ok(r.every(Boolean), `empty cell: ${r.join(" | ")}`);
     assert.match(r[3], /^\d{2}\.\d{2}\.\d{4}$/, r[0]);
   }
   assert.match(rows[0][0], /Черновики постов Тёмы/);
   assert.ok(rows[0][1].includes("@draft_tg") && rows[0][1].includes("`tg_drafts`"));
 });
 
-test("каждый адрес в колонке «где» существует: команда, файл, ресурс, страница админки, скрипт", () => {
+test("every address in the «где» column exists: a command, a file, a resource, an admin page, a script", () => {
   const cmds = new Set(COMMANDS.map((c) => c.name));
   const uris = new Set([...RESOURCES, ...LIVE_RESOURCES].map((r) => r.uri));
   const pkg = JSON.parse(read("package.json"));
@@ -54,33 +57,33 @@ test("каждый адрес в колонке «где» существует:
         (t.startsWith("npm run ") && t.split(" ")[2] in pkg.scripts);
       if (!ok) bad.push(`${r[0]}: ${t}`);
     }
-  assert.deepEqual(bad, [], `адресов нет в репозитории или реестре: ${bad.join("; ")}`);
+  assert.deepEqual(bad, [], `addresses missing from the repository or the registry: ${bad.join("; ")}`);
 });
 
 // 10 control facts: question → the reference row with the answer. A role that read the reference answers without a hint.
 const FACTS = [
-  ["Где черновики постов Тёмы?", /Черновики постов[^|]*\|[^|]*@draft_tg/],
-  ["Чем читать черновики?", /`tg_drafts`/],
-  ["Как приложить фото черновика к посту?", /draft_msg_id[^|]*`post_own`/],
-  ["Кто даёт «да» на пост канала?", /audience-head или Тёма/],
-  ["Где очередь публикаций и ролики с Диска?", /`autopost_queue`/],
-  ["Где контент-план и кто его правит?", /\/admin\/content\/plan\/[^|]*\|\s*Тёма \(правит только он\)/],
-  ["Где субтитры роликов?", /`subtitles`[^|]*`data\/subtitles\/`/],
-  ["Из чего берутся цифры аудитории?", /`src\/lib\/truth\.ts`/],
-  ["Где регламент команды?", /`team:\/\/rules`/],
-  ["Где состав команды и права?", /команда `team`/],
+  ["Where are Tyoma's post drafts?", /Черновики постов[^|]*\|[^|]*@draft_tg/],
+  ["What reads the drafts?", /`tg_drafts`/],
+  ["How to attach a draft's photo to a post?", /draft_msg_id[^|]*`post_own`/],
+  ["Who says «yes» to a channel post?", /audience-head или Тёма/],
+  ["Where are the publishing queue and the videos from Drive?", /`autopost_queue`/],
+  ["Where is the content plan and who edits it?", /\/admin\/content\/plan\/[^|]*\|\s*Тёма \(правит только он\)/],
+  ["Where are the video subtitles?", /`subtitles`[^|]*`data\/subtitles\/`/],
+  ["Where do the audience numbers come from?", /`src\/lib\/truth\.ts`/],
+  ["Where are the team rules?", /`team:\/\/rules`/],
+  ["Where are the team's roster and rights?", /команда `team`/],
 ];
-test("контрольные факты: на каждый вопрос в справочнике есть строка с ответом", () => {
+test("control facts: the reference has a row answering every question", () => {
   for (const [q, re] of FACTS) assert.match(MAP, re, q);
   assert.equal(FACTS.length, 10);
 });
 
-test("справочник не вклеивает факты чужих документов: нет цифр аудитории и секретов", () => {
-  assert.ok(!/\b\d{3,}\s*(подписчик|просмотр)/i.test(MAP), "цифры аудитории — только из truth");
+test("the reference does not paste facts of other documents: no audience numbers and no secrets", () => {
+  assert.ok(!/\b\d{3,}\s*(подписчик|просмотр)/i.test(MAP), "audience numbers come only from truth");
   assert.ok(!/dt_[a-f0-9]{8,}/.test(MAP));
 });
 
-test("start: map_hash всегда, map_changed — только когда хеш передан; текст справочника в ответ не попадает", async () => {
+test("start: map_hash always, map_changed only when a hash was passed; the reference text does not get into the answer", async () => {
   const mk = (text) => ({
     role: { id: "astro-dev", kind: "worker", skills: [] },
     client: { ua: "claude-code/2.1" },
@@ -104,8 +107,8 @@ test("start: map_hash всегда, map_changed — только когда хе
   const first = await start.run(mk("# Где что лежит\nстрока"), { prompt_version: "5" });
   assert.ok(first.ok, first.error);
   assert.match(first.data.map_hash, /^[0-9a-f]{8}$/);
-  assert.ok(!("map_changed" in first.data), "хеша не передали — сравнивать не с чем");
-  assert.ok(!JSON.stringify(first.data).includes("строка"), "текст справочника в ответ не вклеивается");
+  assert.ok(!("map_changed" in first.data), "no hash passed — nothing to compare with");
+  assert.ok(!JSON.stringify(first.data).includes("строка"), "the reference text is not pasted into the answer");
   const same = await start.run(mk("# Где что лежит\nстрока"), { map_hash: first.data.map_hash });
   assert.equal(same.data.map_changed, false);
   assert.equal(same.data.map_hash, first.data.map_hash);
@@ -114,5 +117,5 @@ test("start: map_hash всегда, map_changed — только когда хе
   assert.notEqual(changed.data.map_hash, first.data.map_hash);
   assert.match(start.summary(changed.data), /справочник изменился.*docs:\/\/map/);
   const none = await start.run({ ...mk(""), assets: async () => ({ docs: { team: { text: "# Р" } } }) }, {});
-  assert.ok(!("map_hash" in none.data), "документа в сборке нет — хеша нет, без падения");
+  assert.ok(!("map_hash" in none.data), "no document in the build — no hash, no crash");
 });

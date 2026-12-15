@@ -14,7 +14,7 @@ import { COMMANDS } from "../functions/_lib/commands.mjs";
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-test("карта: пять разделов, 15 страниц, не глубже двух уровней; страницы внутри пункта имеют хозяина и название", () => {
+test("map: five sections, 15 pages, no deeper than two levels; pages inside an item have an owner and a name", () => {
   assert.deepEqual(
     SECTIONS.map((s) => [s.name, s.pages.map((p) => p.name)]),
     [
@@ -29,22 +29,22 @@ test("карта: пять разделов, 15 страниц, не глубж�
   assert.deepEqual(BAR, ["content", "today", "team"]);
   for (const [id, to] of Object.entries(SUBPAGES)) {
     assert.equal(href(id), to);
-    assert.ok(SUBPAGE_NAMES[id], `${id}: у страницы внутри пункта есть название для ссылок`);
+    assert.ok(SUBPAGE_NAMES[id], `${id}: a page inside an item has a name for links`);
     assert.ok(
       PAGES.some((p) => to.startsWith(p.href) && to !== p.href),
-      `${id}: живёт под страницей меню`,
+      `${id}: lives under a menu page`,
     );
   }
-  assert.equal(taskPage(390), "/admin/team/board/task/390", "задача — под доской");
+  assert.equal(taskPage(390), "/admin/team/board/task/390", "a task is under the board");
   assert.equal(moved("/dashboard/task/390"), "/admin/team/board/task/390");
 });
 
-test("каждая команда реестра со страницей указывает на страницу сегодняшней карты", () => {
+test("every registry command with a page points to a page of today's map", () => {
   for (const c of COMMANDS)
     if (c.ui?.page) assert.doesNotThrow(() => href(c.ui.page), `${c.name}: ui.page «${c.ui.page}»`);
 });
 
-test("слитые страницы: прежний адрес ведёт на якорь блока, и блок с таким id есть в коде страницы", () => {
+test("merged pages: the old address leads to the block anchor, and a block with that id exists in the page code", () => {
   const anchors = {
     "/team/activity": ["spend.mjs", "activity"],
     "/team/limit": ["spend.mjs", "limit"],
@@ -57,11 +57,11 @@ test("слитые страницы: прежний адрес ведёт на �
   for (const [old, [file, id]] of Object.entries(anchors)) {
     assert.ok(moved(old).endsWith(`#${id}`), `${old} → #${id}`);
     const src = read(`functions/_lib/${file}`);
-    assert.ok(hasCode(src, `block("${id}"`) || src.includes(`id="${id}"`), `${file}: блок #${id}`);
+    assert.ok(hasCode(src, `block("${id}"`) || src.includes(`id="${id}"`), `${file}: block #${id}`);
   }
 });
 
-test("один словарь: статусы и действия задачи, периоды — по одному определению на все экраны", () => {
+test("one dictionary: task statuses and actions, periods — one definition for all screens", () => {
   assert.deepEqual(STATUS_NAMES, {
     open: "в бэклоге",
     doing: "в процессе",
@@ -69,7 +69,7 @@ test("один словарь: статусы и действия задачи, 
     approved: "сделано",
     rejected: "возврат",
   });
-  assert.deepEqual(Object.keys(STEP_LABELS), Object.keys(STATUS_NAMES), "у каждого статуса — действие");
+  assert.deepEqual(Object.keys(STEP_LABELS), Object.keys(STATUS_NAMES), "every status has an action");
   assert.deepEqual(periodList([7, 30, 365, 3660]), [
     [7, "7 дней"],
     [30, "30 дней"],
@@ -87,7 +87,7 @@ test("один словарь: статусы и действия задачи, 
         fs.readFileSync(new URL(f, dir), "utf8"),
       ),
     );
-  assert.deepEqual(own, [], "подписи периодов — только periodList()");
+  assert.deepEqual(own, [], "period labels only through periodList()");
   // old status words do not come back into the markup
   for (const f of ["today.mjs", "role.mjs", "kanban.mjs"])
     assert.ok(
@@ -96,12 +96,12 @@ test("один словарь: статусы и действия задачи, 
           .replace(/\/\/.*$/gm, "")
           .replace(/\/\*[\s\S]*?\*\//g, ""),
       ),
-      `${f}: статус «на ревью» — одним словом`,
+      `${f}: the "in review" status is one word`,
     );
 });
 
-test("один формат даты: «ДД.ММ.ГГГГ» и «ДД.ММ.ГГГГ, ЧЧ:ММ» по Вене", () => {
-  assert.equal(whenDay("2026-12-08T23:30:00Z"), "09.12.2026", "день считается по Вене, а не по UTC");
+test('one date format: "DD.MM.YYYY" and "DD.MM.YYYY, HH:MM" Vienna time', () => {
+  assert.equal(whenDay("2026-12-08T23:30:00Z"), "09.12.2026", "the day is counted in Vienna time, not UTC");
   assert.equal(when("2026-12-08T16:07:00Z"), "08.12.2026, 17:07");
   assert.equal(whenDay("2026-12-15"), "15.12.2026");
   assert.equal(when(null), "—");
@@ -115,10 +115,10 @@ test("один формат даты: «ДД.ММ.ГГГГ» и «ДД.ММ.ГГ
         fs.readFileSync(new URL(f, dir), "utf8"),
       ),
     );
-  assert.deepEqual(bad, [], "формат даты — when()/whenDay() из html.mjs");
+  assert.deepEqual(bad, [], "date format through when()/whenDay() from html.mjs");
 });
 
-test("размер команды — одно определение: в команде Тёма и нанятые роли; «в плане» и «расстались» — отдельно", () => {
+test('team size has one definition: the team is Tyoma and hired roles; "planned" and "departed" separately', () => {
   const roles = [
     { id: "admin", kind: "owner", mode: "human", state: "active" },
     { id: "ceo", kind: "ceo", mode: "agent", state: "active" },
@@ -131,7 +131,7 @@ test("размер команды — одно определение: в ком
   assert.deepEqual(teamSize([]), { team: 0, hired: 0, agents: 0, humans: 0, planned: 0, fired: 0 });
 });
 
-test("поиск в шапке ищет и по документам, и по командам реестра", () => {
+test("the header search looks in both the documents and the registry commands", () => {
   const index = {
     docs: [
       {
@@ -150,20 +150,24 @@ test("поиск в шапке ищет и по документам, и по к
   assert.ok(
     hits[0].snippet.includes("четырнадцать страниц") && hits[0].doc === "Админка" && hits[0].section === "Разделы",
   );
-  assert.equal(findDocs(index, "вход")[0].title, true, "совпадение в заголовке раздела — первым");
-  assert.deepEqual(findDocs(index, "па"), [], "короче трёх знаков по документам не ищем");
+  assert.equal(findDocs(index, "вход")[0].title, true, "a match in a section title comes first");
+  assert.deepEqual(findDocs(index, "па"), [], "shorter than three characters — no document search");
   assert.deepEqual(findDocs(null, "пароль"), []);
   const cmds = findCommands(COMMANDS, "board_post");
   assert.ok(cmds.some((c) => c.name === "board_post"));
   assert.deepEqual(findCommands(COMMANDS, ""), []);
 });
 
-test("пороги ширины админки — только 600, 900 и 1200 px", () => {
+test("admin width breakpoints are only 600, 900 and 1200 px", () => {
   const css = read("public/admin/assets/admin.css");
   const widths = [...new Set([...css.matchAll(/@media\((?:max|min)-width:(\d+)px\)/g)].map((m) => Number(m[1])))].sort(
     (a, b) => a - b,
   );
-  assert.deepEqual(widths, [600, 601, 900, 901, 1200], "было 11 порогов; 601 и 901 — пары «от» к 600 и 900");
+  assert.deepEqual(
+    widths,
+    [600, 601, 900, 901, 1200],
+    'there were 11 breakpoints; 601 and 901 are the "from" pairs of 600 and 900',
+  );
   for (const f of [
     "src/pages/admin/content/video/index.astro",
     "src/pages/admin/content/video/posts.astro",
@@ -174,11 +178,11 @@ test("пороги ширины админки — только 600, 900 и 1200
     const own = [...read(f).matchAll(/@media\s*\((?:max|min)-width:\s*(\d+)px\)/g)]
       .map((m) => Number(m[1]))
       .filter((n) => ![600, 601, 900, 901, 1200].includes(n));
-    assert.deepEqual(own, [], `${f}: своих порогов нет`);
+    assert.deepEqual(own, [], `${f}: no breakpoints of its own`);
   }
 });
 
-test("длинные списки — порциями по 50: шаг один, скрипт порций внешний и без исполнения строк", () => {
+test("long lists in portions of 50: one step, the portion script is external and does not execute strings", () => {
   assert.match(read("src/lib/admin-video.ts"), /export const STEP = 50;/);
   for (const [file, name] of [
     ["kanban.mjs", "COL_SHOWN"],
@@ -188,13 +192,13 @@ test("длинные списки — порциями по 50: шаг один,
     assert.match(read(`functions/_lib/${file}`), new RegExp(`export const ${name} = 50;`), name);
   assert.match(read("functions/_lib/links.mjs"), /const PAGE = 50;/);
   const more = read("public/admin/more.js");
-  assert.ok(!/\beval\(|new Function|document\.write|setTimeout\(\s*["'`]/.test(more), "строки не исполняются");
-  assert.ok(/fetch\(/.test(more) && !/https?:\/\//.test(more), "ходит только на свои адреса");
+  assert.ok(!/\beval\(|new Function|document\.write|setTimeout\(\s*["'`]/.test(more), "strings are not executed");
+  assert.ok(/fetch\(/.test(more) && !/https?:\/\//.test(more), "goes only to its own addresses");
   for (const f of ["src/pages/admin/content/video/index.astro", "src/pages/admin/content/video/posts.astro"]) {
     const src = read(f);
     assert.ok(
       src.includes('<script src="/admin/more.js" defer></script>') && src.includes("data-more="),
-      `${f}: порции подключены`,
+      `${f}: portions are wired in`,
     );
     assert.ok(
       !/<script(?![^>]*\ssrc=)[^>]*>/.test(
@@ -202,12 +206,12 @@ test("длинные списки — порциями по 50: шаг один,
           .slice(src.indexOf("---", 3) + 3)
           .replace(/<script>[\s\S]*?<\/script>/g, (m) => (/is:inline/.test(m) ? m : "")),
       ),
-      `${f}: встроенных скриптов мимо сборки нет`,
+      `${f}: no inline scripts bypassing the build`,
     );
   }
 });
 
-test("в разметке админки нет «${…}» внутри обычной строки (забытый шаблон печатается на кнопке как есть)", async () => {
+test('admin markup has no "${…}" inside a plain string (a forgotten template prints on the button as is)', async () => {
   // on Today a button showed literally «${STEP_LABELS.done}»: the placeholder was in a single-quoted string
   const { createRequire } = await import("node:module");
   const ts = createRequire(import.meta.url)("typescript");

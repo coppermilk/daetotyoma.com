@@ -17,13 +17,13 @@ const ctx = {
   assets: async (p) => (p === "/admin/videos.json" ? VIDEOS : p === "/admin/subtitles.json" ? SUBS : null),
 };
 
-test("videos: no_text у скетча без расшифровки", async () => {
+test("videos: no_text for a sketch without a transcript", async () => {
   const r = await command("videos").run(ctx, {});
   assert.equal(r.ok, true);
   assert.deepEqual(Object.fromEntries(r.data.videos.map((v) => [v.key, v.no_text])), { a: false, b: true });
 });
 
-test("video: transcript null → no_text true, есть текст → false", async () => {
+test("video: transcript null → no_text true, text present → false", async () => {
   const none = await command("video").run(ctx, { id: "222" });
   assert.equal(none.data.transcript, null);
   assert.equal(none.data.no_text, true);

@@ -5,19 +5,19 @@ import { youtubeCover } from "../shared/video-thumb.mjs";
 
 const answer = (have) => async (url) => ({ ok: have.some((s) => url.endsWith(`/${s}.jpg`)) });
 
-test("есть maxresdefault — берём его (1280 px)", async () => {
+test("maxresdefault exists: take it (1280 px)", async () => {
   assert.equal(
     await youtubeCover("abcdefghijk", answer(["maxresdefault", "sddefault", "hqdefault"])),
     "https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg",
   );
 });
-test("maxresdefault нет — sddefault (640 px)", async () => {
+test("no maxresdefault: sddefault (640 px)", async () => {
   assert.equal(
     await youtubeCover("abcdefghijk", answer(["sddefault", "hqdefault"])),
     "https://i.ytimg.com/vi/abcdefghijk/sddefault.jpg",
   );
 });
-test("нет обоих или сеть упала — hqdefault, он есть у каждого ролика", async () => {
+test("neither exists or the network failed: hqdefault, every video has it", async () => {
   assert.equal(
     await youtubeCover("abcdefghijk", answer(["hqdefault"])),
     "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",

@@ -22,52 +22,52 @@ import {
   run,
 } from "../functions/_lib/commands.mjs";
 
-test("у каждой команды есть короткое описание: одна строка, не длиннее предела и не длиннее полного", () => {
+test("every command has a short description: one line, no longer than the limit and no longer than the full one", () => {
   for (const c of COMMANDS) {
-    assert.equal(typeof c.brief, "string", `${c.name}: нет brief`);
-    assert.ok(c.brief.length >= 20, `${c.name}: brief слишком короткий, из него не понять, что делает команда`);
-    assert.ok(c.brief.length <= BRIEF_MAX, `${c.name}: brief ${c.brief.length} знаков, предел ${BRIEF_MAX}`);
-    assert.ok(!/[\n\r]/.test(c.brief), `${c.name}: brief — одна строка`);
-    assert.ok(c.brief.endsWith("."), `${c.name}: brief заканчивается точкой`);
-    assert.ok(c.brief.length <= c.description.length, `${c.name}: brief длиннее полного описания`);
+    assert.equal(typeof c.brief, "string", `${c.name}: no brief`);
+    assert.ok(c.brief.length >= 20, `${c.name}: the brief is too short to tell what the command does`);
+    assert.ok(
+      c.brief.length <= BRIEF_MAX,
+      `${c.name}: brief is ${c.brief.length} characters, the limit is ${BRIEF_MAX}`,
+    );
+    assert.ok(!/[\n\r]/.test(c.brief), `${c.name}: brief is one line`);
+    assert.ok(c.brief.endsWith("."), `${c.name}: brief ends with a period`);
+    assert.ok(c.brief.length <= c.description.length, `${c.name}: brief is longer than the full description`);
   }
   const briefs = COMMANDS.map((c) => c.brief);
-  assert.equal(new Set(briefs).size, briefs.length, "короткие описания разные: по ним выбирают инструмент");
+  assert.equal(new Set(briefs).size, briefs.length, "short descriptions differ: tools are chosen by them");
 });
 
-test("«Только Тёма» в коротком описании стоит у команд владельца и только у них", () => {
+test('the "Tyoma only" mark in a short description is on the owner\'s commands and only on them', () => {
   for (const c of COMMANDS)
     assert.equal(
       c.brief.startsWith("Только Тёма"),
       c.scope === "admin",
-      `${c.name}: право ${c.scope}, а brief начинается с «${c.brief.slice(0, 14)}»`,
+      `${c.name}: right ${c.scope}, but the brief starts with "${c.brief.slice(0, 14)}"`,
     );
 });
 
-test("бюджет: короткий список владельца — не больше 14 тыс. токенов и вдвое короче полного", () => {
+test("budget: the owner's short list is no more than 14k tokens and half the full one", () => {
   const full = listSize(COMMANDS, false),
     short = listSize(COMMANDS, true);
-  assert.ok(short.tokens <= TOOL_LIST_BUDGET, `короткий список ${short.tokens} токенов, бюджет ${TOOL_LIST_BUDGET}`);
-  assert.ok(
-    short.tokens * 2 <= full.tokens,
-    `короткий ${short.tokens}, полный ${full.tokens}: должен быть вдвое короче`,
-  );
+  assert.ok(short.tokens <= TOOL_LIST_BUDGET, `short list ${short.tokens} tokens, budget ${TOOL_LIST_BUDGET}`);
+  assert.ok(short.tokens * 2 <= full.tokens, `short ${short.tokens}, full ${full.tokens}: must be half as long`);
   assert.ok(short.chars < full.chars);
   // the estimate is the same as in measurement A3: Cyrillic 2.6 characters per token, the rest 3.6
   assert.equal(Math.round(estimateTokens("а".repeat(26))), 10);
   assert.equal(Math.round(estimateTokens("a".repeat(36))), 10);
 });
 
-test("кому короткий список — решает один список ролей", () => {
-  for (const id of BRIEF_ROLES) assert.match(id, /^(\*|[a-z][a-z0-9-]*)$/, `BRIEF_ROLES: ${id} — id роли или *`);
+test("who gets the short list is decided by one role list", () => {
+  for (const id of BRIEF_ROLES) assert.match(id, /^(\*|[a-z][a-z0-9-]*)$/, `BRIEF_ROLES: ${id} — a role id or *`);
   for (const id of BRIEF_ROLES.filter((r) => r !== "*")) assert.equal(isBrief({ id }), true, id);
   if (!BRIEF_ROLES.includes("*")) {
     assert.equal(isBrief({ id: "нет-такой-роли" }), false);
-    assert.equal(isBrief(null), false, "без роли — полный список");
+    assert.equal(isBrief(null), false, "no role — the full list");
   }
 });
 
-test("tool_help отдаёт полное описание и схему входа; неизвестное имя — отказ с кодом", async () => {
+test("tool_help gives the full description and the input schema; an unknown name is a coded refusal", async () => {
   const r = await run("tool_help", {}, { name: "board_post" });
   const c = COMMANDS.find((x) => x.name === "board_post");
   assert.equal(r.ok, true);
@@ -142,28 +142,32 @@ const init = (role) =>
     clientInfo: { name: "test", version: "1" },
   });
 
-test("роль с коротким списком: в tools/list — brief, в инструкции — где полное описание, отказ ведёт к tool_help", async (t) => {
+test("a role with the short list: brief in tools/list, the instruction says where the full description is, a refusal leads to tool_help", async (t) => {
   if (!SHORT) return t.skip("короткий список никому не включён");
   const tools = (await rpc(SHORT, "tools/list")).result.tools;
   assert.ok(tools.length > 20);
   for (const tool of tools) {
     const c = COMMANDS.find((x) => x.name === tool.name);
-    assert.equal(tool.description, c.brief, `${tool.name}: в коротком списке — brief`);
-    assert.deepEqual(tool.inputSchema, c.input, `${tool.name}: схема входа та же, что в полном списке`);
+    assert.equal(tool.description, c.brief, `${tool.name}: brief in the short list`);
+    assert.deepEqual(tool.inputSchema, c.input, `${tool.name}: the input schema is the same as in the full list`);
   }
   assert.ok(
     tools.some((x) => x.name === "tool_help"),
-    "tool_help виден роли",
+    "tool_help is visible to the role",
   );
   assert.ok((await init(SHORT)).result.instructions.endsWith(BRIEF_HINT));
   const failed = (await rpc(SHORT, "tools/call", { name: "board", arguments: {} })).result;
-  assert.equal(failed.isError, true, "воркер в тесте не знает доску — команда отвечает отказом");
+  assert.equal(
+    failed.isError,
+    true,
+    "the worker in the test does not know the board — the command answers with a refusal",
+  );
   assert.match(failed.content.at(-1).text, /tool_help, name=board\./);
   const help = (await rpc(SHORT, "tools/call", { name: "tool_help", arguments: { name: "memo" } })).result;
   assert.equal(help.structuredContent.description, COMMANDS.find((x) => x.name === "memo").description);
 });
 
-test("роль с полным списком: описания прежние, подсказки про короткий режим нет", async (t) => {
+test("a role with the full list: descriptions as before, no hint about the short mode", async (t) => {
   if (!FULL) return t.skip("короткий список включён всем");
   const tools = (await rpc(FULL, "tools/list")).result.tools;
   for (const tool of tools)
@@ -174,7 +178,7 @@ test("роль с полным списком: описания прежние, 
   assert.ok(!failed.content.some((x) => /tool_help/.test(x.text)));
 });
 
-test("ресурс docs://tools/<имя> — полное описание любой команды; в resources/list его нет", async (t) => {
+test("the docs://tools/<name> resource is the full description of any command; it is not in resources/list", async (t) => {
   const role = FULL || SHORT;
   if (!role) return t.skip("нет роли для входа");
   const read = (await rpc(role, "resources/read", { uri: "docs://tools/board_post" })).result.contents[0];
@@ -184,7 +188,7 @@ test("ресурс docs://tools/<имя> — полное описание лю�
   const listed = (await rpc(role, "resources/list")).result.resources.map((r) => r.uri);
   assert.ok(
     !listed.some((u) => u.startsWith("docs://tools/")),
-    "полные описания — шаблоном, список ресурсов не растёт",
+    "full descriptions as a template, the resource list does not grow",
   );
   const templates = (await rpc(role, "resources/templates/list")).result.resourceTemplates.map((r) => r.uriTemplate);
   assert.ok(templates.includes("docs://tools/{name}"));

@@ -33,7 +33,7 @@ const goMock = (statuses = [200]) => {
   const fetchImpl = async (url, init) => {
     calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
     const st = statuses[Math.min(i++, statuses.length - 1)];
-    if (st === "throw") throw new Error("сеть недоступна");
+    if (st === "throw") throw new Error("network unreachable");
     return new Response("{}", { status: st });
   };
   return { calls, fetchImpl };
@@ -47,7 +47,7 @@ const tiktokFeed = {
   ],
 };
 
-test("ролик появился → ровно один POST video_fresh с телом из контракта и заголовком Basic (пароль службы)", async () => {
+test("a video appeared → exactly one POST video_fresh with the contract body and a Basic header (the service password)", async () => {
   const k = kv(),
     go = goMock();
   const events = videoEvents("tiktok", tiktokFeed, ["111"], NOW);
@@ -56,7 +56,7 @@ test("ролик появился → ровно один POST video_fresh с т
   ]);
   await queueFresh(k, events, NOW);
   const r = await flushFresh(env, k, { fetchImpl: go.fetchImpl, now: NOW });
-  assert.equal(go.calls.length, 1, "один запрос");
+  assert.equal(go.calls.length, 1, "one request");
   assert.equal(go.calls[0].url, `${GO_URL}/api/signals`);
   assert.equal(go.calls[0].init.method, "POST");
   assert.equal(go.calls[0].init.headers.Authorization, BASIC);
@@ -70,10 +70,10 @@ test("ролик появился → ровно один POST video_fresh с т
     },
   });
   assert.equal(r.sent, 1);
-  assert.deepEqual(await k.get(PENDING_KEY), [], "после 2xx очередь пуста");
+  assert.deepEqual(await k.get(PENDING_KEY), [], "after 2xx the queue is empty");
 });
 
-test("ошибка go (500 и обрыв сети) → ролик остаётся в fresh:pending, исключения нет; повтор — один раз и снимается только после 2xx", async () => {
+test("a go error (500 and a dropped connection) → the video stays in fresh:pending, no exception; one retry, removed only after 2xx", async () => {
   const k = kv();
   await queueFresh(k, videoEvents("tiktok", tiktokFeed, ["111"], NOW), NOW);
   for (const bad of [500, "throw"]) {
@@ -85,21 +85,21 @@ test("ошибка go (500 и обрыв сети) → ролик остаётс
       r.errors[0],
       bad === 500
         ? { event: "tiktok 111", error: "socialevents.go_answered", params: { status: 500 } }
-        : { event: "tiktok 111", error: "socialevents.go_unreachable", params: { message: "сеть недоступна" } },
+        : { event: "tiktok 111", error: "socialevents.go_unreachable", params: { message: "network unreachable" } },
     );
-    assert.equal((await k.get(PENDING_KEY)).length, 1, "остаётся в очереди");
+    assert.equal((await k.get(PENDING_KEY)).length, 1, "stays in the queue");
   }
   const ok = goMock([200]);
   const r = await flushFresh(env, k, { fetchImpl: ok.fetchImpl, now: NOW + 300_000 });
-  assert.equal(ok.calls.length, 1, "повторная отправка — ровно одна");
+  assert.equal(ok.calls.length, 1, "exactly one resend");
   assert.equal(r.sent, 1);
   assert.deepEqual(await k.get(PENDING_KEY), []);
   const again = goMock();
   await flushFresh(env, k, { fetchImpl: again.fetchImpl, now: NOW + 600_000 });
-  assert.equal(again.calls.length, 0, "после снятия больше не шлём");
+  assert.equal(again.calls.length, 0, "after removal nothing more is sent");
 });
 
-test("пустая проверка — ни одного запроса; запуск не повторяет то, что уже пробовал сам", async () => {
+test("an empty check makes no request; a run does not repeat what it already tried", async () => {
   const k = kv(),
     go = goMock();
   assert.deepEqual(videoEvents("tiktok", tiktokFeed, [], NOW), []);
@@ -117,7 +117,7 @@ test("пустая проверка — ни одного запроса; зап
   assert.equal((await k.get(PENDING_KEY)).length, 1);
 });
 
-test("очередь: тот же сеть+id не плодится; другая сеть с тем же id — отдельное событие", async () => {
+test("queue: the same network+id is not duplicated; another network with the same id is a separate event", async () => {
   const k = kv();
   const e = { network: "tiktok", id: "1" };
   await queueFresh(k, [e], NOW);
@@ -129,10 +129,10 @@ test("очередь: тот же сеть+id не плодится; друга�
   );
 });
 
-test("что считается роликом: возраст, Pinterest, фото Instagram, нет в фиде; время у каждой сети своё", () => {
-  assert.deepEqual(videoEvents("tiktok", tiktokFeed, ["222"], NOW), [], "ролик старше 48 часов — не событие");
-  assert.deepEqual(videoEvents("pinterest", { boards: [] }, ["1"], NOW), [], "пин — не ролик");
-  assert.deepEqual(videoEvents("tiktok", tiktokFeed, ["999"], NOW), [], "нет в фиде");
+test("what counts as a video: age, Pinterest, Instagram photos, missing from the feed; each network has its own time", () => {
+  assert.deepEqual(videoEvents("tiktok", tiktokFeed, ["222"], NOW), [], "a video older than 48 hours is not an event");
+  assert.deepEqual(videoEvents("pinterest", { boards: [] }, ["1"], NOW), [], "a pin is not a video");
+  assert.deepEqual(videoEvents("tiktok", tiktokFeed, ["999"], NOW), [], "not in the feed");
   const ig = {
     items: [
       { id: "a", type: "REELS", caption: "подпись\n  в две строки", timestamp: new Date(NOW - 60_000).toISOString() },
@@ -154,11 +154,11 @@ test("что считается роликом: возраст, Pinterest, фо�
       { network: "youtube", id: "y", title: "Ролик", published_at: new Date(NOW - 120_000).toISOString() },
       { network: "youtube", id: "z" },
     ],
-    "без названия и времени — только сеть и id",
+    "no title and time — only the network and id",
   );
 });
 
-test("событие, застрявшее в очереди дольше 48 часов, снимается без отправки", async () => {
+test("an event stuck in the queue over 48 hours is removed without sending", async () => {
   const k = kv(),
     go = goMock();
   await queueFresh(k, [{ network: "youtube", id: "y" }], NOW);
@@ -167,7 +167,7 @@ test("событие, застрявшее в очереди дольше 48 ч�
   assert.deepEqual(await k.get(PENDING_KEY), []);
 });
 
-test("контроль: POST /api/signals/tick с тем же входом; без входа — ошибка словами, а не запрос", async () => {
+test("control: POST /api/signals/tick with the same sign-in; without it — an error in words, not a request", async () => {
   const go = goMock();
   assert.equal((await tickEvents(env, { fetchImpl: go.fetchImpl })).ok, true);
   assert.equal(go.calls[0].url, `${GO_URL}/api/signals/tick`);
@@ -181,9 +181,9 @@ test("контроль: POST /api/signals/tick с тем же входом; бе
   assert.deepEqual([bad.ok, bad.error, bad.params], [false, "socialevents.go_answered", { status: 404 }]);
 });
 
-test("вход: пароль службы → Basic, нового секрета нет; в тексте ошибок секретов нет", async () => {
+test("sign-in: the service password → Basic, no new secret; no secrets in error text", async () => {
   assert.equal(eventsAuth({ DASHBOARD_PASSWORD: "b" }), `Basic ${btoa("admin:b")}`);
-  assert.equal(eventsAuth({ EVENTS_TOKEN: "a" }), null, "EVENTS_TOKEN не читается");
+  assert.equal(eventsAuth({ EVENTS_TOKEN: "a" }), null, "EVENTS_TOKEN is not read");
   assert.equal(eventsAuth({}), null);
   const r = await callGo(
     { DASHBOARD_PASSWORD: "sekret-xyz" },
@@ -194,16 +194,16 @@ test("вход: пароль службы → Basic, нового секрета
   assert.ok(!JSON.stringify(r).includes("sekret-xyz"));
 });
 
-test("журнал ошибок отправки: одна и та же ошибка — одна запись, новая — снова, успех сбрасывает", async () => {
+test("send error log: the same error is one entry, a new one is logged again, success resets", async () => {
   const k = kv();
-  assert.equal(await shouldLogError(k, "go ответил 404"), true);
-  assert.equal(await shouldLogError(k, "go ответил 404"), false);
-  assert.equal(await shouldLogError(k, "go ответил 500"), true);
+  assert.equal(await shouldLogError(k, "go answered 404"), true);
+  assert.equal(await shouldLogError(k, "go answered 404"), false);
+  assert.equal(await shouldLogError(k, "go answered 500"), true);
   assert.equal(await shouldLogError(k, null), false);
-  assert.equal(await shouldLogError(k, "go ответил 500"), true, "после успеха та же ошибка — снова новость");
+  assert.equal(await shouldLogError(k, "go answered 500"), true, "after success the same error is news again");
 });
 
-test("index.mjs: отправка идёт сразу после синхронизации и до автокомментария; контроль — в окне и в часовом кроне; wrangler.toml не тронут", () => {
+test("index.mjs: sending goes right after the sync and before the autocomment; control in the window and in the hourly cron; wrangler.toml untouched", () => {
   const code = fs.readFileSync(new URL("../workers/social/src/index.mjs", import.meta.url), "utf8");
   const fresh = code.slice(
     code.indexOf("async function freshCheck"),
@@ -211,9 +211,13 @@ test("index.mjs: отправка идёт сразу после синхрон�
   );
   assert.ok(
     fresh.indexOf("sendFreshEvents") > 0 && fresh.indexOf("sendFreshEvents") < fresh.indexOf("autoComment(env, p"),
-    "событие уходит раньше автокомментария",
+    "the event goes before the autocomment",
   );
-  assert.match(fresh, /await sendFreshEvents\(env, tried\);[\s\S]*triggerDeploy/, "хвост очереди — перед пересборкой");
+  assert.match(
+    fresh,
+    /await sendFreshEvents\(env, tried\);[\s\S]*triggerDeploy/,
+    "the queue tail goes before the rebuild",
+  );
   const sched = code.slice(code.indexOf("async scheduled"));
   assert.match(sched, /freshCheck\(env, "slot"\);\s*await eventsTick\(env\)/);
   assert.match(sched, /freshCheck\(env, "hourly"\);\s*await eventsTick\(env\)/);

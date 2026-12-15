@@ -62,7 +62,7 @@ export async function withAdmin(fn, { kv = new Map() } = {}) {
     },
     ASSETS: {
       fetch: async (req) =>
-        new Response(/\.json$/.test(new URL(req.url).pathname) ? "{}" : "// файл сборки", {
+        new Response(/\.json$/.test(new URL(req.url).pathname) ? "{}" : "// build file", {
           status: 200,
           headers: { "content-type": "text/plain" },
         }),

@@ -11,33 +11,33 @@ import { fullScans } from "./setup/d1-guard.mjs";
 import { d1, migratedEnv, columnsOf } from "./setup/d1.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const SHIPPED = JSON.parse(readFileSync(new URL("./fixtures/go-schema.json", import.meta.url), "utf8"));
 const nameOf = (column) => column.split(/\s+/)[0];
 const sorted = (cols) => Object.fromEntries(Object.entries(cols).map(([t, c]) => [t, [...c].sort()]));
 
 test(
-  "CREATE TABLE выпущенных таблиц не меняется: новая колонка — в LATE_COLUMNS, новая таблица — в снимке",
+  "CREATE TABLE of shipped tables does not change: a new column goes to LATE_COLUMNS, a new table to the snapshot",
   { skip },
   () => {
     const db = new sqlite.DatabaseSync(":memory:");
     for (const sql of SCHEMA) db.exec(sql);
     const now = columnsOf(db);
     for (const [table, cols] of Object.entries(now)) {
-      assert.ok(SHIPPED[table], `новая таблица ${table}: допишите её колонки в tests/fixtures/go-schema.json`);
+      assert.ok(SHIPPED[table], `new table ${table}: add its columns to tests/fixtures/go-schema.json`);
       assert.deepEqual(
         cols,
         SHIPPED[table],
-        `CREATE TABLE ${table} изменился. В боевой базе таблица уже есть, CREATE TABLE IF NOT EXISTS её не тронет — ` +
-          "колонку добавляйте строкой в LATE_COLUMNS (workers/go/src/schema.mjs), а CREATE верните как был",
+        `CREATE TABLE ${table} changed. The production database already has the table, CREATE TABLE IF NOT EXISTS will not touch it — ` +
+          "add the column as a line in LATE_COLUMNS (workers/go/src/schema.mjs) and put CREATE back as it was",
       );
     }
-    for (const table of Object.keys(SHIPPED)) assert.ok(now[table], `таблица ${table} пропала из SCHEMA`);
+    for (const table of Object.keys(SHIPPED)) assert.ok(now[table], `table ${table} is gone from SCHEMA`);
   },
 );
 
 test(
-  "migrate повторяемый: вторая и третья миграция той же базы проходят без ошибок и ничего не меняют",
+  "migrate is repeatable: a second and a third migration of the same database pass without errors and change nothing",
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -49,7 +49,7 @@ test(
 );
 
 test(
-  "старая база (без поздних колонок и индексов) после migrate совпадает с новой — запись в неё не падает",
+  "an old database (without late columns and indexes) matches a new one after migrate — writing to it does not fail",
   { skip },
   async () => {
     const fresh = columnsOf((await migratedEnv()).DB.raw);
@@ -72,14 +72,14 @@ test(
 );
 
 test(
-  "поздняя колонка, которую SQLite не может добавить, роняет migrate с именем таблицы и колонки, а не глушится",
+  "a late column SQLite cannot add fails migrate with the table and column name, not silently",
   { skip },
   async () => {
     const env = await migratedEnv();
     await addColumn(env.DB, "board_notes", BOARD_EXTRA[0]); // already there — that is normal
     assert.ok(
       (await env.DB.prepare("SELECT COUNT(*) AS n FROM team_roles").first()).n > 0,
-      "в таблице есть строки — как в боевой базе",
+      "the table has rows — as in production",
     );
     await assert.rejects(
       addColumn(env.DB, "team_roles", "broken TEXT NOT NULL"),
@@ -89,7 +89,7 @@ test(
   },
 );
 
-test("у поздних колонок NOT NULL — только с DEFAULT (иначе ALTER в боевой базе не пройдёт)", () => {
+test("late columns are NOT NULL only with DEFAULT (otherwise ALTER fails in production)", () => {
   for (const [table, cols] of Object.entries(LATE_COLUMNS))
     for (const c of cols) {
       if (/NOT NULL/i.test(c)) assert.match(c, /DEFAULT/i, `${table}.${c}`);
@@ -97,7 +97,7 @@ test("у поздних колонок NOT NULL — только с DEFAULT (и�
 });
 
 test(
-  "сторож ловит случай 25.11.2026 (#262): без индекса board_notes_parent список доски читает всю таблицу на каждую строку",
+  "the guard catches the 25.11.2026 case (#262): without the board_notes_parent index the board list reads the whole table for each row",
   { skip },
   async () => {
     const db = new sqlite.DatabaseSync(":memory:");
@@ -110,7 +110,7 @@ test(
   },
 );
 
-test("сторож: маленькие таблицы, псевдонимы и пометка /* scan: */", { skip }, async () => {
+test("guard: small tables, aliases and the /* scan: */ mark", { skip }, async () => {
   const { DB } = await migratedEnv();
   const db = DB.raw;
   assert.deepEqual(fullScans(db, "SELECT * FROM team_roles"), []);

@@ -46,13 +46,13 @@ const phraseOf = (key) => {
 };
 const formsOf = (p) => (typeof p === "string" ? [p] : Object.values(p));
 
-test("клиентские области — только client…, и у оболочки она есть", () => {
+test("client areas are only client…, and the shell has one", () => {
   assert.ok(isClientArea("client") && isClientArea("clientBoard"));
   assert.ok(!isClientArea("clients") && !isClientArea("nav") && !isClientArea("shell"));
-  assert.ok(clientKeys().length > 10, "у скрипта оболочки есть свои слова");
+  assert.ok(clientKeys().length > 10, "the shell script has its own words");
 });
 
-test("каждый phrase() в скриптах админки — ключ клиентской области, и вызов передаёт ровно подстановки фразы", () => {
+test("every phrase() in admin scripts is a client-area key, and the call passes exactly the phrase's substitutions", () => {
   let calls = 0;
   for (const file of scripts()) {
     const src = read(file);
@@ -60,22 +60,22 @@ test("каждый phrase() в скриптах админки — ключ кл
       calls++;
       const [, area, name, withValues] = m;
       const key = `${area}.${name}`;
-      assert.ok(isClientArea(area), `${file}: phrase("${key}") — скрипты читают только области client…`);
+      assert.ok(isClientArea(area), `${file}: phrase("${key}") — scripts read only client… areas`);
       const p = phraseOf(key);
-      assert.ok(p !== undefined, `${file}: phrase("${key}") — такого ключа нет`);
+      assert.ok(p !== undefined, `${file}: phrase("${key}") — no such key`);
       const wanted = [
         ...new Set([...formsOf(p).flatMap(placeholders), ...(typeof p === "string" ? [] : ["n"])]),
       ].sort();
       const given = withValues ? keysOfObject(src, m.index + m[0].length - 1) : [];
-      assert.deepEqual(given, wanted, `${file}: phrase("${key}") — подстановки`);
+      assert.deepEqual(given, wanted, `${file}: phrase("${key}") — substitutions`);
     }
   }
-  assert.ok(calls > 10, `вызовов phrase() найдено ${calls}`);
+  assert.ok(calls > 10, `${calls} phrase() calls found`);
 });
 
-test("каждая клиентская фраза кому-то нужна: ключ назван в скриптах админки", () => {
+test("every client phrase is used: the key is named in admin scripts", () => {
   const code = scripts().map(read).join("\n");
-  for (const key of clientKeys()) assert.ok(code.includes(`"${key}"`), `${key}: в скриптах нет ни одного "${key}"`);
+  for (const key of clientKeys()) assert.ok(code.includes(`"${key}"`), `${key}: no "${key}" in the scripts`);
 });
 
 /** Run the file /admin/phrases.<language>.js as a browser would and return its self.phrase. */
@@ -94,7 +94,7 @@ const samples = (p) => {
   return typeof p === "string" ? [base] : [1, 3, 5, 21, 1234567].map((n) => ({ ...base, n }));
 };
 
-test("phrase() в браузере пишет фразу так же, как t() на сервере: по-русски и на псевдоязыке", () => {
+test("phrase() in the browser writes the phrase like t() on the server: in Russian and in the pseudo-locale", () => {
   for (const locale of ["ru", PSEUDO]) {
     const phrase = browserPhrase(locale);
     for (const key of clientKeys())
@@ -106,11 +106,11 @@ test("phrase() в браузере пишет фразу так же, как t()
         );
   }
   const phrase = browserPhrase("ru");
-  assert.equal(phrase("client.nope"), "client.nope", "нет ключа — ключ, а не исключение");
-  assert.equal(phrase("client.roleLabel", {}), ADMIN.ru.client.roleLabel, "нет значения — подстановка остаётся");
+  assert.equal(phrase("client.nope"), "client.nope", "missing key gives the key, not an exception");
+  assert.equal(phrase("client.roleLabel", {}), ADMIN.ru.client.roleLabel, "missing value keeps the placeholder");
 });
 
-test("файл фраз: одна строка данных и читатель, разметка не может закрыть скрипт", () => {
+test("phrase file: one data line and a reader, markup cannot close the script", () => {
   const js = clientPhrasesJs("ru");
   assert.match(js, /^self\.ADMIN_PHRASES=\{/);
   assert.doesNotMatch(js, /<\/?script/i);
@@ -120,7 +120,7 @@ test("файл фраз: одна строка данных и читатель,
   assert.equal(phrasesSrc("ru"), `/admin/phrases.ru.js?v=${phrasesVersion()}`);
 });
 
-test("ответ /admin/phrases.<язык>.js: языки админки, псевдоязык — только где пустили; адрес с версией кэшируется надолго", async () => {
+test("response of /admin/phrases.<locale>.js: admin locales, the pseudo-locale only where allowed; a versioned address is cached long", async () => {
   assert.equal(phrasesResponse("xx"), null);
   assert.equal(phrasesResponse(PSEUDO), null);
   const qps = phrasesResponse(PSEUDO, { pseudo: true });

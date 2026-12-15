@@ -17,8 +17,8 @@ const FEED = {
   ],
 };
 
-test("вход tg-comments: ключ машины, в базу — только discussion и счёт по постам; мусор в счёте — 400 с причиной", () => {
-  assert.equal(INBOX_KINDS["tg-comments"].sender, undefined, "пишет NAS ключом машины");
+test("tg-comments entry: a machine key, only discussion and per-post counts go to the database; garbage in the counts gives 400 with a reason", () => {
+  assert.equal(INBOX_KINDS["tg-comments"].sender, undefined, "the NAS writes with a machine key");
   const ok = validateMessage({ body: { ...BODY, extra: "x" } }, "minion2-nas", "tg-comments");
   assert.equal(ok.ok, true);
   assert.deepEqual(JSON.parse(ok.message.body), {
@@ -40,7 +40,7 @@ test("вход tg-comments: ключ машины, в базу — только 
   assert.equal(
     validateMessage({ body: BODY }, "ifttt", "tg-comments", "ifttt").status,
     422,
-    "ключом IFTTT вид не пишется",
+    "the IFTTT key cannot write this kind",
   );
 });
 
@@ -52,7 +52,7 @@ const ctx = (inbox) => ({
   },
 });
 
-test("telegram: comments у поста — из последнего tg-comments; пост вне счёта — null; откуда и когда счёт последний раз менялся — в comments_source", async () => {
+test("telegram: a post's comments come from the last tg-comments; a post outside the counts is null; where and when the counts last changed is in comments_source", async () => {
   const inbox = {
     ok: true,
     status: 200,
@@ -77,7 +77,7 @@ test("telegram: comments у поста — из последнего tg-comments
   });
 });
 
-test("telegram: нет чата обсуждения — у постов null и причина словами", async () => {
+test("telegram: no discussion chat — posts get null and a reason in words", async () => {
   const body = { ...BODY, discussion: false, posts: {} };
   const r = await command("telegram").run(
     ctx({ ok: true, status: 200, data: { history: [{ body, received_at: "2026-11-27T09:05:00.000Z" }] } }),
@@ -90,7 +90,7 @@ test("telegram: нет чата обсуждения — у постов null и
   assert.match(r.data.comments_source.note, /обсуждения/);
 });
 
-test("telegram: счёт ещё не приходил или входящие недоступны — посты всё равно отдаются, comments null, причина в note", async () => {
+test("telegram: counts not received yet or the inbox unavailable — posts are still returned, comments null, the reason in note", async () => {
   const none = await command("telegram").run(ctx({ ok: true, status: 200, data: { history: [] } }), {});
   assert.equal(none.ok, true);
   assert.deepEqual(
@@ -123,7 +123,7 @@ const TEXTS = {
   ],
 };
 
-test("вход tg-comment-texts: в базу только post, id, at, text, reply_to — автор и фото отбрасываются, длинный текст обрезается с «…»", () => {
+test("tg-comment-texts entry: only post, id, at, text, reply_to go to the database — author and photo are dropped, long text is cut with «…»", () => {
   const r = validateMessage(
     { body: { ...TEXTS, comments: [...TEXTS.comments, { post: 1, id: 1, text: "я".repeat(600) }] } },
     "minion2-nas",
@@ -145,7 +145,7 @@ test("вход tg-comment-texts: в базу только post, id, at, text, re
   assert.doesNotMatch(r.message.body, /Иван|ivan|user_id|photo/);
 });
 
-test("вход tg-comment-texts: пределы — 200 комментариев, 30 постов; пустой текст и мусор в id — 400 с причиной", () => {
+test("tg-comment-texts entry: limits of 200 comments and 30 posts; empty text and garbage ids give 400 with a reason", () => {
   const mk = (n, post = () => 1) => ({
     ...TEXTS,
     comments: Array.from({ length: n }, (_, i) => ({ post: post(i), id: i + 1, text: "a" })),
@@ -171,7 +171,7 @@ test("вход tg-comment-texts: пределы — 200 комментариев
   assert.equal(validateMessage({ body: TEXTS }, "ifttt", "tg-comment-texts", "ifttt").status, 422);
 });
 
-test("tg_comments: с post — комментарии поста по id, без автора; без post — посты со счётом; пока не приходило — причина", async () => {
+test("tg_comments: with post — the post's comments by id, without the author; without post — posts with counts; nothing received yet — a reason", async () => {
   const body = JSON.parse(validateMessage({ body: TEXTS }, "minion2-nas", "tg-comment-texts").message.body);
   const c = (data) => ({
     callGo: async (path) => {

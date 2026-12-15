@@ -67,7 +67,7 @@ function calls(src, names) {
 }
 const links = (list) => list.map((l) => `${l.code}${l.current ? "*" : ""} ${l.href}`);
 
-test("адрес страницы на языке: русский без префикса, остальные — с префиксом", () => {
+test("a page address in a language: Russian without a prefix, the others with one", () => {
   assert.equal(DEFAULT_LOCALE, "ru");
   assert.equal(localePath("/"), "/");
   assert.equal(localePath("/", "en"), "/en/");
@@ -93,7 +93,7 @@ test("адрес страницы на языке: русский без пре�
       assert.deepEqual(splitLocale(localePath(route.path, locale)), { locale, path: route.path });
 });
 
-test("сайт сегодня: стартовая на трёх языках, остальные страницы реестра — по-русски", () => {
+test("the site today: the start page in three languages, the other registry pages in Russian", () => {
   const today = sitePaths(onDisk).map((p) => `${p.route.id} ${p.locale} ${p.path}`);
   assert.deepEqual(today.slice(0, 3), ["home ru /", "home en /en/", "home de /de/"]);
   // every other page of the registry exists in Russian only: nobody has approved its texts in another language yet
@@ -118,7 +118,7 @@ test("сайт сегодня: стартовая на трёх языках, о
   const acting = routeAt("/acting/", onDisk);
   assert.equal(acting?.route.id, "acting");
   assert.deepEqual(links(switcherOf(acting.route, "ru", onDisk)), ["ru* /acting/", "en /en/", "de /de/"]);
-  assert.deepEqual(alternatesOf(acting.route, onDisk), [], "у страницы на одном языке hreflang нет");
+  assert.deepEqual(alternatesOf(acting.route, onDisk), [], "a page in one language has no hreflang");
   assert.equal(routeAt("/en/acting/", onDisk), null);
   // a page outside the registry: the English media kit lives at an address without a prefix
   assert.equal(routeAt("/media-kit/", onDisk), null);
@@ -135,7 +135,7 @@ const shell = (locale) => SHELL.map((area) => `${locale}/${area}`);
 const home = ["ru/home", ...shell("ru")];
 const abroad = (locale) => areasOf(HOME, locale).map((area) => `${locale}/${area}`);
 
-test("страница есть на языке, только когда есть каталог её фраз: нет файла — нет адреса, hreflang и пункта в переключателе", () => {
+test("a page exists in a language only when its phrase catalog does: no file — no address, hreflang or switcher item", () => {
   const paths = (has) => sitePaths(has, [HOME]).map((p) => p.path);
   assert.deepEqual(abroad("en"), ["en/foreign", "en/kit", "en/brief", "en/offer"]);
   assert.deepEqual(paths(having([...home, ...abroad("en"), ...abroad("de")])), ["/", "/en/", "/de/"]);
@@ -158,11 +158,11 @@ test("страница есть на языке, только когда ест�
   assert.deepEqual(localesOf(HOME, having([...home, "en/home", ...shell("en"), "ru/foreign"])), ["ru"]);
 });
 
-test("новая страница на языке — один файл: каталог появился — появились адрес, hreflang и пункт переключателя", () => {
+test("a new page in a language is one file: the catalog appears — the address, hreflang and switcher item appear", () => {
   const about = ROUTES.find((r) => r.id === "about");
   const contact = ROUTES.find((r) => r.id === "contact");
   assert.deepEqual(areasOf(about, "en"), ["about", ...SHELL]);
-  assert.deepEqual(areasOf(contact, "en"), ["contact", ...SHELL, "brief"], "«Контакты» берут ещё и форму брифа");
+  assert.deepEqual(areasOf(contact, "en"), ["contact", ...SHELL, "brief"], "«Contacts» also take the brief form");
   const routes = [HOME, about, contact];
   const site = [...home, ...abroad("en"), ...abroad("de"), "ru/about", "ru/contact", "ru/brief"];
   const paths = (has) => sitePaths(has, routes).map((p) => p.path);
@@ -184,11 +184,7 @@ test("новая страница на языке — один файл: кат�
   assert.equal(routeAt("/de/about/", after, routes), null);
   // the first page in a language brings the chrome with it: the page's own catalog alone is not a page
   assert.deepEqual(paths(having([...site, "en/about"])), paths(before));
-  assert.deepEqual(
-    paths(having([...site, "en/about", "en/chrome", "en/meta"])),
-    paths(before),
-    "нет подписей лайтбокса",
-  );
+  assert.deepEqual(paths(having([...site, "en/about", "en/chrome", "en/meta"])), paths(before), "no lightbox labels");
   // a page without a Russian version: x-default is its first language
   const abroadOnly = having([...home, ...shell("en"), ...shell("de"), "en/about", "de/about"]);
   assert.deepEqual(
@@ -197,7 +193,7 @@ test("новая страница на языке — один файл: кат�
   );
 });
 
-test("ссылки между страницами: на языке страницы, где страница есть; иначе — на русскую", () => {
+test("links between pages: in the page's language where the page exists; otherwise to the Russian one", () => {
   const about = ROUTES.find((r) => r.id === "about");
   const contact = ROUTES.find((r) => r.id === "contact");
   const routes = [HOME, about, contact];
@@ -229,43 +225,43 @@ test("ссылки между страницами: на языке страни
   assert.equal(to("/about/", "de"), "/about/");
 });
 
-test("реестр: у каждой страницы есть каталоги-источники, шаблон берёт язык из адреса, есть файл маршрута для других языков", () => {
+test("registry: every page has source catalogs, the template takes the language from the address, there is a route file for other languages", () => {
   const ids = new Set();
   for (const route of ROUTES) {
-    assert.ok(!ids.has(route.id), `id ${route.id} один на страницу`);
+    assert.ok(!ids.has(route.id), `id ${route.id} is one per page`);
     ids.add(route.id);
-    assert.match(route.path, /^\/([a-z0-9-]+\/)*$/, `${route.id}: адрес с обоими слэшами`);
+    assert.match(route.path, /^\/([a-z0-9-]+\/)*$/, `${route.id}: an address with both slashes`);
     // every area the Russian template takes words from has its Russian file
     assert.equal(areaOf(route, DEFAULT_LOCALE), route.area);
     for (const area of areasOf(route, DEFAULT_LOCALE))
-      assert.ok(onDisk(area, DEFAULT_LOCALE), `${route.id}: русский каталог ${area}`);
-    for (const area of SHELL) assert.ok(areasOf(route, DEFAULT_LOCALE).includes(area), `${route.id}: каркас ${area}`);
+      assert.ok(onDisk(area, DEFAULT_LOCALE), `${route.id}: Russian catalog ${area}`);
+    for (const area of SHELL) assert.ok(areasOf(route, DEFAULT_LOCALE).includes(area), `${route.id}: shell ${area}`);
     if (route.abroad) {
       assert.ok(
         !onDisk(route.abroad.area, DEFAULT_LOCALE),
-        `${route.id}: у области ${route.abroad.area} русского файла нет`,
+        `${route.id}: area ${route.abroad.area} has no Russian file`,
       );
       assert.equal(areaOf(route, "de"), route.abroad.area);
-      for (const area of areasOf(route, "en")) assert.ok(onDisk(area, "en"), `${route.id}: английский каталог ${area}`);
+      for (const area of areasOf(route, "en")) assert.ok(onDisk(area, "en"), `${route.id}: English catalog ${area}`);
     }
     // src/pages/[locale]/<page>.astro asks the registry for its addresses by the id of the page
     const name = route.path === START ? "index" : route.path.slice(1, -1);
     const file = `src/pages/[locale]/${name}.astro`;
-    assert.ok(fs.existsSync(path.join(ROOT, file)), `${route.id}: файл маршрута ${file}`);
+    assert.ok(fs.existsSync(path.join(ROOT, file)), `${route.id}: route file ${file}`);
     assert.match(read(file), new RegExp(`getStaticPaths = \\(\\) => pathsOf\\('${route.id}'\\)`), file);
     if (route.abroad) continue; // another page abroad: its own template, the Russian one is never built in another language
     // the route file renders the Russian page itself — one template for every language, the same scoped styles
     const page = [`src/pages/${name}.astro`, `src/pages/[${name}].astro`].find((f) =>
       fs.existsSync(path.join(ROOT, f)),
     );
-    assert.ok(page, `${route.id}: шаблон страницы src/pages/${name}.astro`);
+    assert.ok(page, `${route.id}: page template src/pages/${name}.astro`);
     const up = path.posix.relative(path.posix.dirname(file), page);
-    assert.ok(read(file).includes(`import Page from '${up}';`), `${file}: строит шаблон русской страницы (${up})`);
+    assert.ok(read(file).includes(`import Page from '${up}';`), `${file}: builds the Russian page template (${up})`);
     // and that template takes the language from the address: no catalog is asked without it
     const src = read(page);
-    assert.match(src, /localeOf\(Astro\.currentLocale\)/, `${page}: язык — из адреса`);
+    assert.match(src, /localeOf\(Astro\.currentLocale\)/, `${page}: the language comes from the address`);
     assert.match(src, new RegExp(`phrases\\('${route.area}', (locale|localeOf\\(Astro\\.currentLocale\\))\\)`), page);
-    assert.doesNotMatch(src, /\bemail\.href\b/, `${page}: письмо — на языке страницы (emailIn)`);
+    assert.doesNotMatch(src, /\bemail\.href\b/, `${page}: the letter is in the page's language (emailIn)`);
     // the same holds for the template the page is built with (the landing pages share one) and for everything that
     // writes for a person: a number, a date, a list, a format, an answer — each call names the language
     const landing = /from '(?:\.\.\/)+components\/Landing\.astro'/.test(src);
@@ -273,31 +269,34 @@ test("реестр: у каждой страницы есть каталоги-�
     let dated = false;
     for (const f of sources) {
       const text = read(f);
-      assert.doesNotMatch(text, /phrases\('\w+'\)/, `${f}: каталог без языка`);
+      assert.doesNotMatch(text, /phrases\('\w+'\)/, `${f}: a catalog without a language`);
       // a link of its own to a page of the site goes through linksIn (a button localises its address itself)
       assert.doesNotMatch(
         text,
         /<a\b[^>]*\bhref="\/(?!media-kit\/)[a-z]/,
-        `${f}: ссылка на страницу сайта мимо linksIn`,
+        `${f}: a link to a site page bypassing linksIn`,
       );
       for (const { name, args } of calls(text, WRITERS))
-        assert.match(args, /\b(locale|ENGLISH)\b/, `${f}: ${name}(${args}) — без языка страницы`);
+        assert.match(args, /\b(locale|ENGLISH)\b/, `${f}: ${name}(${args}) — without the page's language`);
       dated ||= calls(text, WORDED).length > 0;
     }
     // a template that writes a day or a list needs the words of the language for them (WORDS) in every other language
-    assert.equal(!!route.words, dated, `${route.id}: words — у страницы, которая пишет дату или перечисление`);
-    assert.equal(areasOf(route, "en").includes(WORDS), dated, `${route.id}: каталог ${WORDS} на другом языке`);
-    assert.ok(!areasOf(route, DEFAULT_LOCALE).includes(WORDS), `${route.id}: по-русски день и «и» — из Intl`);
+    assert.equal(!!route.words, dated, `${route.id}: words — for a page that writes a date or a list`);
+    assert.equal(areasOf(route, "en").includes(WORDS), dated, `${route.id}: catalog ${WORDS} in another language`);
+    assert.ok(
+      !areasOf(route, DEFAULT_LOCALE).includes(WORDS),
+      `${route.id}: in Russian the day and the conjunction come from Intl`,
+    );
   }
   // the helpers of the pages write in the language they are given: no catalog of their own language, no default
   const lib = read("src/lib/landing.ts");
-  assert.doesNotMatch(lib, /phrases\("\w+"\)/, "src/lib/landing.ts: каталог без языка");
-  assert.doesNotMatch(lib, /locale: Locale = /, "src/lib/landing.ts: язык — обязательный параметр");
+  assert.doesNotMatch(lib, /phrases\("\w+"\)/, "src/lib/landing.ts: a catalog without a language");
+  assert.doesNotMatch(lib, /locale: Locale = /, "src/lib/landing.ts: the language is a required parameter");
   // pages by language are built by the registry alone: no folder of a language among the pages
   for (const locale of LOCALES)
     assert.ok(
       !fs.existsSync(path.join(ROOT, "src/pages", locale)),
-      `src/pages/${locale}/ — страницы языка строит реестр`,
+      `src/pages/${locale}/ — the registry builds the language's pages`,
     );
   // and every route file belongs to a page of the registry
   const walk = (dir) =>
@@ -306,11 +305,11 @@ test("реестр: у каждой страницы есть каталоги-�
       .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
   for (const file of walk("src/pages/[locale]")) {
     const id = read(file).match(/pathsOf\('(\w+)'\)/)?.[1];
-    assert.ok(id && ids.has(id), `${file}: страница есть в реестре`);
+    assert.ok(id && ids.has(id), `${file}: the page is in the registry`);
   }
 });
 
-test("слова языка вокруг чисел: по-русски день и перечисление пишет Intl, на другом языке — каталог kit", () => {
+test("language words around numbers: in Russian Intl writes the day and the list, in another language the kit catalog does", () => {
   assert.equal(WORDS, "kit");
   const page = { id: "p", path: "/p/", area: "p", needs: SHELL, words: true };
   assert.deepEqual(areasOf(page, "ru"), ["p", ...SHELL]);
@@ -324,21 +323,21 @@ test("слова языка вокруг чисел: по-русски день 
   // the catalogs hold the words in every language that has the area: a pattern of a day, twelve months, the "and"
   for (const locale of LOCALES.filter((l) => l !== DEFAULT_LOCALE && onDisk(WORDS, l))) {
     const words = JSON.parse(read(`src/i18n/${locale}/${WORDS}.json`));
-    assert.match(words.date, /\{day\}.*\{month\}.*\{year\}/, `${locale}: день`);
-    assert.equal(words.months.length, 12, `${locale}: месяцы`);
-    assert.match(words.list, /\{list\}.*\{last\}/, `${locale}: перечисление`);
+    assert.match(words.date, /\{day\}.*\{month\}.*\{year\}/, `${locale}: day`);
+    assert.equal(words.months.length, 12, `${locale}: months`);
+    assert.match(words.list, /\{list\}.*\{last\}/, `${locale}: list`);
   }
   // one place writes them for the pages
   const format = read("src/lib/format.ts");
   assert.match(format, /export function formatDate\(iso: string, locale: Locale = DEFAULT_LOCALE\)/);
   assert.match(format, /export function formatList\(names: readonly string\[\], locale: Locale = DEFAULT_LOCALE\)/);
-  assert.match(read("src/lib/truth.ts"), /formatList\(/, "перечисление сетей — через formatList");
+  assert.match(read("src/lib/truth.ts"), /formatList\(/, "the list of networks goes through formatList");
 });
 
-test("данные на одном языке: на странице другого языка сборка называет поле, а не ставит русский текст", () => {
+test("data in one language: on a page in another language the build names the field instead of putting in Russian text", () => {
   const where = "data/links.json → donate.intro";
   assert.equal(untranslated("спасибо!", "ru", where), "спасибо!");
-  assert.equal(untranslated("", "en", where), "", "пустого текста нет ни на каком языке");
+  assert.equal(untranslated("", "en", where), "", "empty text does not exist in any language");
   assert.throws(
     () => untranslated("спасибо!", "en", where),
     /data\/links\.json → donate\.intro: the text exists in "ru" only; a page in "en"/,
@@ -358,27 +357,27 @@ test("данные на одном языке: на странице друго�
     assert.equal(
       src.match(/mailHref\(\w+\.email, '\w+', locale\)/g)?.length,
       2,
-      `${page}: письма агенту и менеджеру — на языке страницы`,
+      `${page}: the letters to the agent and the manager are in the page's language`,
     );
     assert.doesNotMatch(src, /mailHref\(\w+\.email, '\w+'\)/, page);
   }
 });
 
-test("каркас берёт язык из адреса страницы: шапка, подвал, вкладки, кнопки, фото и плеер", () => {
+test("the shell takes the language from the page address: header, footer, tabs, buttons, photo and player", () => {
   // no component of the chrome asks a catalog without the language
   const CHROME = ["Header", "Footer", "SectionTabs", "Cta", "Logo", "VideoFile", "PhotoSlot", "Zoom", "BriefForm"];
   for (const name of CHROME) {
     const src = read(`src/components/${name}.astro`);
-    assert.doesNotMatch(src, /phrases\('\w+'\)/, `${name}: каталог без языка`);
-    assert.match(src, /localeOf\(Astro\.currentLocale\)/, `${name}: язык — из адреса`);
-    assert.doesNotMatch(src, /href="\/[a-z]/, `${name}: ссылка на страницу сайта мимо linksIn`);
+    assert.doesNotMatch(src, /phrases\('\w+'\)/, `${name}: a catalog without a language`);
+    assert.match(src, /localeOf\(Astro\.currentLocale\)/, `${name}: the language comes from the address`);
+    assert.doesNotMatch(src, /href="\/[a-z]/, `${name}: a link to a site page bypassing linksIn`);
   }
   const layout = read("src/layouts/BaseLayout.astro");
   assert.doesNotMatch(layout, /phrases\('\w+'\)/);
   assert.match(
     layout,
     /identity = lang/,
-    "слова о сайте для машин — на языке страницы, если страница не назвала другой",
+    "the words about the site for machines are in the page's language unless the page named another",
   );
   // links inside the site are localised where they are drawn: the button does it for every page
   assert.match(read("src/components/Button.astro"), /href=\{to\(href\)\}/);
@@ -397,22 +396,26 @@ test("каркас берёт язык из адреса страницы: ша�
   // the pages for foreign brands say out loud which language they borrow the Russian parts in
   const foreign = read("src/components/ForeignPage.astro");
   assert.match(foreign, /const BORROWED = DEFAULT_LOCALE;/);
-  assert.equal(foreign.match(/lang=\{BORROWED\}/g)?.length, 2, "оба плеера");
+  assert.equal(foreign.match(/lang=\{BORROWED\}/g)?.length, 2, "both players");
   assert.match(foreign, /identity=\{BORROWED\}/);
   assert.match(read("src/pages/media-kit.astro"), /identity=\{DEFAULT_LOCALE\}/);
 });
 
-test("язык страницы в разметке: Astro знает те же языки, og:locale — из общей карты локалей", () => {
+test("the page language in markup: Astro knows the same languages, og:locale comes from the shared locale map", () => {
   const config = read("astro.config.mjs");
   assert.match(
     config,
     /i18n: \{ locales: \[\.\.\.LOCALES\], defaultLocale: DEFAULT_LOCALE, routing: \{ prefixDefaultLocale: false \} \}/,
   );
   assert.deepEqual(LOCALES.map(ogLocale), ["ru_RU", "en_US", "de_AT"]);
-  assert.equal(ogLocale("fr"), "ru_RU", "незнакомый язык — язык по умолчанию");
+  assert.equal(ogLocale("fr"), "ru_RU", "an unknown language — the default language");
   const layout = read("src/layouts/BaseLayout.astro");
-  assert.match(layout, /const alternates = alternatesAt\(path\);/, "hreflang — из реестра, а не от страницы");
-  assert.doesNotMatch(layout, /alternates\?:/, "страница не передаёт hreflang руками");
+  assert.match(
+    layout,
+    /const alternates = alternatesAt\(path\);/,
+    "hreflang comes from the registry, not from the page",
+  );
+  assert.doesNotMatch(layout, /alternates\?:/, "the page does not pass hreflang by hand");
   // both switchers (the Russian header and the landing abroad) ask the registry
   for (const file of ["src/components/Header.astro", "src/components/ForeignPage.astro"])
     assert.match(read(file), /\{switcher\(path, \w[\w.()]*\)\.map\(/, file);

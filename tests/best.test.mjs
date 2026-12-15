@@ -87,20 +87,20 @@ function picked(list) {
   return { content, collab };
 }
 
-test("фикстура: «Бедный дракончик» — одна склейка TikTok + YouTube, ключ совпадает с data/videos.json", () => {
+test("fixture: «Бедный дракончик» is one TikTok + YouTube merge, the key matches data/videos.json", () => {
   const sketches = sketchesOf(withOthers(fixture(146660, 25918)));
   const s = findSketch(sketches, REF);
-  assert.ok(s, `скетч ${REF} найден`);
+  assert.ok(s, `sketch ${REF} found`);
   assert.equal(sketchRef(s), REF);
   assert.equal(s.copies.length, 1);
 });
 
-test("меняются просмотры → меняется выбранная сеть и на «Контенте», и на «Коллаборациях»", () => {
+test("views change → the chosen network changes both on Content and on Collaborations", () => {
   assert.deepEqual(picked(fixture(1000, 100)), { content: "tiktok", collab: "tiktok" });
   assert.deepEqual(picked(fixture(100, 1000)), { content: "youtube", collab: "youtube" });
 });
 
-test("bestCopy: при равных просмотрах — больше лайков; без просмотров — только если цифр нет ни у кого", () => {
+test("bestCopy: on equal views — more likes; without views — only if nobody has numbers", () => {
   assert.equal(bestCopy(fixture(500, 500, 10, 20)).platform, "youtube");
   assert.equal(bestCopy(fixture(500, 500, 20, 10)).platform, "tiktok");
   const noViews = [
@@ -116,7 +116,7 @@ test("bestCopy: при равных просмотрах — больше лай
   assert.equal(bestCopy([]), undefined);
 });
 
-test("data/videos.json → collabs: ключ скетча «название|ГГГГ-ММ-ДД», без id сетей", () => {
+test("data/videos.json → collabs: the sketch key is «title|YYYY-MM-DD», without network ids", () => {
   assert.ok(collabs.length >= 3);
   for (const c of collabs) {
     assert.match(c.sketch, /^.+\|\d{4}-\d{2}-\d{2}$/, c.title);
