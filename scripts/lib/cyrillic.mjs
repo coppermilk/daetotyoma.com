@@ -99,9 +99,12 @@ function astroComments(text) {
   return spans;
 }
 
+/** Comment spans [start, end) of a code file. */
+export const commentSpans = (file, text) => (file.endsWith(".astro") ? astroComments(text) : scriptComments(text));
+
 /** Lines with Cyrillic in comments and lines with Cyrillic in code of one file. */
 export function countFile(file, text) {
-  const spans = file.endsWith(".astro") ? astroComments(text) : scriptComments(text);
+  const spans = commentSpans(file, text);
   const mask = new Uint8Array(text.length);
   for (const [a, b] of spans) mask.fill(1, a, b);
   const comments = new Set(),
