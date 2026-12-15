@@ -29,11 +29,12 @@ import { loadGrants, writeGrant } from "./grants-page.mjs";
 import { accessModel, accessBody, loadAccess, readAccessLog, saveAccess, undoAccess } from "./access.mjs";
 import { toolsBody } from "./tools.mjs";
 import { forgetRoles } from "./mcp-tokens.mjs";
-import { shell } from "./html.mjs";
+import { shell, whenDay } from "./html.mjs";
 import { viewHref, href, roleHref } from "./nav.mjs";
 import { roleBody, saveRoleTab } from "./role.mjs";
 import { staleNote, alertBox } from "./components.mjs";
 import { triggersBlock } from "./triggers.mjs";
+import { filesBlock, FILES_SHOWN } from "./files-page.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const BASE = {
@@ -66,7 +67,7 @@ const scopeOf = (url) => {
 };
 /** Исполнитель для фильтра доски: ?who=, а старое ?assignee= из адресов ленты — то же самое. */
 const whoOf = (url) => url.searchParams.get("who") || url.searchParams.get("assignee") || "";
-const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/md.js" defer></script><script src="/admin/board.js" defer></script>`;
+const PAGE_HEAD = `<script src="/admin/mention.js" defer></script><script src="/admin/md.js" defer></script><script src="/admin/board.js" defer></script><script src="/admin/files.js" defer></script>`;
 // Штат: свой скрипт (перетаскивание, карточка окном, токен); стили всех страниц — в общем файле (public/admin/assets/admin.css)
 const STAFF_HEAD = `<script src="/admin/staff.js" defer></script>`;
 const ACCESS_HEAD = `<script src="/admin/access.js" defer></script>`;
@@ -160,6 +161,19 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     return r.ok ? r.data : null;
   };
   const copyNote = () => staleNote(stale, `${url.pathname}${url.pathname.endsWith("/") ? "" : "/"}?fresh=1`);
+  /** Блок «Файлы» (files-page.mjs): список через команду file_list, не получился — блок с причиной. */
+  const filesOf = async (input = {}) => {
+    const r = await run("file_list", ctx, { ...input, limit: FILES_SHOWN + 1 });
+    const { roles = [] } = (await team()) || {};
+    return filesBlock({
+      files: r.ok ? r.data.files : null,
+      error: r.ok ? "" : r.error,
+      noteId: input.note_id || 0,
+      base: b.base,
+      roles,
+      back: input.note_id ? String(input.note_id) : "",
+    }).html;
+  };
   const render = async (data, thread = null) => {
     if (fmt === "txt") return respond(boardTxt({ data, thread, origin }), "txt");
     if (fmt === "md") return respond(boardMd({ data, thread, origin }), "md");
@@ -180,8 +194,9 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     const staff = await team();
     const roles = staff?.roles || [],
       today = staff?.timeline?.today || dayIn(Date.now());
+    const files = thread ? await filesOf({ note_id: thread.note.id }) : "";
     return respond(
-      boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today }),
+      boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today, files }),
       "html",
     );
   };
@@ -332,27 +347,28 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         });
         title = t("kanban.tabArchive");
       } else
-        body = kanbanBody({
-          k: kanban(tasks, {
+        body =
+          kanbanBody({
+            k: kanban(tasks, {
+              roles,
+              who: whoOf(url),
+              dept: url.searchParams.get("dept") || "",
+              scope: scopeOf(url),
+              col: url.searchParams.get("col") || "",
+              type: url.searchParams.get("type") || "",
+              doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN,
+              departments: staff?.departments,
+              archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null,
+              q,
+              also,
+              refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) },
+            }),
+            base: b.base,
             roles,
-            who: whoOf(url),
-            dept: url.searchParams.get("dept") || "",
-            scope: scopeOf(url),
-            col: url.searchParams.get("col") || "",
-            type: url.searchParams.get("type") || "",
-            doneLimit: url.searchParams.get("done") === "all" ? Infinity : DONE_SHOWN,
-            departments: staff?.departments,
-            archived: ar?.ok ? (ar.data.notes || []).filter((n) => n.kind === "task" && n.archived).length : null,
-            q,
-            also,
-            refs: { ...(found?.ok ? found.data.refs : {}), ...(r.ok ? r.data.refs : {}) },
-          }),
-          base: b.base,
-          roles,
-          error,
-          tools,
-          openNew: url.searchParams.get("new") === "1",
-        });
+            error,
+            tools,
+            openNew: url.searchParams.get("new") === "1",
+          }) + (await filesOf());
     }
     // доска или штат не получены и копии нет — 503, а не пустая страница с кодом 200
     return respond(
@@ -426,6 +442,38 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
     ...data,
     ...(data.token && data.role?.kind !== "service" ? { prompt: tokenPrompt({ origin }) } : {}),
   });
+  // Файлы (задача №686): загрузка JSON-ом из files.js, открытие по короткой ссылке и мягкое удаление — команды file_put, file_get, file_delete
+  if (s === "/files" && method === "POST") {
+    const f = await fieldsOf(request);
+    const noteId = f.note_id == null || f.note_id === "" ? undefined : Number(f.note_id);
+    const r = await run("file_put", ctx, {
+      name: String(f.name ?? ""),
+      content_base64: String(f.content_base64 ?? ""),
+      ...(f.mime ? { mime: String(f.mime) } : {}),
+      ...(noteId !== undefined ? { note_id: noteId } : {}),
+    });
+    return respond(
+      JSON.stringify(r.ok ? { ok: true, summary: r.summary } : { ok: false, error: r.error }, null, 1),
+      "json",
+      {
+        status: r.ok ? 201 : 400,
+      },
+    );
+  }
+  const fileOpen = s.match(/^\/files\/(f[a-z2-7]{10})\/open$/);
+  if (fileOpen && method === "GET") {
+    const r = await run("file_get", ctx, { id: fileOpen[1] });
+    if (r.ok && r.data.url) return redirect(r.data.url);
+    return redirect(`${viewHref("board", { msg: t("files.noLink", { error: r.ok ? "" : r.error }) })}#files`);
+  }
+  const fileDel = s.match(/^\/files\/(f[a-z2-7]{10})\/delete$/);
+  if (fileDel && method === "POST") {
+    const f = await fieldsOf(request);
+    const r = await run("file_delete", ctx, { id: fileDel[1] });
+    const back = /^\d{1,9}$/.test(String(f.back ?? "")) ? `${b.base}/${f.back}` : HOME_BOARD;
+    const msg = r.ok ? t("files.deleted", { name: r.data.file.name, date: whenDay(r.data.purge_after) }) : r.error;
+    return redirect(`${withMsg(back, msg)}#files`);
+  }
   if (s === "/hire" && method === "POST") {
     const f = await fieldsOf(request);
     const r = await run("team_hire", ctx, {

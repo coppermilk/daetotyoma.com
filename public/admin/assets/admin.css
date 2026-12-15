@@ -1746,3 +1746,19 @@ main.oauth{max-width:560px;padding:20px 16px 48px}
 .oauth .acts button.light{min-height:48px;font-size:14px}
 .oauth .err{border-color:var(--bad)}
 .oauth ul{margin:6px 0 0;padding-left:18px;color:var(--mute);font-size:13px}
+
+/* Блок «Файлы» (functions/_lib/files-page.mjs, public/admin/files.js) */
+.file-form{margin:0 0 var(--s2)}
+.file-form label{display:block;margin:8px 0}
+.file-form input[type=file]{padding:10px}
+table.files td.file-name{overflow-wrap:anywhere}
+table.files td.file-act{white-space:nowrap}
+.file-del{display:inline-block;margin-left:6px;vertical-align:middle}
+.file-del>summary{list-style:none}
+.file-del>summary::-webkit-details-marker{display:none}
+.file-del[open]{display:block;margin:8px 0 0}
+.file-del form{margin-top:8px}
+@media (max-width:600px){
+  #file-attach,.file-form button,table.files .btn,table.files button{min-height:44px}
+  table.files td.file-act{white-space:normal}
+}
