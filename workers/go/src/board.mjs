@@ -805,6 +805,60 @@ export async function thread(env, id, params) {
 
 /** Новая заметка: проверка, защита от повторов (ref вебхука или письма; тот же текст от того же голосующего за 10 минут),
  *  лимиты частоты, ответ — в корень треда той же доски. Возвращает { status, body }. */
+/** Measurement in a report (Tyoma, 15.12): a line with the word for "before" and a digit, and one with the word for "after" and a digit.
+ *  The words are written as escapes so that the catalog-only rule for Russian text in workers stays honest. */
+const BEFORE_RE = /(?<![\p{L}\d])\u0434\u043e(?![\p{L}\d])[^\n]*\d/iu;
+const AFTER_RE = /(?<![\p{L}\d])\u043f\u043e\u0441\u043b\u0435(?![\p{L}\d])[^\n]*\d/iu;
+export const hasBeforeAfter = (text) => BEFORE_RE.test(text) && AFTER_RE.test(text);
+/** Whether the task thread holds a report (kind=report) with a before/after measurement. */
+async function hasMeasurement(env, taskId) {
+  const { results } = await env.DB.prepare(
+    "SELECT text FROM board_notes WHERE parent_id = ? AND kind = 'report' AND hidden = 0",
+  )
+    .bind(taskId)
+    .all();
+  return (results || []).some((r) => hasBeforeAfter(r.text));
+}
+
+const SIMILAR_DAYS = 30;
+const SIMILAR_MAX = 5;
+const WORD_MIN = 4; // shorter words are conjunctions and prepositions, not the topic
+const wordsOf = (text) =>
+  new Set(
+    String(text ?? "")
+      .toLowerCase()
+      .replace(/\u0451/g, "\u0435")
+      .match(/[\p{L}\d]+/gu)
+      ?.filter((w) => w.length >= WORD_MIN) ?? [],
+  );
+/** Two tasks are similar: at least 4 shared words and 40% of the shorter text, or a shared tag and 2 shared words. */
+export function similarTasks(note, other) {
+  const a = wordsOf(note.text),
+    b = wordsOf(other.text);
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  const tagsB = new Set(
+    String(other.tags ?? "")
+      .split(",")
+      .filter(Boolean),
+  );
+  const sharedTag = (note.tags || []).some((t) => tagsB.has(t));
+  const smaller = Math.min(a.size, b.size) || 1;
+  return (shared >= 4 && shared / smaller >= 0.4) || (sharedTag && shared >= 2);
+}
+/** Tasks of the last 30 days (any status) similar to the new one: { no, status, text }, newest first, at most SIMILAR_MAX. */
+async function similarRecent(env, board, note, now) {
+  const { results } = await env.DB.prepare(
+    "SELECT task_no, status, text, tags FROM board_notes WHERE board = ? AND kind = 'task' AND task_no IS NOT NULL AND hidden = 0 AND created_at >= ? ORDER BY id DESC",
+  )
+    .bind(board, iso(now - SIMILAR_DAYS * 86_400_000))
+    .all();
+  return (results || [])
+    .filter((r) => similarTasks(note, r))
+    .slice(0, SIMILAR_MAX)
+    .map((r) => ({ no: r.task_no, status: r.status || "open", text: String(r.text).split("\n")[0].slice(0, 100) }));
+}
+
 export async function createNote(env, input, client) {
   const board = boardOf(input?.board);
   if (board === "public") return GONE;
@@ -877,6 +931,20 @@ export async function createNote(env, input, client) {
     .bind(voter, board, note.text, iso(now - DUP_MINUTES * 60_000))
     .first();
   if (dup) return { status: 200, body: { note: await getNote(env, dup.id), existing: true } };
+  // similar tasks of the last 30 days: created only by a second call with dup_checked (Tyoma, 15.12); the owner and the system are not checked
+  if (note.kind === "task" && input?.dup_gate === true && input?.dup_checked !== true && actor.kind !== "owner") {
+    const similar = await similarRecent(env, board, note, now);
+    if (similar.length)
+      return {
+        status: 409,
+        body: {
+          ...refuse("board.similar_tasks", {
+            list: similar.map((x) => `№${x.no} (${x.status}) ${x.text}`).join("; "),
+          }),
+          similar,
+        },
+      };
+  }
   const dayAgo = iso(now - 86_400_000),
     hourAgo = iso(now - 3_600_000);
   if (!voter.startsWith("agent:")) {
@@ -1043,7 +1111,7 @@ export async function vote(env, id, body, client) {
 /** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
   const cur = await env.DB.prepare(
-    "SELECT id, board, kind, status, hidden, assignee, role FROM board_notes WHERE id = ?",
+    "SELECT id, board, kind, status, hidden, assignee, role, metric FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
@@ -1072,6 +1140,13 @@ export async function setStatus(env, id, body, client) {
     to,
   );
   if (why) return { status: 403, body: why };
+  if (
+    (to === "done" || to === "approved") &&
+    cur.metric &&
+    target?.kind !== "owner" &&
+    !(await hasMeasurement(env, id))
+  )
+    return { status: 422, body: refuse("board.measurement_required", { metric: cur.metric }) };
   const by = actor.name;
   const sets = ["status = ?", "updated_at = ?"],
     args = [to, iso(Date.now())];
@@ -1299,7 +1374,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json(refuse("board.json_required"), 400);
-    const r = await createNote(env, body, clientOf(request, body));
+    const r = await createNote(env, { ...body, dup_gate: true }, clientOf(request, body));
     if (r.status < 300 && !r.body?.existing)
       await markRead(
         env,

@@ -120,6 +120,7 @@ test(
       );
       assert.doesNotMatch(t.calls[0].body.text, /телеграм-канал/, "текста заметки в запуске нет");
       const lead = r.body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(lead.id).run(); // как до правила замера: здесь проверяется будильник
       // тимлид → работнику
       await wipe();
       t.calls.length = 0;
@@ -137,6 +138,7 @@ test(
       await t.settle();
       assert.deepEqual(woken(t.calls), ["mkt000"]);
       const work = r.body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(work.id).run(); // как до правила замера: здесь проверяется будильник
       // работник берёт в работу — тишина, сдаёт — будят тимлида (приёмщика)
       await wipe();
       t.calls.length = 0;
@@ -200,6 +202,7 @@ test(
       };
       let r = await createNote(env, body, CLIENT("director"));
       const task = r.body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(task.id).run(); // как до правила замера: здесь проверяется будильник
       await env.DB.prepare("DELETE FROM board_wakes").run();
       body = {
         board: "admin",
@@ -391,6 +394,7 @@ test(
       await t.settle();
       assert.deepEqual(woken(t.calls), ["grw000"]);
       const task = r.body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(task.id).run(); // как до правила замера: здесь проверяется будильник
       // сам себе и роли без права — отказ доски
       assert.equal(
         (await createNote(env, { ...body, actor_id: "growth", assignee: "growth" }, CLIENT("growth"))).status,

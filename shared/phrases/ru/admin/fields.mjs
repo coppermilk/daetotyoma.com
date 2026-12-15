@@ -115,6 +115,8 @@ export default {
     "Приоритет задачи: urgent (P1), week (P2), normal (P3), someday (P4); у задач Тёме по умолчанию week",
   "board_post.parent": "Ответ в тред: id заметки",
   "board_post.no": "Ответ в тред задачи по её номеру №N — вместо parent",
+  "board_post.dup_checked":
+    "true — схожие задачи за 30 дней просмотрены (сервер вернул их номера отказом), создать всё равно",
   "board_post.ref": "Внешний id: повтор не плодит дубли",
   "ask.to": "id роли, которую спросить (analyst, site-lead…)",
   "ask.question": "Вопрос — одна заметка, до 4000 символов",

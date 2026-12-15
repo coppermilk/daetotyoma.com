@@ -552,6 +552,16 @@ test("команда: цепочка — кто кому ставит задач
   ).body.note;
   assert.equal((await setStatus(env, task.id, { status: "doing", actor_id: "director" }, by("director"))).status, 403);
   assert.equal((await setStatus(env, task.id, { status: "doing", actor_id: "marketer" }, by("marketer"))).status, 200);
+  // без замера в треде задача с метрикой не сдаётся
+  assert.equal(
+    (await setStatus(env, task.id, { status: "done", actor_id: "marketer" }, by("marketer"))).body.error,
+    "board.measurement_required",
+  );
+  await post("marketer", {
+    kind: "report",
+    parent: task.id,
+    text: "до: 1 (инструмент, 7 дней)\nпосле: 2 (инструмент, 7 дней)",
+  });
   assert.equal(
     (await setStatus(env, task.id, { status: "done", actor_id: "marketer" }, by("marketer"))).body.note.done_by,
     "маркетолог",
@@ -568,6 +578,11 @@ test("команда: цепочка — кто кому ставит задач
   const back = await setStatus(env, task.id, { status: "rejected", actor_id: "director" }, by("director"));
   assert.deepEqual([back.status, back.body.note.returns, back.body.note.approved_by], [200, 1, "директор"]);
   // задачу тимлида принимает ceo
+  await post("director", {
+    kind: "report",
+    parent: lead.id,
+    text: "до: 1 (инструмент, 7 дней)\nпосле: 2 (инструмент, 7 дней)",
+  });
   await setStatus(env, lead.id, { status: "done", actor_id: "director" }, by("director"));
   assert.equal(
     (await setStatus(env, lead.id, { status: "approved", actor_id: "director" }, by("director"))).status,
@@ -1247,9 +1262,14 @@ test(
     const env = await freshEnv();
     const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
     const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
-    const task = async (assignee, text) =>
-      (await createNote(env, { board: "admin", actor_id: "director", assignee, text, ...PLAN }, by("director"))).body
-        .note;
+    // задачи без метрики в базе (как до правила замера): здесь считается рейтинг, а не замер
+    const task = async (assignee, text) => {
+      const note = (
+        await createNote(env, { board: "admin", actor_id: "director", assignee, text, ...PLAN }, by("director"))
+      ).body.note;
+      await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(note.id).run();
+      return note;
+    };
     const move = (id, actor, status) => setStatus(env, id, { status, actor_id: actor }, by(actor));
     // маркетолог: две задачи приняты с первого раза, у одной — отчёт «до → после»; третья принята после возврата
     const a = await task("marketer", "ЧТО: первая"),
@@ -1498,4 +1518,118 @@ test("тип и связи: новые колонки добавляются к 
       .catch(() => {});
   const row = await env.DB.prepare("SELECT text, status, task_no, type, parent_no FROM board_notes").first();
   assert.deepEqual({ ...row }, { text: "старая", status: "doing", task_no: 7, type: null, parent_no: null });
+});
+
+test(
+  "замер (решение 15.12): задача с метрикой не уходит в done и approved без отчёта «до» и «после»",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
+    const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
+    const make = async (text, extra = {}) =>
+      (
+        await createNote(
+          env,
+          { board: "admin", actor_id: "director", assignee: "marketer", text, ...PLAN, ...extra },
+          by("director"),
+        )
+      ).body.note;
+    const move = (id, actor, status) => setStatus(env, id, { status, actor_id: actor }, by(actor));
+    const report = (task, text, kind = "report") =>
+      createNote(env, { board: "admin", actor_id: "marketer", parent: task.id, kind, text }, by("marketer"));
+    const t = await make("ЧТО: первая");
+    // doing и open замера не требуют
+    assert.equal((await move(t.id, "marketer", "doing")).status, 200);
+    // отчёт без «до» и «после», только «до», обычная заметка с теми же словами — не замер
+    await report(t, "сделано, переходов стало больше");
+    await report(t, "до: 19 (links_stats, 7 дней)");
+    await report(t, "до: 19 · после: 40", "note");
+    const refused = await move(t.id, "marketer", "done");
+    assert.deepEqual([refused.status, refused.body.error], [422, "board.measurement_required"]);
+    assert.equal(refused.body.params.metric, "м · 1 · 2");
+    // «до» внутри слова («дождь», «подробно») и без числа в строке — не считается
+    await report(t, "дождь 5\nподробно после этого 7");
+    assert.equal((await move(t.id, "marketer", "done")).body.error, "board.measurement_required");
+    await report(t, "до: 19 (links_stats, 7 дней)\nпосле: 40 (links_stats, 7 дней)");
+    assert.equal((await move(t.id, "marketer", "done")).status, 200);
+    assert.equal((await move(t.id, "director", "approved")).status, 200);
+    // задача, сделанная до правила, принимается только с замером: approved тоже проверяется
+    const old = await make("ЧТО: старая");
+    await move(old.id, "marketer", "doing");
+    await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(old.id).run();
+    await move(old.id, "marketer", "done");
+    await env.DB.prepare("UPDATE board_notes SET metric = 'м · 1 · 2' WHERE id = ?").bind(old.id).run();
+    assert.equal((await move(old.id, "director", "approved")).body.error, "board.measurement_required");
+    // отклонить и вернуть можно без замера
+    assert.equal((await move(old.id, "director", "rejected")).status, 200);
+    assert.equal((await move(old.id, "director", "open")).status, 200);
+    // задача Тёме и задача без метрики замера не требуют
+    const owner = (
+      await createNote(
+        env,
+        { board: "admin", actor_id: "director", assignee: "admin", kind: "task", text: "ЧТО: Тёме", expect: "готово" },
+        by("director"),
+      )
+    ).body.note;
+    assert.equal((await move(owner.id, "admin", "done")).status, 200);
+  },
+);
+
+test("схожие задачи за 30 дней: создание — вторым вызовом с dup_checked", { skip }, async () => {
+  const env = await freshEnv();
+  const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
+  const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
+  const post = (text, extra = {}) =>
+    createNote(
+      env,
+      { board: "admin", actor_id: "director", assignee: "marketer", text, ...PLAN, dup_gate: true, ...extra },
+      by("director"),
+    );
+  const first = await post("ЧТО: переписать описание профиля тикток\nЗАЧЕМ: переходы из профиля", { tags: "био" });
+  assert.equal(first.status, 201);
+  // другая тема — проходит с первого вызова
+  assert.equal((await post("ЧТО: снять ролик про каналы\nЗАЧЕМ: просмотры")).status, 201);
+  // схожий текст — отказ с номерами
+  const again = await post("ЧТО: переписать описание профиля тикток ещё раз\nЗАЧЕМ: переходы из профиля");
+  assert.deepEqual([again.status, again.body.error], [409, "board.similar_tasks"]);
+  assert.deepEqual(
+    again.body.similar.map((x) => x.no),
+    [first.body.note.task_no],
+  );
+  assert.match(again.body.params.list, new RegExp(`№${first.body.note.task_no} \\(open\\)`));
+  // общий тег и два общих слова — тоже схожая
+  const tagged = await post("ЧТО: описание профиля заменить", { tags: "био" });
+  assert.equal(tagged.body.error, "board.similar_tasks");
+  // второй вызов с dup_checked проходит
+  assert.equal(
+    (await post("ЧТО: переписать описание профиля тикток ещё раз\nЗАЧЕМ: переходы из профиля", { dup_checked: true }))
+      .status,
+    201,
+  );
+  // заметки и ответы не проверяются; без dup_gate (внутренние вызовы воркера) проверки нет
+  assert.equal(
+    (
+      await createNote(
+        env,
+        {
+          board: "admin",
+          actor_id: "director",
+          kind: "note",
+          text: "переписать описание профиля тикток",
+          dup_gate: true,
+        },
+        by("director"),
+      )
+    ).status,
+    201,
+  );
+  assert.equal(
+    (await post("ЧТО: переписать описание профиля тикток внутренний\nЗАЧЕМ: переходы из профиля", { dup_gate: false }))
+      .status,
+    201,
+  );
+  // старше 30 дней — не в счёт
+  await env.DB.prepare("UPDATE board_notes SET created_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'task'").run();
+  assert.equal((await post("ЧТО: переписать описание профиля тикток снова\nЗАЧЕМ: переходы из профиля")).status, 201);
 });
