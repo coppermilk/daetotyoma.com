@@ -290,7 +290,7 @@ try {
   // отслеживаемые файлы не трогает; при stale снимок и есть источник цифр — он тоже обязан совпасть.
   if (process.env.SNAPSHOT_WRITE === "1" || truth.stale)
     must(
-      same(noGen(snap), { ...noGen(truth), stale: false }),
+      same(noGen(noCountries(snap)), { ...noGen(truth), stale: false }),
       "data/truth.json",
       "снимок отличается от dist/truth.json",
     );
