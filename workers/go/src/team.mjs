@@ -26,7 +26,7 @@ import { refuse } from "../../../shared/refusal.mjs";
 // The task for Тёма about the model of a role is written here for a person: its words come from the catalog (say).
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { teamTime } from "./timesheet.mjs";
-import { grantsForRole } from "./grants.mjs";
+import { grantsForRole, grantsWeek } from "./grants.mjs";
 import { isAgentHirer, agentHireProblem, ownerHireTask, HIRE_RULES } from "./hiring.mjs";
 
 export const TEAM_SCHEMA = [
@@ -1077,7 +1077,11 @@ export async function teamStats(env, days = 30) {
       },
     }));
   const rank = rankRoles(withStats); // нанятые агенты: балл и место (shared/org.mjs, формула — docs/BOARD.md)
-  return { days, departments, roles: withStats.map((r) => (rank.has(r.id) ? { ...r, rating: rank.get(r.id) } : r)) };
+  return {
+    days,
+    departments,
+    roles: withStats.map((r) => (rank.has(r.id) ? { ...r, rating: rank.get(r.id) } : r)),
+  };
 }
 
 // ---------- HTTP: /api/team, /api/team/depts, /api/team/whois, /api/team/<id>, /api/team/<id>/<pause|resume|fire|rotate|activate> (под паролем) ----------
@@ -1087,8 +1091,10 @@ export async function handleTeam(request, env, url, parts) {
     action = parts[3] || null;
   const body = request.method === "GET" ? {} : (await request.json().catch(() => null)) || {};
   if (!sub) {
-    if (request.method === "GET")
-      return json(await teamStats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365)));
+    if (request.method === "GET") {
+      const stats = await teamStats(env, Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365));
+      return json({ ...stats, grants_week: await grantsWeek(env) }); // прав выдано за 7 дней: лесенка (№697) и рукой Тёмы
+    }
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const r = await hire(env, body, body.by);
     return json(r.body ?? { error: r.error }, r.status ?? 400);

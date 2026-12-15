@@ -1003,5 +1003,5 @@ R2 (привязка `FILES`, бакет `daetotyoma-files`), записи — �
 
 `GET /api/grants?role=<id>` — живые разрешения роли и список выдаваемых действий; `GET /api/grants?log=1` — журнал; `POST /api/grants`
 `{ op: "grant"|"revoke", actor_id, role_id, action, scope, expires_at, note, reason }` — только от `actor_id: admin` (запись страницы
-«Доступы» под паролем Тёмы). Таблицы `role_grants` и `grant_log`, правила — `shared/grants.mjs`, `docs/ADMIN.md` («Доступы: правки прав»).
+«Доступы» под паролем Тёмы). Лесенка (№697): `{ op: "give", actor_id, role_id, action, scope, days, reason }` → `201 { ok, grants, until }` и `{ op: "take", actor_id, grant | role_id + action, reason }` → `200 { ok, revoked: [{ id, role_id, action }] }` — `actor_id` — активная роль штата; `403` — себе, вверх и вбок, нет такого права у выдающего, область шире или срок длиннее, строка Тёмы, снять не выдавший и не его начальник; `400` — нет `reason`, запретное действие, `days` вне 1–365; `404` — нет роли или права. `GET /api/team` отдаёт `grants_week`. Таблицы `role_grants` и `grant_log`, правила — `shared/grants.mjs`, `docs/ADMIN.md` («Доступы: правки прав»).
 `POST /api/team/whois` и `/api/oauth/whois` отдают роли `grants`, catchup — `grants`.

@@ -44,4 +44,5 @@ export default {
   actionPostText: "Править строку-анонс ждущего поста",
   actionPostOwn: "Класть личный текстовый пост канала (согласует другая роль)",
   actionPostApprove: "Согласовать пост канала",
+  actionGrantGive: "Передавать выданные права подчинённым (grant_give)",
 };

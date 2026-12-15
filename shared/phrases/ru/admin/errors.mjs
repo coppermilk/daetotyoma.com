@@ -89,6 +89,7 @@ export default {
   kind_invalid: "kind: строчные латинские буквы, цифры и дефис, до 32 знаков",
   plan_unreadable: "Контент-план не прочитался: {message}",
   plan_unreadable_unsaved: "Контент-план не прочитался, правка не записана: {message}",
+  grant_revoke_target: "Нужен grant (id строки) или role_id вместе с action",
   plan_unsaved: "Контент-план не записался: {message}",
   plan_sheet_missing: "Нет листа «{sheet}»: есть {sheets}",
   plan_sheet_missing_none: "Нет листа «{sheet}»: листов пока нет",

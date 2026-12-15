@@ -75,6 +75,8 @@ test("паритет: 10 команд без страницы выполняют
       "file_get:agent",
       "file_list:agent",
       "file_put:agent",
+      "grant_give:agent",
+      "grant_revoke:agent",
       "inbox_report:machine",
       "memo:agent",
       "session_fail:machine",
