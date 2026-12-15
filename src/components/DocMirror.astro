@@ -7,14 +7,15 @@ import type { MirrorDoc } from '../lib/docs';
  * Своего текста о сервисах здесь нет и быть не должно. Слоты: head — шапка страницы над оглавлением; after — блок, который встаёт сразу
  * после документа с ключом after (на /developers/ — таблица реестра команд после docs/MCP.md), afterToc — его строка в оглавлении.
  */
-interface Props { docs: MirrorDoc[]; after?: string; afterToc?: { href: string; text: string } }
-const { docs, after, afterToc } = Astro.props;
+interface Props { docs: MirrorDoc[]; after?: string; afterToc?: { href: string; text: string }; labels?: { toc: string; resource: string } }
+// labels: the admin's pages give their words in the admin's language (src/lib/admin-build.ts); /developers/ keeps these
+const { docs, after, afterToc, labels = { toc: 'Оглавление', resource: 'ресурс MCP' } } = Astro.props;
 const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('after') : '';
 ---
 <article class="doc">
   <header class="head">
     <slot name="head" />
-    <nav class="toc" aria-label="Оглавление">
+    <nav class="toc" aria-label={labels.toc}>
       <ol>
         {docs.map((d) => (
           <li>
@@ -30,7 +31,7 @@ const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('
   {docs.map((d) => (
     <>
       <section id={d.key} class="md">
-        <p class="kicker"><code>{d.file}</code>{d.uri && <> · ресурс MCP <code>{d.uri}</code></>}{d.via && <> · {d.via}</>}</p>
+        <p class="kicker"><code>{d.file}</code>{d.uri && <> · {labels.resource} <code>{d.uri}</code></>}{d.via && <> · {d.via}</>}</p>
         <Fragment set:html={d.html} />
       </section>
       {d.key === after && <Fragment set:html={afterHtml} />}

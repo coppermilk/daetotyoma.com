@@ -46,7 +46,5 @@
   "src/pages/admin/content/video/part/[part].astro": 26,
   "src/pages/admin/content/video/posts.astro": 32,
   "src/pages/admin/data.json.ts": 64,
-  "src/pages/admin/mcp-apps.json.ts": 1,
-  "src/pages/admin/team/docs/[doc].astro": 4,
-  "src/pages/admin/team/docs/start.astro": 13
+  "src/pages/admin/mcp-apps.json.ts": 1
 }

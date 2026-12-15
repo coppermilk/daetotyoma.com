@@ -118,12 +118,13 @@ export function codeDoc(key: string, title: string, file: string, via: string, t
 /** Адрес страницы документа в «Документации». */
 export const docHref = (key: string) => `/admin/team/docs/${key}/`;
 
-/** Документы «Документации» по читателю: что MCP отдаёт агентам, скиллы ролей, остальное — только в репозитории. Порядок — как в mirrorAll. */
-export function docGroups(docs: MirrorDoc[]) {
+/** Документы «Документации» по читателю: что MCP отдаёт агентам, скиллы ролей, остальное — только в репозитории. Порядок — как в mirrorAll.
+ *  Названия групп — слова страницы админки (каталог `docs`, src/pages/admin/team/docs/index.astro). */
+export function docGroups(docs: MirrorDoc[], titles: { mcp: string; skills: string; repo: string }) {
   const groups = [
-    { id: "mcp", title: "Агентам через MCP", docs: docs.filter((d) => !!d.uri) },
-    { id: "skills", title: "Скиллы ролей", docs: docs.filter((d) => !d.uri && /^skills\//.test(d.file)) },
-    { id: "repo", title: "Только в репозитории", docs: docs.filter((d) => !d.uri && !/^skills\//.test(d.file)) },
+    { id: "mcp", title: titles.mcp, docs: docs.filter((d) => !!d.uri) },
+    { id: "skills", title: titles.skills, docs: docs.filter((d) => !d.uri && /^skills\//.test(d.file)) },
+    { id: "repo", title: titles.repo, docs: docs.filter((d) => !d.uri && !/^skills\//.test(d.file)) },
   ];
   return groups.filter((g) => g.docs.length);
 }

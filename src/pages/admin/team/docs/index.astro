@@ -12,7 +12,7 @@ import { mirrorAll, docGroups, docHref } from '../../../../lib/docs';
  * называют. Руками ничего не пишется.
  */
 const docs = fromData(await mirrorAll('/admin/team/docs/'));
-const groups = docGroups(docs);
+const groups = docGroups(docs, { mcp: t('docs.groupMcp'), skills: t('docs.groupSkills'), repo: t('docs.groupRepo') });
 const sections = docs.reduce((n, d) => n + d.toc.length, 0);
 ---
 <html lang={htmlLang()}>
