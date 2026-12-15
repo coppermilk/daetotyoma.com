@@ -45,10 +45,10 @@ function envNames(files) {
 }
 
 const COMPONENTS = {
-  pages: { title: "Сайт", files: () => sources("functions") },
-  go: { title: "Воркер go", files: () => sources("workers/go/src") },
-  social: { title: "Воркер social", files: () => sources("workers/social/src") },
-  build: { title: "Сборка", files: () => sources("src", "scripts", "astro.config.mjs") },
+  pages: { title: "Site", files: () => sources("functions") },
+  go: { title: "Worker go", files: () => sources("workers/go/src") },
+  social: { title: "Worker social", files: () => sources("workers/social/src") },
+  build: { title: "Build", files: () => sources("src", "scripts", "astro.config.mjs") },
 };
 
 // What SECRETS.md lists by section: names from the first column of the tables
@@ -78,47 +78,47 @@ const SECTION = {
 
 // No dynamic names: all role run tokens are one JSON file in the WAKE_TOKENS secret (shared/wake.mjs → parseTokens)
 
-test("SECRETS.md: все четыре раздела на месте и документ не публикуется на /developers/", () => {
+test("SECRETS.md: all four sections are in place and the document is not published on /developers/", () => {
   const reg = registry();
   for (const key of Object.keys(SECTION))
-    assert.ok(reg[SECTION[key]]?.length, `в docs/SECRETS.md нет раздела «${SECTION[key]}»`);
+    assert.ok(reg[SECTION[key]]?.length, `docs/SECRETS.md has no section «${SECTION[key]}»`);
   assert.ok(
     !RESOURCES.some((r) => r.file === "docs/SECRETS.md"),
-    "имена секретов на публичных страницах не называем: SECRETS.md не ресурс MCP",
+    "secret names are not named on public pages: SECRETS.md is not an MCP resource",
   );
 });
 
 for (const [key, comp] of Object.entries(COMPONENTS)) {
-  test(`${comp.title}: всё, что код читает из окружения, записано в SECRETS.md, и наоборот`, () => {
+  test(`${comp.title}: everything the code reads from the environment is in SECRETS.md, and vice versa`, () => {
     const reg = new Set(registry()[SECTION[key]]);
     const used = envNames(comp.files());
     const missing = [...used.keys()].filter((n) => !reg.has(n));
     assert.deepEqual(
       missing,
       [],
-      `код читает, а в docs/SECRETS.md («${SECTION[key]}») их нет: ${missing.map((n) => `${n} (${[...new Set(used.get(n))].join(", ")})`).join("; ")}`,
+      `the code reads them, but docs/SECRETS.md («${SECTION[key]}») does not list them: ${missing.map((n) => `${n} (${[...new Set(used.get(n))].join(", ")})`).join("; ")}`,
     );
     const unused = [...reg].filter((n) => !used.has(n) && !n.includes("<"));
     assert.deepEqual(
       unused,
       [],
-      `в docs/SECRETS.md («${SECTION[key]}») записано, а код не читает: ${unused.join(", ")}`,
+      `listed in docs/SECRETS.md («${SECTION[key]}»), but the code does not read: ${unused.join(", ")}`,
     );
   });
 }
-test("токены запуска ролей — один секрет WAKE_TOKENS воркера go; секретов по роли (WAKE_TOKEN_<ID>) нет нигде", () => {
+test("role wake tokens are one secret WAKE_TOKENS of the go worker; no per-role secrets (WAKE_TOKEN_<ID>) anywhere", () => {
   assert.equal(TOKENS_VAR, "WAKE_TOKENS");
-  assert.ok(registry()[SECTION.go].includes("WAKE_TOKENS"), "WAKE_TOKENS есть в реестре воркера go");
+  assert.ok(registry()[SECTION.go].includes("WAKE_TOKENS"), "WAKE_TOKENS is in the go worker's registry");
   assert.ok(
     !Object.values(registry())
       .flat()
       .some((n) => n.startsWith("WAKE_TOKEN_")),
-    "в реестре нет шаблона WAKE_TOKEN_<ID РОЛИ>",
+    "the registry has no WAKE_TOKEN_<ROLE ID> pattern",
   );
-  assert.ok(!("tokenVar" in wakeShared), "tokenVar убран: имя секрета на роль больше не строится");
+  assert.ok(!("tokenVar" in wakeShared), "tokenVar is gone: a per-role secret name is no longer built");
 });
 
-test("убранные секреты и подмены не читаются нигде в коде и не стоят в wrangler.toml", () => {
+test("removed secrets and overrides are read nowhere in the code and are not in wrangler.toml", () => {
   const REMOVED = [
     "BOARD_KEY",
     "ROLE_WAKE",
@@ -146,7 +146,7 @@ test("убранные секреты и подмены не читаются н
   for (const n of REMOVED)
     assert.ok(
       !all.has(n),
-      `${n} убран: код (${[...new Set(all.get(n) || [])].join(", ")}) его снова читает из окружения`,
+      `${n} is removed: code (${[...new Set(all.get(n) || [])].join(", ")}) reads it from the environment again`,
     );
   for (const f of ["workers/go/wrangler.toml", "workers/social/wrangler.toml"]) {
     const vars =
@@ -154,11 +154,11 @@ test("убранные секреты и подмены не читаются н
         .split(/^\[vars\]\s*$/m)[1]
         ?.split(/^\[/m)[0] || "";
     const names = [...vars.matchAll(/^([A-Z][A-Z0-9_]+)\s*=/gm)].map((m) => m[1]);
-    for (const n of REMOVED) assert.ok(!names.includes(n), `${f}: [vars] снова содержит ${n}`);
+    for (const n of REMOVED) assert.ok(!names.includes(n), `${f}: [vars] contains ${n} again`);
   }
 });
 
-test("переменные wrangler.toml воркеров записаны в SECRETS.md", () => {
+test("the workers' wrangler.toml variables are listed in SECRETS.md", () => {
   for (const [file, key] of [
     ["workers/go/wrangler.toml", "go"],
     ["workers/social/wrangler.toml", "social"],
@@ -169,30 +169,30 @@ test("переменные wrangler.toml воркеров записаны в SE
         ?.split(/^\[/m)[0] || "";
     const names = [...vars.matchAll(/^([A-Z][A-Z0-9_]+)\s*=/gm)].map((m) => m[1]);
     const reg = new Set(registry()[SECTION[key]]);
-    for (const n of names) assert.ok(reg.has(n), `${file}: переменная ${n} не записана в docs/SECRETS.md`);
+    for (const n of names) assert.ok(reg.has(n), `${file}: variable ${n} is not listed in docs/SECRETS.md`);
   }
 });
 
-test("shared/links.gen.mjs не разошёлся с data/links.json (лечится: npm run site)", () => {
+test("shared/links.gen.mjs matches data/links.json (fix: npm run site)", () => {
   assert.equal(
     fs.readFileSync(LINKS_GEN, "utf8"),
     renderLinksGen(links),
-    "shared/links.gen.mjs устарел: выполните npm run site и закоммитьте файл",
+    "shared/links.gen.mjs is stale: run npm run site and commit the file",
   );
 });
 
-test("JSON с атрибутом импорта не читает никто, кроме тестов: сборщик Pages Functions (wrangler 3) его не понимает", () => {
+test("nobody but tests reads JSON with an import attribute: the Pages Functions bundler (wrangler 3) does not understand it", () => {
   const bad = sources("functions", "workers", "shared", "src", "scripts", "astro.config.mjs").filter((f) =>
     /from\s+["'][^"']+\.json["']\s+(with|assert)\b/.test(read(f)),
   );
   assert.deepEqual(
     bad,
     [],
-    "импорт JSON с with/assert ломает сборку Pages Functions: берите поля через shared/links.gen.mjs",
+    "importing JSON with with/assert breaks the Pages Functions build: take the fields through shared/links.gen.mjs",
   );
 });
 
-test("shared/site.mjs выводит всё из data/links.json, а сайт Astro использует его", () => {
+test("shared/site.mjs derives everything from data/links.json, and the Astro site uses it", () => {
   assert.equal(site.LINK_DOMAIN, links.short_links.domain.toLowerCase());
   assert.equal(site.SITE_URL, `https://${links.short_links.domain}`);
   assert.equal(site.SOCIAL_URL, `https://social.${site.LINK_DOMAIN}`);
@@ -200,16 +200,16 @@ test("shared/site.mjs выводит всё из data/links.json, а сайт As
   assert.match(site.GO_URL, /^https:\/\/go\./);
   assert.equal(site.TELEGRAM_CHANNEL, "da_eto_tyoma");
   for (const name of ["tiktok", "telegram", "youtube", "instagram", "pinterest", "letterboxd"])
-    assert.match(site.PROFILES[name] || "", /^https:\/\//, `профиль ${name}`);
+    assert.match(site.PROFILES[name] || "", /^https:\/\//, `profile ${name}`);
   assert.ok(Object.isFrozen(site.PROFILES));
   assert.match(read("astro.config.mjs"), /site:\s*SITE_URL/);
 });
 
-test("профиль Pinterest — международный www.pinterest.com, не страновой поддомен (at., de., …; №242)", () => {
+test("the Pinterest profile is the international www.pinterest.com, not a country subdomain (at., de., …; №242)", () => {
   assert.equal(new URL(site.PROFILES.pinterest).hostname, "www.pinterest.com");
 });
 
-test("адреса сайта и воркеров не записаны руками в коде: только shared/site.mjs и data/links.json", () => {
+test("site and worker addresses are not hard-coded: only shared/site.mjs and data/links.json", () => {
   const HOSTS = [
     /https:\/\/social\.daetotyoma\.com/,
     /https:\/\/go\.daetotyoma\.com/,
@@ -226,5 +226,5 @@ test("адреса сайта и воркеров не записаны рука
       .join("\n");
     for (const re of HOSTS) if (re.test(text)) bad.push(`${f}: ${re.source}`);
   }
-  assert.deepEqual(bad, [], "адрес записан руками — берите из shared/site.mjs");
+  assert.deepEqual(bad, [], "a hard-coded address — take it from shared/site.mjs");
 });
