@@ -58,7 +58,7 @@ export default {
   connected_rebuild: "Сайт пересоберётся сам, если настроен deploy hook; дальше фид обновляется каждое утро.",
   login_off_title: "Вход не настроен",
   login_off:
-    "У сайта нет привязки к этому воркеру, а пароль здесь выключен: вход начать некому. Порядок включения — docs/DEPLOY.md, «Trust boundaries».",
+    "У сайта нет привязки к этому воркеру, а пароль здесь выключен: вход начать некому. Порядок включения — в docs/DEPLOY.md (раздел о границах доверия).",
   threads_off_title: "Threads не настроен",
   threads_off: "В воркере нет ключей приложения Threads: их список — в docs/SECRETS.md, раздел воркера social.",
   // an Instagram login that found no account: {details} — what the token holds (token_diag…) and what the attempts answered
