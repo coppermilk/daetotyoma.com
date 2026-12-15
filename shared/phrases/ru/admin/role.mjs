@@ -229,4 +229,6 @@ export default {
   notSaved: "Не сохранилось — {list}",
   savedFor: "{name}: сохранено — {list}",
   noChanges: "Изменений нет",
+  modelDefault: "default — по подписке Anthropic",
+  modelOutside: "{model} (вне списка)",
 };

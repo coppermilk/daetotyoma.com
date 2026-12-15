@@ -87,7 +87,8 @@ const codeFiles = () =>
   ADMIN_CODE_DIRS.flatMap(walk)
     .filter((f) => /\.(m?js|ts|astro)$/.test(f) && !f.startsWith("shared/phrases/"))
     .sort();
-const speakers = () => codeFiles().filter((f) => /shared\/phrases\/admin\.mjs/.test(read(f)));
+// a module of shared/ names the catalog from next door: ./phrases/admin.mjs
+const speakers = () => codeFiles().filter((f) => /(shared|\.)\/phrases\/admin\.mjs/.test(read(f)));
 
 test("каждый t() в коде админки — ключ каталога, и вызов передаёт ровно подстановки фразы", () => {
   const files = speakers();
@@ -115,15 +116,10 @@ test("каждый t() в коде админки — ключ каталога,
 // Areas whose keys the code builds from an id (nav: `nav.${id}`; commands: `commands.${name}.${word}`; registryMcp:
 // `registryMcp.resource.${name}.${word}`, `registryMcp.prompt.${name}.${word}`): their keys are checked against the ids, not
 // the code.
-// A word of a command comes from the catalog through a getter of the registry; a command that still writes its words in its own
-// file (commands/channel.mjs, until they move) keeps plain fields, and its field hints stay in the schema with them.
-const fromCatalog = (c, word) => !!Object.getOwnPropertyDescriptor(c, word)?.get;
-const moved = () => COMMANDS.filter((c) => COMMAND_WORDS.every((word) => fromCatalog(c, word)));
 
 const BY_ID = {
   nav: () => [...SECTIONS.map((s) => s.id), ...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)],
-  commands: () =>
-    COMMANDS.flatMap((c) => COMMAND_WORDS.filter((word) => fromCatalog(c, word)).map((word) => `${c.name}.${word}`)),
+  commands: () => COMMANDS.flatMap((c) => COMMAND_WORDS.map((word) => `${c.name}.${word}`)),
   registryMcp: () => [
     ...[...RESOURCES, ...LIVE_RESOURCES].flatMap((r) => MCP_WORDS.map((word) => `resource.${r.name}.${word}`)),
     ...PROMPTS.flatMap((p) => [
@@ -159,9 +155,15 @@ test("каждая фраза каталога кому-то нужна: клю�
 });
 
 test("слова реестра — из каталогов: команда, подсказки её полей, на языке запроса", () => {
-  assert.ok(moved().length > 70, `команд со словами из каталога: ${moved().length}`);
+  // every word of every command is read from the catalog through a getter of the registry
+  for (const c of COMMANDS)
+    for (const word of COMMAND_WORDS)
+      assert.ok(
+        Object.getOwnPropertyDescriptor(c, word)?.get,
+        `${c.name}.${word}: слово команды — из каталога commands`,
+      );
   // a placeholder of a command's phrase is a sign or a value the command gives in `fill`, nothing else
-  for (const c of moved())
+  for (const c of COMMANDS)
     for (const word of COMMAND_WORDS) {
       const own = placeholders(ADMIN.ru.commands[`${c.name}.${word}`]).filter((n) => !Object.hasOwn(SIGNS, n));
       assert.deepEqual(
@@ -182,7 +184,7 @@ test("слова реестра — из каталогов: команда, п�
     for (const v of Object.values(s.properties || {})) walkSchema(name, v);
     walkSchema(name, s.items);
   };
-  for (const c of moved()) walkSchema(c.name, c.input);
+  for (const c of COMMANDS) walkSchema(c.name, c.input);
   assert.deepEqual([...used].sort(), Object.keys(ADMIN.ru.fields).sort(), "fields: у каждой фразы есть поле");
   const texts = Object.values(ADMIN.ru.fields);
   assert.equal(new Set(texts).size, texts.length, "fields: одна подсказка — один ключ");
@@ -284,6 +286,8 @@ test("содержимое из данных помечается по слов�
   assert.equal(withoutContent(`<b>${marked.title}</b> зашито`), "<b>  </b> зашито");
   // a page cut a title short: the run lost its end mark, the letters still go with it
   assert.equal(withoutContent(`${marked.title.slice(0, 12)}…`), " …");
+  // a snippet of search began inside a word: the run lost its start mark, the letters before the end mark still go with it
+  assert.equal(withoutContent(`…${marked.title.slice(3)} зашито`), "…   зашито");
 });
 
 // ---------- the language of a request ----------
@@ -336,12 +340,15 @@ test("inLocale возвращает прежний язык: после отри
 // ---------- what is left to move ----------
 
 test("страницы админки из сборки: язык ставит src/lib/admin-build.ts — первым импортом, и только он", () => {
-  const pages = walk("src/pages/admin").filter((f) => f.endsWith(".astro"));
+  // every page of the build, and every file of the build that writes words (data.json.ts: what the feeds held)
+  const pages = walk("src/pages/admin").filter(
+    (f) => f.endsWith(".astro") || (f.endsWith(".ts") && read(f).includes("shared/phrases/admin.mjs")),
+  );
   assert.ok(pages.length >= 7, `страниц сборки: ${pages.length}`);
   for (const file of pages) {
-    const first = read(file).match(/^---\n\s*import\s+(?:\{[^}]*\}\s+from\s+)?'([^']+)'/);
+    const first = read(file).match(/^(?:---\n)?\s*import\s+(?:\{[^}]*\}\s+from\s+)?(["'])([^"']+)\1/);
     assert.ok(
-      first && first[1].endsWith("/lib/admin-build"),
+      first && first[2].endsWith("/lib/admin-build"),
       `${file}: первый импорт — admin-build (язык до отрисовки)`,
     );
     // a part a page loads later (part/[part].astro) is a fragment, without <html>
@@ -367,6 +374,19 @@ test("русского текста в коде админки не прибав
     ADMIN_RUSSIAN_LEFT,
     "стало меньше — node scripts/admin-i18n-left.mjs перепишет таблицу; стало больше — фраза должна уйти в каталог",
   );
+});
+
+// Words drawn by the styles (content of ::before and ::after) reach neither measure: the pages' HTML lacks them and the build
+// moves a page's <style> into a file. They come from the catalog like any word: attr(data-…) the page fills, or a variable a
+// script sets from a phrase (--wide-hint, public/admin/assets/admin.js).
+test("стили админки не пишут слов: в content нет русского текста", () => {
+  const styled = ["public/admin/assets/admin.css", ...adminFiles(ROOT).filter((f) => f.endsWith(".astro"))];
+  const found = styled.flatMap((f) =>
+    [...read(f).matchAll(/content:\s*([^;}]*)/g)]
+      .filter((m) => /[А-Яа-яЁё]/.test(m[1]))
+      .map((m) => `${f}: content: ${m[1].trim()}`),
+  );
+  assert.deepEqual(found, [], "слово — в каталог: attr(data-…) со словом из t() или переменная из phrase()");
 });
 
 // Distinct Russian words on each page of the preview (scripts/admin-preview.mjs: demo data, no build) rendered in the

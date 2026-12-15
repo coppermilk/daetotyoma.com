@@ -9,6 +9,8 @@
   const LANG = document.documentElement.lang; // the page's language (<html lang>): dates and numbers follow it
   // words come from /admin/phrases.<language>.js (loaded before this script); without it a key stands for its phrase
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
+  // the hint over a wide table on a phone (admin.css, .scroll.wide::before) is a word of the catalog, not of the style file
+  if (typeof self.phrase === "function") document.documentElement.style.setProperty("--wide-hint", `"${String(phrase("client.wideHint")).replace(/["\\]/g, "\\$&")}"`);
 
   // ---------- клавиши ----------
   let help = null;

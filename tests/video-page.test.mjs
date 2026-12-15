@@ -562,10 +562,10 @@ test("библиотека «Видео» и «Посты канала»: ста
   assert.ok(
     lib.includes("header('content.video')") &&
       lib.includes("bottomNav('content.video')") &&
-      lib.includes("<title>Видео — админка daetotyoma.com</title>"),
+      lib.includes("<title>{t('videos.title')} — {t('shell.titleSuffix')}</title>"),
   );
   assert.ok(
-    posts.includes("<title>Посты канала — админка daetotyoma.com</title>") &&
+    posts.includes("<title>{t('videos.postsTitle')} — {t('shell.titleSuffix')}</title>") &&
       posts.includes("header('content.video.posts')") &&
       posts.includes("bottomNav('content.video.posts')"),
   );
@@ -610,7 +610,7 @@ test("библиотека «Видео» и «Посты канала»: ста
       '<tbody id="videos-body" data-more="/admin/content/video/part/rows-" data-parts={parts} data-total={rows.length}',
     ) &&
       lib.includes("const parts = partsOf(rows.length);") &&
-      lib.includes(">Показать ещё {STEP}</button>"),
+      lib.includes(">{t('videos.showMore', { count: STEP })}</button>"),
   );
   assert.ok(
     lib.includes('<script src="/admin/more.js" defer></script>') &&
@@ -628,8 +628,8 @@ test("библиотека «Видео» и «Посты канала»: ста
     "скрипт фильтров показывает по столько же, сколько отдаёт часть",
   );
   assert.ok(
-    lib.includes("{formatViews(yearMedian)}</b><span>Медиана за год</span>") &&
-      lib.includes("{count(yearCount, 'скетча', 'скетчей', 'скетчей')} за 365 дней"),
+    lib.includes("{formatViews(yearMedian, intl)}</b><span>{t('videos.kpiMedian')}</span>") &&
+      lib.includes("{t('videos.kpiMedianOf', { n: yearCount })}"),
     "медиана и число скетчей — из общего расчёта",
   );
   // части: rows-N и pins-N — строки без шапки; номера строк продолжаются
@@ -653,14 +653,14 @@ test("библиотека «Видео» и «Посты канала»: ста
       '<tbody id="pins-body" data-more="/admin/content/video/part/pins-" data-parts={partsOf(pins.length)} data-total={pins.length}>',
     ) &&
       part.includes("<PinRows pins={partRows(pins, 1)} />") &&
-      part.includes('data-more-btn="pins-body" hidden>Показать ещё {STEP}</button>'),
+      part.includes("data-more-btn=\"pins-body\" hidden>{t('videos.showMore', { count: STEP })}</button>"),
   );
   assert.ok(
     posts.includes(
       '<tbody id="posts-body" data-more="/admin/content/video/posts/part/rows-" data-parts={partsOf(posts.length)} data-total={posts.length}>',
     ) &&
       posts.includes("<PostRows posts={partRows(posts, 1)} />") &&
-      posts.includes('data-more-btn="posts-body" hidden>Показать ещё {STEP}</button>'),
+      posts.includes("data-more-btn=\"posts-body\" hidden>{t('videos.showMore', { count: STEP })}</button>"),
   );
   assert.ok(
     postsPart.includes("export const partial = true;") &&

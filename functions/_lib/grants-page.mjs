@@ -5,6 +5,7 @@ import { esc, when, call, goUrl, workerProblem, GO_NAME } from "./html.mjs";
 import { st, alertBox, empty } from "./components.mjs";
 import { fld, select } from "./org.mjs";
 import { ACTIONS, SCOPES } from "../../shared/grants.mjs";
+import { ACTION_TITLES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const SCOPE_WORDS = { own: "grants.scopeOwn", dept: "grants.scopeDept", all: "grants.scopeAll" };
@@ -64,11 +65,11 @@ const stamp = (g, now) =>
 
 function grantRow(g, roleId, base, now) {
   const revoke = `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/revoke" class="gr-revoke"><input type="hidden" name="action" value="${esc(g.action)}"><input name="reason" required maxlength="300" placeholder="${t("grants.reason")}" aria-label="${t("grants.revokeReason", { action: esc(g.action) })}"><button type="submit" class="danger">${t("grants.revoke")}</button></form>`;
-  return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(ACTIONS[g.action]?.title || "")}</span></td><td>${esc(scopeWord(g.scope))}</td><td>${stamp(g, now)}</td><td class="m-hide">${esc(g.granted_by)} · ${esc(gmt(g.granted_at))}${g.note ? `<br><span class="muted">${esc(g.note)}</span>` : ""}</td><td>${revoke}</td></tr>`;
+  return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(Object.hasOwn(ACTION_TITLES, g.action) ? ACTION_TITLES[g.action] : "")}</span></td><td>${esc(scopeWord(g.scope))}</td><td>${stamp(g, now)}</td><td class="m-hide">${esc(g.granted_by)} · ${esc(gmt(g.granted_at))}${g.note ? `<br><span class="muted">${esc(g.note)}</span>` : ""}</td><td>${revoke}</td></tr>`;
 }
 
 function grantForm(roleId, base) {
-  const actions = Object.entries(ACTIONS).map(([id, a]) => [id, `${id} — ${a.title}`]);
+  const actions = Object.keys(ACTIONS).map((id) => [id, `${id} — ${ACTION_TITLES[id]}`]);
   return `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/grant" class="gr-form">
 ${fld(t("grants.action"), select("action", actions, actions[0][0]))}
 ${fld(t("grants.scope"), select("scope", [["", t("grants.narrowest")], ...SCOPES.map((s) => [s, scopeWord(s)])], ""), t("grants.scopeHint"))}

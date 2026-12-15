@@ -35,6 +35,44 @@ export const deviceOsName = (key) => {
   return `${Object.hasOwn(DEVICE_NAMES, device) ? DEVICE_NAMES[device] : device}${at < 0 ? "" : text.slice(at)}`;
 };
 
+/** How a role does its work (MODES of shared/org.mjs): its word and its letters ([А] / [Ч] / [А+Ч] in Тёма's scheme). */
+export const MODE_NAMES = phraseNames({
+  agent: "labels.modeAgent",
+  human: "labels.modeHuman",
+  mixed: "labels.modeMixed",
+});
+export const MODE_SHORT = phraseNames({
+  agent: "labels.modeAgentShort",
+  human: "labels.modeHumanShort",
+  mixed: "labels.modeMixedShort",
+});
+/** The rights of a kind of role in words, without labels («контролёр», «тимлид», «работник» — disputed words, Тёма's decision
+ *  24.11.2026). The code still lives on the kind (shared/org.mjs): this is only the text of the interface and the documents;
+ *  the command team gives it to agents. */
+export const RIGHTS = phraseNames({
+  owner: "labels.rightsOwner",
+  ceo: "labels.rightsCeo",
+  lead: "labels.rightsLead",
+  worker: "labels.rightsWorker",
+  controller: "labels.rightsController",
+  human: "labels.rightsHuman",
+  service: "labels.rightsService",
+});
+/** A kind of role in words for the head of a column of the matrix of rights (ACCESS_KINDS of shared/access.mjs). */
+export const KIND_WORDS = phraseNames({
+  ceo: "labels.kindCeo",
+  lead: "labels.kindLead",
+  worker: "labels.kindWorker",
+  controller: "labels.kindController",
+  service: "labels.kindService",
+});
+/** What an action that can be granted does (ACTIONS of shared/grants.mjs: the id is the key). */
+export const ACTION_TITLES = phraseNames({
+  "tgedit.edit": "labels.actionTgeditEdit",
+  post_text: "labels.actionPostText",
+  post_approve: "labels.actionPostApprove",
+});
+
 /** Goals of the behaviour summary by key (goalsOf in workers/go/src/behavior.mjs). */
 const GOAL_TITLES = phraseNames({
   brief: "labels.goalBrief",

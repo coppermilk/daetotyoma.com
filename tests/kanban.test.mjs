@@ -29,6 +29,10 @@ import {
 import { LEVELS } from "../functions/_lib/team.mjs";
 import { NEXT, STEP_LABELS, STATUS_NAMES, noteFromRequest } from "../functions/_lib/board.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
+import { ADMIN } from "../shared/phrases/admin.mjs";
+
+/** A phrase of the board script's catalog (public/admin/board.js reads it with phrase("clientBoard.key")). */
+const boardWord = (key) => ADMIN.ru.clientBoard[key];
 
 const NOW = Date.parse("2026-11-23T12:00:00Z");
 const ROLES = [
@@ -519,15 +523,22 @@ test("форма отвечает всем полям команды board_post:
   );
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   for (const part of [
-    'label: "Что создаём"',
-    'label: "Тип"',
-    'fld("Часть задачи №", fParent',
-    'fld("Связана с №", fRelated',
+    'label: phrase("clientBoard.kind")',
+    'label: phrase("clientBoard.type")',
+    'fld(phrase("clientBoard.parent"), fParent',
+    'fld(phrase("clientBoard.related"), fRelated',
     "type: fType.value || null, parent_no: fParent.value.trim() || null, related: fRelated.value.trim() || null",
   ])
     assert.ok(hasCode(js, part), `окно задачи: ${part}`);
+  assert.deepEqual(
+    ["kind", "type", "parent", "related"].map(boardWord),
+    ["Что создаём", "Тип", "Часть задачи №", "Связана с №"],
+    "подписи окна — из каталога скрипта",
+  );
   assert.ok(
-    hasCode(js, "fieldError(fDue, `Срок дальше ${H.maxDueDays} дней") && js.includes("aria-invalid"),
+    hasCode(js, 'fieldError(fDue, phrase("clientBoard.dueTooFar", { days: H.maxDueDays') &&
+      boardWord("dueTooFar").startsWith("Срок дальше {days} дней") &&
+      js.includes("aria-invalid"),
     "нарушение правила — словами рядом с полем до отправки",
   );
   assert.ok(
@@ -960,7 +971,10 @@ test("ответы в задаче: из окна задачи и со стра�
   );
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   assert.ok(
-    js.includes("reply: (id) => `${base}/${id}/reply`") && js.includes(".json`") && js.includes('"Ответить"'),
+    js.includes("reply: (id) => `${base}/${id}/reply`") &&
+      js.includes(".json`") &&
+      js.includes('phrase("clientBoard.replySend")') &&
+      boardWord("replySend") === "Ответить",
     "окно читает тред тем же адресом и пишет туда же, что форма",
   );
   assert.ok(
@@ -1020,8 +1034,8 @@ test("окно задачи: «Кому», приоритет, колонка, �
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/admin/assets/admin.css", import.meta.url), "utf8");
   assert.ok(!/h\("select"/.test(js), "в скрипте доски выпадающих списков не осталось");
-  for (const field of ['"Кому"', '"Приоритет"', '"Колонка"', '"Срок проверки"', '"Оценка"', '"Вид ответа"'])
-    assert.ok(hasCode(js, `chipPick({ label: ${field}`), `${field} — чипы`);
+  for (const field of ["who", "priority", "column", "due", "estimate", "replyKind"])
+    assert.ok(hasCode(js, `chipPick({ label: phrase("clientBoard.${field}")`), `${boardWord(field)} — чипы`);
   assert.ok(js.includes("tagInput(") && js.includes('type: "radio"'), "теги — чипы, выбор — настоящие радиокнопки");
   assert.ok(
     css.includes(".kb-pick input:checked+.kb-pc") && css.includes(".kb-pick input:focus-visible+.kb-pc"),
@@ -1387,11 +1401,17 @@ test("страница «Команда»: без параметров — «М�
 test("окно задачи (public/admin/board.js): справа, с крестиком, сверху; в треде последние ответы и «Показать все»; таблицы без innerHTML; «⋯» и ответы открывают окно", () => {
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   assert.ok(
-    js.includes('class: "kb-x"') && js.includes('"aria-label": "Закрыть"') && js.includes("body.scrollTop = 0"),
+    js.includes('class: "kb-x"') &&
+      js.includes('"aria-label": phrase("clientBoard.close")') &&
+      boardWord("close") === "Закрыть" &&
+      js.includes("body.scrollTop = 0"),
     "крестик и открытие сверху",
   );
   assert.ok(
-    js.includes("PREVIEW = 3") && js.includes("Показать все ${all.length}") && js.includes("Показать только последние"),
+    js.includes("PREVIEW = 3") &&
+      hasCode(js, 'phrase("clientBoard.showAll", { count: all.length })') &&
+      js.includes('phrase("clientBoard.showLatest")') &&
+      boardWord("showAll") === "Показать все {count}",
     "тред: последние три и «Показать все»",
   );
   assert.ok(
@@ -1436,8 +1456,13 @@ test("окно задачи (public/admin/board.js): справа, с крест
     { open: "в бэклог", doing: "в процесс", done: "на ревью", approved: "принять", rejected: "вернуть" },
     "кнопки карточки — те же слова со строчной",
   );
-  for (const [to, label] of Object.entries(STEP_LABELS))
-    assert.ok(js.includes(`${to}: "${label}"`), `запасной словарь скрипта совпадает с сервером: ${to}`);
+  for (const [to, label] of Object.entries(STEP_LABELS)) {
+    const key = `step${to[0].toUpperCase()}${to.slice(1)}`;
+    assert.ok(
+      js.includes(`${to}: phrase("clientBoard.${key}")`) && boardWord(key) === label,
+      `запасной словарь скрипта совпадает с сервером: ${to}`,
+    );
+  }
 });
 
 test("загрузка агентов: бэклог + в процессе на каждом, ревью не считается, свободные — списком, режим и фильтры счёт не меняют", () => {
@@ -1709,14 +1734,16 @@ test("начало работы по умолчанию — сегодня и с
     "окно: у новой задачи начало — сегодня, у старой — её",
   );
   assert.ok(
-    codeIndex(js, 'fld("Начало работы", fStart') > 0 &&
-      codeIndex(js, 'fld("Начало работы", fStart') < codeIndex(js, 'fldGroup(req("Срок проверки")'),
+    codeIndex(js, 'fld(phrase("clientBoard.start"), fStart') > 0 &&
+      codeIndex(js, 'fld(phrase("clientBoard.start"), fStart') <
+        codeIndex(js, 'fldGroup(req(phrase("clientBoard.due"))'),
     "окно: начало перед сроком",
   );
   assert.ok(!js.includes("fStartChips"), "начало работы — просто дата, без быстрых кнопок");
   assert.ok(
     js.includes("const dueFrom = () => (fStart.value && fStart.value > today ? fStart.value : today)") &&
-      js.includes('"в день начала"'),
+      js.includes('phrase("clientBoard.dueAtStart")') &&
+      boardWord("dueAtStart") === "в день начала",
     "быстрые сроки — от дня начала, подписи меняются",
   );
   assert.ok(js.includes("fDue.value = shiftDay(from, off)"), "срок, выбранный чипом, едет вместе с началом");
@@ -1749,7 +1776,8 @@ test("запланированные задачи отличаются от об
   const js = readFileSync(new URL("../public/admin/board.js", import.meta.url), "utf8");
   assert.ok(
     hasCode(js, 'h("span", { class: "kb-st kb-sched"') &&
-      hasCode(js, "`запланирована · ${dmy(d.start)}`") &&
+      hasCode(js, 'phrase("clientBoard.scheduled", { date: dmy(d.start) })') &&
+      boardWord("scheduled") === "запланирована · {date}" &&
       hasCode(js, 'const dmy = (day) => String(day || "").split("-").reverse().join(".")'),
     "в окне задачи — тот же значок",
   );

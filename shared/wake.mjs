@@ -15,6 +15,7 @@
 import { SITE_URL } from "./site.mjs";
 import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 import { refuse } from "./refusal.mjs";
+import { say } from "./phrases/refusals.mjs";
 
 /** id роли → СТАРТОВЫЙ id запланированной задачи (trig_…); адрес из карточки роли в базе важнее (routineFor). Имя задачи в Claude Code — `site:<id роли>`. */
 export const ROUTINES = {
@@ -216,33 +217,46 @@ export function mentionsOf(text) {
 
 // ---------- сигнал будильника: что получает роль (воркер go шлёт его в рутину; «Регламент» админки показывает как есть) ----------
 
-export const EVENT_NAMES = {
-  manual: "ручной запуск из админки",
-  task_assigned: "тебе поставили задачу",
-  task_started: "сегодня начало работы по твоей задаче",
-  task_rejected: "твою задачу вернули",
-  task_done: "задача сдана, ждёт твоей приёмки",
-  task_approved: "задача, которую ты ставил, принята",
-  task_reopened: "задача снова открыта",
-  request: "к тебе обратились (тег «для-…»)",
-  mention: "тебя позвали в заметке (@твой-id)",
-  reply: "ответ в треде",
-  overdue: "срок проверки прошёл",
-  waiting_review: "сдана и ждёт приёмки больше суток",
-  stuck: "в работе без движения больше недели",
-  deferred: "накопились события, пока ты не отвечал на сигнал",
-  hire_check: "14 дней после найма: проверь МЕТРИКУ обоснования",
-  queue: "в твоей очереди есть задача в работу — продолжай с неё (запуск без простоя)",
-  schedule: "плановый запуск по расписанию из карточки роли",
-  fresh_video: "вышел новый ролик: готовь пост в Telegram сразу, не жди планового запуска (post_drafts → post_approve)",
-  fresh_video_late: "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом",
-  new_tg_draft:
-    "в @draft_tg появился новый черновик Тёмы: прочти его (tg_drafts) до личного поста — черновик Тёмы главный материал поста",
-  network_sync_error:
-    "сеть перестала отдавать ленту: проверь подключение и синхронизацию сети (connections, feeds_log)",
-  urgent_task_overdue: "срочная задача просрочена: посмотри её тред и реши, кто и когда её закроет",
-  ask: "вопрос на лету: спросивший ждёт ответа в своём запуске — ответь первым и коротко, ответом в тред (board_post parent=#id)",
-};
+/** The kind of an event in words: a code of the refusal area wake (shared/phrases/ru/refusals/wake.mjs) by event. The worker go
+ *  says them to the role in its wake text (wakeText: the default language, the language of the agents); the admin names them
+ *  on the role's page in the language of the request (eventName). */
+export const EVENT_CODES = Object.freeze({
+  manual: "wake.event_manual",
+  task_assigned: "wake.event_task_assigned",
+  task_started: "wake.event_task_started",
+  task_rejected: "wake.event_task_rejected",
+  task_done: "wake.event_task_done",
+  task_approved: "wake.event_task_approved",
+  task_reopened: "wake.event_task_reopened",
+  request: "wake.event_request",
+  mention: "wake.event_mention",
+  reply: "wake.event_reply",
+  overdue: "wake.event_overdue",
+  waiting_review: "wake.event_waiting_review",
+  stuck: "wake.event_stuck",
+  deferred: "wake.event_deferred",
+  hire_check: "wake.event_hire_check",
+  queue: "wake.event_queue",
+  schedule: "wake.event_schedule",
+  fresh_video: "wake.event_fresh_video",
+  fresh_video_late: "wake.event_fresh_video_late",
+  new_tg_draft: "wake.event_new_tg_draft",
+  network_sync_error: "wake.event_network_sync_error",
+  urgent_task_overdue: "wake.event_urgent_task_overdue",
+  ask: "wake.event_ask",
+});
+/** The words of each event as the role gets them (the default language). */
+export const EVENT_NAMES = Object.freeze(
+  Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.entries(EVENT_CODES).map(([event, code]) => [event, { get: () => say(code), enumerable: true }]),
+    ),
+  ),
+);
+/** An event's words in a language; an event the catalog does not know (a newer worker) shows as it is. */
+export const eventName = (/** @type {string} */ event, /** @type {unknown} */ locale) =>
+  Object.hasOwn(EVENT_CODES, event) ? say(EVENT_CODES[event], {}, locale) : event;
 // чем раньше, тем важнее: из нескольких событий одной роли в тексте первым идёт самое важное
 export const RANK = [
   "manual",

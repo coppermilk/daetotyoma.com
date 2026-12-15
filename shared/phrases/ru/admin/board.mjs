@@ -172,4 +172,8 @@ export default {
   copyBoard: "доска",
   copyArchive: "архив",
   copyTools: "заявки",
+  reasonDone: "сделано",
+  reasonUnneeded: "не нужна",
+  reasonReplaced: "заменена",
+  reasonDuplicate: "дубль",
 };

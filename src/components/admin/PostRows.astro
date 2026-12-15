@@ -4,13 +4,14 @@ import { type Net, type Post } from '../../lib/announce';
 import { PLATFORM_NAMES } from '../../lib/shorts';
 import { allShortLinks, slugOfShort } from '../../lib/golinks';
 import { TIME_ZONE, dateFormat } from '../../../shared/i18n.mjs';
+import { adminIntl, t } from '../../../shared/phrases/admin.mjs';
 
 /** Строки таблицы «Посты канала» (/admin/content/video/posts/): первая порция на странице и части, которые она догружает. */
 interface Props { posts: Post[] }
 const { posts } = Astro.props;
 const clicksOf = new Map((await allShortLinks()).map((l) => [l.short, l.clicks])); // переходы по ссылке, если при сборке есть пароль go
 const nets = announceJson.platforms as Net[];
-const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso)) : '—');
+const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }, adminIntl()).format(new Date(iso)) : '—');
 const bare = (link: string) => link.replace(/^https?:\/\//, '');
 ---
 {posts.map((p) => (
@@ -20,12 +21,12 @@ const bare = (link: string) => link.replace(/^https?:\/\//, '');
       <div class="post">
         {p.cover ? <img src={p.cover} alt="" loading="lazy" width="64" height="36" /> : <span class="nocover"></span>}
         <b>{p.title}</b>
-        <span class="muted">{p.ids.join(' · ')}{p.duration != null && ` · ${p.duration} с`}</span>
+        <span class="muted">{p.ids.join(' · ')}{p.duration != null && ` · ${t('videos.seconds', { s: p.duration })}`}</span>
       </div>
     </td>
     <td class="link">
-      {nets.map((net) => p.links[net] ? <span class="one"><a href={`/admin/analytics/links/${slugOfShort(p.links[net]!) ?? ''}`} title="накопленная статистика ссылки">{bare(p.links[net]!)}</a>{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>} <a class="go" href={p.links[net]} target="_blank" rel="noopener" title="перейти по ссылке"><svg width="0.75em" height="0.75em" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" /></svg><span class="sr-only">перейти</span></a></span> : <span class="muted">{PLATFORM_NAMES[net]}: нет</span>)}
+      {nets.map((net) => p.links[net] ? <span class="one"><a href={`/admin/analytics/links/${slugOfShort(p.links[net]!) ?? ''}`} title={t('videos.linkStats')}>{bare(p.links[net]!)}</a>{clicksOf.has(p.links[net]!) && <span class="muted"> · {clicksOf.get(p.links[net]!)}</span>} <a class="go" href={p.links[net]} target="_blank" rel="noopener" title={t('videos.linkGo')}><svg width="0.75em" height="0.75em" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12.5 3.5M5.5 3.5h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" /></svg><span class="sr-only">{t('videos.go')}</span></a></span> : <span class="muted">{t('videos.netNone', { net: PLATFORM_NAMES[net] })}</span>)}
     </td>
-    <td class="muted ready">{p.ready ? 'да' : `ждём: ${p.missing.map((m) => PLATFORM_NAMES[m]).join(', ')}`}</td>
+    <td class="muted ready" data-label={t('videos.readyLabel')}>{p.ready ? t('videos.ready') : t('videos.waiting', { nets: p.missing.map((m) => PLATFORM_NAMES[m]).join(', ') })}</td>
   </tr>
 ))}

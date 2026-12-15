@@ -17,10 +17,17 @@ import { taskNo } from "./board.mjs";
 import { mln, usd } from "./tokens-page.mjs";
 import { rightsTab } from "./grants-page.mjs";
 import { viennaMs, viennaDay } from "./publish.mjs";
-import { buildTree, bossOptions, hired, MODE_NAMES, RIGHTS } from "../../shared/org.mjs";
+import { buildTree, bossOptions, hired } from "../../shared/org.mjs";
+import { MODE_NAMES, RIGHTS } from "./labels.mjs";
 import { agentForRole, modelOptions } from "../../shared/agent-registry.mjs";
-import { EVENT_NAMES, routineFor, routinePage, envName, TOKENS_VAR } from "../../shared/wake.mjs";
-import { t } from "../../shared/phrases/admin.mjs";
+
+/** The words of the choice of a model: the default (the subscription) and a model outside the list. */
+const MODEL_WORDS = {
+  byDefault: () => t("role.modelDefault"),
+  outside: (/** @type {string} */ model) => t("role.modelOutside", { model }),
+};
+import { eventName, routineFor, routinePage, envName, TOKENS_VAR } from "../../shared/wake.mjs";
+import { t, adminLocale } from "../../shared/phrases/admin.mjs";
 
 // «Права» и «Отдел и права» — одна вкладка (шаг 8 плана упрощения админки): прежний адрес ?tab=rights открывает её же
 // [id, name]: the name is read in the language of the request each time it is asked for
@@ -188,7 +195,7 @@ function nowTab({ r, work, tasks, base, roles, now, usage }) {
       ? days
           .map(
             (d, i) =>
-              `<details class="rp-day"${i === 0 ? " open" : ""}><summary><b class="mono">${d.day.split("-").reverse().join(".")}</b>: ${t("role.runs", { n: d.runs, count: d.runs })}${d.empty ? `, <span class="warn">${t("role.emptyRuns", { n: d.empty, count: d.empty })}</span>` : ""}${d.doubles ? `, <span class="down">${t("role.doubleRuns", { n: d.doubles, count: d.doubles })}</span>` : ""} <span class="muted">· ${t("role.actions", { n: d.actions, count: d.actions })}</span></summary><ul class="rp-runs">${d.items.map((x) => `<li class="${x.actions ? "" : "empty"}"><span class="mono">${esc(when(x.at, HM))}</span> ${x.actions ? t("role.actions", { n: x.actions, count: x.actions }) : t("role.emptyRun")}${x.double ? ` ${st(t("role.double"), "bad")}` : ""} <span class="muted">${(x.events || []).map((e) => `${esc(EVENT_NAMES[e.event] || e.event || "—")} ${evRef(e, base)}`).join(" · ")}</span></li>`).join("")}</ul></details>`,
+              `<details class="rp-day"${i === 0 ? " open" : ""}><summary><b class="mono">${d.day.split("-").reverse().join(".")}</b>: ${t("role.runs", { n: d.runs, count: d.runs })}${d.empty ? `, <span class="warn">${t("role.emptyRuns", { n: d.empty, count: d.empty })}</span>` : ""}${d.doubles ? `, <span class="down">${t("role.doubleRuns", { n: d.doubles, count: d.doubles })}</span>` : ""} <span class="muted">· ${t("role.actions", { n: d.actions, count: d.actions })}</span></summary><ul class="rp-runs">${d.items.map((x) => `<li class="${x.actions ? "" : "empty"}"><span class="mono">${esc(when(x.at, HM))}</span> ${x.actions ? t("role.actions", { n: x.actions, count: x.actions }) : t("role.emptyRun")}${x.double ? ` ${st(t("role.double"), "bad")}` : ""} <span class="muted">${(x.events || []).map((e) => `${esc(e.event ? eventName(e.event, adminLocale()) : "—")} ${evRef(e, base)}`).join(" · ")}</span></li>`).join("")}</ul></details>`,
           )
           .join("") + (rn.more ? `<p class="muted">${t("role.moreRuns", { count: rn.more, days: rn.days })}</p>` : "")
       : `<p class="muted">${t("role.noRuns", { days: rn.days })}</p>`;
@@ -297,7 +304,7 @@ function launchTab({ r, wake, oauth, base, now }) {
     ? `<p class="muted">${t("role.modelLastChange", { by: esc(r.model_by || "—"), at: r.model_at ? `, ${when(r.model_at, DMHM)}` : "", reason: esc(r.model_reason) })}</p>`
     : "";
   const modelSection = agent
-    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model), model), t("role.agentModelNote"))}${why}</section>`
+    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model, MODEL_WORDS), model), t("role.agentModelNote"))}${why}</section>`
     : `<section><h2>${t("role.model")}</h2><p>${model ? `${t("role.modelSetHtml", { model: esc(model) })} ` : ""}${t("role.modelInRoutine")}</p>${why}</section>`;
   const waits =
     !agent && row?.model_waits

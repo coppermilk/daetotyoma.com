@@ -1,6 +1,7 @@
 // The admin's client scripts speak from catalogs too (docs/ARCHITECTURE.md, phase 3, step M5): the areas named client* of
 // shared/phrases/<language>/admin/ go to the browser as /admin/phrases.<language>.js (functions/_lib/client-phrases.mjs), and
-// the scripts of public/admin/ read them with phrase("clientArea.key", params). This test keeps those areas whole (every key a
+// the scripts of public/admin/ and of the build's admin pages (the <script> of src/pages/admin/**/*.astro, bundled by Astro)
+// read them with phrase("clientArea.key", params). This test keeps those areas whole (every key a
 // script asks for exists, with the placeholders the call fills, and every phrase is asked for) and checks that the reader in
 // the browser writes a phrase exactly as t() does on the server, in Russian and in the pseudo-locale.
 import { test } from "node:test";
@@ -29,8 +30,12 @@ const walk = (dir) =>
     .readdirSync(path.join(ROOT, dir), { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 
-/** The client scripts: every script of public/admin/, the shell script included. */
-const scripts = () => walk("public/admin").filter((f) => f.endsWith(".js"));
+/** The client scripts: every script of public/admin/, the shell script included, and the build's admin pages, whose
+ *  <script> Astro bundles into a file of its own. */
+const scripts = () => [
+  ...walk("public/admin").filter((f) => f.endsWith(".js")),
+  ...walk("src/pages/admin").filter((f) => f.endsWith(".astro")),
+];
 const clientKeys = () =>
   Object.entries(ADMIN.ru)
     .filter(([area]) => isClientArea(area))

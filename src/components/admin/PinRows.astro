@@ -1,15 +1,16 @@
 ---
 /** Строки таблицы пинов Pinterest на «Видео»: первая порция в блоке и части, которые он догружает. */
 import { fmtNumber } from '../../../shared/i18n.mjs';
+import { adminIntl, t } from '../../../shared/phrases/admin.mjs';
 interface Props { pins: any[]; from?: number }
 const { pins, from = 0 } = Astro.props;
-const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v));
+const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, adminIntl()));
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—');
 ---
 {pins.map((x, i) => (
   <tr>
     <td class="n">{from + i + 1}</td>
-    <td><a href={x.url} target="_blank" rel="noopener">{x.title || x.description || x.id}</a>{x.is_video && <span class="muted"> · видео</span>}</td>
+    <td><a href={x.url} target="_blank" rel="noopener">{x.title || x.description || x.id}</a>{x.is_video && <span class="muted"> · {t('videos.pinVideo')}</span>}</td>
     <td class="m-hide">{x.board}</td>
     <td class="m-hide">{day(x.created_at)}</td>
     <td class="num total">{n(x.stats!.impressions)}</td>

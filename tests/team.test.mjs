@@ -207,7 +207,7 @@ test("цифры роли; ключ роли показывается с про�
 
 test("команда team — источник истины о структуре: отделы, роли и права по видам (rights) отдаёт она, а не регламент", async () => {
   const { COMMANDS } = await import("../functions/_lib/commands.mjs");
-  const { RIGHTS } = await import("../shared/org.mjs");
+  const { RIGHTS } = await import("../functions/_lib/labels.mjs");
   const team = COMMANDS.find((c) => c.name === "team");
   const roles = [
     { id: "admin", name: "админ", kind: "owner", state: "active" },

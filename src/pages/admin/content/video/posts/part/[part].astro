@@ -1,5 +1,5 @@
 ---
-import '../../../../../../lib/admin-build'; // first: the language of the build's admin pages
+import { fromData } from '../../../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { announcePosts } from '../../../../../../lib/announce';
 import { partsOf, partRows } from '../../../../../../lib/admin-video';
 import PostRows from '../../../../../../components/admin/PostRows.astro';
@@ -11,6 +11,6 @@ export async function getStaticPaths() {
   return Array.from({ length: partsOf(posts.length) - 1 }, (_, i) => ({ params: { part: `rows-${i + 2}` } }));
 }
 const k = Number(String(Astro.params.part).replace('rows-', ''));
-const posts = await announcePosts();
+const posts = fromData(await announcePosts()); // titles are content: marked in the pseudo build
 ---
 <PostRows posts={partRows(posts, k)} />

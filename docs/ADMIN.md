@@ -489,7 +489,11 @@ roles: { id роли: { команда: true|false } } }`, ключ `access:log`
 в коде — ключ: `t("shell.logout")`, `t("shell.sectionPages", { section })` (`shared/phrases/admin.mjs`). Язык запроса выбирает роутер
 (`?lang=`, cookie `admin_lang`, браузер, русский). `npm run admin:preview -- --pseudo` пускает псевдоязык: любая страница с `?lang=qps`
 пишет фразы каталога транслитерацией в скобках («[Dóská]»), числа и даты — по-английски; что осталось кириллицей вне заметок,
-названий и имён (содержимое показывается как есть) — зашито в код и ждёт переноса. Перенос фразы проверяется снимком:
+названий и имён (содержимое показывается как есть) — зашито в код, а так быть не должно (шаг М5 закрыт с нулём). Приёмка —
+`npm run admin:shots -- --pseudo --dist .astro/admin-qps` (сначала `node scripts/admin-pseudo-build.mjs`): снимки в
+`shots/admin-qps/`, после скриптов страницы считаются русские слова из кода в тексте, подписях (`title`, `aria-label`,
+`placeholder`, `alt`) и в том, что рисуют стили; найденное — код выхода 1. Слово в стилях (`content` у `::before`) — тоже из
+каталога: `attr(data-…)` со словом из `t()` или переменная, которую ставит скрипт из `phrase()` (`--wide-hint`). Перенос фразы проверяется снимком:
 `node scripts/admin-snapshot.mjs --out /tmp/a` до правки и `--out /tmp/b` после — `diff -r /tmp/a /tmp/b` пустой; `--lang qps` снимает
 те же 42 страницы на псевдоязыке. Мерки переноса — `tests/admin-i18n.test.mjs` (`tests/fixtures/admin-*-left.json`, числа только вниз). Скрипты страниц (`public/admin/*.js`, скрипт оболочки) пишут слова через `phrase("clientОбласть.ключ")`: области `client…` приходят файлом `/admin/phrases.<язык>.js`, который `headAssets()` подключает раньше скрипта оболочки. Страницы сборки («Видео», «Документы») говорят на языке сборки (`src/lib/admin-build.ts`): псевдосборка — `node scripts/admin-pseudo-build.mjs` (папка `.astro/admin-qps/` и счёт слов по страницам), смотреть — `npm run admin:preview -- --pseudo --dist .astro/admin-qps`.
 

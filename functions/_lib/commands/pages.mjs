@@ -14,7 +14,7 @@ import {
 import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary } from "../plan.mjs";
 import { ok, text } from "./core.mjs";
 import { problem, ruleRefused } from "./errors.mjs";
-import { t } from "../../../shared/phrases/admin.mjs";
+import { t, asContent } from "../../../shared/phrases/admin.mjs";
 
 export const commands = [
   {
@@ -30,7 +30,7 @@ export const commands = [
         hidden,
         pages: PAGES.map((p) => ({
           path: p.href,
-          label: p.label,
+          label: asContent(p.label), // the site's own name of the page, not a word of the admin
           hideable: HIDEABLE.includes(p.href),
           hidden: hidden.includes(p.href),
         })),

@@ -1,13 +1,13 @@
 ---
-import '../../../../lib/admin-build'; // first: the language of the build's admin pages
+import { fromData } from '../../../../lib/admin-build'; // first: the language of the build's admin pages
 import { headAssets, header, bottomNav } from '../../../../../functions/_lib/html.mjs'; // общие шапка, нижняя панель и стили админки
-import { htmlLang } from '../../../../../shared/phrases/admin.mjs';
+import { adminIntl, htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import announceJson from '../../../../../data/announce.json';
 import { announcePosts, announceReport, type Net } from '../../../../lib/announce';
 import { PLATFORM_NAMES } from '../../../../lib/shorts';
 import { partsOf, partRows, STEP } from '../../../../lib/admin-video';
 import PostRows from '../../../../components/admin/PostRows.astro';
-import { TIME_ZONE, fmtNumber, dateFormat } from '../../../../../shared/i18n.mjs';
+import { fmtNumber } from '../../../../../shared/i18n.mjs';
 
 /**
  * «Контент» → «Видео» → «Посты канала» (/admin/content/video/posts/, бывш. «Telegram»): фид готовых постов о роликах для Telegram глазами — бекфил по всем роликам из фидов,
@@ -15,12 +15,12 @@ import { TIME_ZONE, fmtNumber, dateFormat } from '../../../../../shared/i18n.mjs
  * Страница статическая, данные на момент сборки; отдаётся через функцию админки (пароль). Таблица — порциями по 50
  * (part/[part].astro, public/admin/more.js).
  */
-const posts = await announcePosts();
-const report = await announceReport();
+// titles of the posts and the report's notes are content: marked in the pseudo build
+const posts = fromData(await announcePosts());
+const report = fromData(await announceReport());
 const nets = announceJson.platforms as Net[];
 const ready = posts.filter((p) => p.ready);
-const n = (v: number) => fmtNumber(v);
-const day = (iso: string | null) => (iso ? dateFormat({ day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso)) : '—');
+const n = (v: number) => fmtNumber(v, adminIntl());
 const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).length;
 ---
 <html lang={htmlLang()}>
@@ -28,63 +28,56 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Посты канала — админка daetotyoma.com</title>
-    <meta name="description" content="Фид готовых постов о роликах для Telegram: один скетч — один пост." />
+    <title>{t('videos.postsTitle')} — {t('shell.titleSuffix')}</title>
+    <meta name="description" content={t('videos.postsDescription')} />
     <Fragment set:html={headAssets()} />
     <script src="/admin/more.js" defer></script>
   </head>
   <body>
     <Fragment set:html={header('content.video.posts')} />
     <main id="main">
-      <a class="back" href="/admin/content/video/">← Видео</a>
-      <div class="ph"><div><h1>Посты канала</h1>
-      <p class="lead">
-        Готовые посты о роликах для Telegram-канала: один скетч — один пост, склейка по сетям та же, что в «Видео». Согласование
-        черновиков и всё, что стоит в очереди, — в <a href="/admin/content/queue/">Очереди</a>.
-        Имя ссылки — слово сети и семь знаков кода от id ролика: по слову сразу видно, куда ведёт, а важен только код, он не зависит
-        ни от названия, ни от базы и при любой пересборке выходит тем же. Клик по имени открывает накопленную статистику ссылки,
-        стрелка рядом — сам переход. Постер читает{' '}
-        <a href="/admin/posts.json">posts.json</a> (только готовые посты, без служебных полей) и публикует те id, которых ещё не постил.
-        Как это устроено — docs/ANNOUNCE.md.
-      </p></div></div>
+      <a class="back" href="/admin/content/video/">{t('videos.postsBack')}</a>
+      <div class="ph"><div><h1>{t('videos.postsTitle')}</h1>
+      <p class="lead" set:html={t('videos.postsLeadHtml')} /></div></div>
       <div class="grid">
-        <div class="card kpi"><b>{n(posts.length)}</b><span>Постов в фиде</span><small>готовых {n(ready.length)}, ждут сети {n(posts.length - ready.length)}</small></div>
-        {nets.map((net) => <div class="card kpi"><b>{n(posts.length - without(net))}</b><span>Есть в {PLATFORM_NAMES[net]}</span><small>без {PLATFORM_NAMES[net]}: {n(without(net))}</small></div>)}
+        <div class="card kpi"><b>{n(posts.length)}</b><span>{t('videos.postsInFeed')}</span><small>{t('videos.postsReady', { ready: n(ready.length), waiting: n(posts.length - ready.length) })}</small></div>
+        {nets.map((net) => <div class="card kpi"><b>{n(posts.length - without(net))}</b><span>{t('videos.postsHas', { net: PLATFORM_NAMES[net] })}</span><small>{t('videos.postsWithout', { net: PLATFORM_NAMES[net], count: n(without(net)) })}</small></div>)}
       </div>
       <div class="card">
-        <p class="muted">
-          Правила из data/announce.json: сети {nets.map((x) => PLATFORM_NAMES[x]).join(', ')}; остальные сети ждём {announceJson.wait_hours} ч с первой публикации;{' '}
-          {announceJson.shorts_only ? 'только короткие' : 'короткие и длинные'} до {announceJson.max_duration_sec} с; обложка по порядку:{' '}
-          {announceJson.cover_from.map((x) => PLATFORM_NAMES[x]).join(', ')}. Тот же ролик с разными подписями в разных сетях
-          склеивается по дате и длительности (data/platforms.json, same_video_hours).
-        </p>
+        <p class="muted">{t('videos.postsRules', {
+          nets: nets.map((x) => PLATFORM_NAMES[x]).join(', '),
+          hours: announceJson.wait_hours,
+          kinds: announceJson.shorts_only ? t('videos.postsShortsOnly') : t('videos.postsAllKinds'),
+          seconds: announceJson.max_duration_sec,
+          cover: announceJson.cover_from.map((x) => PLATFORM_NAMES[x]).join(', '),
+        })}</p>
       </div>
-      <h2>Отчёт склейки</h2>
+      <h2>{t('videos.reportTitle')}</h2>
       <div class="card">
-        <p class="muted">Что общий модуль склейки (src/lib/cluster.ts) решил не решать сам. Правится вручную в data/merge_overrides.json: имена — как в колонке «Пост», списки merge и split.</p>
-        <p><b>Дубли в канале</b> — постер уже опубликовал больше одного участника группы, лишние посты удалить руками:</p>
-        {report.duplicates.length ? <ul>{report.duplicates.map((p) => <li>{p.title} <span class="muted">· {p.published_ids.join(', ')}</span></li>)}</ul> : <p class="muted">нет</p>}
-        <p><b>Два кандидата на одно место</b> — не склеено, выберите сами:</p>
-        {report.cluster.ambiguous.length ? <ul>{report.cluster.ambiguous.map((r) => <li>{r.title} <span class="muted">· {PLATFORM_NAMES[r.net] ?? r.net}: {r.ids.join(', ')}</span></li>)}</ul> : <p class="muted">нет</p>}
-        <p><b>Другая нарезка</b> — та же подпись в той же сети, но длительность другая; осталось отдельным постом:</p>
-        {report.cluster.cuts.length ? <ul>{report.cluster.cuts.map((r) => <li>{r.title} <span class="muted">· {r.ids.join(' и ')}</span></li>)}</ul> : <p class="muted">нет</p>}
-        <p><b>Склеено не по тексту</b> — длинное окно, слабая склейка по хештегам или ручная правка; проверьте глазами:</p>
-        {report.cluster.merged.length ? <ul>{report.cluster.merged.map((r) => <li>{r.title} <span class="muted">· {r.ids.join(' + ')} · {r.how}</span></li>)}</ul> : <p class="muted">нет</p>}
+        <p class="muted">{t('videos.reportNote')}</p>
+        <p set:html={t('videos.reportDuplicatesHtml')} />
+        {report.duplicates.length ? <ul>{report.duplicates.map((p) => <li>{p.title} <span class="muted">· {p.published_ids.join(', ')}</span></li>)}</ul> : <p class="muted">{t('videos.reportNone')}</p>}
+        <p set:html={t('videos.reportAmbiguousHtml')} />
+        {report.cluster.ambiguous.length ? <ul>{report.cluster.ambiguous.map((r) => <li>{r.title} <span class="muted">· {PLATFORM_NAMES[r.net] ?? r.net}: {r.ids.join(', ')}</span></li>)}</ul> : <p class="muted">{t('videos.reportNone')}</p>}
+        <p set:html={t('videos.reportCutsHtml')} />
+        {report.cluster.cuts.length ? <ul>{report.cluster.cuts.map((r) => <li>{r.title} <span class="muted">· {r.ids.reduce((a, b) => t('videos.idsAnd', { a, b }))}</span></li>)}</ul> : <p class="muted">{t('videos.reportNone')}</p>}
+        <p set:html={t('videos.reportMergedHtml')} />
+        {report.cluster.merged.length ? <ul>{report.cluster.merged.map((r) => <li>{r.title} <span class="muted">· {r.ids.join(' + ')} · {r.how}</span></li>)}</ul> : <p class="muted">{t('videos.reportNone')}</p>}
       </div>
-      <h2>Все посты</h2>
+      <h2>{t('videos.postsAll')}</h2>
       <div class="card">
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Дата</th><th>Пост</th><th>Ссылки</th><th>Готов</th></tr>
+              <tr><th>{t('videos.colDate')}</th><th>{t('videos.colPost')}</th><th>{t('videos.colLinks')}</th><th>{t('videos.colReady')}</th></tr>
             </thead>
             <tbody id="posts-body" data-more="/admin/content/video/posts/part/rows-" data-parts={partsOf(posts.length)} data-total={posts.length}>
               <PostRows posts={partRows(posts, 1)} />
             </tbody>
           </table>
         </div>
-        {partsOf(posts.length) > 1 && <p class="more"><button type="button" class="light" data-more-btn="posts-body" hidden>Показать ещё {STEP}</button> <span class="muted" data-more-left="posts-body"></span></p>}
-        <noscript><p class="muted">Остальные посты страница догружает скриптом; без скриптов весь фид — в posts.json.</p></noscript>
+        {partsOf(posts.length) > 1 && <p class="more"><button type="button" class="light" data-more-btn="posts-body" hidden>{t('videos.showMore', { count: STEP })}</button> <span class="muted" data-more-left="posts-body"></span></p>}
+        <noscript><p class="muted">{t('videos.postsNoscript')}</p></noscript>
       </div>
     </main>
     <Fragment set:html={bottomNav('content.video.posts')} />
@@ -119,7 +112,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     td.when { font-size: 12px; }
     .post { min-width: 0; }
     td.link { white-space: normal; font-size: 12px; }
-    td.ready::before { content: 'готов: '; }
+    td.ready::before { content: attr(data-label) ': '; }
     tr:not(.wait) td.ready { display: none; }
   }
 </style>

@@ -21,10 +21,8 @@ import {
   teamSize,
   LIVE_MS,
   MODES,
-  MODE_NAMES,
-  MODE_SHORT,
-  RIGHTS,
 } from "../../shared/org.mjs";
+import { MODE_NAMES, MODE_SHORT, RIGHTS } from "./labels.mjs";
 import { av, look } from "./tchip.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 

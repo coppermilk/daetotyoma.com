@@ -10,18 +10,22 @@
 // The language lives in this module for the time of a request: while every request speaks Russian, two requests in one
 // isolate cannot disagree; before a second language goes live (step M6) it moves to AsyncLocalStorage (flag nodejs_als).
 import { DEFAULT_LOCALE, fill, fmtNumber, pluralForm } from "../i18n.mjs";
-import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
+import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo, markContent } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
 import audience from "./ru/admin/audience.mjs";
 import board from "./ru/admin/board.mjs";
+import buildData from "./ru/admin/buildData.mjs";
 import channel from "./ru/admin/channel.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
+import clientBoard from "./ru/admin/clientBoard.mjs";
 import clientDocs from "./ru/admin/clientDocs.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
+import clientStaff from "./ru/admin/clientStaff.mjs";
+import clientVideos from "./ru/admin/clientVideos.mjs";
 import commands from "./ru/admin/commands.mjs";
 import commandsPage from "./ru/admin/commandsPage.mjs";
 import competitors from "./ru/admin/competitors.mjs";
@@ -66,6 +70,8 @@ import ui from "./ru/admin/ui.mjs";
 import usage from "./ru/admin/usage.mjs";
 import versions from "./ru/admin/versions.mjs";
 import video from "./ru/admin/video.mjs";
+import videoCharts from "./ru/admin/videoCharts.mjs";
+import videos from "./ru/admin/videos.mjs";
 import wake from "./ru/admin/wake.mjs";
 import worker from "./ru/admin/worker.mjs";
 
@@ -76,14 +82,18 @@ export const ADMIN = {
     access,
     audience,
     board,
+    buildData,
     channel,
     client,
     clientAccess,
     clientAutopost,
+    clientBoard,
     clientDocs,
     clientLimit,
     clientMore,
     clientPlan,
+    clientStaff,
+    clientVideos,
     commands,
     commandsPage,
     competitors,
@@ -128,6 +138,8 @@ export const ADMIN = {
     usage,
     versions,
     video,
+    videoCharts,
+    videos,
     wake,
     worker,
   },
@@ -141,6 +153,14 @@ let current = DEFAULT_LOCALE;
 export const adminLocale = () => current;
 /** Whether the page being rendered is in the pseudo-locale. */
 export const inPseudo = () => current === PSEUDO;
+/**
+ * Words that are not the admin's own but come with data the page shows (the site's own page names, the letters of a role's
+ * name): on a pseudo-locale page they are content, as the answers of the workers are (shared/pseudo.mjs); elsewhere as they are.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+export const asContent = (value) => (current === PSEUDO ? markContent(value) : value);
 /** The tag of <html lang> for the language now: ru stays ru, the pseudo-locale is en-x-qps (scripts read it with Intl). */
 export const htmlLang = () => (current === PSEUDO ? PSEUDO_TAG : current);
 /** The language numbers, dates, plurals and country names are written in now (shared/i18n.mjs takes it as `locale`). */

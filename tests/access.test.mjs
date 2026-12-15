@@ -11,7 +11,7 @@ import { headBar } from "../functions/_lib/kanban.mjs";
 import { header, sectionOf, href } from "../functions/_lib/html.mjs";
 import { viewHref } from "../functions/_lib/nav.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
-import { RIGHTS } from "../shared/org.mjs";
+import { RIGHTS } from "../functions/_lib/labels.mjs";
 
 const DEPTS = [
   { id: "hq", name: "Штаб" },

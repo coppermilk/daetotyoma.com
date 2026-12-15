@@ -1,7 +1,7 @@
 // Контент-план: чтение и запись плана в KV сайта (ADMIN_KV, ключ PLAN_KEY) и сводка для команд content_plan и content_plan_set
 // (commands.mjs). Правила плана — shared/plan.mjs; здесь только хранилище. Модуль не знает реестра команд (иначе круг импортов):
 // его берут и реестр, и страница (plan-page.mjs).
-import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, PLAN_NOTE, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
+import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, planNote, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
 import { TZ } from "./html.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
@@ -30,7 +30,7 @@ export async function followersNow(ctx) {
 export function planView(plan, { sheet = "", archived = false, followers = null } = {}) {
   const pick = sheet ? plan.sheets.filter((s) => s.id === sheet) : plan.sheets.filter((s) => archived || !s.archived);
   return {
-    note: PLAN_NOTE,
+    note: planNote(),
     rev: plan.rev,
     updated_at: plan.updated_at,
     energy: {

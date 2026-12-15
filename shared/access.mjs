@@ -6,14 +6,7 @@
 
 /** Виды ролей, у которых есть общий переключатель. Владельца (Тёму) правки не касаются. */
 export const ACCESS_KINDS = Object.freeze(["ceo", "lead", "worker", "controller", "service"]);
-/** Вид роли словами для заголовка столбца: без ярлыков, которые Тёма просил не писать (shared/org.mjs, RIGHTS). */
-export const KIND_WORDS = Object.freeze({
-  ceo: "ceo",
-  lead: "руководители отделов",
-  worker: "исполнители",
-  controller: "независимая проверка",
-  service: "служебные учётки",
-});
+// a kind of role in words (KIND_WORDS) — functions/_lib/labels.mjs, phrases of the admin catalog
 /** Сколько строк журнала правок хранится. */
 export const ACCESS_LOG_MAX = 300;
 
