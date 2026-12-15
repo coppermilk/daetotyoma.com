@@ -112,7 +112,7 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
     td.when { font-size: 12px; }
     .post { min-width: 0; }
     td.link { white-space: normal; font-size: 12px; }
-    td.ready::before { content: 'готов: '; }
+    td.ready::before { content: attr(data-label) ': '; }
     tr:not(.wait) td.ready { display: none; }
   }
 </style>

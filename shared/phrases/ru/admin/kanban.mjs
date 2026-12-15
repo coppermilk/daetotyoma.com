@@ -188,4 +188,6 @@ export default {
   removeConfirm: "Удалить {label} из архива насовсем?",
   removeYes: "Да, удалить",
   archiveEmpty: "В архиве пусто.",
+  // the units of an estimate a person types, split by «|» (the pattern of the field; the worker go takes these words)
+  estimateUnits: "прогон|прогона|прогонов|ч|мин",
 };

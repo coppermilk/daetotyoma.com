@@ -3,7 +3,6 @@
 // (bucketize, forOwner) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
 // Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
-import { RIGHTS } from "../../shared/org.mjs";
 import { routineFor, routinePage, envName } from "../../shared/wake.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { TIME_ZONE } from "../../shared/i18n.mjs";

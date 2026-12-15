@@ -2,7 +2,8 @@
 import * as z from "zod";
 import { workerProblem, GO_NAME } from "../html.mjs";
 import { bucketize, forOwner } from "../team.mjs";
-import { RIGHTS, isFull } from "../../../shared/org.mjs";
+import { isFull } from "../../../shared/org.mjs";
+import { RIGHTS } from "../labels.mjs";
 import { timeModel, timeSummary, ranges, TIME_DAYS } from "../timesheet.mjs";
 import { PAGES } from "../../../shared/pages.mjs";
 import { TOOL_TAG, toolRequests, LACKS } from "../tools.mjs";
@@ -52,14 +53,14 @@ export const commands = [
       const roles = t.data.roles || [];
       // отделы — только из базы воркера (решение Тёмы 24.11.2026: заводятся и правятся в «Штате», списка в коде нет)
       const departments = t.data.departments || [];
-      // rights — что может каждый вид роли словами (shared/org.mjs, по ним же проверяет воркер): структуру и права агенты берут отсюда, регламент их не перечисляет
+      // rights — что может каждый вид роли словами (functions/_lib/labels.mjs; права проверяет воркер по виду роли — shared/org.mjs): структуру и права агенты берут отсюда, регламент их не перечисляет
       // skill_pool — скиллы ролей из skills/ репозитория: их назначают ролям Тёма и ceo (team_skills), у роли они — roles[].skills
       return ok({
         days,
         generated_at: new Date().toISOString(),
         departments,
         roles,
-        rights: RIGHTS,
+        rights: { ...RIGHTS }, // read now, in the language of the request
         skill_pool: roleSkillPool(),
         timeline: bucketize(tasks),
         owner: forOwner(tasks),

@@ -13,12 +13,14 @@ export function agentForRole(roleId, agents = generated) {
 
 /** Выбор для роли-агента: [значение, подпись]. Пустое значение — «default»: работа по подписке Anthropic (рутина Claude Code), без оплаты за токены.
  *  Остальное — подключённые модели (маршруты шлюза). Текущее значение, которого нет в списке, остаётся видимым. */
-export function modelOptions(agent, current = "") {
+export function modelOptions(agent, current = "", words = MODEL_WORDS) {
   if (!agent) return [];
-  const opts = [["", "default — по подписке Anthropic"], ...agent.models.map((m) => [m, m])];
-  if (current && !opts.some(([v]) => v === current)) opts.push([current, `${current} (вне списка)`]);
+  const opts = [["", words.byDefault()], ...agent.models.map((m) => [m, m])];
+  if (current && !opts.some(([v]) => v === current)) opts.push([current, words.outside(current)]);
   return opts;
 }
+/** The words of the choice by default: the ids as they are; the admin's page gives its own (phrases of its catalog). */
+const MODEL_WORDS = { byDefault: () => "default", outside: (/** @type {string} */ model) => model };
 
 /** Можно ли роли-агенту поставить эту модель: пусто (default) или из списка models. */
 export const modelAllowed = (agent, model) => !agent || !model || agent.models.includes(String(model));

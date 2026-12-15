@@ -12,9 +12,9 @@ import {
   needReason,
   appendLog,
   ACCESS_KINDS,
-  KIND_WORDS,
   ACCESS_LOG_MAX,
 } from "../shared/access.mjs";
+import { KIND_WORDS } from "../functions/_lib/labels.mjs";
 import {
   accessModel,
   accessBody,

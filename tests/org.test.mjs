@@ -12,13 +12,13 @@ import {
   defaultBoss,
   buildTree,
   kindFor,
-  RIGHTS,
   hired,
   isLive,
   teamSize,
   LIVE_MS,
 } from "../shared/org.mjs";
 import { POLICY } from "../workers/go/src/wake.mjs";
+import { RIGHTS } from "../functions/_lib/labels.mjs";
 import { orgSection, orgInner, hirePanel, deptPanel, staffFilters } from "../functions/_lib/org.mjs";
 import { roleBody } from "../functions/_lib/role.mjs";
 /** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */

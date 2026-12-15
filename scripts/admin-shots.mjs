@@ -11,6 +11,12 @@
  *   node scripts/admin-shots.mjs --axe                    ещё и axe-core (WCAG 2.2 AA) на каждой странице и ширине; нарушения — код выхода 1
  *   node scripts/admin-shots.mjs --list                   только напечатать ключи и адреса
  *   node scripts/admin-shots.mjs --net | --empty          как у предпросмотра: внешняя сеть, без демо-данных
+ *   node scripts/admin-shots.mjs --pseudo [--dist <папка>]  на псевдоязыке (?lang=qps, шаг М5): после скриптов страницы считает русские
+ *                                                         слова из кода в тексте, подсказках и подписях (title, aria-label,
+ *                                                         placeholder, alt) и в том, что рисуют стили (::before, ::after), — и в
+ *                                                         окне задачи доски; найденные — код
+ *                                                         выхода 1. Страницы сборки на псевдоязыке — из псевдосборки (--dist
+ *                                                         .astro/admin-qps, node scripts/admin-pseudo-build.mjs)
  *
  * Всегда проверяется: на 390 нет горизонтальной прокрутки (ширина документа не больше окна) и страница ответила без ошибки сервера.
  * Заодно — состояние доски: board-task-<ширина>.png, окно задачи после нажатия на первую карточку (первый экран, не вся страница).
@@ -24,11 +30,15 @@ import { fileURLToPath } from "node:url";
 import { loadPlaywright } from "./lib/browser.mjs";
 import { startPreview, flag } from "./admin-preview.mjs";
 import { TIME_ZONE, intlLocale } from "../shared/i18n.mjs";
+import { PSEUDO } from "../shared/pseudo.mjs";
+import { codeWords } from "./lib/admin-i18n.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const outDir = path.resolve(
-  typeof flag(argv, "out") === "string" ? flag(argv, "out") : path.join(root, "shots", "admin"),
+  typeof flag(argv, "out") === "string"
+    ? flag(argv, "out")
+    : path.join(root, "shots", flag(argv, "pseudo") ? "admin-qps" : "admin"),
 );
 const only =
   typeof flag(argv, "only") === "string"
@@ -44,6 +54,8 @@ const widths = String(typeof flag(argv, "widths") === "string" ? flag(argv, "wid
 const dpr = Math.min(Math.max(Number(flag(argv, "dpr")) || 1, 1), 3);
 const fullPage = !flag(argv, "viewport");
 const axe = !!flag(argv, "axe");
+const pseudo = !!flag(argv, "pseudo");
+const dist = typeof flag(argv, "dist") === "string" ? path.resolve(flag(argv, "dist")) : null;
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const PHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -60,7 +72,13 @@ const viewportOf = (w) =>
       }
     : { viewport: { width: w, height: 900 }, deviceScaleFactor: 1 };
 
-const preview = await startPreview({ port: 0, net: !!flag(argv, "net"), seed: !flag(argv, "empty") });
+const preview = await startPreview({ port: 0, net: !!flag(argv, "net"), seed: !flag(argv, "empty"), pseudo, dist });
+/** The address of a page; on the pseudo-locale with ?lang=qps (the cookie keeps it for the scripts' own requests). */
+const urlOf = (p) => {
+  const url = new URL(preview.base + p.path);
+  if (pseudo) url.searchParams.set("lang", PSEUDO);
+  return url.href;
+};
 // --only: кусок ключа («board» — board, board-me, board-archive…) или кусок адреса, если начинается с «/» («/system/»)
 const pages = preview.pages.filter(
   (p) => !only.length || only.some((s) => (s.startsWith("/") ? p.path.includes(s) : p.key.includes(s))),
@@ -117,7 +135,38 @@ async function capture(page, key, w, route, { full = fullPage } = {}) {
         help: v.help,
       });
   }
-  rows.push({ page: key, width: w, scrollWidth, ...(axe ? { axe: found } : {}), file: path.basename(file) });
+  let ru = null;
+  if (pseudo) {
+    // what a person sees or hears once the scripts have run: the title, the text, the words of attributes (hints, labels) and
+    // what the styles draw (::before, ::after with attr() read off the element); the data is marked as content and not counted
+    const text = await page.evaluate(() => {
+      const parts = [document.title, document.body.innerText];
+      for (const el of document.querySelectorAll("body *")) {
+        for (const a of ["placeholder", "title", "aria-label", "aria-description", "alt"]) {
+          const v = el.getAttribute(a);
+          if (v) parts.push(v);
+        }
+        for (const pe of ["::before", "::after"]) {
+          const c = getComputedStyle(el, pe).content;
+          if (c && c !== "none" && c !== "normal")
+            parts.push(c.replace(/attr\(([\w-]+)\)/g, (_, n) => el.getAttribute(n) || ""));
+        }
+      }
+      return parts.join("\n");
+    });
+    const words = [...codeWords(text, new URL(page.url()).searchParams.get("q") || "")];
+    ru = words.length;
+    if (ru)
+      problems.push(`${key} @${w}: русские слова из кода на псевдоязыке (${ru}): ${words.slice(0, 12).join(" ")}`);
+  }
+  rows.push({
+    page: key,
+    width: w,
+    scrollWidth,
+    ...(axe ? { axe: found } : {}),
+    ...(pseudo ? { ru } : {}),
+    file: path.basename(file),
+  });
 }
 
 for (const w of widths) {
@@ -137,7 +186,7 @@ for (const w of widths) {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     try {
-      const res = await page.goto(preview.base + p.path, { waitUntil: "load", timeout: 30_000 });
+      const res = await page.goto(urlOf(p), { waitUntil: "load", timeout: 30_000 });
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
       if (!res || res.status() >= 500) problems.push(`${p.key} @${w}: ответ ${res?.status() ?? "нет"} (${p.path})`);
       await capture(page, p.key, w, p.path);

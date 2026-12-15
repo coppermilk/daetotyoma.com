@@ -27,4 +27,5 @@ export default {
   changedMore: "{fields} и ещё {more}",
   answer: "ответ {status}",
   mentionLabel: "Кого позвать",
+  wideHint: "таблица листается вбок →",
 };

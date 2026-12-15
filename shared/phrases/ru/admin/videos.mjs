@@ -153,5 +153,6 @@ export default {
   go: "перейти",
   netNone: "{net}: нет",
   ready: "да",
+  readyLabel: "готов",
   waiting: "ждём: {nets}",
 };

@@ -552,7 +552,7 @@ summary.tc.bad::after{border-color:var(--bad)}
   .scroll.wide td.wrap{min-width:200px}
   .chart-d{display:none}
   .chart-m{display:block}
-  .scroll.wide::before{content:"таблица листается вбок →";display:block;font-size:13px;color:var(--mute);margin:0 0 6px}
+  .scroll.wide::before{content:var(--wide-hint,none);display:block;font-size:13px;color:var(--mute);margin:0 0 6px}
   .nets .actions a{padding:10px 0}
   .thumb img{width:64px;height:36px}
 }
