@@ -115,15 +115,10 @@ test("каждый t() в коде админки — ключ каталога,
 // Areas whose keys the code builds from an id (nav: `nav.${id}`; commands: `commands.${name}.${word}`; registryMcp:
 // `registryMcp.resource.${name}.${word}`, `registryMcp.prompt.${name}.${word}`): their keys are checked against the ids, not
 // the code.
-// A word of a command comes from the catalog through a getter of the registry; a command that still writes its words in its own
-// file (commands/channel.mjs, until they move) keeps plain fields, and its field hints stay in the schema with them.
-const fromCatalog = (c, word) => !!Object.getOwnPropertyDescriptor(c, word)?.get;
-const moved = () => COMMANDS.filter((c) => COMMAND_WORDS.every((word) => fromCatalog(c, word)));
 
 const BY_ID = {
   nav: () => [...SECTIONS.map((s) => s.id), ...PAGES.map((p) => p.id), ...Object.keys(SUBPAGES)],
-  commands: () =>
-    COMMANDS.flatMap((c) => COMMAND_WORDS.filter((word) => fromCatalog(c, word)).map((word) => `${c.name}.${word}`)),
+  commands: () => COMMANDS.flatMap((c) => COMMAND_WORDS.map((word) => `${c.name}.${word}`)),
   registryMcp: () => [
     ...[...RESOURCES, ...LIVE_RESOURCES].flatMap((r) => MCP_WORDS.map((word) => `resource.${r.name}.${word}`)),
     ...PROMPTS.flatMap((p) => [
@@ -159,9 +154,15 @@ test("каждая фраза каталога кому-то нужна: клю�
 });
 
 test("слова реестра — из каталогов: команда, подсказки её полей, на языке запроса", () => {
-  assert.ok(moved().length > 70, `команд со словами из каталога: ${moved().length}`);
+  // every word of every command is read from the catalog through a getter of the registry
+  for (const c of COMMANDS)
+    for (const word of COMMAND_WORDS)
+      assert.ok(
+        Object.getOwnPropertyDescriptor(c, word)?.get,
+        `${c.name}.${word}: слово команды — из каталога commands`,
+      );
   // a placeholder of a command's phrase is a sign or a value the command gives in `fill`, nothing else
-  for (const c of moved())
+  for (const c of COMMANDS)
     for (const word of COMMAND_WORDS) {
       const own = placeholders(ADMIN.ru.commands[`${c.name}.${word}`]).filter((n) => !Object.hasOwn(SIGNS, n));
       assert.deepEqual(
@@ -182,7 +183,7 @@ test("слова реестра — из каталогов: команда, п�
     for (const v of Object.values(s.properties || {})) walkSchema(name, v);
     walkSchema(name, s.items);
   };
-  for (const c of moved()) walkSchema(c.name, c.input);
+  for (const c of COMMANDS) walkSchema(c.name, c.input);
   assert.deepEqual([...used].sort(), Object.keys(ADMIN.ru.fields).sort(), "fields: у каждой фразы есть поле");
   const texts = Object.values(ADMIN.ru.fields);
   assert.equal(new Set(texts).size, texts.length, "fields: одна подсказка — один ключ");
