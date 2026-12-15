@@ -70,10 +70,10 @@ function registry() {
   return sections;
 }
 const SECTION = {
-  pages: "Сайт (Cloudflare Pages: `functions/`)",
-  go: "Воркер go (`workers/go/`)",
-  social: "Воркер social (`workers/social/`)",
-  build: "Сборка и скрипты (`src/`, `scripts/`, `astro.config.mjs`)",
+  pages: "Site (Cloudflare Pages: `functions/`)",
+  go: "Worker go (`workers/go/`)",
+  social: "Worker social (`workers/social/`)",
+  build: "Build and scripts (`src/`, `scripts/`, `astro.config.mjs`)",
 };
 
 // No dynamic names: all role run tokens are one JSON file in the WAKE_TOKENS secret (shared/wake.mjs → parseTokens)

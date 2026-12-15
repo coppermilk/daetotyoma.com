@@ -17,7 +17,7 @@
 cookie открывает `/admin/api/` и экран входа MCP (`/oauth/authorize`: роль агента — без пароля, «Я сам — владелец» — только паролем). Чужой
 аккаунт — 403 и попытка в счётчик перебора. «Выйти» гасит cookie только этого браузера; украденную сессию гасит смена `ADMIN_SESSION_KEY`
 или удаление адреса из `ADMIN_GOOGLE_EMAILS`.
-Код — `functions/_lib/google-login.mjs` и `session.mjs`, тесты — `tests/google-login.test.mjs`; настройка — `docs/SECRETS.md`, «Вход через Google».
+Код — `functions/_lib/google-login.mjs` и `session.mjs`, тесты — `tests/google-login.test.mjs`; настройка — `docs/SECRETS.md`, «Google sign-in: setup».
 
 ## Разделы
 
@@ -126,7 +126,7 @@ cookie открывает `/admin/api/` и экран входа MCP (`/oauth/au
 Если скрипт пишет «сайт отверг … (401)», причина в тексте ответа: «не задан секрет VERSIONS_KEY» — добавить его в Pages (Production) и
 сделать Retry deployment; «ключ не совпал» — в `key_file`/`VERSIONS_KEY` другое значение. Страница «Версии» и строка «Обзора» сами
 предупреждают, когда `VERSIONS_KEY` не задан (`report_key` в ответе команды `versions`). В том же ответе `transport` — как сайт
-ходит в сервисы прямо сейчас (`go`, `social`: `binding` — по привязке сервиса без пароля, `http` — по адресу с паролем; `docs/DEPLOY.md`, «Границы доверия»). Быстрая проверка ключа без NAS:
+ходит в сервисы прямо сейчас (`go`, `social`: `binding` — по привязке сервиса без пароля, `http` — по адресу с паролем; `docs/DEPLOY.md`, «Trust boundaries»). Быстрая проверка ключа без NAS:
 `curl -X PUT -H "X-Board-Key: <ключ>" https://daetotyoma.com/admin/versions/test -d '{"event":"heartbeat","ok":true}'` — 201, значит ключ верный (на доску команды ключ не действует).
 Страница «Версии» и команда `versions` оценивают каждый проект: `ok`, `failed` (последний деплой не удался или откат), `stale`,
 `mismatch` (живая версия ≠ отчётной), `behind` (в `main` на GitHub есть коммит новее того, что стоит: сборка упала или деплой ещё
