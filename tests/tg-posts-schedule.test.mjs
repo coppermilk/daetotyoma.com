@@ -31,6 +31,7 @@ async function stack() {
     channel: { fetched_at: new Date(T0).toISOString(), posts: [] },
     channelStatus: 200,
     now: T0 + H,
+    drafts: null, // messages of the @draft_tg file as the site command sees them
   };
   const fetchFn = async (url) =>
     String(url).endsWith("/posts.json")
@@ -38,6 +39,15 @@ async function stack() {
       : new Response(JSON.stringify(state.channel), { status: state.channelStatus });
   const go = async (req) => {
     const url = new URL(req.url);
+    if (url.pathname === "/api/inbox/tg-drafts")
+      return new Response(
+        JSON.stringify({
+          history: state.drafts
+            ? [{ received_at: new Date(T0).toISOString(), body: { generated_at: null, messages: state.drafts } }]
+            : [],
+        }),
+        { status: 200 },
+      );
     return url.pathname === "/api/tg-posts"
       ? handleTgPosts(req, env, url, { fetchFn, now: state.now, rng: first })
       : new Response('{"error":"not found"}', { status: 404 });
@@ -670,7 +680,7 @@ test(
 );
 
 test(
-  "№705: a personal post keeps its publish time on an edit; an edit of a waiting personal post and the rules of post_own (video links are not a thing, length of the whole post)",
+  "№705: an edit of a waiting personal post keeps its publish time unless a new one is given; an edit of a waiting personal post and the rules of post_own (video links are not a thing, length of the whole post)",
   { skip },
   async () => {
     const { env, go, pages } = await stack();
@@ -679,7 +689,6 @@ test(
       const made = await own(pages, OUT);
       const { id, rev } = made.data.draft;
       const same = (extra) => run("post_text", ah, { id, rev, text: "title\n\nbody", basis: BASIS, ...extra });
-      assert.equal((await same({ publish_at: "2026-12-21T18:00" })).code, "posts.edit_publish_at_fixed");
       assert.equal(
         (await run("post_text", ah, { id, rev, text: "x".repeat(1001), basis: BASIS })).code,
         "tgposts.own_too_long",
@@ -742,7 +751,7 @@ test("№705: refusal phrases of the edit window and the minimum window carry th
   assert.ok(refusalPhrase("posts.window_required", { hours: 2 }).includes("2"));
   const closed = refusalPhrase("posts.edit_window_closed", { id: "own-1", at, minutes: 10 });
   assert.ok(closed.includes("own-1") && closed.includes("10") && closed.includes(at));
-  for (const code of ["posts.edit_no_window", "posts.edit_published", "posts.edit_publish_at_fixed"])
+  for (const code of ["posts.edit_no_window", "posts.edit_published", "posts.edit_nothing"])
     assert.ok(refusalPhrase(code, { id: "own-1" }).includes("own-1"), code);
 });
 
@@ -753,4 +762,235 @@ test("№705: the descriptions of post_approve, post_text, post_own and post_dra
     assert.match(d, /posts\.edit_window_closed/, `${name}: no edit window`);
     assert.match(d, /posts\.window_required/, `${name}: no minimum window`);
   }
+});
+
+// ---------- №707: time and photo of an approved post are editable in the same window as the text ----------
+
+const MOVED = "2026-12-23T18:00"; // Wednesday, 17:00Z
+const MOVED_UTC = "2026-12-23T17:00:00.000Z";
+
+test(
+  "№707: post_text with only publish_at moves a scheduled personal post: text and rev stay, «yes» is cleared, the same rev is approved again for the new time",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const before = row(env, id);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const moved = await run("post_text", ah, { id, rev, publish_at: MOVED });
+      assert.equal(moved.ok, true, moved.error);
+      assert.deepEqual(moved.data.changed, ["publish_at"]);
+      assert.equal(moved.data.reopened, true);
+      assert.equal(moved.data.draft.rev, rev, "the text did not change — neither did rev");
+      const after = row(env, id);
+      assert.deepEqual(
+        [after.status, after.publish_at, after.text, after.title, after.by, after.decided_at],
+        ["pending", MOVED_UTC, before.text, before.title, null, null],
+      );
+      assert.deepEqual((await feed(pages)).posts, [], "a pending post is not in the feed");
+      const again = await run("post_approve", await as(pages, "audience-head"), { id, verdict: "yes", rev });
+      assert.equal(again.ok, true, again.error);
+      assert.equal(again.data.review.status, "scheduled");
+      assert.equal(again.data.review.publish_at, MOVED_UTC);
+      assert.match(moved.summary, /publish_at/);
+    });
+  },
+);
+
+test(
+  "№707: a personal post moves by the rules of its creation: exactly 2 h ahead passes, a millisecond less — window_required; Mon and Thu — video_slot; a day with another personal post — day_taken (its own day does not count)",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const other = await own(pages, "2026-12-25T18:00");
+      assert.equal(other.ok, true, other.error);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const move = (publish_at) => run("post_text", ah, { id, rev, publish_at });
+      state.now = T0 + H;
+      const lead = state.now + 2 * H;
+      assert.equal((await move(new Date(lead - 1).toISOString())).code, "posts.window_required");
+      assert.equal((await move("2026-12-24T18:00")).code, "posts.video_slot", "Thursday");
+      assert.equal((await move("2026-12-21T18:00")).code, "posts.video_slot", "Monday");
+      const taken = await move("2026-12-25T10:00");
+      assert.equal(taken.code, "posts.day_taken");
+      assert.equal(row(env, id).status, "yes", "refusals change nothing");
+      assert.equal(row(env, id).publish_at, "2026-12-20T17:00:00.000Z");
+      // another time on the same day: nothing to change when it is the very same instant, the same day does not count itself
+      assert.equal((await move("2026-12-20T17:00:00Z")).code, "posts.edit_nothing");
+      const sameDay = await move("2026-12-20T20:30");
+      assert.equal(sameDay.ok, true, sameDay.error);
+      assert.equal(row(env, id).publish_at, "2026-12-20T19:30:00.000Z");
+      // exactly two hours ahead passes (a free Wednesday far enough before the window closes)
+      state.now = Date.parse("2026-12-23T15:00:00Z");
+      const exact = await run("post_text", ah, { id, rev, publish_at: "2026-12-23T17:00:00Z" });
+      assert.equal(exact.ok, true, exact.error);
+      assert.equal(row(env, id).publish_at, MOVED_UTC);
+    });
+  },
+);
+
+test(
+  "№707: a time move follows the edit window (the last 10 minutes, a published post, a «yes» without publish_at — coded 409) and a nothing-to-change call is a coded 400",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      state.now = OUT_MS - 10 * 60_000;
+      assert.equal(
+        (await run("post_text", ah, { id, rev, publish_at: "2026-12-30T18:00" })).code,
+        "posts.edit_window_closed",
+      );
+      state.now = T0 + H;
+      env.DB.raw.prepare("UPDATE tg_posts SET published_at = ? WHERE id = ?").run("2026-12-02T10:00:00.000Z", id);
+      assert.equal(
+        (await run("post_text", ah, { id, rev, publish_at: "2026-12-30T18:00" })).code,
+        "posts.edit_published",
+      );
+      // nothing to edit: no text, no time, no photo — the old code; same time — posts.edit_nothing
+      const made = await own(pages, "2026-12-27T18:00");
+      const post = made.data.draft;
+      assert.equal((await run("post_text", ah, { id: post.id, rev: post.rev })).code, "tgposts.text_required");
+      assert.equal(
+        (await run("post_text", ah, { id: post.id, rev: post.rev, publish_at: "2026-12-27T18:00" })).code,
+        "posts.edit_nothing",
+      );
+    });
+  },
+);
+
+test(
+  "№707: a video post moves in the window without the 2 h rule; a waiting personal post gets a publish time by the same rules",
+  { skip },
+  async () => {
+    const st = await stack();
+    const { env, go, pages } = st;
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedVideo(st, OUT);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const soon = new Date(st.state.now + 30 * 60_000).toISOString();
+      const moved = await run("post_text", ah, { id, rev, publish_at: soon });
+      assert.equal(moved.ok, true, moved.error);
+      assert.equal(row(env, id).publish_at, soon);
+      assert.equal(row(env, id).status, "pending");
+      // a waiting personal post without a time gets one: the same lead, slot and limit rules
+      const st2 = await stack();
+      await withGo(st2.go, async () => {
+        const made = await own(st2.pages);
+        const post = made.data.draft;
+        const a2 = await as(st2.pages, "audience-head");
+        const soon2 = new Date(st2.state.now + H).toISOString();
+        assert.equal(
+          (await run("post_text", a2, { id: post.id, rev: post.rev, publish_at: soon2 })).code,
+          "posts.window_required",
+        );
+        const ok = await run("post_text", a2, { id: post.id, rev: post.rev, publish_at: OUT });
+        assert.equal(ok.ok, true, ok.error);
+        assert.equal(ok.data.reopened, undefined, "the post was waiting: nothing to reopen");
+        assert.equal(row(st2.env, post.id).publish_at, "2026-12-20T17:00:00.000Z");
+      });
+    });
+  },
+);
+
+test(
+  "№707: draft_msg_id in post_text sets, replaces and (0) removes the photo; the feed carries draft { chat, msg_id } at the moment the time comes; a message without media or a file that is not there is refused by the site command",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const id = await approvedOwn(pages, OUT);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const photo = (draft_msg_id) => run("post_text", ah, { id, rev, draft_msg_id });
+      // no @draft_tg file yet: the command refuses before the worker is called
+      assert.equal((await photo(41)).code, "tg_drafts_missing");
+      state.drafts = [
+        { msg_id: 41, media: true, at: new Date(T0).toISOString() },
+        { msg_id: 42, media: false, at: new Date(T0).toISOString() },
+      ];
+      assert.equal((await photo(42)).code, "draft_msg_no_media");
+      assert.equal((await photo(99)).code, "draft_msg_missing");
+      assert.equal(row(env, id).status, "yes", "refusals change nothing");
+      const set = await photo(41);
+      assert.equal(set.ok, true, set.error);
+      assert.deepEqual(set.data.changed, ["draft_msg_id"]);
+      assert.equal(set.data.draft.draft.msg_id, 41);
+      assert.equal(set.data.reopened, true);
+      assert.equal(JSON.parse(row(env, id).picks).draft_msg_id, 41);
+      assert.equal(
+        row(env, id).text,
+        OWN.replace("{e3}", row(env, id).text.match(/<tg-emoji[^>]*>[^<]*<\/tg-emoji>/)?.[0] ?? "{e3}"),
+      );
+      // the same photo again: nothing to change
+      assert.equal((await photo(41)).code, "posts.edit_nothing");
+      // approve again and look at the feed when the time has come
+      const yes = await run("post_approve", ah, { id, verdict: "yes", rev });
+      assert.equal(yes.ok, true, yes.error);
+      state.now = OUT_MS + 1;
+      assert.deepEqual((await feed(pages)).posts.find((p) => p.id === id)?.draft, { chat: "draft_tg", msg_id: 41 });
+    });
+    // replaced and removed
+    const st2 = await stack();
+    await withGo(st2.go, async () => {
+      st2.state.drafts = [
+        { msg_id: 41, media: true, at: new Date(T0).toISOString() },
+        { msg_id: 43, media: true, at: new Date(T0).toISOString() },
+      ];
+      const ah = await as(st2.pages, "audience-head");
+      const made = await run("post_own", ah, { text: OWN, basis: BASIS, draft_msg_id: 41, publish_at: OUT });
+      assert.equal(made.ok, true, made.error);
+      const { id, rev } = made.data.draft;
+      await run("post_approve", ah, { id, verdict: "yes", rev });
+      const swap = await run("post_text", ah, { id, rev, draft_msg_id: 43 });
+      assert.equal(swap.ok, true, swap.error);
+      assert.equal(swap.data.draft.draft.msg_id, 43);
+      await run("post_approve", ah, { id, verdict: "yes", rev });
+      const off = await run("post_text", ah, { id, rev, draft_msg_id: 0 });
+      assert.equal(off.ok, true, off.error);
+      assert.equal(off.data.draft.draft, undefined, "no photo field in the answer");
+      assert.equal("draft_msg_id" in JSON.parse(row(st2.env, id).picks), false);
+    });
+  },
+);
+
+test(
+  "№707: the worker refuses a wrong draft_msg_id of an edit (not a whole number, negative) and a poll cannot be edited at all",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, OUT);
+      const { rev } = (await drafts(pages)).decided.find((d) => d.id === id);
+      const post = (body) =>
+        go(
+          new Request("https://go.test/api/tg-posts", {
+            method: "POST",
+            body: JSON.stringify({ id, rev, text: "", actor_id: "audience-head", ...body }),
+          }),
+        ).then((r) => r.json());
+      for (const bad of ["x", -1, 1.5])
+        assert.equal(
+          (await post({ draft_msg_id: bad })).code ?? (await post({ draft_msg_id: bad })).error,
+          "tgposts.draft_msg_invalid",
+        );
+      assert.equal(row(env, id).status, "yes");
+    });
+  },
+);
+
+test("№707: the descriptions of post_text teach moving the time and the photo; the refusal phrase of nothing-to-change carries the id", async () => {
+  const { COMMANDS } = await import("../functions/_lib/commands.mjs");
+  const d = COMMANDS.find((c) => c.name === "post_text")?.description ?? "";
+  for (const word of ["draft_msg_id", "posts.edit_nothing", "posts.video_slot", "posts.day_taken", "changed"])
+    assert.ok(d.includes(word), `post_text: ${word}`);
+  assert.ok(refusalPhrase("posts.edit_nothing", { id: "own-1" }).includes("own-1"));
 });

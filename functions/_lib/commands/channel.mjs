@@ -120,12 +120,22 @@ export const commands = [
     schema: z.object({
       id: z.string().describe(t("fields.postId")),
       rev: z.string().describe(t("fields.post_text.rev")),
-      text: z.string().describe(t("fields.post_text.text", { lb: "{", rb: "}" })),
-      basis: z.string().describe(t("fields.post_text.basis")),
+      text: z
+        .string()
+        .describe(t("fields.post_text.text", { lb: "{", rb: "}" }))
+        .optional(),
+      basis: z.string().describe(t("fields.post_text.basis")).optional(),
+      draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
+      // the photo of the post: the same check as in post_own (a message with media of the latest @draft_tg file); 0 removes the photo
+      const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
+      if (draftMsg) {
+        const found = await findDraftMessage(ctx, draftMsg);
+        if (found.failed) return found.failed;
+      }
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -134,6 +144,7 @@ export const commands = [
           rev: text(input.rev),
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
+          ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
@@ -144,6 +155,7 @@ export const commands = [
       t(d.reopened ? "registry.post_text.reopened" : "registry.post_text.summary", {
         id: d.draft.id,
         rev: d.draft.rev,
+        changed: (d.changed || ["text"]).join(", "),
       }),
   },
   {
