@@ -22,11 +22,15 @@ import clientDocs from "./ru/admin/clientDocs.mjs";
 import clientLimit from "./ru/admin/clientLimit.mjs";
 import clientMore from "./ru/admin/clientMore.mjs";
 import clientPlan from "./ru/admin/clientPlan.mjs";
+import commands from "./ru/admin/commands.mjs";
+import commandsPage from "./ru/admin/commandsPage.mjs";
 import competitors from "./ru/admin/competitors.mjs";
 import components from "./ru/admin/components.mjs";
 import docs from "./ru/admin/docs.mjs";
 import connections from "./ru/admin/connections.mjs";
+import errors from "./ru/admin/errors.mjs";
 import feeds from "./ru/admin/feeds.mjs";
+import fields from "./ru/admin/fields.mjs";
 import grants from "./ru/admin/grants.mjs";
 import growth from "./ru/admin/growth.mjs";
 import kanban from "./ru/admin/kanban.mjs";
@@ -40,6 +44,8 @@ import org from "./ru/admin/org.mjs";
 import periods from "./ru/admin/periods.mjs";
 import plan from "./ru/admin/plan.mjs";
 import publish from "./ru/admin/publish.mjs";
+import registry from "./ru/admin/registry.mjs";
+import registryMcp from "./ru/admin/registryMcp.mjs";
 import role from "./ru/admin/role.mjs";
 import router from "./ru/admin/router.mjs";
 import search from "./ru/admin/search.mjs";
@@ -78,11 +84,15 @@ export const ADMIN = {
     clientLimit,
     clientMore,
     clientPlan,
+    commands,
+    commandsPage,
     competitors,
     components,
     docs,
     connections,
+    errors,
     feeds,
+    fields,
     grants,
     growth,
     kanban,
@@ -96,6 +106,8 @@ export const ADMIN = {
     periods,
     plan,
     publish,
+    registry,
+    registryMcp,
     role,
     router,
     search,
