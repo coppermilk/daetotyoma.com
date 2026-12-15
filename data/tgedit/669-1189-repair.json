@@ -1,0 +1,31 @@
+{
+  "id": "669-1189-repair",
+  "author": "site-lead",
+  "why": "ремонт поста 1189 после пакета 655-1189-vaza (дефект: движок положил разметку «Смотреть: <a href=…>» в текст поста обычными знаками, читатель видит теги): убираем четыре буквальные пары тегов, остаётся «Смотреть: TikTok · YouTube · Instagram · Pinterest»; ссылку на весь текст и четыре отдельные ссылки правкой не создать — это руками в Telegram",
+  "edits": [
+    {
+      "post": 1189,
+      "action": "edit",
+      "old": "<a href=\"https://tiktok.daetotyoma.com/devochke-tsvety\">TikTok</a>",
+      "new": "TikTok"
+    },
+    {
+      "post": 1189,
+      "action": "edit",
+      "old": "<a href=\"https://youtube.daetotyoma.com/devochke-tsvety\">YouTube</a>",
+      "new": "YouTube"
+    },
+    {
+      "post": 1189,
+      "action": "edit",
+      "old": "<a href=\"https://instagram.daetotyoma.com/devochke-tsvety\">Instagram</a>",
+      "new": "Instagram"
+    },
+    {
+      "post": 1189,
+      "action": "edit",
+      "old": "<a href=\"https://pinterest.daetotyoma.com/devochke-tsvety\">Pinterest</a>",
+      "new": "Pinterest"
+    }
+  ]
+}
