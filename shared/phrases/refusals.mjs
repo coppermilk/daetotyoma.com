@@ -30,6 +30,7 @@ import oauth from "./ru/refusals/oauth.mjs";
 import org from "./ru/refusals/org.mjs";
 import plan from "./ru/refusals/plan.mjs";
 import postlinks from "./ru/refusals/postlinks.mjs";
+import posts from "./ru/refusals/posts.mjs";
 import postreview from "./ru/refusals/postreview.mjs";
 import publish from "./ru/refusals/publish.mjs";
 import slots from "./ru/refusals/slots.mjs";
@@ -73,6 +74,7 @@ export const REFUSALS = {
     org,
     plan,
     postlinks,
+    posts,
     postreview,
     publish,
     slots,

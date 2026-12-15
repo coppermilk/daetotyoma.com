@@ -14,6 +14,7 @@ import { PSEUDO, PSEUDO_INTL, PSEUDO_TAG, pseudo } from "../pseudo.mjs";
 import access from "./ru/admin/access.mjs";
 import audience from "./ru/admin/audience.mjs";
 import board from "./ru/admin/board.mjs";
+import channel from "./ru/admin/channel.mjs";
 import client from "./ru/admin/client.mjs";
 import clientAccess from "./ru/admin/clientAccess.mjs";
 import clientAutopost from "./ru/admin/clientAutopost.mjs";
@@ -46,6 +47,7 @@ import site from "./ru/admin/site.mjs";
 import sitePages from "./ru/admin/sitePages.mjs";
 import skills from "./ru/admin/skills.mjs";
 import spend from "./ru/admin/spend.mjs";
+import start from "./ru/admin/start.mjs";
 import status from "./ru/admin/status.mjs";
 import team from "./ru/admin/team.mjs";
 import timesheet from "./ru/admin/timesheet.mjs";
@@ -67,6 +69,7 @@ export const ADMIN = {
     access,
     audience,
     board,
+    channel,
     client,
     clientAccess,
     clientAutopost,
@@ -99,6 +102,7 @@ export const ADMIN = {
     sitePages,
     skills,
     spend,
+    start,
     status,
     team,
     timesheet,

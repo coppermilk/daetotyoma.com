@@ -5,6 +5,7 @@
 // Новый вид сообщения = строка в INBOX_KINDS (PR в этот репозиторий) и запись файла в контейнере (PR в minion2) — без правки
 // conf и nas-update. Неизвестный вид — 422 и строка в журнал воркера: отправитель видит отказ в своём логе, мы — в Workers Logs.
 import { refuse } from "../../../shared/refusal.mjs";
+import { emit } from "./events.mjs";
 
 /** Разрешённые виды: о чём сообщение и сколько последних хранить. Имя вида — ^[a-z0-9-]{1,32}$, как файл <вид>.json в outbox.
  *  sender — чьим ключом вид пишется: machine (VERSIONS_KEY, NAS и Windows) по умолчанию или ifttt (IFTTT_KEY, апплеты IFTTT, №184);
@@ -206,6 +207,26 @@ function postDrafts(body) {
   };
 }
 
+/** Новые черновики Тёмы (№645): сообщения нового файла tg-drafts, которых не было в прежнем, — по одному событию на сообщение или на альбом
+ *  (grouped_id): альбом, чей любой кадр уже был в прежнем файле, не новый. Прежнего файла нет — новыми считаются все (старше суток их отсеет
+ *  правило tg-draft-new). → полезные нагрузки события tg_draft_new { msg_id, at } (msg_id — первое сообщение группы; at — когда написано,
+ *  а без времени в сообщении — received). */
+export function newDraftEvents(prev, next, received) {
+  const seen = new Set((prev?.messages || []).map((m) => m.msg_id));
+  const groups = new Map();
+  for (const m of next?.messages || []) {
+    const key = m.grouped_id ?? `m${m.msg_id}`;
+    (groups.get(key) || groups.set(key, []).get(key)).push(m);
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    if (g.some((m) => seen.has(m.msg_id))) continue;
+    const first = g.reduce((a, b) => (b.msg_id < a.msg_id ? b : a));
+    out.push({ msg_id: String(first.msg_id), at: first.at || received });
+  }
+  return out.sort((a, b) => Number(a.msg_id) - Number(b.msg_id));
+}
+
 export const KIND_RE = /^[a-z0-9-]{1,32}$/;
 const PROJECT_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 /** Предел тела в знаках JSON.stringify (единицы UTF-16) — столько же проверяет nas-update до отправки (report.py, OUTBOX_LIMIT). */
@@ -382,8 +403,18 @@ export async function handleInbox(request, env, url, parts) {
       console.warn(`go: inbox: отвергнут вид ${parts[3]} от ${String(parts[2]).slice(0, 40)} (${sender})`);
     return json(refuse(v.error, v.params), v.status);
   }
+  const before = v.message.kind === "tg-drafts" ? (await messageHistory(env, "tg-drafts", 1))[0]?.body : null;
   const message = await recordMessage(env, v.message, request.headers.get("cf-connecting-ip"));
   if (!message)
     return json(refuse("inbox.rate_limited", { kind: v.message.kind, max: INBOX_KINDS[v.message.kind].perHour }), 429);
+  // новый черновик Тёмы будит audience-head (правило tg-draft-new); сбой события входящие не роняет — файл уже записан
+  if (v.message.kind === "tg-drafts") {
+    try {
+      for (const payload of newDraftEvents(before, JSON.parse(v.message.body), message.received_at))
+        await emit(env, "tg_draft_new", payload);
+    } catch (e) {
+      console.warn(`go: inbox: tg_draft_new not sent: ${e?.message || e}`);
+    }
+  }
   return json({ ok: true, message }, 201);
 }
