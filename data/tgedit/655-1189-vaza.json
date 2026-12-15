@@ -1,0 +1,19 @@
+{
+  "id": "655-1189-vaza",
+  "author": "site-lead",
+  "why": "№655 по заявке audience-head #3004 (задача Тёмы №648: «правишь мой анонс качественно, не создаёшь новый»): в посте 1189 одна строка со ссылкой vm.tiktok.com, клики не считаются; ссылка получает короткий адрес, текст — реплику из расшифровки ролика (video, youtube-asr, 15.12: «Тёма, ты оружие взял?» — «Там была только ваза.») и короткие ссылки на четыре сети; ☀️ остаётся на месте",
+  "edits": [
+    {
+      "post": 1189,
+      "action": "link",
+      "old": "https://vm.tiktok.com/ZN8X5C98D/",
+      "new": "https://tiktok.daetotyoma.com/devochke-tsvety"
+    },
+    {
+      "post": 1189,
+      "action": "edit",
+      "old": "рассвет жатвы",
+      "new": "ГОЛОДНЫЕ ИГРЫ, А ИЗ ОРУЖИЯ ТОЛЬКО ВАЗА!!! <tg-emoji emoji-id=\"5224181713848019823\">✨</tg-emoji>\n\nСмотреть: <a href=\"https://tiktok.daetotyoma.com/devochke-tsvety\">TikTok</a> · <a href=\"https://youtube.daetotyoma.com/devochke-tsvety\">YouTube</a> · <a href=\"https://instagram.daetotyoma.com/devochke-tsvety\">Instagram</a> · <a href=\"https://pinterest.daetotyoma.com/devochke-tsvety\">Pinterest</a>\n\n«Тёма, ты оружие взял?» - «Там была только ваза.» <tg-emoji emoji-id=\"5413511100685658345\">🐱</tg-emoji>"
+    }
+  ]
+}
