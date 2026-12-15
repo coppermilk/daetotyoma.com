@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { command } from "../functions/_lib/commands.mjs";
 import { deviceOsName, goalTitle } from "../functions/_lib/labels.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const behavior = {
   goals: [
@@ -13,15 +14,15 @@ const behavior = {
   by_device: [],
 };
 
-test("названия: ключ устройства и цели — слово, незнакомый ключ — как есть", () => {
-  assert.equal(deviceOsName("phone · iOS 17"), "телефон · iOS 17");
-  assert.equal(deviceOsName("desktop"), "компьютер");
+test("names: a device or goal key becomes a word, an unknown key stays as is", () => {
+  assert.equal(deviceOsName("phone · iOS 17"), `${t("labels.devicePhone")} · iOS 17`);
+  assert.equal(deviceOsName("desktop"), t("labels.deviceDesktop"));
   assert.equal(deviceOsName("watch · wearOS"), "watch · wearOS");
-  assert.equal(goalTitle("brief"), "Отправить бриф");
+  assert.equal(goalTitle("brief"), t("labels.goalBrief"));
   assert.equal(goalTitle("new-goal"), "new-goal");
 });
 
-test("команды behavior и site отдают цели с названием, link — устройства с ОС словами", async () => {
+test("the behavior and site commands give goals with a title, link gives devices with the OS in words", async () => {
   const ctx = {
     callGo: async (path) =>
       path.startsWith("/api/behavior")
@@ -34,13 +35,13 @@ test("команды behavior и site отдают цели с название�
   const b = await command("behavior").run(ctx, { days: 30 });
   assert.deepEqual(
     b.data.goals.map((g) => g.title),
-    ["Перейти в Telegram", "new-goal"],
+    [t("labels.goalTelegram"), "new-goal"],
   );
-  assert.equal(b.data.goals[0].key, "telegram", "ключ цели остаётся рядом с названием");
+  assert.equal(b.data.goals[0].key, "telegram", "the goal key stays next to the title");
   const s = await command("site").run(ctx, { days: 30 });
-  assert.equal(s.data.behavior.goals[0].title, "Перейти в Telegram");
+  assert.equal(s.data.behavior.goals[0].title, t("labels.goalTelegram"));
   const l = await command("link").run(ctx, { name: "x" });
-  assert.deepEqual(l.data.by_device_os, [{ key: "телефон · Android 14", n: 2 }]);
+  assert.deepEqual(l.data.by_device_os, [{ key: `${t("labels.devicePhone")} · Android 14`, n: 2 }]);
   const refused = await command("behavior").run({ callGo: async () => ({ ok: false, status: 503, data: null }) }, {});
-  assert.equal(refused.ok, false, "отказ проходит как есть");
+  assert.equal(refused.ok, false, "the refusal passes as is");
 });
