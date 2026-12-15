@@ -1,6 +1,6 @@
 // Words of the admin's shell script (public/admin/assets/admin.js): the list of keys, the quick view of a role, the bar of
-// unsaved changes. The script reads them with phrase("client.key") from /admin/phrases.<language>.js
-// (functions/_lib/client-phrases.mjs).
+// unsaved changes; and words more than one script uses (the kind of a role, a server's answer). The scripts read them with
+// phrase("client.key") from /admin/phrases.<language>.js (functions/_lib/client-phrases.mjs).
 export default {
   keysLabel: "Клавиши админки",
   keysTitle: "Клавиши",
@@ -25,4 +25,6 @@ export default {
   roleAgent: "агент",
   changed: "Изменено: {fields}",
   changedMore: "{fields} и ещё {more}",
+  answer: "ответ {status}",
+  mentionLabel: "Кого позвать",
 };

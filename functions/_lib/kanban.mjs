@@ -29,32 +29,56 @@ import {
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
 import { MODE_NAMES, ceoOf } from "../../shared/org.mjs";
+import { t } from "../../shared/phrases/admin.mjs";
 
 /** Колонки: статус задачи → колонка. «Ревью» — сделана исполнителем и ждёт приёма (done), «Сделано» — принята (approved).
- *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку. */
+ *  Отклонённая (rejected) возвращается в бэклог с пометкой «возврат»; drop — статус, в который переводит перетаскивание в колонку.
+ *  name and empty are phrases of shared/phrases/<language>/admin/kanban.mjs, read in the language of the request. */
 export const COLUMNS = [
   {
     id: "backlog",
-    name: "Бэклог",
+    get name() {
+      return t("kanban.colBacklog");
+    },
     statuses: ["open", "rejected"],
     drop: "open",
-    empty: "Пусто. Новые задачи появляются здесь.",
+    get empty() {
+      return t("kanban.emptyBacklog");
+    },
   },
   {
     id: "doing",
-    name: "В процессе",
+    get name() {
+      return t("kanban.colDoing");
+    },
     statuses: ["doing"],
     drop: "doing",
-    empty: "Ничего не в работе. Перетащи сюда задачу, когда начнёшь.",
+    get empty() {
+      return t("kanban.emptyDoing");
+    },
   },
   {
     id: "review",
-    name: "Ревью",
+    get name() {
+      return t("kanban.colReview");
+    },
     statuses: ["done"],
     drop: "done",
-    empty: "Пусто. Сюда идёт сданное: его принимают или возвращают.",
+    get empty() {
+      return t("kanban.emptyReview");
+    },
   },
-  { id: "done", name: "Сделано", statuses: ["approved"], drop: "approved", empty: "Перетащи сюда принятое." },
+  {
+    id: "done",
+    get name() {
+      return t("kanban.colDone");
+    },
+    statuses: ["approved"],
+    drop: "approved",
+    get empty() {
+      return t("kanban.emptyDone");
+    },
+  },
 ];
 /** «Сделано» показывает принятое за последние DONE_DAYS дней; старше — в «Архиве» (план рефакторинга, 6а: было 14 дней и 127 карточек). */
 export const DONE_DAYS = 7;
@@ -81,7 +105,20 @@ export const COL_SHOWN = 50;
  *  как в списке «Для Тёмы» (там «на неделе» — группа по умолчанию). */
 export const PRIORITY_LEVELS = { 1: "urgent", 2: "week", 3: "normal", 4: "someday" };
 export const LEVEL_PRIORITY = { urgent: 1, week: 2, normal: 3, someday: 4 };
-export const PRIORITY_NAMES = { 1: "срочно", 2: "на неделе", 3: "обычная", 4: "когда-нибудь" };
+export const PRIORITY_NAMES = {
+  get 1() {
+    return t("kanban.prioUrgent");
+  },
+  get 2() {
+    return t("kanban.prioWeek");
+  },
+  get 3() {
+    return t("kanban.prioNormal");
+  },
+  get 4() {
+    return t("kanban.prioSomeday");
+  },
+};
 export const priorityOf = (n, kind = "") => LEVEL_PRIORITY[n.level] || (kind === "owner" ? 2 : 3);
 /** Кнопки перехода на карточке: подмножество NEXT (машина переходов воркера), без «исключительных» (из открытой и из работы — в отклонённые). */
 export const MOVES = {
@@ -91,7 +128,13 @@ export const MOVES = {
   done: ["approved", "rejected", "doing"],
   approved: ["open"],
 };
-const MOVE_LABELS = Object.fromEntries(Object.entries(STEP_LABELS).map(([k, v]) => [k, v.toLowerCase()])); // те же слова, что в задаче и на «Сегодня»
+// те же слова, что в задаче и на «Сегодня»: the step of STEP_LABELS in lower case, read when asked for
+const MOVE_LABELS = Object.defineProperties(
+  {},
+  Object.fromEntries(
+    Object.keys(STEP_LABELS).map((k) => [k, { get: () => STEP_LABELS[k].toLowerCase(), enumerable: true }]),
+  ),
+);
 const BOARD_LIMIT = 140;
 
 /** Короткое описание — первая строка текста без «ЧТО:». */
@@ -146,7 +189,7 @@ const isHuman = (r) => r.kind === "owner" || r.kind === "human";
 export const roleInfo = (r) => ({
   id: r.id,
   name: r.name,
-  kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? "человек" : "агент",
+  kind: r.mode ? MODE_NAMES[r.mode] || r.mode : isHuman(r) ? t("board.human") : t("board.agent"),
   role: r.dept_name || "",
   ...look(r),
   owner: r.kind === "owner",
@@ -184,7 +227,14 @@ export function dueInfo(due, today, status = "open") {
   if (!due) return null;
   const n = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   const [y, m, d] = due.split("-");
-  const txt = n < 0 ? `просрочено на ${-n} дн.` : n === 0 ? "сегодня" : n === 1 ? "завтра" : `до ${d}.${m}.${y}`;
+  const txt =
+    n < 0
+      ? t("kanban.overdueBy", { days: -n })
+      : n === 0
+        ? t("kanban.dueToday")
+        : n === 1
+          ? t("kanban.dueTomorrow")
+          : t("kanban.dueUntil", { date: `${d}.${m}.${y}` });
   return {
     txt,
     cls: status === "approved" ? "" : n < 0 ? "late" : n <= 3 ? "soon" : "",
@@ -462,11 +512,21 @@ export const RULES_PATH = href("team.docs.start");
 /** Заголовки страниц, которые рисует доска команды: «Доска», «Штат» и «Матрица прав» — страницы раздела в шапке админки
  *  (functions/_lib/nav.mjs); архив и заявки — виды доски. */
 export const VIEW_TITLES = {
-  board: "Доска",
-  archive: "Архив задач",
-  tools: "Заявки на инструменты",
-  staff: "Штат",
-  access: "Матрица прав",
+  get board() {
+    return t("kanban.viewBoard");
+  },
+  get archive() {
+    return t("kanban.viewArchive");
+  },
+  get tools() {
+    return t("kanban.viewTools");
+  },
+  get staff() {
+    return t("kanban.viewStaff");
+  },
+  get access() {
+    return t("kanban.viewAccess");
+  },
 };
 /**
  * Переключатель вида доски — один на все её виды: «Мне» (ждёт действия Тёмы), «Агентам», «Все» — режимы канбана; «Заявки» и «Архив»
@@ -488,18 +548,18 @@ export function viewSwitch({
   };
   const view = (id, label) =>
     `<a class="kb-seg kb-view${active === id ? " on" : ""}" href="${viewHref(id)}"${active === id ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<div class="kb-scope" role="group" aria-label="Что показать">${seg("me", "Мне", counts?.me)}${seg("agents", "Агентам", counts?.agents)}${seg("all", "Все", counts?.all)}${tools === 0 && active !== "tools" ? "" : view("tools", `Заявки${tools ? ` (${tools})` : ""}`)}${view("archive", `Архив${archived != null ? ` (${archived})` : ""}`)}${extra}</div>`;
+  return `<div class="kb-scope" role="group" aria-label="${t("kanban.scopeAria")}">${seg("me", t("kanban.segMe"), counts?.me)}${seg("agents", t("kanban.segAgents"), counts?.agents)}${seg("all", t("kanban.segAll"), counts?.all)}${tools === 0 && active !== "tools" ? "" : view("tools", `${t("kanban.tabTools")}${tools ? ` (${tools})` : ""}`)}${view("archive", `${t("kanban.tabArchive")}${archived != null ? ` (${archived})` : ""}`)}${extra}</div>`;
 }
 /** Шапка страницы: заголовок и в одном ряду «+ Задача» (на доске; без скриптов вместо неё форма ниже) или «+ Роль» и «+ Отдел»
  *  (в штате). Виды доски — в переключателе viewSwitch. */
 export const headBar = (base, active, { archived = null } = {}) => {
   const add =
     active === "board"
-      ? '<button type="button" class="kb-new-btn" hidden>+ Задача</button>'
+      ? `<button type="button" class="kb-new-btn" hidden>${t("kanban.newTask")}</button>`
       : active === "staff"
-        ? `<a class="kb-new-btn" href="${viewHref("staff", { add: "admin" })}#og-panel">+ Роль</a><a class="kb-new-btn" href="${viewHref("staff", { deptnew: 1 })}#og-panel">+ Отдел</a>`
+        ? `<a class="kb-new-btn" href="${viewHref("staff", { add: "admin" })}#og-panel">${t("kanban.newRole")}</a><a class="kb-new-btn" href="${viewHref("staff", { deptnew: 1 })}#og-panel">${t("kanban.newDept")}</a>`
         : "";
-  return `<div class="kb-head"><h1>${VIEW_TITLES[active] || "Команда"}</h1><div class="kb-tools">${add}</div></div>`;
+  return `<div class="kb-head"><h1>${VIEW_TITLES[active] || t("kanban.teamTitle")}</h1><div class="kb-tools">${add}</div></div>`;
 };
 
 const form = (action, inner, cls = "") =>
@@ -515,45 +575,48 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
   const info = role ? roleInfo(role) : null,
     typeKey = Object.hasOwn(TYPE_NAMES, c.type) ? c.type : "task";
   const shownTitle = shortTitle(c.title, { name: info?.name, owner: info?.owner });
-  const plan = [c.metric ? `метрика: ${esc(c.metric)}` : "", c.estimate ? `оценка: ${esc(c.estimate)}` : ""].filter(
-    Boolean,
-  );
+  const plan = [
+    c.metric ? t("board.metric", { text: esc(c.metric) }) : "",
+    c.estimate ? t("board.estimate", { text: esc(c.estimate) }) : "",
+  ].filter(Boolean);
   // Воркер проверяет итоговый план после правки: у старых задач часто нет «готово, когда», срока, метрики и оценки — недостающее
   // просим здесь же, иначе исполнителя не назначить (работнику нужны все четыре, Тёме — только «готово, когда»)
   const missing = [
     c.expect
       ? ""
-      : '<label class="grow">Готово, когда (обязательно)<input name="expect" maxlength="300" required placeholder="что увидит тот, кто проверяет"></label>',
-    c.due ? "" : '<label>Срок (работнику)<input type="date" name="due"></label>',
+      : `<label class="grow">${t("kanban.expectRequired")}<input name="expect" maxlength="300" required placeholder="${t("kanban.expectPlaceholder")}"></label>`,
+    c.due ? "" : `<label>${t("kanban.dueWorker")}<input type="date" name="due"></label>`,
     c.metric
       ? ""
-      : '<label>Метрика (работнику)<input name="metric" maxlength="160" placeholder="метрика · база · цель"></label>',
+      : `<label>${t("kanban.metricWorker")}<input name="metric" maxlength="160" placeholder="${t("board.metricPlaceholder")}"></label>`,
     c.estimate
       ? ""
-      : '<label>Оценка (работнику)<input name="estimate" maxlength="20" placeholder="2 прогона · 3 ч"></label>',
+      : `<label>${t("kanban.estimateWorker")}<input name="estimate" maxlength="20" placeholder="${t("board.estimatePlaceholder")}"></label>`,
   ].join("");
   const chip = info
     ? tcChip(info, info.name, {
         tag: "summary",
         cls: "kb-chip",
-        attrs: ` title="Кому: ${esc(info.name)} (${info.kind}${info.role ? `, ${esc(info.role)}` : ""}). Нажми, чтобы сменить."`,
+        attrs: ` title="${t("kanban.chipTitle", { name: esc(info.name), kind: `${info.kind}${info.role ? `, ${esc(info.role)}` : ""}` })}"`,
       })
-    : `<summary class="tc bad kb-chip" title="${c.legacy ? `В задаче записано: ${esc(c.legacy)}. ` : ""}Задача пока никому не поставлена — выбери, кому">кому?</summary>`;
+    : `<summary class="tc bad kb-chip" title="${c.legacy ? t("kanban.unassignedLegacyTitle", { value: esc(c.legacy) }) : t("kanban.unassignedTitle")}">${t("kanban.unassigned")}</summary>`;
   // от кого — тот же чип, без выбора: роль из «Штата» (цвет отдела), человек из браузера — админ, подпись без роли (почта) — серая.
   // Роль есть в «Штате» — чип ссылкой на её карточку (решение Тёмы 26.11.2026: «кликаешь на чип — открывается карточка сотрудника»)
   const fromRole = c.from_role && (roles || []).some((r) => r.id === c.from_role) ? c.from_role : "";
   const fromLook = lookForAuthor({ role: c.from_role, human: c.human, author: c.from }, roles);
   const fromChip = c.from
-    ? `<span class="kb-from" title="Поставил${c.human ? " человек" : ""}: ${esc(c.from)}"><span class="kb-by">от</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${roleHref(fromRole)}" draggable="false" title="${esc(c.from)} · карточка роли в «Штате»"` }) : tcChip(fromLook, c.from, { tag: "span", cls: "kb-chip" })}</span>`
+    ? `<span class="kb-from" title="${c.human ? t("kanban.setByHuman", { who: esc(c.from) }) : t("kanban.setBy", { who: esc(c.from) })}"><span class="kb-by">${t("kanban.from")}</span>${fromRole ? tcChip(fromLook, c.from, { tag: "a", cls: "kb-chip", attrs: ` href="${roleHref(fromRole)}" draggable="false" title="${t("board.avatarTitle", { name: esc(c.from) })}"` }) : tcChip(fromLook, c.from, { tag: "span", cls: "kb-chip" })}</span>`
     : "";
   const reassign = `<details class="kb-who">${chip}${form(
     `${to}/plan${back}`,
-    `<label>Кому<select name="assignee" required>${c.assignee ? "" : '<option value="" selected disabled>выбери, кому</option>'}${assignable(
+    `<label>${t("board.planAssignee")}<select name="assignee" required>${c.assignee ? "" : `<option value="" selected disabled>${t("kanban.pickAssignee")}</option>`}${assignable(
       roles,
       c.assignee,
     )
       .map((r) => `<option value="${esc(r.id)}"${r.id === c.assignee ? " selected" : ""}>${esc(r.name)}</option>`)
-      .join("")}</select></label>${missing}<button type="submit">${c.assignee ? "сменить" : "назначить"}</button>`,
+      .join(
+        "",
+      )}</select></label>${missing}<button type="submit">${c.assignee ? t("kanban.change") : t("kanban.assign")}</button>`,
     "kb-inline",
   )}</details>`;
   // стрелка — по направлению колонок: вперёд или назад от колонки карточки; у «отклонить» колонки нет, у возврата отклонённой — тоже
@@ -571,7 +634,7 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
       );
     })
     .join("");
-  const arch = `<details class="kb-arch"><summary class="linkbtn">в архив</summary>${form(`${to}/archive${back}`, `<label>Причина<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="пояснение, например → #73" aria-label="Пояснение к причине"><button type="submit" class="light">убрать в архив</button>`, "kb-inline")}</details>`;
+  const arch = `<details class="kb-arch"><summary class="linkbtn">${t("kanban.toArchive")}</summary>${form(`${to}/archive${back}`, `<label>${t("kanban.reason")}<select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="${t("board.detailPlaceholder")}" aria-label="${t("board.detailLabel")}"><button type="submit" class="light">${t("board.archiveSubmit")}</button>`, "kb-inline")}</details>`;
   const task = {
     id: c.id,
     from: c.from || "",
@@ -597,47 +660,76 @@ function cardHtml(c, { base, roles, known = null, scope = "" }) {
     thread_no: c.parent ? taskNo(known?.get(c.parent)) || null : c.no,
   };
   return `<li class="kb-card p${c.priority} st-${esc(c.status)}${c.overdue ? " late" : ""}${c.waits ? " sched" : ""}" id="t${c.id}" data-id="${c.id}" data-status="${esc(c.status)}" data-task="${esc(JSON.stringify(task))}" draggable="true" tabindex="0" aria-label="${label} ${esc(shownTitle)}">
-<div class="kb-row"><button type="button" class="kb-prio" title="Сменить приоритет">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><span class="kb-id"><span class="kb-badge kb-type type-${typeKey}" title="Тип задачи: ${esc(TYPE_NAMES[typeKey])}">${esc(TYPE_NAMES[typeKey])}</span><a class="kb-num" href="${view}" draggable="false" title="Открыть тред и план${c.human ? " · записал человек" : ""}">${label}</a></span></div>
+<div class="kb-row"><button type="button" class="kb-prio" title="${t("kanban.prioTitle")}">P${c.priority} · ${PRIORITY_NAMES[c.priority]}</button><span class="kb-id"><span class="kb-badge kb-type type-${typeKey}" title="${t("kanban.typeTitle", { type: esc(TYPE_NAMES[typeKey]) })}">${esc(TYPE_NAMES[typeKey])}</span><a class="kb-num" href="${view}" draggable="false" title="${c.human ? t("kanban.openThreadHuman") : t("kanban.openThread")}">${label}</a></span></div>
 <h3 class="kb-title"${shownTitle !== c.title ? ` title="${esc(c.title)}"` : ""}>${esc(shownTitle)}</h3>
-${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>подробнее</summary>${c.expect ? `<p class="kb-goal">готово, когда: ${esc(c.expect)}</p>` : ""}${c.details ? `<div class="kb-detail">${noteHtml(c.details, base, known, roles, "md-p")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
-<div class="kb-meta">${c.parent_no ? `<a class="kb-badge" href="${taskHref(base, c.parent_no)}" title="Часть задачи №${Number(c.parent_no)}">часть №${Number(c.parent_no)}</a>` : ""}${c.related?.length ? `<span class="kb-badge kb-rel">связана: ${c.related.map((x) => `<a href="${taskHref(base, x)}" draggable="false">№${Number(x)}</a>`).join(", ")}</span>` : ""}${c.subtasks ? `<details class="kb-sub"><summary class="kb-badge" title="Подзадачи: сделано и принято из всех">подзадач ${c.subtasks.done} из ${c.subtasks.total}</summary><ul>${c.subtasks.list.map((x) => `<li class="${x.done ? "done" : ""}"><a href="${x.no ? taskHref(base, x.no) : `${base}/${x.id}`}" draggable="false">${x.no ? `№${x.no}` : `#${x.id}`}</a> ${esc(x.title)} <span class="muted">· ${esc(STATUS_NAMES[x.status] || x.status)}</span></li>`).join("")}</ul></details>` : ""}${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${
+${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>${t("kanban.more")}</summary>${c.expect ? `<p class="kb-goal">${t("board.expect", { text: esc(c.expect) })}</p>` : ""}${c.details ? `<div class="kb-detail">${noteHtml(c.details, base, known, roles, "md-p")}</div>` : ""}${plan.length ? `<div class="muted">${plan.join(" · ")}</div>` : ""}</details>` : ""}
+<div class="kb-meta">${c.parent_no ? `<a class="kb-badge" href="${taskHref(base, c.parent_no)}" title="${t("kanban.partOfTitle", { no: Number(c.parent_no) })}">${t("kanban.partOf", { no: Number(c.parent_no) })}</a>` : ""}${c.related?.length ? `<span class="kb-badge kb-rel">${t("board.related", { tasks: c.related.map((x) => `<a href="${taskHref(base, x)}" draggable="false">№${Number(x)}</a>`).join(", ") })}</span>` : ""}${c.subtasks ? `<details class="kb-sub"><summary class="kb-badge" title="${t("kanban.subtasksTitle")}">${t("kanban.subtasks", { done: c.subtasks.done, total: c.subtasks.total })}</summary><ul>${c.subtasks.list.map((x) => `<li class="${x.done ? "done" : ""}"><a href="${x.no ? taskHref(base, x.no) : `${base}/${x.id}`}" draggable="false">${x.no ? `№${x.no}` : `#${x.id}`}</a> ${esc(x.title)} <span class="muted">· ${esc(STATUS_NAMES[x.status] || x.status)}</span></li>`).join("")}</ul></details>` : ""}${fromChip}${scope === "me" || !c.from ? "" : '<span class="kb-to" aria-hidden="true">→</span>'}${scope === "me" ? "" : reassign}${
     c.parent
       ? (() => {
           const p = known?.get(c.parent) || { id: c.parent },
             pl = noteLabel(p);
-          return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="Поставлена в треде ${esc(pl)}">по ${esc(pl)}</a>`;
+          return `<a class="kb-badge" href="${noteHref(base, p, known)}" title="${t("kanban.setInThreadTitle", { label: esc(pl) })}">${t("kanban.byThread", { label: esc(pl) })}</a>`;
         })()
       : ""
-  }${c.waits ? `<span class="kb-badge kb-start" title="Начало работы ${esc(c.start.split("-").reverse().join("."))}: исполнитель получит сигнал взяться за задачу в этот день, не раньше">запланирована · ${esc(c.start.split("-").reverse().join("."))}</span>` : ""}${
+  }${c.waits ? `<span class="kb-badge kb-start" title="${t("kanban.startTitle", { date: esc(c.start.split("-").reverse().join(".")) })}">${t("kanban.scheduled", { date: esc(c.start.split("-").reverse().join(".")) })}</span>` : ""}${
     c.due_text
-      ? `<span class="kb-due ${c.due_cls}" title="срок проверки ${esc(
-          String(c.due || "")
-            .split("-")
-            .reverse()
-            .join("."),
-        )}">${esc(c.due_text)}</span>`
+      ? `<span class="kb-due ${c.due_cls}" title="${t("kanban.dueTitle", {
+          date: esc(
+            String(c.due || "")
+              .split("-")
+              .reverse()
+              .join("."),
+          ),
+        })}">${esc(c.due_text)}</span>`
       : ""
-  }${c.status === "rejected" ? '<span class="kb-badge bad">возврат</span>' : ""}${c.returns ? `<span class="kb-badge bad">возвратов ${c.returns}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="в работе без движения">застряла ${c.age_days} дн.</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="Открыть задачу и тред">ответов ${c.replies}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="Действия с задачей ${label}" title="Править, приоритет, исполнитель, архив">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}</div>
+  }${c.status === "rejected" ? `<span class="kb-badge bad">${t("board.statusRejected")}</span>` : ""}${c.returns ? `<span class="kb-badge bad">${t("board.returns", { count: c.returns })}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="${t("kanban.stuckTitle")}">${t("kanban.stuck", { days: c.age_days })}</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="${t("kanban.openTaskTitle")}">${t("board.repliesCount", { count: c.replies })}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="${t("kanban.actionsLabel", { label })}" title="${t("kanban.actionsTitle")}">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((tag) => `#${esc(tag)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 
 /** Названия типов для чипов фильтра (множественное число). */
-const TYPE_PLURAL = { epic: "эпики", task: "задачи", defect: "дефекты" };
-/** Склонение по числу: 1 задача · 2–4 задачи · 5+ задач. */
-const pl = (n, one, few, many) => {
-  const a = n % 10,
-    b = n % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+const TYPE_PLURAL = {
+  get epic() {
+    return t("kanban.typesEpic");
+  },
+  get task() {
+    return t("kanban.typesTask");
+  },
+  get defect() {
+    return t("kanban.typesDefect");
+  },
 };
-const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`);
+const fmtMin = (m) =>
+  m < 60
+    ? t("kanban.minutes", { m })
+    : m % 60
+      ? t("kanban.hoursMinutes", { h: Math.floor(m / 60), m: m % 60 })
+      : t("kanban.hours", { h: Math.floor(m / 60) });
 
 /** Клавиши доски — строки окна «?» (public/admin/assets/admin.js собирает их из data-keys; обрабатывает клавиши board.js). */
+/** A row of the window: [keys, what they do]; a word in either is a phrase, read when the row is asked for. */
+const keyRow = (keys, what) =>
+  Object.defineProperties([], { 0: { get: keys, enumerable: true }, 1: { get: what, enumerable: true } });
 export const BOARD_KEYS = [
-  ["Enter · e", "открыть задачу под фокусом"],
-  ["a", "задачу — в архив"],
-  ["↑ · ↓", "соседняя карточка"],
-  ["Shift + ← · →", "задачу — в соседнюю колонку"],
-  ["мышь", "тащи карточку в другую колонку; ⋯ на карточке — действия"],
+  keyRow(
+    () => "Enter · e",
+    () => t("kanban.keyOpen"),
+  ),
+  keyRow(
+    () => "a",
+    () => t("kanban.keyArchive"),
+  ),
+  keyRow(
+    () => "↑ · ↓",
+    () => t("kanban.keyNeighbor"),
+  ),
+  keyRow(
+    () => "Shift + ← · →",
+    () => t("kanban.keyMove"),
+  ),
+  keyRow(
+    () => t("kanban.keyMouse"),
+    () => t("kanban.keyMouseHint"),
+  ),
 ];
 
 /** Всё, что JS обновляет без перезагрузки (#kb): режим «Мне / Агентам / Все», строка состояния, фильтры, колонки. */
@@ -646,7 +738,6 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     const r = roles.find((x) => x.id === id);
     return r ? look(r) : guestLook(name);
   };
-  const t = k.totals;
   // Адрес доски с нужными фильтрами. Режим (scope) пишем всегда, пока не выбран конкретный исполнитель или отдел: «пустой» адрес — это
   // «Мне» (решает страница), а «Все» должно быть явным. &amp; — потому что адрес идёт в атрибут.
   const link = ({
@@ -671,29 +762,29 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   const filtered = k.scope !== "all" || !!k.who || !!k.dept || !!k.q || !!k.type;
   // поиск по доске: слова, #номер, @роль; без скриптов — обычная форма GET, режим, фильтры исполнителя и отдела остаются
   const found = k.q ? k.columns.reduce((s, c) => s + c.total, 0) : 0;
-  const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="фильтр: слова, №задачи, @роль" aria-label="Фильтр доски: слова, номер задачи, роль">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}${k.type ? `<input type="hidden" name="type" value="${esc(k.type)}">` : ""}<button type="submit" class="kb-btn">применить</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ сбросить</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">по «${esc(k.q)}»: на доске ${found} ${found % 10 === 1 && found % 100 !== 11 ? "задача" : [2, 3, 4].includes(found % 10) && ![12, 13, 14].includes(found % 100) ? "задачи" : "задач"}${k.also.length ? `, ещё ${k.also.length} — <a href="#kb-also">в ответах, заметках и архиве</a>` : ""}</p>` : ""}`;
+  const search = `<form class="kb-search" method="get" action="${viewHref("board")}" role="search"><input type="search" name="q" value="${esc(k.q)}" maxlength="200" placeholder="${t("kanban.filterPlaceholder")}" aria-label="${t("kanban.filterLabel")}">${k.who ? `<input type="hidden" name="who" value="${esc(k.who)}">` : ""}${k.dept ? `<input type="hidden" name="dept" value="${esc(k.dept)}">` : ""}${!k.who && !k.dept ? `<input type="hidden" name="scope" value="${esc(k.scope)}">` : ""}${k.type ? `<input type="hidden" name="type" value="${esc(k.type)}">` : ""}<button type="submit" class="kb-btn">${t("kanban.apply")}</button>${k.q ? `<a class="kb-f" href="${link({ find: "" })}">✕ ${t("kanban.reset")}</a>` : ""}</form>${k.q ? `<p class="kb-found" role="status">${k.also.length ? t("kanban.foundAlsoHtml", { q: esc(k.q), n: found, also: k.also.length }) : t("kanban.found", { q: esc(k.q), n: found })}</p>` : ""}`;
   // Полоса состояния — одна строка вместо пяти: неоновая плашка «ждут тебя» (главное), счётчики колонок — они же фильтры (нажатие
   // оставляет одну колонку, повторное возвращает все), срочные, просроченные и запланированные; подсказки клавиш — под «?»
   // (окно клавиш admin.js берёт строки из data-keys).
   const mine = k.mine,
     inMe = k.scope === "me" && !k.who && !k.dept;
   const mineText = mine.count
-    ? `<b>${mine.count}</b> ${pl(mine.count, "задача ждёт", "задачи ждут", "задач ждут")} тебя${mine.minutes ? ` · ≈ ${fmtMin(mine.minutes)}` : ""}`
-    : "Тебе сейчас ничего не нужно делать ✓";
+    ? `${t("kanban.waitingHtml", { n: mine.count })}${mine.minutes ? ` · ≈ ${fmtMin(mine.minutes)}` : ""}`
+    : t("kanban.nothingToDo");
   const plaque = inMe
     ? `<p class="kb-me${mine.count ? "" : " none"}" role="status">${mineText}</p>`
-    : `<a class="kb-f kb-me${mine.count ? "" : " none"}" href="${link({ who: "", dept: "", scope: "me", col: "" })}" title="Показать только то, что ждёт тебя">${mineText}</a>`;
+    : `<a class="kb-f kb-me${mine.count ? "" : " none"}" href="${link({ who: "", dept: "", scope: "me", col: "" })}" title="${t("kanban.meTitle")}">${mineText}</a>`;
   const mineFacts = inMe
-    ? `${mine.minutes && mine.unestimated ? `<span class="muted">у ${mine.unestimated} оценки нет</span>` : ""}${mine.urgent ? `<span>срочных: <span class="pr">${mine.urgent}</span></span>` : ""}${mine.overdue ? `<span class="bad">просрочено ${mine.overdue}</span>` : ""}${mine.accept ? `<a class="kb-f" href="${href("today")}#waiting">ждёт твоей приёмки ${mine.accept}</a>` : ""}`
+    ? `${mine.minutes && mine.unestimated ? `<span class="muted">${t("kanban.unestimated", { count: mine.unestimated })}</span>` : ""}${mine.urgent ? `<span>${t("kanban.urgentHtml", { count: mine.urgent })}</span>` : ""}${mine.overdue ? `<span class="bad">${t("kanban.overdue", { count: mine.overdue })}</span>` : ""}${mine.accept ? `<a class="kb-f" href="${href("today")}#waiting">${t("kanban.accept", { count: mine.accept })}</a>` : ""}`
     : "";
   const colCount = (col) => {
     const cur = k.col === col.id;
-    return `<a class="kb-f kb-n${cur ? " cur" : ""}" href="${link({ col: cur ? "" : col.id })}" title="${cur ? "Показать все колонки" : `Показать только колонку «${esc(col.name)}»`}"${cur ? ' aria-current="true"' : ""}><b>${col.total}</b> ${esc(col.name.toLowerCase())}</a>`;
+    return `<a class="kb-f kb-n${cur ? " cur" : ""}" href="${link({ col: cur ? "" : col.id })}" title="${cur ? t("kanban.allColumns") : t("kanban.oneColumn", { name: esc(col.name) })}"${cur ? ' aria-current="true"' : ""}><b>${col.total}</b> ${esc(col.name.toLowerCase())}</a>`;
   };
   const boardFacts = inMe
     ? ""
-    : `<span>срочных: <span class="pr">${k.urgent}</span></span>${k.counts.overdue ? `<span class="bad">просрочено ${k.counts.overdue}</span>` : ""}`;
-  const status = `<div class="kb-status" role="group" aria-label="Состояние доски; счётчик колонки — фильтр" data-keys="${esc(JSON.stringify(BOARD_KEYS))}">${plaque}${k.columns.map(colCount).join("")}${mineFacts}${boardFacts}${k.counts.scheduled ? `<span class="kb-sched-n">запланировано ${k.counts.scheduled}</span>` : ""}<button type="button" class="kb-keys" data-keys-open aria-label="Клавиши доски" title="Клавиши доски">?</button></div>`;
+    : `<span>${t("kanban.urgentHtml", { count: k.urgent })}</span>${k.counts.overdue ? `<span class="bad">${t("kanban.overdue", { count: k.counts.overdue })}</span>` : ""}`;
+  const status = `<div class="kb-status" role="group" aria-label="${t("kanban.statusAria")}" data-keys="${esc(JSON.stringify(BOARD_KEYS))}">${plaque}${k.columns.map(colCount).join("")}${mineFacts}${boardFacts}${k.counts.scheduled ? `<span class="kb-sched-n">${t("kanban.scheduledCount", { count: k.counts.scheduled })}</span>` : ""}<button type="button" class="kb-keys" data-keys-open aria-label="${t("kanban.keys")}" title="${t("kanban.keys")}">?</button></div>`;
   // Режим доски — главный выбор: что показать. «Мне» — то, что ждёт Тёму; «Агентам» — работа команды; «Все» — вся доска.
   // повторное нажатие на роль или отдел снимает фильтр (возврат в «Все»)
   const chip = (id, label, n, role, extra = "") => {
@@ -705,42 +796,49 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
     return `<a class="kb-f kb-dept${cur ? " cur" : ""}" href="${link({ dept: cur ? "" : d.id, scope: "all" })}"${cur ? ' aria-current="true"' : ""}>${esc(d.name)} <span class="n">${d.count}</span></a>`;
   };
   const deptRow = k.depts?.length
-    ? `<div class="kb-people kb-depts" role="group" aria-label="Фильтр по отделу">${k.depts.map(deptChip).join("")}</div>`
+    ? `<div class="kb-people kb-depts" role="group" aria-label="${t("kanban.deptAria")}">${k.depts.map(deptChip).join("")}</div>`
     : "";
   // Загрузка агентов — строка над доской: у кого сколько задач (бэклог + в процессе), полоска — доля от самого загруженного; нажатие — только его задачи
   const maxLoad = Math.max(1, ...(k.load || []).map((p) => p.count));
   const loadChip = (p) => {
     const cur = k.who === p.id,
-      tip = `${p.name}: в бэклоге ${p.backlog} · в процессе ${p.doing} · на ревью ${p.review}. ${cur ? "Нажми ещё раз — показать всех." : "Нажми — показать только его задачи."}`;
+      tip = cur
+        ? t("kanban.loadTipCur", { name: p.name, backlog: p.backlog, doing: p.doing, review: p.review })
+        : t("kanban.loadTip", { name: p.name, backlog: p.backlog, doing: p.doing, review: p.review });
     return `<a class="kb-f kb-ld${cur ? " cur" : ""}" href="${link({ who: cur ? "" : p.id, scope: "all" })}" data-who="${esc(p.id)}" style="--p:${Math.round((p.count / maxLoad) * 100)}%;--dc:${esc(lookById(p.id, p.name).color)}" title="${esc(tip)}"${cur ? ' aria-current="true"' : ""}>${av(lookById(p.id, p.name), "xs")}${esc(p.name)} <span class="n">${p.count}</span></a>`;
   };
   const busy = (k.load || []).filter((p) => p.count || p.id === k.who),
     free = (k.load || []).filter((p) => !p.count && p.id !== k.who);
   const loadRow =
     busy.length || free.length
-      ? `<div class="kb-load" role="group" aria-label="Загрузка агентов: сколько задач на каждом, бэклог плюс в процессе"><span class="kb-load-h" title="Сколько задач на каждом агенте: бэклог плюс в процессе">Загрузка</span>${busy.map(loadChip).join("")}${
+      ? `<div class="kb-load" role="group" aria-label="${t("kanban.loadAria")}"><span class="kb-load-h" title="${t("kanban.loadTitle")}">${t("kanban.load")}</span>${busy.map(loadChip).join("")}${
           free.length
-            ? `<span class="kb-idle" title="Нет задач в бэклоге и в процессе">свободны: ${free
-                .slice(0, 6)
-                .map((p) => esc(p.name))
-                .join(", ")}${free.length > 6 ? ` и ещё ${free.length - 6}` : ""}</span>`
+            ? `<span class="kb-idle" title="${t("kanban.idleTitle")}">${(() => {
+                const names = free
+                  .slice(0, 6)
+                  .map((p) => esc(p.name))
+                  .join(", ");
+                return free.length > 6
+                  ? t("kanban.idleMore", { names, count: free.length - 6 })
+                  : t("kanban.idle", { names });
+              })()}</span>`
             : ""
         }</div>`
       : "";
   // роли и отделы — под раскрывашкой: когда нужен конкретный человек. Пока фильтр включён, она открыта и показывает, что выбрано
   // (сборка раскрывашки — ниже, после строки типов: загрузка, тип и отдел живут в одной)
   // Тип задачи — чипы на виду (№425): эпики · задачи · дефекты; повторное нажатие снимает фильтр
-  const typeChip = (t) => {
-    const cur = k.type === t;
-    return `<a class="kb-f kb-type type-${t}${cur ? " cur" : ""}" href="${link({ type: cur ? "" : t })}" title="${cur ? "Показать задачи всех типов" : `Показать только: ${esc(TYPE_PLURAL[t])}`}"${cur ? ' aria-current="true"' : ""}>${esc(TYPE_PLURAL[t])} <span class="n">${k.types?.[t] ?? 0}</span></a>`;
+  const typeChip = (type) => {
+    const cur = k.type === type;
+    return `<a class="kb-f kb-type type-${type}${cur ? " cur" : ""}" href="${link({ type: cur ? "" : type })}" title="${cur ? t("kanban.allTypes") : t("kanban.onlyType", { types: esc(TYPE_PLURAL[type]) })}"${cur ? ' aria-current="true"' : ""}>${esc(TYPE_PLURAL[type])} <span class="n">${k.types?.[type] ?? 0}</span></a>`;
   };
-  const typeRow = `<div class="kb-people kb-types" role="group" aria-label="Фильтр по типу задачи"><span class="kb-load-h">Тип</span>${Object.keys(TYPE_NAMES).map(typeChip).join("")}</div>`;
-  const warn = k.unassigned ? chip("none", "⚠ проверить исполнителя", k.unassigned, "", " warn") : "";
+  const typeRow = `<div class="kb-people kb-types" role="group" aria-label="${t("kanban.typeAria")}"><span class="kb-load-h">${t("board.planType")}</span>${Object.keys(TYPE_NAMES).map(typeChip).join("")}</div>`;
+  const warn = k.unassigned ? chip("none", `⚠ ${t("kanban.checkAssignee")}`, k.unassigned, "", " warn") : "";
   // один переключатель вида: Мне · Агентам · Все · Заявки · Архив (раньше — чипы, плашка и вкладка «Архив»); «Мне» считает то, что ждёт действия
   // Шапка доски — два ряда (шаг 4 плана упрощения: было пять рядов фильтров, «Загрузка» обрезалась): переключатель вида с поиском
   // и строка состояния; загрузка агентов, тип и отдел — под одной раскрывашкой, открытой, пока фильтр включён
   const anyFilter = !!(k.who || k.dept || k.type);
-  const filters = `<details class="kb-filters"${anyFilter ? " open" : ""}><summary>Фильтр: исполнитель, тип, отдел${anyFilter ? " · включён" : ""}</summary>${loadRow}${typeRow}${deptRow}</details>`;
+  const filters = `<details class="kb-filters"${anyFilter ? " open" : ""}><summary>${anyFilter ? t("kanban.filtersOn") : t("kanban.filters")}</summary>${loadRow}${typeRow}${deptRow}</details>`;
   const bar = `<div class="kb-bar">${viewSwitch({ active: "board", scope: k.who || k.dept ? "" : k.scope, counts: { me: k.scopes.me, agents: k.scopes.agents, all: k.scopes.all }, archived: k.archived, tools: k.tools, link: (id) => link({ who: "", dept: "", scope: id }), extra: warn })}${search}</div>${filters}`;
   const cols = k.columns
     .filter((col) => !k.col || col.id === k.col)
@@ -750,23 +848,23 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
         col.id === "done" && k.approved_all && !filtered
           ? form(
               `${base}/archive-done?back=board`,
-              `<button type="submit" class="linkbtn">всё в архив (${k.approved_all})</button>`,
+              `<button type="submit" class="linkbtn">${t("kanban.archiveAll", { count: k.approved_all })}</button>`,
               "kb-bulk",
             )
           : "";
       const empty = k.q
-        ? "Ничего не нашлось."
+        ? t("kanban.nothingFound")
         : k.type
-          ? `Нет задач этого типа: ${TYPE_PLURAL[k.type]}.`
+          ? t("kanban.noType", { types: TYPE_PLURAL[k.type] })
           : k.who
-            ? "Нет задач с этим исполнителем."
+            ? t("kanban.noWho")
             : k.scope === "me" && col.id === "backlog"
-              ? "Тебе сейчас ничего не нужно делать ✓"
+              ? t("kanban.nothingToDo")
               : col.empty;
       const more = col.more
-        ? `<li class="kb-more-li"><a class="kb-f kb-showmore" href="${link({ all: true })}">Показать ещё ${col.more}</a></li>`
+        ? `<li class="kb-more-li"><a class="kb-f kb-showmore" href="${link({ all: true })}">${t("kanban.showMore", { count: col.more })}</a></li>`
         : k.doneAll && col.id === "done" && col.total > DONE_SHOWN
-          ? `<li class="kb-more-li"><a class="kb-f kb-showmore" href="${link({ all: false })}">Свернуть до ${DONE_SHOWN}</a></li>`
+          ? `<li class="kb-more-li"><a class="kb-f kb-showmore" href="${link({ all: false })}">${t("kanban.collapse", { count: DONE_SHOWN })}</a></li>`
           : "";
       return `<section class="kb-col" data-col="${col.id}" data-drop="${col.drop}" aria-labelledby="h-${col.id}">
 <div class="kb-col-h"><h2 id="h-${col.id}">${col.name}<span class="kb-count">${col.total}</span></h2>${bulk}</div>
@@ -776,7 +874,7 @@ export function kanbanInner({ k, base = "/admin/dashboard", roles = [] }) {
   // что нашлось вне колонок: ответ ведёт в свой тред, прямо к ответу
   const also =
     k.q && k.also.length
-      ? `<section class="kb-also" id="kb-also" aria-label="Ещё нашлось"><h2>Ещё нашлось: ответы, заметки и архив</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${noteHref(base, n, k.known)}">${esc(noteLabel(n))}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">в архиве: ${esc(n.archive_note || "без причины")}</span>` : ""}${n.parent_id ? ` · в треде ${esc(noteLabel(k.known?.get(Number(n.parent_id)) || { id: n.parent_id }))}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>`
+      ? `<section class="kb-also" id="kb-also" aria-label="${t("kanban.alsoAria")}"><h2>${t("kanban.alsoTitle")}</h2><ul>${k.also.map((n) => `<li><a class="kb-num" href="${noteHref(base, n, k.known)}">${esc(noteLabel(n))}</a><span class="muted">${esc(KIND_NAMES[n.kind] || n.kind)}${n.archived ? ` · <span class="arch">${t("board.inArchive", { note: esc(n.archive_note || t("board.noReason")) })}</span>` : ""}${n.parent_id ? ` · ${t("kanban.inThread", { label: esc(noteLabel(k.known?.get(Number(n.parent_id)) || { id: n.parent_id })) })}` : ""} · ${esc(n.author || "—")} · ${esc(String(n.created_at || "").slice(0, 10))}</span><b>${esc(titleOf(n.text))}</b></li>`).join("")}</ul></section>`
       : "";
   return `${status}${bar}<div class="kb-cols${k.col ? " kb-cols-one" : k.scope === "me" ? " kb-cols-me" : ""}">${cols}</div>${also}`;
 }
@@ -825,7 +923,7 @@ export const TASK_HINTS = {
 export function assigneeGroups(roles) {
   const groups = new Map();
   for (const r of assignable(roles, null)) {
-    const k = r.dept_name || (isHuman(r) ? "Люди" : "Без отдела");
+    const k = r.dept_name || (isHuman(r) ? t("kanban.people") : t("kanban.noDept"));
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   }
@@ -851,33 +949,35 @@ export function newTaskForm({ base = "/admin/dashboard", roles = [], tomorrow = 
         `<optgroup label="${esc(dept)}">${list.map((r) => `<option value="${esc(r.id)}"${r.id === pre ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>`,
     )
     .join("");
-  return `<details class="card kb-new" id="new"${open ? " open" : ""}><summary>+ Новая задача</summary>
+  return `<details class="card kb-new" id="new"${open ? " open" : ""}><summary>${t("kanban.newTitle")}</summary>
 <form method="post" action="${base}?back=board" class="write" data-kb data-reset>
-<label>Что создаём<select name="kind"><option value="task" selected>задача — кому-то, со сроком</option><option value="note">заметка</option><option value="idea">идея</option><option value="question">вопрос</option></select></label>
-<label>Коротко — заголовок карточки <b class="req">*</b><input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="что сделать, одно действие"></label>
-<label>Подробно — зачем, метрика, как проверить<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="ЗАЧЕМ: метрика · база · цель · проверка ДД.ММ"></textarea></label>
-<div class="row"><label>Кому <b class="req">*</b><select name="assignee" required>${pre ? "" : '<option value="" selected disabled>выбери исполнителя</option>'}${who}</select></label>
-<label>Начало работы<input type="date" name="start"${today ? ` value="${esc(today)}"` : ""}${range} title="Исполнитель получит сигнал взяться за задачу в этот день: сегодня — сразу, позже — утром того дня."></label>
-<label>Срок проверки <b class="req">*</b><input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}${range}><small>не раньше сегодня и не дальше ${H.maxDueDays} дней</small></label>
-<label>Приоритет<select name="level"><option value="">по умолчанию</option>${Object.entries(PRIORITY_NAMES)
+<label>${t("kanban.whatKind")}<select name="kind"><option value="task" selected>${t("kanban.kindTaskOption")}</option><option value="note">${t("board.kindNote")}</option><option value="idea">${t("board.kindIdea")}</option><option value="question">${t("board.kindQuestion")}</option></select></label>
+<label>${t("kanban.shortTitle")} <b class="req">*</b><input name="title" required minlength="3" maxlength="${BOARD_LIMIT}" placeholder="${t("kanban.shortPlaceholder")}"></label>
+<label>${t("kanban.details")}<textarea name="details" rows="4" maxlength="3800" data-mentions="${esc(JSON.stringify(mentionList(roles)))}" placeholder="${t("kanban.detailsPlaceholder")}"></textarea></label>
+<div class="row"><label>${t("board.planAssignee")} <b class="req">*</b><select name="assignee" required>${pre ? "" : `<option value="" selected disabled>${t("kanban.pickWorker")}</option>`}${who}</select></label>
+<label>${t("board.planStart")}<input type="date" name="start"${today ? ` value="${esc(today)}"` : ""}${range} title="${t("kanban.startHint")}"></label>
+<label>${t("kanban.dueCheck")} <b class="req">*</b><input type="date" name="due"${tomorrow ? ` value="${esc(tomorrow)}"` : ""}${range}><small>${t("kanban.dueRange", { days: H.maxDueDays })}</small></label>
+<label>${t("kanban.priority")}<select name="level"><option value="">${t("kanban.byDefault")}</option>${Object.entries(
+    PRIORITY_NAMES,
+  )
     .map(([n, label]) => `<option value="${PRIORITY_LEVELS[n]}">P${n} · ${label}</option>`)
     .join("")}</select></label></div>
-<label>Готово, когда <b class="req">*</b><input name="expect" maxlength="${H.expect}" placeholder="что увидит тот, кто проверяет"><small>до ${H.expect} знаков; задаче Тёме хватает одного этого поля</small></label>
-<details class="task-fields" open><summary>Для работника: метрика и оценка (обязательны работнику)</summary>
-<div class="row"><label>Метрика · база · цель<input name="metric" maxlength="${H.metric}" placeholder="переходы из канала: 19 → 40 к 30.11"><small>до ${H.metric} знаков</small></label>
-<label>Оценка<input name="estimate" maxlength="${H.estimate}" pattern="${H.estimatePattern}" placeholder="2 прогона · 3 ч" title="«2 прогона» агенту или «3 ч» / «30 мин» человеку"><small>«2 прогона» агенту, «3 ч» или «30 мин» человеку</small></label></div></details>
-<details class="task-fields"><summary>Структура: тип, часть задачи, связи, теги</summary>
-<div class="row"><label>Тип<select name="type">${[
-    ["", "задача"],
-    ["epic", "эпик — из подзадач"],
-    ["defect", "дефект"],
+<label>${t("board.planExpect")} <b class="req">*</b><input name="expect" maxlength="${H.expect}" placeholder="${t("kanban.expectPlaceholder")}"><small>${t("kanban.expectHint", { max: H.expect })}</small></label>
+<details class="task-fields" open><summary>${t("kanban.workerFields")}</summary>
+<div class="row"><label>${t("kanban.metricBaseGoal")}<input name="metric" maxlength="${H.metric}" placeholder="${t("kanban.metricExample")}"><small>${t("kanban.maxChars", { max: H.metric })}</small></label>
+<label>${t("board.planEstimate")}<input name="estimate" maxlength="${H.estimate}" pattern="${H.estimatePattern}" placeholder="${t("board.estimatePlaceholder")}" title="${t("kanban.estimateTitle")}"><small>${t("kanban.estimateHint")}</small></label></div></details>
+<details class="task-fields"><summary>${t("kanban.structure")}</summary>
+<div class="row"><label>${t("board.planType")}<select name="type">${[
+    ["", t("board.typeTask")],
+    ["epic", t("kanban.typeEpicOption")],
+    ["defect", t("board.typeDefect")],
   ]
     .map(([v, label]) => `<option value="${v}">${label}</option>`)
     .join("")}</select></label>
-<label>Часть задачи №<input name="parent_no" inputmode="numeric" pattern="\\d{1,9}" placeholder="номер эпика"><small>иерархия: эпик → задачи</small></label>
-<label>Связана с №<input name="related" pattern="[\\d,\\s]*" placeholder="310, 338"><small>номера через запятую</small></label></div>
-<label>Теги<input name="tags" maxlength="200" placeholder="сайт, срочно"><small>до ${LIMITS.admin.tags} тегов через запятую</small></label></details>
-<div class="act"><button type="submit">Поставить задачу</button><span class="muted">подпись — по роли</span></div></form></details>`;
+<label>${t("board.planParent")}<input name="parent_no" inputmode="numeric" pattern="\\d{1,9}" placeholder="${t("board.parentPlaceholder")}"><small>${t("kanban.parentHint")}</small></label>
+<label>${t("board.planRelated")}<input name="related" pattern="[\\d,\\s]*" placeholder="310, 338"><small>${t("kanban.relatedHint")}</small></label></div>
+<label>${t("board.tags")}<input name="tags" maxlength="200" placeholder="${t("kanban.tagsPlaceholder")}"><small>${t("kanban.tagsHint", { count: LIMITS.admin.tags })}</small></label></details>
+<div class="act"><button type="submit">${t("kanban.submit")}</button><span class="muted">${t("kanban.signature")}</span></div></form></details>`;
 }
 
 /** Страница-доска целиком (тело main). */
@@ -907,21 +1007,21 @@ export function archiveBody({
   const part = rows.slice(0, Math.max(ARCHIVE_STEP, shown));
   const more =
     rows.length > part.length
-      ? `<p class="more"><a class="btn ghost" href="${viewHref("archive", { n: part.length + ARCHIVE_STEP })}">Показать ещё ${Math.min(ARCHIVE_STEP, rows.length - part.length)}</a> <span class="muted">показано ${part.length} из ${rows.length}</span></p>`
+      ? `<p class="more"><a class="btn ghost" href="${viewHref("archive", { n: part.length + ARCHIVE_STEP })}">${t("kanban.showMore", { count: Math.min(ARCHIVE_STEP, rows.length - part.length) })}</a> <span class="muted">${t("kanban.shown", { shown: part.length, total: rows.length })}</span></p>`
       : "";
   const colOf = (s) => COLUMNS.find((c) => c.statuses.includes(s))?.name || STATUS_NAMES[s] || "";
   return `${headBar(base, "archive", { archived: rows.length })}<div class="kb-bar">${viewSwitch({ active: "archive", archived: rows.length, tools })}</div>${error ? `<p class="msg">${esc(error)}</p>` : ""}
-<p class="muted">Задачи, убранные с доски. Из архива можно вернуть — задача встанет в тот же статус, в каком ушла; «удалить» убирает насовсем.</p>
+<p class="muted">${t("kanban.archiveIntro")}</p>
 ${
   part
     .map((n) => {
       const who = resolveAssignee(n.assignee, roles),
         role = roles.find((r) => r.id === who.id),
         info = role ? roleInfo(role) : null;
-      return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">в архиве: ${linkify(esc(n.archive_note || "без причины"), base, known, roles)}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
-<span class="kb-chipbox">${info ? tcChip(info, info.name, { cls: "kb-chip" }) : '<span class="tc bad kb-chip">не назначен</span>'}</span><span class="kb-was">была: ${esc(colOf(n.status))}</span>
-${form(`${base}/${n.id}/unarchive?back=archive`, '<button type="submit">вернуть</button>')}<details class="confirm"><summary class="linkbtn">удалить</summary>${form(`${base}/${n.id}/remove?back=archive`, `<p>Удалить ${esc(noteLabel(n))} из архива насовсем?</p><button type="submit" class="danger">Да, удалить</button>`)}</details></div>`;
+      return `<div class="kb-arow" id="t${n.id}"><a class="kb-num" href="${noteHref(base, n, known)}">${esc(noteLabel(n))}</a><div class="t"><b>${esc(titleOf(n.text))}</b><div class="muted">${t("board.inArchive", { note: linkify(esc(n.archive_note || t("board.noReason")), base, known, roles) })}${n.archived_by ? ` — ${esc(n.archived_by)}` : ""}</div></div>
+<span class="kb-chipbox">${info ? tcChip(info, info.name, { cls: "kb-chip" }) : `<span class="tc bad kb-chip">${t("kanban.notAssigned")}</span>`}</span><span class="kb-was">${t("kanban.was", { column: esc(colOf(n.status)) })}</span>
+${form(`${base}/${n.id}/unarchive?back=archive`, `<button type="submit">${t("kanban.restore")}</button>`)}<details class="confirm"><summary class="linkbtn">${t("kanban.remove")}</summary>${form(`${base}/${n.id}/remove?back=archive`, `<p>${t("kanban.removeConfirm", { label: esc(noteLabel(n)) })}</p><button type="submit" class="danger">${t("kanban.removeYes")}</button>`)}</details></div>`;
     })
-    .join("") || '<p class="kb-empty">В архиве пусто.</p>'
+    .join("") || `<p class="kb-empty">${t("kanban.archiveEmpty")}</p>`
 }${more}`;
 }

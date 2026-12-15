@@ -1,0 +1,122 @@
+// The words of the sketch page (functions/_lib/video.mjs, /admin/content/video/<id>/): the head, the five tabs, the block of
+// merging copies and the messages after its forms.
+export default {
+  back: "Видео",
+  devHtml:
+    'Скетч — строка <a href="/admin/videos.json">/admin/videos.json</a>, ключ <code>{key}</code>; JSON — <a href="{api}">/admin/api/video</a>; решения по склейке — команда <code>video_merge</code>, фид <a href="/merge-overrides.json">/merge-overrides.json</a>.',
+  timeout: "не успел ответить",
+  enqueue: "Поставить в очередь",
+  createLink: "Создать ссылку",
+  mergeShort: "Склейка",
+  series: "рубрика «{series}»",
+  long: "длинное видео",
+  timesMedian: "×{ratio} медианы года",
+  pctMedian: "{pct}% медианы года",
+  viewsAll: "просмотров во всех сетях",
+  median: "медиана {value}",
+  likesLabel: "лайков",
+  strongest: "сильнее всего",
+  viewsN: "{count} просмотров",
+  tabsLabel: "Вкладки скетча",
+  tabNets: "Сети",
+  tabLinks: "Ссылки",
+  tabTelegram: "Telegram",
+  tabText: "Текст",
+  tabQueue: "Очередь",
+
+  // «Сети»
+  network: "Сеть",
+  views: "Просмотры",
+  likes: "Лайки",
+  comments: "Комментарии",
+  shares: "Репосты",
+  published: "Опубликовано",
+  noCopy: "копии нет",
+  pinStats: "показов {impressions} · сохранений {saves} · за {days} дн.",
+  likesN: "лайков {count}",
+  commentsN: "комментариев {count}",
+  sharesN: "репостов {count}",
+  most: "больше всего",
+  pinViews: "видео за 90 дн.",
+  original: "оригинал",
+  copiesNote:
+    "Копий {copies} из {total}. Цифры — из сборки сайта; просмотры пина Pinterest — видео-просмотры за 90 дней.",
+
+  // «Ссылки»
+  clicksBlock: "Переходы по ссылкам",
+  shortLink: "Короткая ссылка",
+  clicks: "Переходов",
+  days7: "7 дней",
+  today: "Сегодня",
+  last: "Последний",
+  linkPending: "ещё не заведена: появится после синхронизации ссылок",
+  noLinks: "Коротких ссылок у ролика нет",
+  noLinksText:
+    "Ссылка на ролик заводится сама, когда он попадает в фид; свою — для сторис, афиши или другого канала — можно создать.",
+  linksNoteHtml:
+    'На один ролик в сети — одна ссылка. Отдельное место размещения считается своим именем: <a href="{href}">создать ссылку на этот ролик</a>.',
+
+  // «Telegram»
+  readyPost: "Готовый пост для канала",
+  readyPostNote: "Пост собран из коротких ссылок скетча: его читает постер и публикует те, которых ещё не было.",
+  noPost: "Готового поста для канала пока нет",
+  noPostText: "Пост собирается, когда у скетча есть ссылки на копии в сетях (или прошло время ожидания недостающих).",
+  approval: "Согласование",
+  openQueue: "Открыть очередь",
+  allPostsHtml: 'Все посты канала — <a href="{href}">Посты канала</a>.',
+
+  // «Текст»
+  noText: "Текста у ролика нет",
+  noTextText: "Расшифровка речи появляется после обработки ролика; о содержании по названию не судим.",
+  otherTracks: "Другие дорожки: {count}",
+  words: "{count} слов",
+  source: "Источник: {source}",
+  manual: "проверен вручную",
+  quality: "качество: {quality}",
+  files: "файлы: {files}",
+
+  // «Очередь»
+  queueBlock: "Очередь публикаций",
+  video: "Ролик",
+  networks: "Сети",
+  whenVienna: "Когда (Вена)",
+  status: "Статус",
+  noQueue: "В очереди нет публикаций этого скетча",
+  noQueueText: "Запись очереди находится по названию скетча в имени файла или в подписи.",
+  wholeQueueHtml: 'Вся очередь и неделя — <a href="{href}">Контент → Очередь</a>.',
+
+  // merging copies
+  mergeTitle: "Склейка копий",
+  mergeNoteHtml:
+    'Ролики разных сетей склеиваются в скетч по названию, дате и длительности. Если правило ошиблось — поправьте здесь: решение главнее правила и применится при следующей сборке сайта (ночью или кнопкой «Обновить» в <a href="{href}">Источниках данных</a>).',
+  merged: "склеено",
+  split: "разделено",
+  fromRepo: "из файла репозитория",
+  decided: "решено на сайте",
+  decidedAt: "решено на сайте {date}",
+  unmerge: "убрать решение",
+  mergeWith: "Склеить с…",
+  otherSketch: "Другой скетч: название, код ссылки или id ролика",
+  otherPlaceholder: "например, n7su53s",
+  mergeHint: "Копии обоих скетчей станут одним скетчем: цифры сложатся, в списках останется одна строка.",
+  merge: "Склеить",
+  splitAction: "Разделить",
+  whichCopy: "Какая копия — другой ролик",
+  splitHint: "Эта копия перестанет клеиться с остальными и станет отдельным скетчем.",
+
+  // no such sketch, and the messages after the forms
+  notFound: "Такого скетча нет",
+  notFoundText: "По этому id ролик не нашёлся: возможно, копию удалили из сети.",
+  searchByTitle: "Поищите по названию",
+  searchByTitleText: "Скетч открывается по id копии в любой сети, коду короткой ссылки или точному названию.",
+  allSketches: "Все скетчи",
+  askOther: "Укажите другой скетч: название, код ссылки или id ролика",
+  otherNotFound: "Скетч «{other}» не нашёлся: нужно точное название, код ссылки или id ролика",
+  sameSketch: "Это тот же скетч: его копии уже вместе",
+  nothingToMerge: "У одного из скетчей нет копий со ссылками: склеить нечем",
+  mergedPair: "«{a}» и «{b}»: {summary}",
+  nothingToSplit: "Разделять нечего: у скетча одна копия или сеть не выбрана",
+  splitDone: "Копия {network} отделена от скетча «{title}» — применится при следующей сборке сайта",
+  alreadyDecided: "Такое решение уже записано",
+  unknownAction: "Неизвестное действие",
+};

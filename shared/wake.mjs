@@ -236,6 +236,8 @@ export const EVENT_NAMES = {
   schedule: "плановый запуск по расписанию из карточки роли",
   fresh_video: "вышел новый ролик: готовь пост в Telegram сразу, не жди планового запуска (post_drafts → post_approve)",
   fresh_video_late: "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом",
+  new_tg_draft:
+    "в @draft_tg появился новый черновик Тёмы: прочти его (tg_drafts) до личного поста — черновик Тёмы главный материал поста",
   network_sync_error:
     "сеть перестала отдавать ленту: проверь подключение и синхронизацию сети (connections, feeds_log)",
   urgent_task_overdue: "срочная задача просрочена: посмотри её тред и реши, кто и когда её закроет",
@@ -247,6 +249,7 @@ export const RANK = [
   "ask",
   "fresh_video",
   "fresh_video_late",
+  "new_tg_draft",
   "network_sync_error",
   "urgent_task_overdue",
   "task_rejected",

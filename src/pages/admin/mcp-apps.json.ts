@@ -9,9 +9,16 @@ import { COMMANDS } from "../../../functions/_lib/commands.mjs";
  *  со стилями app.css вклеивается в один HTML. Окно — не страница сайта: оно живёт в песочнице хоста без сети (CSP хоста по умолчанию:
  *  только свои вставки), поэтому скрипт внутри HTML, а исходник — отдельным файлом. JSON сборки под паролем админки. */
 const DIR = path.join(process.cwd(), "src/mcp-apps");
+// A window takes only constants from the admin's server modules (ARROW from html.mjs). Their top-level code and the admin phrase
+// catalogs it reaches are not needed in a window, so they are treated as side-effect free and dropped unless the window uses them.
+const SERVER_ONLY = /[\\/](functions[\\/]_lib|shared[\\/]phrases)[\\/]/;
 
 async function bundle(name: string): Promise<string> {
-  const b = await rolldown({ input: path.join(DIR, `${name}.mjs`), logLevel: "silent" });
+  const b = await rolldown({
+    input: path.join(DIR, `${name}.mjs`),
+    logLevel: "silent",
+    treeshake: { moduleSideEffects: (id: string) => !SERVER_ONLY.test(id) },
+  });
   try {
     const { output } = await b.generate({ format: "iife", minify: true });
     return output[0].code.replace(/<\/(script)/gi, "<\\/$1"); // закрывающий тег внутри кода не должен закрыть <script>
