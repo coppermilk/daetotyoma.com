@@ -2,11 +2,13 @@
 // Только фразы — см. ../../refusals.mjs.
 export default {
   json_body_required: "Нужно тело запроса — JSON-объект",
-  google_not_connected: "Google не подключён: войдите через /login/youtube?drive=1",
-  drive_scope_missing:
-    "У входа Google нет права на Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска",
+  google_not_connected: "Google не подключён: войдите через /login/drive",
+  drive_scope_missing: "У входа Google нет права на Диск: войдите через /login/drive и оставьте галочку Диска",
   write_scope_missing:
-    "У входа Google нет права записи на Диск (drive.file): войдите заново через /login/youtube?drive=1 и оставьте галочку Диска",
+    "У входа Google нет права записи на Диск (drive.file): войдите заново через /login/drive и оставьте галочку Диска",
+  // the line of the /login/drive page (docsLine)
+  login_granted: "Право на Диск: есть, запись: есть.",
+  login_missing: "Право на Диск: нет (галочку не поставили): войдите ещё раз по /login/drive и оставьте галочку Диска.",
   note_id_required: "Нужен номер заметки доски (note_id), к которой относится документ",
   name_required: "Нужно имя документа (name)",
   content_required: "Нужен ровно один из двух: text (строка) или content_base64",

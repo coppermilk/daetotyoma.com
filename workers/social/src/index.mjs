@@ -2,7 +2,7 @@
 // renewal and fresh feeds for the site build: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Secrets live only in the worker's secrets (wrangler secret), see README.md next to it.
 
-import { handleDocs, DRIVE_FILE } from "./docs.mjs";
+import { handleDocs, DRIVE_FILE, DOCS_TOKENS_KEY } from "./docs.mjs";
 import {
   normalizeInstagram,
   normalizePinterest,
@@ -752,9 +752,9 @@ const YT_DAYS = 90; // daily chart
 // /login/youtube?comments=1 — the same sign-in plus the right to comment as the channel (youtube.force-ssl, autocomment).
 // The feed does not require it: scopeOk checks only YT_SCOPES, and the autocomment checks the comment right itself.
 // /login/youtube?drive=1 — the same sign-in plus reading Google Drive (DRIVE_SCOPE): with it autoposting picks up new
-// videos from the video library folder itself (autopost.mjs, checkDrive), and the right to write the team documents the
-// app creates (DRIVE_FILE, docs.mjs). Also optional; Google keeps the rights granted
-// earlier itself (include_granted_scopes).
+// videos from the video library folder itself (autopost.mjs, checkDrive). Also optional; Google keeps the rights granted
+// earlier itself (include_granted_scopes). The team documents have their own sign-in, /login/drive (driveAuthorizeUrl):
+// Google refuses drive.file together with the granted YouTube rights (invalid_request, task 720).
 // /login/youtube?upload=1 — the same sign-in plus the right to upload videos (YT_UPLOAD_SCOPE): with it autoposting
 // publishes Shorts (publish.mjs). Optional, like the other two.
 function ytAuthorizeUrl(env, request, state) {
@@ -770,12 +770,32 @@ function ytAuthorizeUrl(env, request, state) {
     scope: [
       ...YT_SCOPES,
       ...(comments ? [COMMENT_SCOPES.youtube] : []),
-      ...(drive ? [DRIVE_SCOPE, DRIVE_FILE] : []),
+      ...(drive ? [DRIVE_SCOPE] : []),
       ...(upload ? [YT_UPLOAD_SCOPE] : []),
     ].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
+    state,
+  }).toString();
+  return url.toString();
+}
+
+/**
+ * /login/drive — the team documents' own Google sign-in: ONLY drive.file, nothing granted earlier is mixed in
+ * (include_granted_scopes=false: Google refuses drive.file together with the YouTube rights already granted, task 720).
+ * The token goes to KV DOCS_TOKENS_KEY, never to youtube:tokens, so this login cannot break the YouTube feed.
+ */
+function driveAuthorizeUrl(env, _request, state) {
+  const url = new URL(YT_AUTH);
+  url.search = new URLSearchParams({
+    client_id: env.YOUTUBE_CLIENT_ID,
+    redirect_uri: redirectUri("drive"),
+    response_type: "code",
+    scope: DRIVE_FILE,
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "false",
     state,
   }).toString();
   return url.toString();
@@ -824,6 +844,21 @@ async function ytRefreshIfNeeded(env, tokens) {
   }
   fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
   await kvPut(env, "youtube:tokens", fresh);
+  return fresh;
+}
+
+// Same as ytRefreshIfNeeded, but for the documents' token: the refresh result goes back to drive:tokens.
+async function driveRefreshIfNeeded(env, tokens) {
+  if (tokens.expires_at - Date.now() > 5 * 60_000) return tokens;
+  let fresh;
+  try {
+    fresh = await ytToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
+  } catch (err) {
+    if (/invalid_grant|expired|revoked/i.test(err.message)) throw new Refused("social.youtube_access_revoked");
+    throw err;
+  }
+  fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
+  await kvPut(env, DOCS_TOKENS_KEY, fresh);
   return fresh;
 }
 
@@ -1602,6 +1637,13 @@ async function googleAccess(env) {
   const fresh = await ytRefreshIfNeeded(env, tokens);
   return { token: fresh.access_token, scope: fresh.scope || "" };
 }
+/** The documents' Google sign-in (/login/drive, KV drive:tokens): a fresh token and its rights; not signed in — null. */
+async function docsAccess(env) {
+  const tokens = await kvGet(env, DOCS_TOKENS_KEY);
+  if (!tokens) return null;
+  const fresh = await driveRefreshIfNeeded(env, tokens);
+  return { token: fresh.access_token, scope: fresh.scope || "" };
+}
 /** The Drive check goes to the journal (platform autopost) when something came or broke in a new way: the same error every hour does not clutter the journal. */
 async function logDriveCheck(env, last, prev = null) {
   // the same refusal is the same code with the same parameters
@@ -1832,6 +1874,33 @@ async function handleThreadsCallback(env, request) {
   );
 }
 
+/**
+ * The documents' Google sign-in callback: exchange the code, keep the token in drive:tokens (refresh included), say
+ * which rights Google granted. Nothing else is touched: youtube:tokens and the feed stay as they are.
+ */
+/** The result line of the /login/drive page: the right to write Drive files, by the scope in Google's answer. */
+const docsLine = (scope) =>
+  String(scope || "")
+    .split(/\s+/)
+    .includes(DRIVE_FILE)
+    ? say("docs.login_granted")
+    : say("docs.login_missing");
+
+async function handleDriveCallback(env, request) {
+  const { code, refused } = callbackCode(env, request, "drive");
+  if (refused) return refused;
+  let tokens;
+  try {
+    tokens = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("drive") });
+    if (!tokens.refresh_token) throw new Refused("social.google_no_refresh_token");
+  } catch (err) {
+    return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
+  }
+  await kvPut(env, DOCS_TOKENS_KEY, tokens);
+  await setStatus(env, "drive", { ok: true, source: "login" });
+  return page(200, say("social.connected_title"), docsLine(tokens.scope), env);
+}
+
 async function handleCallback(env, request, platform, ctx) {
   const adapter = adapters[platform];
   const { code, refused } = callbackCode(env, request, platform);
@@ -1995,7 +2064,7 @@ async function serve(request, env, ctx, internal = false) {
     const gate = await closed({ machine: true });
     if (gate) return gate;
     return handleDocs(env, request, tail, json, fetch, {
-      google: () => googleAccess(env),
+      google: () => docsAccess(env),
       folderName: DOCS_DATA.folder_name,
     });
   }
@@ -2015,6 +2084,7 @@ async function serve(request, env, ctx, internal = false) {
       return threadsConfigured(env)
         ? json(loginStart(env, asked, "threads", threadsAuthorize), 200, noStore)
         : json(refuse("social.threads_not_configured"), 409, noStore);
+    if (network === "drive") return json(loginStart(env, asked, "drive", driveAuthorizeUrl), 200, noStore);
     if (!PLATFORMS.includes(network)) return json(refuse("social.no_login_network"), 400, noStore);
     return json(loginStart(env, asked, network), 200, noStore);
   }
@@ -2155,6 +2225,13 @@ async function serve(request, env, ctx, internal = false) {
     return handleLogin(env, request, tail);
   }
   if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
+  // Google Drive for the team documents — its own sign-in (docs.mjs), no feed, so not in PLATFORMS
+  if (head === "login" && tail === "drive") {
+    const gate = await humanLogin("drive");
+    if (gate) return gate;
+    return handleLogin(env, request, "drive", driveAuthorizeUrl);
+  }
+  if (head === "callback" && tail === "drive") return handleDriveCallback(env, request);
   // Threads — sign-in only for publishing (threads.mjs): no feed, so not in PLATFORMS
   if (head === "login" && tail === "threads") {
     const gate = await humanLogin("threads");

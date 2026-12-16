@@ -11,6 +11,7 @@ import { refuse } from "../../../shared/refusal.mjs";
 
 export const DOCS_FOLDER_KEY = "docs:folder";
 export const DOCS_FILES_KEY = "docs:files";
+export const DOCS_TOKENS_KEY = "drive:tokens";
 export const DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly";
 export const MAX_DOC_BYTES = 10 * 1024 * 1024;
