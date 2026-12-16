@@ -994,3 +994,76 @@ test("№707: the descriptions of post_text teach moving the time and the photo;
     assert.ok(d.includes(word), `post_text: ${word}`);
   assert.ok(refusalPhrase("posts.edit_nothing", { id: "own-1" }).includes("own-1"));
 });
+
+test(
+  "№711: comment in post_own reaches post_drafts and the feed as comment; without it there is no field; post_text sets, replaces, removes it in the window and refuses a bad one",
+  { skip },
+  async () => {
+    const CLEAN = "clean sheet\nsecond line";
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      // no comment: the answer, the draft and the feed carry no field (the feed stays as before)
+      const plain = await approvedOwn(pages, OUT);
+      assert.equal(JSON.parse(row(env, plain).picks).comment, undefined);
+      assert.equal((await drafts(pages)).decided.find((d) => d.id === plain).comment, undefined);
+      // wrong type and too long: refused by the worker before any write
+      const bad = await run("post_own", ah, { text: OWN, basis: BASIS, publish_at: OUT, comment: "x".repeat(1001) });
+      assert.equal(bad.ok, false);
+      assert.equal(bad.code, "tgposts.comment_too_long");
+      // with a comment: stored trimmed, shown in post_drafts, sent to the feed at publish time
+      const made = await run("post_own", ah, {
+        text: OWN,
+        basis: BASIS,
+        publish_at: "2026-12-22T17:00",
+        comment: `  ${CLEAN}\r\n `,
+      });
+      assert.equal(made.ok, true, made.error);
+      assert.equal(made.data.draft.comment, CLEAN);
+      const { id, rev } = made.data.draft;
+      assert.equal((await drafts(pages)).drafts.find((d) => d.id === id).comment, CLEAN);
+      assert.equal(JSON.parse(row(env, id).picks).comment, CLEAN);
+      const yes = await run("post_approve", ah, { id, verdict: "yes", rev });
+      assert.equal(yes.ok, true, yes.error);
+      assert.equal(
+        (await feed(pages)).posts.find((p) => p.id === id),
+        undefined,
+        "not yet: the time has not come",
+      );
+      // an edit in the window: only the comment — rev stays, the old "yes" is cleared, the change is named
+      const next = await run("post_text", ah, { id, rev, comment: "new sheet" });
+      assert.equal(next.ok, true, next.error);
+      assert.deepEqual(next.data.changed, ["comment"]);
+      assert.equal(next.data.draft.rev, rev);
+      assert.equal(next.data.draft.comment, "new sheet");
+      assert.equal(next.data.reopened, true);
+      // the same comment again: nothing to change; no field leaves it as it is
+      assert.equal((await run("post_text", ah, { id, rev, comment: "new sheet" })).code, "posts.edit_nothing");
+      await run("post_approve", ah, { id, verdict: "yes", rev });
+      state.now = Date.parse("2026-12-22T17:00:00+01:00") + 1;
+      const out = (await feed(pages)).posts.find((p) => p.id === id);
+      assert.equal(out.comment, "new sheet");
+      // the feed element of a post without comment has no such key at all
+      assert.equal("comment" in ((await feed(pages)).posts.find((p) => p.id === plain) ?? {}), false);
+    });
+    // a comment that is not a string is refused by the worker; an empty string drops the field
+    const st2 = await stack();
+    await withGo(st2.go, async () => {
+      const ah = await as(st2.pages, "audience-head");
+      const made = await run("post_own", ah, { text: OWN, basis: BASIS, publish_at: OUT, comment: CLEAN });
+      const { id, rev } = made.data.draft;
+      const wrong = await st2.go(
+        new Request("https://go.test/api/tg-posts", {
+          method: "POST",
+          body: JSON.stringify({ id, rev, text: "", comment: 5, actor_id: "audience-head" }),
+        }),
+      );
+      assert.equal((await wrong.json()).error, "tgposts.comment_invalid");
+      const off = await run("post_text", ah, { id, rev, comment: "" });
+      assert.equal(off.ok, true, off.error);
+      assert.deepEqual(off.data.changed, ["comment"]);
+      assert.equal(off.data.draft.comment, undefined);
+      assert.equal("comment" in JSON.parse(row(st2.env, id).picks), false);
+    });
+  },
+);
