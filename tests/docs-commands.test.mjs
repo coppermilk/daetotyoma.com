@@ -96,7 +96,10 @@ test("doc_get: asks /docs/get for that id and hands the text on", async () => {
   const r = await run("doc_get", ctx, { doc_id: ID });
   assert.equal(r.ok, true);
   assert.equal(r.data.text, "# plan");
-  assert.equal(ctx.calls[0].path, `/docs/get?id=${ID}`);
+  assert.equal(ctx.calls[0].path, "/docs/get");
+  assert.equal(ctx.calls[0].init.method, "POST");
+  assert.equal(ctx.calls[0].init.headers["Content-Type"], "application/json");
+  assert.deepEqual(ctx.calls[0].body, { doc_id: ID });
 });
 
 test("doc_get: a file outside the team folder is the worker's refusal; an answer about another file is not passed on", async () => {
@@ -115,14 +118,19 @@ test("doc_get: a file outside the team folder is the worker's refusal; an answer
 
 test("doc_list: limit is clamped to 1..100 and the list comes from /docs/list", async () => {
   const seen = [];
-  const ctx = ctxOf((path) => (seen.push(path), reply({ docs: [DOC] })));
+  const ctx = ctxOf(
+    (path, init) => (seen.push([path, init.method, JSON.parse(init.body).limit]), reply({ files: [DOC] })),
+  );
   const r = await run("doc_list", ctx, { limit: 5000 });
   assert.equal(r.ok, true);
-  assert.equal(r.data.docs.length, 1);
+  assert.equal(r.data.files.length, 1);
   await run("doc_list", ctx, { limit: 0 });
   await run("doc_list", ctx, { limit: -3 });
   await run("doc_list", ctx, {});
-  assert.deepEqual(seen, ["/docs/list?limit=100", "/docs/list?limit=50", "/docs/list?limit=1", "/docs/list?limit=50"]);
+  assert.deepEqual(
+    seen,
+    [100, 50, 1, 50].map((n) => ["/docs/list", "POST", n]),
+  );
 });
 
 test("doc_list: the worker did not answer — a reason, not an empty list", async () => {
