@@ -1,0 +1,22 @@
+// Отказы документов команды на Google Диске (workers/social/src/docs.mjs): код → фраза.
+// Только фразы — см. ../../refusals.mjs.
+export default {
+  json_body_required: "Нужно тело запроса — JSON-объект",
+  google_not_connected: "Google не подключён: войдите через /login/youtube?drive=1",
+  drive_scope_missing:
+    "У входа Google нет права на Диск: войдите через /login/youtube?drive=1 и оставьте галочку Диска",
+  write_scope_missing:
+    "У входа Google нет права записи на Диск (drive.file): войдите заново через /login/youtube?drive=1 и оставьте галочку Диска",
+  note_id_required: "Нужен номер заметки доски (note_id), к которой относится документ",
+  name_required: "Нужно имя документа (name)",
+  content_required: "Нужен ровно один из двух: text (строка) или content_base64",
+  content_not_text: "Содержимое не читается как текст UTF-8",
+  doc_id_invalid: "Это не id документа Диска (doc_id)",
+  not_registered: "Этого документа нет среди документов команды: читать можно только то, что записал doc_put",
+  folder_missing: "Папка «Документы команды» ещё не создана: она появится при первой записи (doc_put)",
+  not_found: "Документ не найден в папке «Документы команды» (удалён или перенесён)",
+  type_unsupported: "Этот тип файла читать нельзя ({mime}): только документы Google, таблицы Google, md, txt и csv",
+  too_big: "Документ больше {mb} МБ",
+  google_token_rejected: "Google не принял токен входа (401): войдите в Google заново",
+  drive_answered: "Google Диск ответил {status}",
+};
