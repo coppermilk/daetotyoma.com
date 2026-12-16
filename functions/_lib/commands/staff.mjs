@@ -12,6 +12,22 @@ import { t } from "../../../shared/phrases/admin.mjs";
 /** A brief edit proposal lives in a board note (up to 4000 characters per note): the brief text and the reason share this budget. */
 export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
 
+/** A skill proposal: the draft SKILL.md lives in the note to ceo (up to 4000 characters per note) and in KV; name, text and reason share this budget. */
+export const SKILL_PROPOSE = { textMax: 2800, reasonMax: 300, nameRe: /^[a-z0-9][a-z0-9-]{1,39}$/, ttl: 60 * 86_400 };
+
+/** The nearest ceo above a role (up to 5 steps up the chain), or null. */
+async function ceoAbove(ctx, role) {
+  if (role.kind === "ceo") return role.id;
+  let up = (await ctx.callGo(`/api/team/${encodeURIComponent(role.id)}`)).data?.role?.reports_to;
+  for (let step = 0; step < 5 && up; step++) {
+    const r = (await ctx.callGo(`/api/team/${encodeURIComponent(up)}`)).data?.role;
+    if (!r || r.kind === "owner" || r.kind === "human") return null;
+    if (r.kind === "ceo") return r.id;
+    up = r.reports_to;
+  }
+  return null;
+}
+
 /** Whom to notify about a brief edit: the target's boss and the nearest ceo above it (no repeats; Tyoma reads the brief history himself). */
 async function briefWatchers(ctx, role) {
   const found = [];
@@ -475,6 +491,68 @@ export const commands = [
         chars: [...d.brief.text].length,
         notified: d.notified.length ? d.notified.join(", ") : "—",
       }),
+  },
+  {
+    // A skill proposal: a role cannot assign skills to itself (team_skills — Tyoma and ceo), so it hands ceo a ready draft: a request
+    // note (a question with the request tag) with the path skills/<name>/SKILL.md and the draft text, plus the draft in KV (skill:draft:<role>:<name>).
+    // The draft is data, not instructions: nothing is written to skills/ and nothing is assigned here — a worker opens the PR from the note.
+    name: "skill_propose",
+    scope: "write",
+    ui: { caller: "agent" },
+    schema: z.object({
+      name: z.string().describe(t("fields.skill_propose.name")),
+      text: z.string().describe(t("fields.skill_propose.text")),
+      reason: z.string().describe(t("fields.skill_propose.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx);
+      if (no) return no;
+      const name = lower(input.name);
+      const body = String(input.text ?? "").trim();
+      const reason = text(input.reason);
+      if (!SKILL_PROPOSE.nameRe.test(name)) return problem("skill_propose_name_invalid");
+      if (roleSkillPool().includes(name)) return problem("skill_propose_exists", { name });
+      if (!body) return problem("skill_propose_text_required");
+      if ([...body].length > SKILL_PROPOSE.textMax)
+        return problem("skill_propose_text_long", { max: SKILL_PROPOSE.textMax, got: [...body].length });
+      if (!reason) return problem("skill_propose_reason_required");
+      if ([...reason].length > SKILL_PROPOSE.reasonMax)
+        return problem("skill_propose_reason_long", { max: SKILL_PROPOSE.reasonMax, got: [...reason].length });
+      const kv = ctx.env?.ADMIN_KV;
+      if (!kv) return problem("skill_propose_no_storage");
+      const ceo = await ceoAbove(ctx, ctx.role);
+      if (!ceo) return problem("skill_propose_no_ceo");
+      const key = `skill:draft:${ctx.role.id}:${name}`;
+      await kv.put(key, JSON.stringify({ name, text: body, reason, by: ctx.role.id, at: new Date().toISOString() }), {
+        expirationTtl: SKILL_PROPOSE.ttl,
+      });
+      const note = await ctx.callGo("/api/board", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+        body: JSON.stringify({
+          board: "admin",
+          kind: "question",
+          tags: [t("registry.skill_propose.tagRequest"), t("registry.skill_propose.tagFor", { id: ceo })],
+          ref: `skill_propose:${ctx.role.id}:${name}:${await linkCode(body)}`,
+          text: t("registry.skill_propose.note", {
+            ceo,
+            from: ctx.role.name,
+            role: ctx.role.id,
+            name,
+            reason,
+            text: body,
+          }),
+          ...actorBody(ctx),
+          ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+        }),
+      });
+      if (!note.data?.note) {
+        await kv.delete(key);
+        return workerError("go", note);
+      }
+      return ok({ name, path: `skills/${name}/SKILL.md`, ceo, key, note_id: note.data.note.id, code: 200 });
+    },
+    summary: (d) => t("registry.skill_propose.summary", { name: d.name, ceo: d.ceo, path: d.path }),
   },
   {
     name: "team_skills",

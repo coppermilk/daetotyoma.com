@@ -1,0 +1,7 @@
+{
+  "good": {
+    "name": "pr-review-checklist",
+    "text": "---\nname: \"pr-review-checklist\"\ndescription: \"Чек-лист ревью PR\"\n---\n\nПеред ревью открой diff и тесты.",
+    "reason": "ревью занимает два круга вместо одного"
+  }
+}

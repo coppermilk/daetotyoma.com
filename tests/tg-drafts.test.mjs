@@ -77,15 +77,57 @@ test("tg_drafts: messages as they came, used — which msg_id posts already took
   assert.equal((await command("tg_drafts").run(inbox([]), {})).code, "tg_drafts_missing");
 });
 
-test("post_own: draft_msg_id must be in the last @draft_tg file and have media — otherwise refused before the write", async () => {
+test("post_own: draft_msg_id must be in the last @draft_tg file; a text-only draft is accepted and marked draft_media: false — the write is refused only for a foreign id", async () => {
+  const sent = [];
+  const withPost = (history) => ({
+    ...inbox(history),
+    callGo: async (path, init) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(init.body));
+        return { ok: true, status: 201, data: { draft: { id: "own-1", rev: "r" } } };
+      }
+      return inbox(history).callGo(path);
+    },
+  });
   const run = (history, id) =>
-    command("post_own").run(inbox(history), {
+    command("post_own").run(withPost(history), {
       text: "пост",
       basis: "основание длиннее двадцати знаков",
       draft_msg_id: id,
     });
   assert.equal((await run([stored()], 999)).code, "draft_msg_missing");
+  assert.equal(sent.length, 0, "a foreign id is refused before the write");
   const noMedia = { body: { ...stored().body, messages: [{ ...MSG, media: false }] }, received_at: "x" };
-  assert.equal((await run([noMedia], 41)).code, "draft_msg_no_media");
+  assert.equal((await run([noMedia], 41)).ok, true, "a text-only draft is taken");
+  assert.equal(sent[0].draft_msg_id, 41);
+  assert.equal(sent[0].draft_media, false, "the worker is told there is nothing to attach");
+  assert.equal((await run([stored()], 41)).ok, true);
+  assert.equal("draft_media" in sent[1], false, "a media draft carries no mark");
   assert.equal((await run([], 41)).code, "tg_drafts_missing");
+});
+
+test("tg_drafts: a skipped message is used and carries the reason; a post taken from a text-only draft marks it used too", async () => {
+  const go = {
+    ...inbox([stored()]),
+    callGo: async (path) =>
+      path === "/api/tg-posts"
+        ? {
+            ok: true,
+            status: 200,
+            data: {
+              drafts: [{ draft_msg_id: 41 }],
+              decided: [],
+              skipped_drafts: [{ msg_id: 42, reason: "duplicate of post 1170", by: "admin", at: "x" }],
+            },
+          }
+        : inbox([stored()]).callGo(path),
+  };
+  const r = await command("tg_drafts").run(go, {});
+  assert.deepEqual(
+    r.data.messages.map((m) => [m.msg_id, m.used, m.skipped]),
+    [
+      [41, true, undefined],
+      [42, true, "duplicate of post 1170"],
+    ],
+  );
 });

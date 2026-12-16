@@ -28,5 +28,9 @@ export default [
   {
     "name": "tinkov-management",
     "file": "skills/tinkov-management/SKILL.md"
+  },
+  {
+    "name": "video-fresh-routine",
+    "file": "skills/video-fresh-routine/SKILL.md"
   }
 ];
