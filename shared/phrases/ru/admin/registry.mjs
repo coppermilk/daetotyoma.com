@@ -109,6 +109,7 @@ export default {
   "poll.summary": "{id}: опрос «{question}» ({options} вар.) ждёт «да» — post_approve с rev {rev}",
   "post_own.summary": "{id}: текстовый пост ждёт «да» — post_approve с rev {rev}{at}",
   "post_own.at": "выход не раньше {at}",
+  "tg_draft_skip.summary": "черновик {id} пропущен: {reason}; поста по нему не будет, личные посты он больше не держит",
   "tgedit.summary": "ждут движка {waiting} пакетов; выполнено правок {done}, пропущено {skipped}{lost} ({report})",
   "tgedit.lost": "итог потерян: {n}",
   "tgedit.reported": "итог движка от {at}",

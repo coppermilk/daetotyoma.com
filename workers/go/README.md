@@ -877,6 +877,12 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   (`posts.day_taken`, второй пост на другой день при лежащем первом принимается), без него — сутки от создания, как раньше, и пост, назначенный
   на сегодняшний день по Вене, занимает и это место. Дальше как у
   опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` правит его по правилам `post_own` (задача №705; окно на правку — выше); «да» — только с `publish_at` не ближе 2 часов.
+- `POST /api/tg-posts` с `{ skip_draft: true, msg_id, reason, actor_id }` → `201 { ok, skipped: { msg_id, reason, by, at } }` (команда `tg_draft_skip`, задача №662): сообщение
+  последнего файла `tg-drafts` помечается обработанным без поста — строка таблицы `tg_draft_skips` (`msg_id` — ключ, `reason`, `by`, `created_at`), `skippedDrafts` кладёт список в модель
+  (`skipped_drafts`), `unprocessedDrafts` не считает такие сообщения. `403` — `actor_id` не из `TEXT_CREATORS` и без `post_own` (как у создания поста); `400` — `msg_id` не целое больше нуля,
+  причина пустая (`tgposts.skip_reason_required`) или длиннее `SKIP_REASON_MAX` (200) знаков; `404` — сообщения нет в последнем файле (`tgposts.skip_msg_missing`); `409` — по нему уже есть
+  пост или он уже пропущен (`tgposts.skip_taken`). В `{ own: true, … }` поле `draft_media: false` (его ставит команда, когда у сообщения нет медиа) пишется в `picks`: пост ждёт «да» как обычно,
+  а в фиде у него нет `draft`; `post_text` с `draft_msg_id` сбрасывает эту отметку.
 - `POST /api/tg-posts` с `{ id, verdict, rev, reason, actor_id }` → `201 { ok, review }` (команда `post_approve`). `403` — `actor_id` не
   из `POST_APPROVERS` (`admin`, `audience-head`) и без выданного `post_approve`, а также `tgposts.approve_own` (№658) — пост положила эта же роль (`picks.by`), если она не из `POST_APPROVERS`; `400` — `verdict` не `yes`/`no` или `no` без `reason` (до 300 знаков, одной строкой);
   `404` — такого поста нет среди ждущих; `409` — по нему уже решено либо `rev` при `yes` не совпал с текстом (пост пересобран —

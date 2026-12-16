@@ -236,9 +236,11 @@ export const commands = [
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
+      let textOnly = false;
       if (draftMsg !== null) {
-        const found = await findDraftMessage(ctx, draftMsg);
+        const found = await findDraftMessage(ctx, draftMsg, { textOk: true });
         if (found.failed) return found.failed;
+        textOnly = !found.message.media;
       }
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
@@ -248,6 +250,7 @@ export const commands = [
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+          ...(textOnly ? { draft_media: false } : {}),
           ...(input.comment == null ? {} : { comment: String(input.comment) }),
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
@@ -261,6 +264,29 @@ export const commands = [
         rev: d.draft.rev,
         at: d.draft.publish_at ? `; ${t("registry.post_own.at", { at: d.draft.publish_at })}` : "",
       }),
+  },
+  {
+    name: "tg_draft_skip",
+    scope: "write",
+    schema: z.object({
+      msg_id: z.int().min(1).describe(t("fields.tg_draft_skip.msg_id")),
+      reason: z.string().describe(t("fields.tg_draft_skip.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          skip_draft: true,
+          msg_id: Math.round(Number(input.msg_id)),
+          reason: input.reason == null ? "" : String(input.reason),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.skipped ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_draft_skip.summary", { id: d.skipped.msg_id, reason: d.skipped.reason }),
   },
   {
     name: "tgedit",

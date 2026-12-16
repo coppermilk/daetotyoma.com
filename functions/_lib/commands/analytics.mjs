@@ -601,10 +601,18 @@ export const commands = [
       const last = await lastDrafts(ctx);
       if (last.failed) return last.failed;
       const model = (await ctx.callGo("/api/tg-posts")).data;
+      // a post with a text-only draft carries no draft field in the feed: its id is in picks, so the model gives it as draft_msg_id too
       const used = new Set(
-        [...(model?.drafts || []), ...(model?.decided || [])].map((p) => p.draft?.msg_id).filter(Boolean),
+        [...(model?.drafts || []), ...(model?.decided || [])]
+          .map((p) => p.draft?.msg_id ?? p.draft_msg_id)
+          .filter(Boolean),
       );
-      const messages = last.messages.map((m) => ({ ...m, used: used.has(m.msg_id) }));
+      const skipped = new Map((model?.skipped_drafts || []).map((k) => [k.msg_id, k.reason]));
+      const messages = last.messages.map((m) => ({
+        ...m,
+        used: used.has(m.msg_id) || skipped.has(m.msg_id),
+        ...(skipped.has(m.msg_id) ? { skipped: skipped.get(m.msg_id) } : {}),
+      }));
       return ok({ generated_at: last.generated_at, received_at: last.received_at, total: messages.length, messages });
     },
     summary: (d) =>
