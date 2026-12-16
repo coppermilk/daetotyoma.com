@@ -26,6 +26,46 @@ test("tg-drafts inbox: the machine key; msg_id, at, text, media, grouped_id go i
   assert.equal(check({ ...BODY, messages: [] }).ok, true, "an empty channel is not an error");
 });
 
+test("tg-drafts inbox: custom_emoji passes through with string ids; absent field stays absent", () => {
+  const emoji = [{ offset: 3, length: 1, id: "5300000000000000001" }];
+  const kept = (m) => JSON.parse(check({ ...BODY, messages: [m] }).message.body).messages[0];
+  assert.deepEqual(kept({ ...MSG, custom_emoji: emoji }).custom_emoji, emoji);
+  assert.deepEqual(kept({ ...MSG, custom_emoji: [{ offset: 0, length: 2, id: 5300000000000 }] }).custom_emoji, [
+    { offset: 0, length: 2, id: "5300000000000" },
+  ]);
+  assert.equal("custom_emoji" in kept(MSG), false);
+  assert.equal("custom_emoji" in kept({ ...MSG, custom_emoji: [] }), false);
+});
+
+test("tg-drafts inbox: a malformed custom_emoji is refused", () => {
+  const bad = (custom_emoji) => check({ ...BODY, messages: [{ ...MSG, custom_emoji }] }).error;
+  const ok = { offset: 0, length: 1, id: "1" };
+  const code = "inbox.message_emoji_invalid";
+  assert.equal(bad("x"), code);
+  assert.equal(bad([{ ...ok, id: "abc" }]), code, "id: digits only");
+  assert.equal(bad([{ ...ok, id: undefined }]), code);
+  assert.equal(bad([{ ...ok, offset: -1 }]), code);
+  assert.equal(bad([{ ...ok, length: 0 }]), code);
+  assert.equal(bad([{ ...ok, offset: MSG.text.length }]), code, "runs past the text");
+  assert.equal(bad(Array.from({ length: 101 }, () => ok)), code);
+  assert.equal(
+    check({ ...BODY, messages: [{ ...MSG, custom_emoji: Array.from({ length: 100 }, () => ok) }] }).ok,
+    true,
+  );
+});
+
+test("tg_drafts command: custom_emoji of the stored message reaches the role next to the glyph", async () => {
+  const msg = { ...MSG, custom_emoji: [{ offset: 0, length: 1, id: "7" }] };
+  const ctx = {
+    callGo: async (path) =>
+      path === "/api/tg-posts"
+        ? { ok: true, status: 200, data: { drafts: [], decided: [] } }
+        : { ok: true, status: 200, data: { history: [{ body: { messages: [msg] }, received_at: "x" }] } },
+  };
+  const r = await command("tg_drafts").run(ctx);
+  assert.deepEqual(r.data.messages[0].custom_emoji, msg.custom_emoji);
+});
+
 test("tg-drafts inbox: limits and garbage — 400 with a reason", () => {
   const many = (n) => Array.from({ length: n }, (_, i) => ({ ...MSG, msg_id: i + 1 }));
   assert.equal(check({ ...BODY, messages: many(TG_DRAFTS_MAX) }).ok, true);

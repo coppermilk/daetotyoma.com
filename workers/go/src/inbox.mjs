@@ -134,9 +134,24 @@ function tgCommentTexts(body) {
 }
 
 /** Tyoma's drafts from @draft_tg: the database gets only msg_id, at, text (up to 4096 characters, as a Telegram message), media (whether there is a photo or file) and
- *  grouped_id (the shared album number or null). The files themselves are not sent: the userbot publishes a photo by msg_id, Telegram keeps it itself. */
+ *  grouped_id (the shared album number or null), plus custom_emoji when the text has any: [{offset, length, id}], offsets in characters
+ *  of text, id — the document id as a digit string (above 2^53, so never a number). The files themselves are not sent: the userbot publishes a photo by msg_id, Telegram keeps it itself. */
 export const TG_DRAFTS_MAX = 30,
-  TG_DRAFT_TEXT_LIMIT = 4096;
+  TG_DRAFT_TEXT_LIMIT = 4096,
+  TG_DRAFT_EMOJI_MAX = 100;
+/** The custom_emoji of one draft message as { offset, length, id }[]; null when the field is malformed (absent counts as empty). */
+function draftEmoji(list, textLength) {
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > TG_DRAFT_EMOJI_MAX) return null;
+  const out = [];
+  for (const e of list) {
+    if (!isPlainObject(e) || !Number.isInteger(e.offset) || !Number.isInteger(e.length)) return null;
+    if (e.offset < 0 || e.length < 1 || e.offset + e.length > textLength) return null;
+    if (!/^\d{1,20}$/.test(String(e.id ?? ""))) return null;
+    out.push({ offset: e.offset, length: e.length, id: String(e.id) });
+  }
+  return out;
+}
 function tgDrafts(body) {
   const list = Array.isArray(body.messages) ? body.messages : null;
   if (!list || list.length > TG_DRAFTS_MAX) return refuse("inbox.messages_invalid", { max: TG_DRAFTS_MAX });
@@ -150,7 +165,16 @@ function tgDrafts(body) {
     const group = m.grouped_id == null ? null : String(m.grouped_id);
     if (group !== null && !/^\d{1,20}$/.test(group)) return refuse("inbox.message_group_invalid", { at });
     if (!m.text.trim() && !m.media) return refuse("inbox.message_empty", { at });
-    out.push({ msg_id: Number(m.msg_id), at: isoOrNull(m.at), text: m.text, media: m.media, grouped_id: group });
+    const emoji = draftEmoji(m.custom_emoji, m.text.length);
+    if (!emoji) return refuse("inbox.message_emoji_invalid", { at, max: TG_DRAFT_EMOJI_MAX });
+    out.push({
+      msg_id: Number(m.msg_id),
+      at: isoOrNull(m.at),
+      text: m.text,
+      media: m.media,
+      grouped_id: group,
+      ...(emoji.length ? { custom_emoji: emoji } : {}),
+    });
   }
   if (new Set(out.map((m) => m.msg_id)).size !== out.length) return refuse("inbox.message_id_repeated");
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), messages: out } };
