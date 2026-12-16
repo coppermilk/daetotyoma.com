@@ -70,13 +70,15 @@ export async function onRequest({ request, env, waitUntil }) {
     request,
     () => right != null,
     () =>
-      text(t("mcp.refused", { reason: refusalOf(auth, who) }), 401, {
-        "WWW-Authenticate": challenge,
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Expose-Headers": "WWW-Authenticate",
-      }),
-    () => !!auth && !who?.expired,
-  ); // an expired or revoked OAuth token is not brute force
+      who?.unavailable
+        ? text(t("mcp.workerDown"), 503, { "Retry-After": "30" })
+        : text(t("mcp.refused", { reason: refusalOf(auth, who) }), 401, {
+            "WWW-Authenticate": challenge,
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "WWW-Authenticate",
+          }),
+    () => !!auth && !who?.expired && !who?.unavailable,
+  ); // an expired or revoked OAuth token, and a go worker that did not answer, are not brute force
   if (blocked) return blocked;
   let body;
   try {

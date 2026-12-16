@@ -44,6 +44,7 @@ export default {
   badOrigin: "Origin {origin} не принят: нужен https или localhost",
   postOnly: "MCP: только POST с JSON-RPC 2.0 (Streamable HTTP без сессий). Как подключиться — /developers/",
   refused: "{reason} (docs/MCP.md, «Доступ»)",
+  workerDown: "Сайт не смог проверить токен: воркер не ответил. Токен не считается неверным, повторите через полминуты",
   parseError: "Parse error: тело должно быть JSON-RPC 2.0",
   notBearerHtml:
     "Нужен токен роли: заголовок Authorization: Bearer <токен>. Пришёл не Bearer (например Basic — это пароль админки, MCP его не принимает): секрет окружения для daetotyoma.com должен быть типа Bearer, значение — только токен, без слова Bearer и пробелов",
