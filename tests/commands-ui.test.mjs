@@ -92,6 +92,7 @@ test("parity: 10 commands without a page run through a form from the schema (4 w
       "inbox_report:machine",
       "memo:agent",
       "session_fail:machine",
+      "skill_propose:agent",
       "start:agent",
       "tokens_report:machine",
       "tool_help:agent",
