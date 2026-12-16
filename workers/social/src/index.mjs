@@ -2,6 +2,7 @@
 // renewal and fresh feeds for the site build: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Secrets live only in the worker's secrets (wrangler secret), see README.md next to it.
 
+import { handleDocs, DRIVE_FILE } from "./docs.mjs";
 import {
   normalizeInstagram,
   normalizePinterest,
@@ -52,6 +53,7 @@ import {
 import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
 import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
 // The autocomment bank is data, not code: Tyoma edits and enables it through a PR to data/comment-bank.json
+import DOCS_DATA from "../../../data/docs.json";
 import COMMENT_BANK from "../../../data/comment-bank.json";
 import { SITE_URL, SOCIAL_URL, LINK_DOMAIN, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import {
@@ -750,7 +752,8 @@ const YT_DAYS = 90; // daily chart
 // /login/youtube?comments=1 — the same sign-in plus the right to comment as the channel (youtube.force-ssl, autocomment).
 // The feed does not require it: scopeOk checks only YT_SCOPES, and the autocomment checks the comment right itself.
 // /login/youtube?drive=1 — the same sign-in plus reading Google Drive (DRIVE_SCOPE): with it autoposting picks up new
-// videos from the video library folder itself (autopost.mjs, checkDrive). Also optional; Google keeps the rights granted
+// videos from the video library folder itself (autopost.mjs, checkDrive), and the right to write the team documents the
+// app creates (DRIVE_FILE, docs.mjs). Also optional; Google keeps the rights granted
 // earlier itself (include_granted_scopes).
 // /login/youtube?upload=1 — the same sign-in plus the right to upload videos (YT_UPLOAD_SCOPE): with it autoposting
 // publishes Shorts (publish.mjs). Optional, like the other two.
@@ -767,7 +770,7 @@ function ytAuthorizeUrl(env, request, state) {
     scope: [
       ...YT_SCOPES,
       ...(comments ? [COMMENT_SCOPES.youtube] : []),
-      ...(drive ? [DRIVE_SCOPE] : []),
+      ...(drive ? [DRIVE_SCOPE, DRIVE_FILE] : []),
       ...(upload ? [YT_UPLOAD_SCOPE] : []),
     ].join(" "),
     access_type: "offline",
@@ -1986,6 +1989,15 @@ async function serve(request, env, ctx, internal = false) {
     const gate = await closed({ machine: true });
     if (gate) return gate;
     return handleAutopost(env, request, tail, ctx, json, fetch, autopostDeps(env));
+  }
+  // Team documents on Google Drive (docs.mjs): machine entry only, behind the same gate as the autopost writes
+  if (head === "docs") {
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    return handleDocs(env, request, tail, json, fetch, {
+      google: () => googleAccess(env),
+      folderName: DOCS_DATA.folder_name,
+    });
   }
   // The start of a login for the site (internal entry only, POST { network, query }): the admin, under its own login, asks
   // where to send the browser and which state to put into the cookie — the person never types a password at this worker.

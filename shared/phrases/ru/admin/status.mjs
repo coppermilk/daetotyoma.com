@@ -10,6 +10,7 @@ export default {
   actionDelete: "удаление",
   actionDesc: "описание канала",
   actionPinNew: "новый закреп",
+  actionDropEmoji: "снято эмодзи",
   ok: "ок",
   items: "{count} эл.",
   itemsNew: "{count} нов.",

@@ -6,6 +6,12 @@ import { refuse } from "./refusal.mjs";
 
 /** How many days ahead a publish time may be set. */
 export const PUBLISH_AHEAD_DAYS = 180;
+/** Edit window of an approved scheduled post (post_text): while MORE than this is left before publish_at the text can be edited
+ *  (the post goes back to pending); at this mark or later — refused. */
+export const EDIT_WINDOW_MS = 10 * 60_000;
+/** Minimum lead time of a personal text post (kind = text): "yes" needs a publish_at at least this far from "now" (exactly this is allowed),
+ *  so there is always a window to edit the post before it goes out. Posts about videos and polls do not need it. */
+export const OWN_LEAD_MS = 2 * 3_600_000;
 const DAY_MS = 86_400_000;
 const WALL = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
 const ZONED = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;

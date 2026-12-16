@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildFeed, checkPackage, RULES } from "../shared/tgedit.mjs";
+import { buildFeed, checkPackage, DROPPABLE_EMOJI, RULES } from "../shared/tgedit.mjs";
 
 const dir = new URL("../data/tgedit/", import.meta.url);
 const files = Object.fromEntries(
@@ -41,6 +41,19 @@ test("editor feed: broken input does not pass", () => {
   bad({ ...ok, edits: [{ post: 3, action: "desc", new: "б" }] });
   bad({ ...ok, edits: [{ post: 5, action: "edit", old: "а", new: "б", by: "x" }] });
   bad({ ...ok, edits: Array.from({ length: RULES.max_deletes + 1 }, (_, i) => ({ post: i + 1, action: "delete" })) });
+});
+
+test("editor feed: drop_emoji (No.706) — a listed emoji id in old, no new, a post above zero; anything else does not pass", () => {
+  const one = (e, post = 5) => checkPackage({ ...ok, edits: [{ post, action: "drop_emoji", ...e }] });
+  assert.deepEqual(one({ old: DROPPABLE_EMOJI[0] }), []);
+  assert.match(one({ old: "1" }).join(), /drop_emoji — old must be one of/);
+  assert.ok(one({ new: "x" }).length, "old is required");
+  assert.match(one({ old: DROPPABLE_EMOJI[0], new: "x" }).join(), /drop_emoji takes no new/);
+  assert.match(one({ old: DROPPABLE_EMOJI[0] }, 0).join(), /post > 0/);
+  assert.match(one({ old: DROPPABLE_EMOJI[0], link_to: "https://a.b/" }).join(), /link_to/);
+  assert.ok(
+    buildFeed({ "1-test.json": { ...ok, edits: [{ post: 5, action: "drop_emoji", old: DROPPABLE_EMOJI[0] }] } }),
+  );
 });
 
 test("editor feed: link_to (No.672) — one https URL on an edit with a non-empty new, anything else does not pass", () => {

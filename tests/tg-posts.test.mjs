@@ -728,7 +728,7 @@ test(
       assert.equal((await feed(pages)).body.posts[0].text, fresh.text, "the feed has exactly her text");
       assert.equal(
         (await run("post_text", ah, { id: NEW.id, rev: fresh.rev, text: "поздно", basis: BASIS })).code,
-        "tgposts.already_decided",
+        "posts.edit_no_window",
       );
     });
   },
@@ -1415,42 +1415,51 @@ test(
       assert.ok(draft.text.includes("<tg-emoji") && draft.plain.includes("соседи не в восторге"));
       assert.deepEqual((await feed(pages)).body.posts, [], "a pending post does not get into the feed");
       assert.equal(notes(env).filter((x) => x.ref === `tg-post:${draft.id}`).length, 1, "a note to the approver");
-      assert.equal(
-        (
-          await run("post_text", await as(pages, "audience-head"), {
-            id: draft.id,
-            rev: draft.rev,
-            text: "новый",
-            basis: BASIS,
-          })
-        ).code,
-        "tgposts.text_of_own",
-      );
+      // №705: a waiting personal post is editable by the same rules as post_own, on the rev read
+      const edited = await run("post_text", await as(pages, "audience-head"), {
+        id: draft.id,
+        rev: draft.rev,
+        text: "new title\n\nnew body",
+        basis: BASIS,
+      });
+      assert.equal(edited.ok, true, edited.error);
+      assert.notEqual(edited.data.draft.rev, draft.rev);
+      assert.equal(edited.data.draft.title, "new title");
+      assert.equal(edited.data.reopened, undefined, "a pending post is not reopened");
+      Object.assign(draft, edited.data.draft);
       assert.match(
         (await run("post_own", await as(pages, "audience-head"), { text: "ещё один", basis: BASIS })).error,
         /не больше 1 текстового поста в сутки/,
       );
-      const yes = await run("post_approve", await as(pages, "audience-head"), {
+      const early = await run("post_approve", await as(pages, "audience-head"), {
         id: draft.id,
         verdict: "yes",
         rev: draft.rev,
       });
+      assert.equal(early.code, "posts.window_required", "№705: a personal post needs a publish_at at least 2 h ahead");
+      const yes = await run("post_approve", await as(pages, "audience-head"), {
+        id: draft.id,
+        verdict: "yes",
+        rev: draft.rev,
+        publish_at: "2026-12-02T20:00:00Z",
+      });
       assert.equal(yes.ok, true, yes.error);
+      state.now = T0 + 5 * H; // the time has come: the post goes into the feed
       const [item] = (await feed(pages)).body.posts;
       assert.deepEqual([item.id, item.text, item.links, item.cover], [draft.id, draft.text, {}, null]);
       // the check: a channel post with the same text (emoji and spaces differ in the snapshot) — published
       state.channel = {
-        fetched_at: new Date(T0 + 2 * H).toISOString(),
+        fetched_at: new Date(T0 + 5 * H).toISOString(),
         posts: [
           {
             id: 77,
             date: new Date(Date.now() + H).toISOString(),
-            text: "Тёплый пост про съёмки 🫠\n\nСегодня снимали ночью, соседи не в восторге",
+            text: "New title 🫠\n\nNew body",
             links: [],
           },
         ],
       };
-      await tick(T0 + 2 * H);
+      await tick(T0 + 5 * H);
       const row = env.DB.raw.prepare("SELECT published_at, channel_posts FROM tg_posts WHERE id = ?").get(draft.id);
       assert.ok(row.published_at);
       assert.equal(row.channel_posts, "[77]");
@@ -1463,7 +1472,7 @@ test(
   "post_own with draft_msg_id: the @draft_tg message id reaches the feed as draft { chat, msg_id } (№627); without the id there is no field",
   { skip },
   async () => {
-    const { env, tick, go, pages } = await stack();
+    const { env, state, tick, go, pages } = await stack();
     await tick(T0);
     const { createTextPost } = await import("../workers/go/src/tgposts.mjs");
     const bad = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: "x" });
@@ -1476,8 +1485,10 @@ test(
         id: made.draft.id,
         verdict: "yes",
         rev: made.draft.rev,
+        publish_at: "2026-12-02T20:00:00Z",
       });
       assert.equal(yes.ok, true, yes.error);
+      state.now = T0 + 5 * H;
       assert.deepEqual((await feed(pages)).body.posts[0].draft, { chat: "draft_tg", msg_id: 41 });
     });
   },

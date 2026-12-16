@@ -1,4 +1,4 @@
-// Charset of the site's responses (docs/DEPLOY.md, «Кодировка ответов»). Pages serves a file from dist with its own type:
+// Charset of the site's responses (docs/DEPLOY.md, «Response charset»). Pages serves a file from dist with its own type:
 // text/* with charset=utf-8, but application/json, application/xml, manifest+json, image/svg+xml and JS without it, and a
 // phone reads Cyrillic as latin-1 ("Ð¡Ð°Ð¹Ñ‚"). A header from an Astro endpoint's Response does not reach the static
 // build, so there is one rule — "/*.<extension>" blocks in public/_headers for each text type below. This module is its

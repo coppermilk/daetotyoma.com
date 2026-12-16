@@ -12,7 +12,7 @@ import { pieces } from "../shared/i18n.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 if (!fs.existsSync(dist)) {
-  console.error("Нет папки dist/ — сначала npm run build");
+  console.error("No dist/ folder: run npm run build first");
   process.exit(1);
 }
 
@@ -48,11 +48,11 @@ const AREA = {
   "/impressum/": "impressum",
 };
 const NOTE = {
-  "/content/": "ролики из TikTok и YouTube сами, ручной список — data/videos.json",
-  "/donate/": "ссылка Revolut и тексты — data/links.json, donate",
-  "/privacy/": "почта из data/links.json",
-  "/terms/": "почта из data/links.json",
-  "/impressum/": "почта из data/links.json",
+  "/content/": "videos from TikTok and YouTube come by themselves, the manual list is data/videos.json",
+  "/donate/": "the Revolut link and texts are in data/links.json, donate",
+  "/privacy/": "email from data/links.json",
+  "/terms/": "email from data/links.json",
+  "/impressum/": "email from data/links.json",
 };
 const sourceOf = (route) => `src/i18n/ru/${AREA[route]}.json${NOTE[route] ? ` (${NOTE[route]})` : ""}`;
 
@@ -105,31 +105,31 @@ const linksJson = JSON.parse(fs.readFileSync(path.join(root, "data", "links.json
 const youtubeNote =
   linksJson.youtube?.channel_id || linksJson.youtube?.url
     ? ""
-    : "- **YouTube** — `data/links.json`, поле `youtube.channel_id` (id канала вида UC…) и `youtube.url`. Пока пусто, блок «Длинные видео» на «Контенте» скрыт.\n";
+    : "- **YouTube** — `data/links.json`, the `youtube.channel_id` field (a channel id like UC…) and `youtube.url`. While they are empty, the «Длинные видео» (Long videos) block on «Контент» (Content) is hidden.\n";
 
-let md = `# Что осталось заполнить
+let md = `# What is left to fill in
 
-Файл собран командой \`npm run todo\` из готового сайта. После правок на страницах запустите её снова — руками не править.
+This file is built by \`npm run todo\` from the built site. After editing the pages run it again; do not edit by hand.
 
-Всего мест в скобках: ${totalBrackets}. Пустых фото-слотов: ${totalSlots}.
+Bracket places in total: ${totalBrackets}. Empty photo slots: ${totalSlots}.
 
-## Коротко
+## In short
 
-- **Тексты в [скобках]** — список по страницам ниже; где править, указано у каждой страницы.
-- **Фото** — положите файл в \`assets/photos/\` и впишите путь в поле \`src\` нужного \`<PhotoSlot>\` (например \`src="assets/photos/snape.jpg"\`). Номер запроса Immich у каждого слота — запрос из \`scripts/immich.mjs\` (\`npm run immich\`).
-- **Кадры из альбома Immich** — на страницах стоят превью с экрана (до 1150 px); \`npm run immich -- pull-album\` скачает их заново в лучшем качестве по списку \`data/photos.json\`.
-- **Превью ссылки (OG)** — сейчас \`public/og.jpg\` собрана из логотипа (\`npm run og\`); когда будет настоящая картинка — заменить файл.
-- **Фавикон и иконки** — сейчас маска из логотипа (\`npm run icons\`).
-${youtubeNote}- **Раз в квартал** — цифры TikTok Studio в \`data/audience.json\` (возраст, пол, страны зрителей; главная и «Коллаборации»).
+- **Texts in [brackets]** — the list by page is below; where to edit is given for each page.
+- **Photos** — put the file into \`assets/photos/\` and write its path into the \`src\` field of the right \`<PhotoSlot>\` (for example \`src="assets/photos/snape.jpg"\`). The Immich query number of each slot is a query from \`scripts/immich.mjs\` (\`npm run immich\`).
+- **Frames from the Immich album** — the pages carry screen previews (up to 1150 px); \`npm run immich -- pull-album\` downloads them again in better quality by the list in \`data/photos.json\`.
+- **Link preview (OG)** — \`public/og.jpg\` is currently built from the logo (\`npm run og\`); when there is a real picture, replace the file.
+- **Favicon and icons** — currently a mask from the logo (\`npm run icons\`).
+${youtubeNote}- **Once a quarter** — the TikTok Studio numbers in \`data/audience.json\` (age, gender, viewers' countries; the home page and «Коллаборации» (Collaborations)).
 
-## Скобки по страницам
+## Brackets by page
 `;
 for (const p of pages) {
   if (!p.brackets.size) continue;
   md += `\n### ${p.title} (\`${p.route}\`) — ${p.source}\n`;
   for (const [t, n] of p.brackets) md += `- ${t}${n > 1 ? ` × ${n}` : ""}\n`;
 }
-md += `\n## Пустые фото-слоты\n`;
+md += `\n## Empty photo slots\n`;
 for (const p of pages) {
   if (!p.slots.length) continue;
   md += `\n### ${p.title} (\`${p.route}\`) — ${p.slots.length}\n`;
@@ -138,6 +138,4 @@ for (const p of pages) {
 
 const out = path.join(root, "docs", "TODO.md");
 fs.writeFileSync(out, md);
-console.log(
-  `Готово: docs/TODO.md — ${totalBrackets} мест в скобках, ${totalSlots} пустых слотов на ${pages.length} страницах`,
-);
+console.log(`Done: docs/TODO.md: ${totalBrackets} bracket places, ${totalSlots} empty slots on ${pages.length} pages`);

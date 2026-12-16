@@ -1,4 +1,4 @@
-// Response charset (docs/DEPLOY.md, «Кодировка ответов»): one rule in public/_headers by text type extensions and the build
+// Response charset (docs/DEPLOY.md, «Response charset»): one rule in public/_headers by text type extensions and the build
 // check scripts/charset-check.mjs. Here — the check itself on small dists in a temp folder and the rule in the real public/_headers.
 import { test } from "node:test";
 import assert from "node:assert/strict";

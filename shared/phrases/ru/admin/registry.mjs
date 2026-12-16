@@ -102,7 +102,9 @@ export default {
   "post_approve.yesAt": "{id}: да — юзербот опубликует не раньше {at}",
   "post_approve.no": "{id}: нет — {reason}",
   "post_revoke.summary": "{id}: «да» отозвано — {reason}; в канал не выйдет",
-  "post_text.summary": "{id}: текст принят, новый rev {rev}",
+  "post_text.summary": "{id}: правка принята ({changed}), rev {rev}",
+  "post_text.reopened":
+    "{id}: правка принята ({changed}), пост снят с таймера и вернулся в ожидание — «да» post_approve на rev {rev}",
   "post_archive.summary": "{id}: черновик из архива собран, ждёт «да» — post_approve с rev {rev}",
   "poll.summary": "{id}: опрос «{question}» ({options} вар.) ждёт «да» — post_approve с rev {rev}",
   "post_own.summary": "{id}: текстовый пост ждёт «да» — post_approve с rev {rev}{at}",
@@ -265,6 +267,9 @@ export default {
   "file_get.inText": " — текст в ответе",
   "file_list.summary": "Файлов: {n}",
   "file_delete.summary": "{id}: удалён, байты уйдут {date}",
+  "doc_put.summary": "{id}: {name}",
+  "doc_get.summary": "{id}: {name}",
+  "doc_list.summary": "Документов: {n}",
   "grant_give.summary": "выдано до {until}; живых прав у роли: {n}",
   "grant_revoke.summary": "снято прав: {n} (с каскадом)",
 };

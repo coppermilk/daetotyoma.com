@@ -114,7 +114,7 @@ close();
 const todoFile = path.join(root, "docs", "TODO.md");
 const totalBrackets = rows.filter((r) => r.vp === "1440").reduce((n, r) => n + r.brackets, 0);
 if (!only.length) {
-  const m = fs.existsSync(todoFile) && fs.readFileSync(todoFile, "utf8").match(/Всего мест в скобках: (\d+)/);
+  const m = fs.existsSync(todoFile) && fs.readFileSync(todoFile, "utf8").match(/Bracket places in total: (\d+)/);
   if (!m) report("docs/TODO.md не найден или без итога — запустите npm run todo");
   else if (Number(m[1]) !== totalBrackets)
     report(

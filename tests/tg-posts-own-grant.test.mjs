@@ -144,7 +144,13 @@ test(
       assert.equal(made.ok, true, made.error);
       const { id, rev } = made.data.draft;
       const approve = async (who, verdict = "yes") =>
-        run("post_approve", await as(pages, who), { id, verdict, rev, reason: "не подходит" });
+        run("post_approve", await as(pages, who), {
+          id,
+          verdict,
+          rev,
+          reason: "not fitting",
+          ...(verdict === "yes" ? { publish_at: "2026-12-05T18:00" } : {}),
+        });
       // without post_approve: the command is not in the list or the worker refuses — either way "yes" is not given
       const bare = await approve("smm");
       assert.equal(bare.ok, false, "without a post_approve grant the author cannot approve");
@@ -175,7 +181,12 @@ test(
     await withGo(go, async () => {
       const made = await post(pages, "smm");
       const { id, rev } = made.data.draft;
-      const r = await run("post_approve", await as(pages, "checker"), { id, verdict: "yes", rev });
+      const r = await run("post_approve", await as(pages, "checker"), {
+        id,
+        verdict: "yes",
+        rev,
+        publish_at: "2026-12-05T18:00",
+      });
       assert.equal(r.ok, true, r.error);
       const mine = await post(pages, "audience-head", {
         text: "пост про четверг без ролика, ну вот",

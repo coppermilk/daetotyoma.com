@@ -1,5 +1,5 @@
 # daetotyoma.com
 
-Сайт-визитка Тёмы (@da_eto_tyoma) — автора комедийных скетчей, актёра и косплеера из Вены: Astro на Cloudflare Pages, админка и MCP на Pages Functions, два воркера.
+The site of Tyoma (@da_eto_tyoma) — comedy sketch author, actor and cosplayer from Vienna: Astro on Cloudflare Pages, the admin and MCP on Pages Functions, two workers.
 
-Правила, карта репозитория и команды — `AGENTS.md`; документация — `docs/`.
+Rules, the repository map and commands — `AGENTS.md`; documentation — `docs/`.
