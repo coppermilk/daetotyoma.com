@@ -17,6 +17,8 @@ export default {
   message_text_invalid: "{at}.text: строка до {max} знаков (у фото без подписи — пустая)",
   message_media_invalid: "{at}.media: true или false — есть ли фото или файл",
   message_group_invalid: "{at}.grouped_id: номер альбома или null",
+  message_emoji_invalid:
+    "{at}.custom_emoji: список до {max} записей { offset, length, id }: offset и length внутри text (в знаках), id — цифры",
   message_empty: "{at}: сообщение без текста и без медиа не передают",
   message_id_repeated: "body.messages: msg_id повторяется",
   drafts_invalid: "body.drafts: список до {max} черновиков",
