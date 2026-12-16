@@ -14,6 +14,11 @@ export const OWNER = { id: "admin", name: "админ", kind: "owner", state: "a
 /** A role's right on token or OAuth sign-in: a pause locks writes. The rights matrix shows the same (access.mjs). */
 export const rightOf = (role) => (role?.state === "paused" ? "read" : "write");
 
+/** The go worker did not answer about the token (down, timeout, 5xx, platform 429): not "unknown token", so neither cached nor counted as brute force.
+ *  Only a 200 with the role or its own "unknown" answer (404) say something about the token. */
+export const UNAVAILABLE = Object.freeze({ unavailable: true, right: null });
+const answered = (r) => !!r && (r.ok || r.status === 404);
+
 const cache = new Map(); // key → { until, who }; a role lives in the isolate for a minute, so the worker is not called on every message
 const TTL = 60_000;
 
@@ -76,13 +81,16 @@ export async function resolveRole(env, callGo, header, { resource = null } = {})
       body: JSON.stringify({ token, resource }),
     });
     if (r?.status === 401 && r.data?.error) return { expired: true, right: null, reason: r.data.error };
+    if (!answered(r)) return UNAVAILABLE;
     const who = r?.ok ? oauthWho(r.data) : null;
     // cache for a minute, but not longer than the token lives: an expired token does not pass through the cache
     if (r?.ok || r?.status === 404)
       cache.set(key, { until: Math.min(Date.now() + TTL, r.data?.grant?.expires_at || Infinity), who });
     return who;
   }
-  const role = await askRole(callGo, { token });
+  const asked = await askRole(callGo, { token });
+  if (asked === UNAVAILABLE) return UNAVAILABLE;
+  const role = asked;
   const who = role ? { ...role, right: rightOf(role) } : null;
   cache.set(key, { until: Date.now() + TTL, who });
   return who;
@@ -111,6 +119,7 @@ async function askRole(callGo, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (!answered(r)) return UNAVAILABLE;
   const role = r?.ok && r.data?.role ? r.data.role : null;
   return role
     ? {
