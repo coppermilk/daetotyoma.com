@@ -46,6 +46,7 @@ import {
 } from "../../../shared/schedule.mjs";
 import { messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
+import { PARSE_MODE, visibleTagsInHtml, visibleTagsInPlain } from "../../../shared/tgmarkup.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
@@ -138,6 +139,29 @@ const draftOf = (r) => {
     : {};
 };
 
+/** A post that went out with a tag showing as letters (the publication check, task 693): { markup_error: { posts, tag, at } } in the model, nothing otherwise. */
+const markupErrorOf = (r) => {
+  const e = parse(r.picks, {}).markup_error;
+  return e ? { markup_error: e } : {};
+};
+/** The publication check (task 693): the channel posts that carry the post hold a tag-like piece in their visible text (the snapshot text has no markup, so a tag
+ *  there was shown to readers as letters). The first time it is seen the post gets picks.markup_error and the approver a note (ref tg-post-markup:<id>);
+ *  → the note to send or null. Runs only on the pass that marks the publication, so a post is flagged once. */
+async function markupAlert(env, r, hits, now) {
+  const found = hits.flatMap((p) => visibleTagsInPlain(p.text).map((tag) => ({ post: p.id, tag })));
+  if (!found.length) return null;
+  const picks = parse(r.picks, {});
+  if (picks.markup_error) return null;
+  const error = { posts: [...new Set(found.map((f) => f.post))], tag: found[0].tag, at: new Date(now).toISOString() };
+  await env.DB.prepare("UPDATE tg_posts SET picks = ?2 WHERE id = ?1")
+    .bind(r.id, JSON.stringify({ ...picks, markup_error: error }))
+    .run();
+  return {
+    ref: `tg-post-markup:${r.id}`,
+    text: say("tgposts.note_markup", { title: r.title, id: r.id, post: found[0].post, tag: found[0].tag }),
+  };
+}
+
 /** A post taken from a text-only draft: the message id for the model (tg_drafts marks it used), not for the userbot feed — nothing to attach. */
 const textDraftOf = (r) => {
   const picks = parse(r.picks, {});
@@ -185,6 +209,7 @@ const rowOut = (r, now = Date.now()) => {
     basis: parse(r.picks, {}).basis ?? null,
     ...draftOf(r),
     ...textDraftOf(r),
+    ...markupErrorOf(r),
     ...commentOf(r),
     links: parse(r.links, {}),
     cover: r.cover,
@@ -276,6 +301,11 @@ export async function decide(env, input, now = Date.now()) {
       }),
     };
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
+  // Last gate before the feed (defect 687): a post whose HTML holds an escaped tag (&lt;a href …) would show it to readers as letters
+  if (verdict === "yes" && row.kind !== "poll") {
+    const seen = visibleTagsInHtml(row.text);
+    if (seen.length) return { status: 409, ...refuse("tgposts.markup_visible", { id, tag: seen[0] }) };
+  }
   // A personal text post never goes out at once: "yes" needs a publish time (given now or already set by post_own) at least OWN_LEAD_MS
   // away, so the text can still be edited in that window (setText). Posts about videos and polls are not affected.
   if (verdict === "yes" && row.kind === "text") {
@@ -482,6 +512,7 @@ export async function approvedFeed(env, now = Date.now()) {
             id: r.id,
             title: r.title,
             text: r.text,
+            parse_mode: PARSE_MODE,
             links: parse(r.links, {}),
             cover: r.cover,
             ...draftOf(r),
@@ -649,11 +680,15 @@ export async function markPublishedNow(env, row, o = {}) {
       .filter(Boolean)
       .sort()[0] || new Date(o.now ?? Date.now()).toISOString();
   const posts = JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b));
-  await env.DB.prepare(
+  const marked = await env.DB.prepare(
     "UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1 AND published_at IS NULL",
   )
     .bind(row.id, first, posts)
     .run();
+  if (marked.meta?.changes) {
+    const alert = await markupAlert(env, row, hits, o.now ?? Date.now());
+    if (alert) await notify(env, [alert], { now: o.now ?? Date.now(), wake: o.wake || {} });
+  }
   return { ...row, published_at: first, channel_posts: posts };
 }
 
@@ -669,7 +704,8 @@ export async function checkPublished(env, o) {
   const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   const fetched = Date.parse(channel?.fetched_at ?? "");
   const published = [],
-    stuck = [];
+    stuck = [],
+    broken = [];
   for (const r of waiting) {
     // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
     const hits = inChannel(r, channel);
@@ -683,13 +719,15 @@ export async function checkPublished(env, o) {
         .bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b)))
         .run();
       published.push(r.id);
+      const alert = await markupAlert(env, r, hits, o.now);
+      if (alert) broken.push(alert);
     } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - readyAt(r) > STUCK_MS) {
       await env.DB.prepare("UPDATE tg_posts SET stuck_at = ?2 WHERE id = ?1").bind(r.id, channel.fetched_at).run();
       stuck.push({ ref: `tg-post-stuck:${r.id}`, text: stuckText(r, channel.fetched_at) });
     }
   }
-  await notify(env, stuck, o);
-  return { published, stuck: stuck.map((s) => s.ref) };
+  await notify(env, [...stuck, ...broken], o);
+  return { published, stuck: stuck.map((s) => s.ref), ...(broken.length ? { broken: broken.map((b) => b.ref) } : {}) };
 }
 
 /**

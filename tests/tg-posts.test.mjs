@@ -277,7 +277,15 @@ test(
       const f = await feed(pages);
       assert.equal(f.status, 200);
       assert.equal(f.body.version, 2);
-      assert.deepEqual(Object.keys(f.body.posts[0]).sort(), ["approved_at", "cover", "id", "links", "text", "title"]);
+      assert.deepEqual(Object.keys(f.body.posts[0]).sort(), [
+        "approved_at",
+        "cover",
+        "id",
+        "links",
+        "parse_mode",
+        "text",
+        "title",
+      ]);
       assert.equal(f.body.posts[0].text, fresh.text, "the feed has exactly the approved text");
       assert.equal(f.body.posts[0].cover, NEW.cover);
       assert.ok(!JSON.stringify(f.body).includes("audience-head"), "who decided is not public");
@@ -1200,6 +1208,7 @@ test(
         "cover",
         "id",
         "links",
+        "parse_mode",
         "text",
         "title",
       ]);

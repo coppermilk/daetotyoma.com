@@ -877,6 +877,10 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   (`posts.day_taken`, второй пост на другой день при лежащем первом принимается), без него — сутки от создания, как раньше, и пост, назначенный
   на сегодняшний день по Вене, занимает и это место. Дальше как у
   опроса: заметка `для-audience-head`, `post_approve`, фид; `checkPublished` сверяет по буквам и цифрам текста. `post_text` правит его по правилам `post_own` (задача №705; окно на правку — выше); «да» — только с `publish_at` не ближе 2 часов.
+- **Разметка постов** (задача №693; `shared/tgmarkup.mjs`, подробности — `docs/FEEDS.md`): элемент фида несёт `parse_mode: "html"`; `checkAuthorLine` отказывает на теге и HTML-коде в
+  тексте автора (`tgtext.html_tag`, `tgtext.html_entity`), `checkEdit` — на `&lt;`-коде в `new` (`tgedits.new_entity`), `decide` с `yes` — на экранированном теге в `text` (`409` `tgposts.markup_visible`);
+  `checkPublished` и `markPublishedNow` в момент отметки выхода сверяют видимый текст поста канала (снимок social) — тег буквами: `picks.markup_error` (в модели `markup_error`) и заметка
+  `tg-post-markup:<id>` одна на пост; ответ `checkPublished` получает `broken` — только когда такие есть.
 - `POST /api/tg-posts` с `{ skip_draft: true, msg_id, reason, actor_id }` → `201 { ok, skipped: { msg_id, reason, by, at } }` (команда `tg_draft_skip`, задача №662): сообщение
   последнего файла `tg-drafts` помечается обработанным без поста — строка таблицы `tg_draft_skips` (`msg_id` — ключ, `reason`, `by`, `created_at`), `skippedDrafts` кладёт список в модель
   (`skipped_drafts`), `unprocessedDrafts` не считает такие сообщения. `403` — `actor_id` не из `TEXT_CREATORS` и без `post_own` (как у создания поста); `400` — `msg_id` не целое больше нуля,
