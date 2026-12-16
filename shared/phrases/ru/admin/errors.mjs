@@ -79,6 +79,8 @@ export default {
     "Имя ссылки — латиница, цифры, дефис и одна косая черта; или её адрес из поста: youtube.daetotyoma.com/ajjd",
   visitor_code_invalid: "Код человека — от 8 до 16 шестнадцатеричных знаков",
   autopost_id_required: "Нужен id записи из autopost_queue",
+  doc_id_invalid: "doc_id — это id файла с Диска из doc_put или doc_list: буквы, цифры, «_» и «-», без ссылки и пути",
+  doc_mismatch: "Диск ответил про другой файл, не {id}: документ не отдан",
   page_not_hideable: "Эту страницу скрыть нельзя; можно: {pages}",
   pages_no_storage: "У сайта нет привязки KV ADMIN_KV — скрывать некуда (docs/DEPLOY.md)",
   merge_no_storage: "У сайта нет привязки KV ADMIN_KV: решение негде сохранить",
