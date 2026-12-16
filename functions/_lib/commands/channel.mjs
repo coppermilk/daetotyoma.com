@@ -126,6 +126,7 @@ export const commands = [
         .optional(),
       basis: z.string().describe(t("fields.post_text.basis")).optional(),
       draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
+      comment: z.string().describe(t("fields.comment")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
@@ -145,6 +146,7 @@ export const commands = [
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+          ...(input.comment == null ? {} : { comment: String(input.comment) }),
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
@@ -228,6 +230,7 @@ export const commands = [
       text: z.string().describe(t("fields.post_own.text", { lb: "{", rb: "}" })),
       basis: z.string().describe(t("fields.post_own.basis")),
       draft_msg_id: z.int().min(1).describe(t("fields.post_own.draft_msg_id")).optional(),
+      comment: z.string().describe(t("fields.comment")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
@@ -245,6 +248,7 @@ export const commands = [
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+          ...(input.comment == null ? {} : { comment: String(input.comment) }),
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),

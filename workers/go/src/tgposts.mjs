@@ -133,6 +133,28 @@ const draftOf = (r) => {
   return Number.isSafeInteger(msg_id) && msg_id > 0 ? { draft: { chat: DRAFT_CHAT, msg_id } } : {};
 };
 
+/** First comment under the post ("clean sheet", task 711): plain text set by the author role, stored in picks.comment; the userbot sends it
+ *  as the first comment right after the post goes out. No comment — an empty object (the feed stays as before). */
+const commentOf = (r) => {
+  const comment = parse(r.picks, {}).comment;
+  return typeof comment === "string" && comment ? { comment } : {};
+};
+/** The comment from a request body: undefined — the field is absent (leave as is), "" — remove, a string — set. Not a string — { error }.
+ *  Plain text: line breaks kept, control characters dropped, at most POST_PLAIN_LIMIT characters like the post itself. */
+function readComment(input) {
+  if (input?.comment == null) return { given: false, value: null };
+  if (typeof input.comment !== "string") return { error: { status: 400, ...refuse("tgposts.comment_invalid") } };
+  const value = input.comment
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .trim();
+  if ([...value].length > POST_PLAIN_LIMIT)
+    return {
+      error: { status: 400, ...refuse("tgposts.comment_too_long", { max: POST_PLAIN_LIMIT, now: [...value].length }) },
+    };
+  return { given: true, value: value || null };
+}
+
 // "Not published" is only a fact of the check against the channel (checkPublished writes stuck_at), not the clock: the channel snapshot is nightly, and a post
 // that went out right after "yes" would count as an error by the clock until the next snapshot.
 // scheduled — there is a "yes", but the publish time (publish_at) has not come yet: the post is not given to the userbot feed.
@@ -149,6 +171,7 @@ const rowOut = (r, now = Date.now()) => {
     rev: revOf(r.text),
     basis: parse(r.picks, {}).basis ?? null,
     ...draftOf(r),
+    ...commentOf(r),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -269,7 +292,8 @@ export async function decide(env, input, now = Date.now()) {
  *  Task 707: the other fields of a post are editable in the same window. An edit may carry any of: text (+ basis), publish_at (the
  *  publish time moves; a personal post follows the creation rules: at least OWN_LEAD_MS ahead, not a video slot day, the day limit
  *  of the new day without this post), draft_msg_id (the @draft_tg photo of the post, 0 — remove it; the userbot takes it from the feed
- *  at publish time). A call without text is "only time / photo": the text, title and rev stay, the old "yes" is cleared all the same.
+ *  at publish time). Task 711: comment — the first comment under the post (plain text, "" removes it; the userbot sends it after the post
+ *  goes out). A call without text is "only time / photo / comment": the text, title and rev stay, the old "yes" is cleared all the same.
  *  Nothing to change — a coded 400. */
 export async function setText(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
@@ -288,8 +312,11 @@ export async function setText(env, input, now = Date.now()) {
   const draftMsg = draftGiven ? Number(input.draft_msg_id) : null;
   if (draftGiven && !(Number.isSafeInteger(draftMsg) && draftMsg >= 0))
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
+  // the first comment under the post (task 711): "" removes it, no field leaves it as is
+  const cm = readComment(input);
+  if (cm.error) return cm.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven) return { status: 400, ...refuse("tgposts.text_required") };
+  if (!textGiven && !when.at && !draftGiven && !cm.given) return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
   let tokens = { text: "", errors: [] };
@@ -338,7 +365,9 @@ export async function setText(env, input, now = Date.now()) {
   const picksNow = parse(row.picks, {});
   const timeChanged = Boolean(when.at) && when.at !== row.publish_at;
   const photoChanged = draftGiven && (draftMsg || null) !== (picksNow.draft_msg_id || null);
-  if (!textGiven && !timeChanged && !photoChanged) return { status: 400, ...refuse("posts.edit_nothing", { id }) };
+  const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
+  if (!textGiven && !timeChanged && !photoChanged && !commentChanged)
+    return { status: 400, ...refuse("posts.edit_nothing", { id }) };
   // a personal post moves to a new time by the rules of its creation: the minimum lead, not a video slot day, the day limit without itself
   if (isOwn && timeChanged) {
     const bad = ownLeadRefusal(when.at, now) || slotRefusal(when.at) || (await ownDayRefusal(env, when.at, now, id));
@@ -365,6 +394,10 @@ export async function setText(env, input, now = Date.now()) {
     if (draftMsg) next.draft_msg_id = draftMsg;
     else delete next.draft_msg_id;
   }
+  if (cm.given) {
+    if (cm.value) next.comment = cm.value;
+    else delete next.comment;
+  }
   const picks = JSON.stringify(next);
   // WHERE status, text and time: a parallel decision or edit between read and write overwrites nothing; for "yes" also published_at and the window
   const saved = reopen
@@ -383,7 +416,12 @@ export async function setText(env, input, now = Date.now()) {
     status: 201,
     draft: rowOut(saved, now),
     author_html: textGiven ? renderAuthorLine(tokens.text) : undefined,
-    changed: [textGiven && "text", timeChanged && "publish_at", photoChanged && "draft_msg_id"].filter(Boolean),
+    changed: [
+      textGiven && "text",
+      timeChanged && "publish_at",
+      photoChanged && "draft_msg_id",
+      commentChanged && "comment",
+    ].filter(Boolean),
     ...(reopen ? { reopened: true } : {}),
   };
 }
@@ -431,6 +469,7 @@ export async function approvedFeed(env, now = Date.now()) {
             links: parse(r.links, {}),
             cover: r.cover,
             ...draftOf(r),
+            ...commentOf(r),
             approved_at: r.decided_at,
             ...(r.publish_at ? { publish_at: r.publish_at } : {}),
           };
@@ -841,6 +880,8 @@ export async function createTextPost(env, input, o = {}) {
   const draftMsg = input?.draft_msg_id == null ? null : Number(input.draft_msg_id);
   if (draftMsg !== null && !(Number.isSafeInteger(draftMsg) && draftMsg > 0))
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
+  const cm = readComment(input);
+  if (cm.error) return cm.error;
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const when = parsePublishAt(input?.publish_at, now);
@@ -867,7 +908,12 @@ export async function createTextPost(env, input, o = {}) {
       id,
       title,
       text,
-      JSON.stringify({ basis: why.basis, by, ...(draftMsg ? { draft_msg_id: draftMsg } : {}) }),
+      JSON.stringify({
+        basis: why.basis,
+        by,
+        ...(draftMsg ? { draft_msg_id: draftMsg } : {}),
+        ...(cm.value ? { comment: cm.value } : {}),
+      }),
       at,
       when.at,
     )
