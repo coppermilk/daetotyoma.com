@@ -48,13 +48,14 @@ export async function lastDrafts(ctx) {
   };
 }
 
-/** A message with media in the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign or empty id must not occur. */
-export async function findDraftMessage(ctx, msgId) {
+/** A message of the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign id must not occur. A message without media
+ *  is refused (the photo of a post needs one) unless `textOk` — post_own takes a text-only draft too: its text comes from the post, nothing is attached. */
+export async function findDraftMessage(ctx, msgId, { textOk = false } = {}) {
   const last = await lastDrafts(ctx);
   if (last.failed) return last;
   const m = last.messages.find((x) => x.msg_id === msgId);
   if (!m) return { failed: problem("draft_msg_missing", { id: msgId }) };
-  if (!m.media) return { failed: problem("draft_msg_no_media", { id: msgId }) };
+  if (!m.media && !textOk) return { failed: problem("draft_msg_no_media", { id: msgId }) };
   return { message: m };
 }
 

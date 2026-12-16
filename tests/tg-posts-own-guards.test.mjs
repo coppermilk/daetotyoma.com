@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isVideoSlotDay, weekdayOf, weekdayName } from "../shared/schedule.mjs";
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
-import { handleTgPosts, DRAFT_WATCH_DAYS } from "../workers/go/src/tgposts.mjs";
+import { handleTgPosts, approvedFeed, DRAFT_WATCH_DAYS } from "../workers/go/src/tgposts.mjs";
 import { messageHistory } from "../workers/go/src/inbox.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
@@ -250,6 +250,86 @@ test(
     await withGo(byDraft.go, async () => {
       const r = await own(byDraft.pages, { draft_msg_id: 41 });
       assert.equal(r.ok, false, "without the drafts file there is nothing to take");
+    });
+  },
+);
+
+test(
+  "task 662: a text-only draft (no media) is taken by post_own — the message counts as processed, the feed carries no draft field; a media draft keeps it",
+  { skip },
+  async () => {
+    const { env, go, pages, file, state } = await stack();
+    file([msg(41, { media: false, text: "plain text" }), msg(42)]);
+    await withGo(go, async () => {
+      assert.equal((await own(pages)).params.status, 409, "both drafts block a post without draft_msg_id");
+      const r = await own(pages, { draft_msg_id: 41, publish_at: "2026-12-04T18:00" });
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.draft.draft, undefined, "no attachment for the userbot");
+      assert.equal(r.data.draft.draft_msg_id, 41, "the model still knows which message was taken");
+      assert.equal(JSON.parse(env.DB.raw.prepare("SELECT picks FROM tg_posts").get().picks).draft_media, false);
+      // 41 is processed, 42 still blocks
+      state.now += 2 * DAY;
+      const blocked = await own(pages);
+      assert.match(blocked.error, /\(1: 42\)/);
+      // the post goes to the userbot feed without a draft field
+      const ah = await as(pages, "audience-head");
+      const approve = await run("post_approve", ah, {
+        id: r.data.draft.id,
+        verdict: "yes",
+        rev: r.data.draft.rev,
+        publish_at: "2026-12-05T18:00",
+      });
+      assert.equal(approve.ok, true, approve.error);
+      const feed = await approvedFeed(env, Date.parse("2026-12-05T17:30:00Z"));
+      assert.equal(feed.posts.length, 1);
+      assert.equal(feed.posts[0].draft, undefined);
+    });
+  },
+);
+
+test(
+  "task 662: tg_draft_skip marks a draft processed with a reason: it no longer blocks, tg_drafts shows the reason; a foreign id, a taken or skipped draft and an empty reason are refused",
+  { skip },
+  async () => {
+    const { env, go, pages, file } = await stack();
+    file([msg(41), msg(42, { media: false })]);
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const skip = (extra) => run("tg_draft_skip", ah, { msg_id: 41, reason: "duplicate of post 1170", ...extra });
+      assert.equal((await skip({ msg_id: 99 })).code, "tgposts.skip_msg_missing", "not in the last file");
+      assert.equal((await skip({ reason: "  " })).code, "tgposts.skip_reason_required");
+      assert.equal((await skip({ reason: "x".repeat(201) })).code, "tgposts.skip_reason_long");
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_draft_skips").get().n, 0, "a refusal stores nothing");
+      assert.equal((await own(pages)).params.status, 409, "41 and 42 block");
+      const done = await skip();
+      assert.equal(done.ok, true, done.error);
+      assert.equal(done.data.skipped.by, "audience-head");
+      assert.equal((await skip()).params.status, 409, "the second skip of the same message");
+      assert.match((await own(pages)).error, /\(1: 42\)/, "41 no longer blocks");
+      const shown = (await run("tg_drafts", ah, {})).data.messages;
+      assert.deepEqual(
+        shown.map((m) => [m.msg_id, m.used, m.skipped]),
+        [
+          [41, true, "duplicate of post 1170"],
+          [42, false, undefined],
+        ],
+      );
+      // a draft that already has a post cannot be skipped
+      assert.equal((await own(pages, { draft_msg_id: 42 })).ok, true);
+      const taken = await skip({ msg_id: 42 });
+      assert.equal(taken.params.status, 409);
+      assert.equal(taken.code, "tgposts.skip_taken");
+      // after skipping all of them, a personal post goes without draft_msg_id
+      const later = await stack();
+      later.file([msg(7)]);
+      await withGo(later.go, async () => {
+        const l = await as(later.pages, "audience-head");
+        assert.equal((await run("tg_draft_skip", l, { msg_id: 7, reason: "not needed" })).ok, true);
+        assert.equal((await own(later.pages)).ok, true);
+        // a role without the right gets a refusal from the worker
+        const other = await as(later.pages, "marketer");
+        assert.equal((await run("tg_draft_skip", other, { msg_id: 7, reason: "x" })).params.status, 403);
+      });
     });
   },
 );
