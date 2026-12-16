@@ -266,6 +266,9 @@ export default {
   "file_get.inText": " — текст в ответе",
   "file_list.summary": "Файлов: {n}",
   "file_delete.summary": "{id}: удалён, байты уйдут {date}",
+  "doc_put.summary": "{id}: {name}",
+  "doc_get.summary": "{id}: {name}",
+  "doc_list.summary": "Документов: {n}",
   "grant_give.summary": "выдано до {until}; живых прав у роли: {n}",
   "grant_revoke.summary": "снято прав: {n} (с каскадом)",
 };
