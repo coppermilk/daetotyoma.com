@@ -17,6 +17,7 @@ import brief from "./ru/refusals/brief.mjs";
 import catchup from "./ru/refusals/catchup.mjs";
 import competitors from "./ru/refusals/competitors.mjs";
 import connections from "./ru/refusals/connections.mjs";
+import docs from "./ru/refusals/docs.mjs";
 import event_rules from "./ru/refusals/event_rules.mjs";
 import events from "./ru/refusals/events.mjs";
 import files from "./ru/refusals/files.mjs";
@@ -62,6 +63,7 @@ export const REFUSALS = {
     catchup,
     competitors,
     connections,
+    docs,
     event_rules,
     events,
     files,
