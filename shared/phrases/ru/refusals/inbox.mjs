@@ -51,6 +51,17 @@ export default {
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
   about_tg_drafts:
     "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+  about_tg_history:
+    "разовая выгрузка прошлых постов канала по файлу-запросу (юзербот minion2, outbox/tg-history-1…6.json): id, время, текст, просмотры, пересылки, комментарии и реакции; без фото и видео",
+  history_posts_invalid: "body.posts: список постов не длиннее {max}",
+  history_part_invalid: "body.part и body.of: целые, 1 ≤ part ≤ of ≤ {max}",
+  history_complete_invalid: "body.complete: true или false — дошло ли чтение до начала периода",
+  history_post_id_invalid: "{at}.id: целое число от 1",
+  history_post_id_repeated: "id постов не должны повторяться",
+  history_post_text_invalid: "{at}.text: строка до {max} знаков",
+  history_post_media_invalid: "{at}.media: true или false",
+  history_post_count_invalid: "{at}: views, forwards и comments — целые ≥ 0 или null",
+  history_post_reactions_invalid: "{at}.reactions: до {max} записей {emoji | custom | paid, count}",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };
