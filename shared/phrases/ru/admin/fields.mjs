@@ -222,6 +222,9 @@ export default {
   "autopost_add.captions":
     "Своя подпись для сети (необязательно): { сеть: текст } — вместо общей, обрезается по пределу сети",
   "autopost_cancel.id": "id записи из autopost_queue",
+  "autocomment_text.network": "youtube или instagram",
+  "autocomment_text.text": "Одна строка до 500 знаков",
+  "autocomment_text.video_id": "id ролика; нет — очередь",
   "autopost_settings.folder": "Ссылка на папку Google Диска или её id; пусто — выключить подхват",
   "autopost_settings.days": "Дни недели: 0 — вс, 1 — пн … 6 — сб",
   "autopost_settings.from": "Начало слота по Вене, ЧЧ:ММ",

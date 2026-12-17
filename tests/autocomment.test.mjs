@@ -3,7 +3,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decide, pickQuestion, remember, logEntry, commentText } from "../workers/social/src/autocomment.mjs";
+import { phraseOf as said, say } from "../shared/phrases/refusals.mjs";
+import {
+  decide,
+  pickQuestion,
+  pickFrame,
+  remember,
+  logEntry,
+  commentText,
+  checkText,
+  addText,
+  ownText,
+  markWait,
+  clearWait,
+  HOLD_MINUTES,
+  QUEUE_MAX,
+  CUSTOM_MAX,
+  TEXT_MAX,
+} from "../workers/social/src/autocomment.mjs";
 
 const BANK = JSON.parse(readFileSync(new URL("../data/comment-bank.json", import.meta.url), "utf8"));
 const NOW = Date.parse("2026-11-25T12:00:00Z");
@@ -23,11 +40,13 @@ test("bank: the 38 approved questions from #112 without 20 and 33, unique number
   assert.ok(!ns.includes(20) && !ns.includes(33));
   assert.deepEqual(BANK.enabled, { youtube: true, instagram: true });
   assert.equal(BANK.repeat_days, 30);
-  assert.match(BANK.frame, /^объясни тёме 🤔 \{q\} — лучшее объяснение закреплю$/);
-  assert.equal(
-    commentText(BANK, BANK.questions[0]),
-    "объясни тёме 🤔 что тут вообще произошло? — лучшее объяснение закреплю",
-  );
+  assert.ok(BANK.frames.length >= 4, "several frames: one frame is what wore the comment out (task 746)");
+  assert.equal(new Set(BANK.frames).size, BANK.frames.length);
+  for (const f of BANK.frames) {
+    assert.ok(f.includes("{q}"), f);
+    assert.ok(!/\u0437\u0430\u043a\u0440\u0435\u043f/i.test(f), `no promise to pin: the APIs have no pinning (${f})`);
+  }
+  assert.equal(commentText(BANK.frames[0], BANK.questions[0]), "объясни тёме 🤔 что тут вообще произошло?");
 });
 
 test("flag off → dry run, nothing is published (even with the permission)", () => {
@@ -64,7 +83,7 @@ test("on and permitted → publish; TikTok and other networks never", () => {
 
 test("one comment per video: after publishing, the same video is skipped", () => {
   const d = decide({ network: "youtube", bank: on, video: video("a"), canComment: true, now: NOW });
-  const state = remember({}, "a", d.question, iso(NOW));
+  const state = remember({}, "a", d, iso(NOW));
   const again = decide({
     network: "youtube",
     bank: on,
@@ -133,6 +152,7 @@ test("rotation: no question repeats within 30 days (a video every day for 90 day
       video: { id: `v${day}`, published_at: iso(now) },
       canComment: true,
       now,
+      holdMinutes: 0,
     });
     assert.equal(d.action, "post", `day ${day}: ${d.reason}`);
     if (last.has(d.question.n))
@@ -141,7 +161,7 @@ test("rotation: no question repeats within 30 days (a video every day for 90 day
         `question ${d.question.n} repeated after ${(now - last.get(d.question.n)) / DAY} days`,
       );
     last.set(d.question.n, now);
-    state = remember(state, `v${day}`, d.question, iso(now));
+    state = remember(state, `v${day}`, d, iso(now));
   }
 });
 
@@ -170,7 +190,7 @@ test("rotation: the bank ran out before 30 days → skip; the oldest comes back 
 });
 
 test("rotation is per network: one network's memory does not use up another's questions", () => {
-  const yt = remember({}, "a", { n: 1 }, iso(NOW));
+  const yt = remember({}, "a", { question: { n: 1 } }, iso(NOW));
   assert.equal(
     decide({ network: "youtube", bank: on, state: yt, video: video("b"), canComment: true, now: NOW }).question.n,
     2,
@@ -195,7 +215,7 @@ test("log: dry run and error give a clear line with the video, the text and the 
   assert.equal(e.items, 0);
   assert.match(
     e.note,
-    /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «объясни тёме 🤔 что тут вообще произошло\? — лучшее объяснение закреплю» \(вопрос 1\)/,
+    /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «объясни тёме 🤔 что тут вообще произошло\?» \(вопрос 1\)/,
   );
   // the worker writes the log row itself: the reason in it is a phrase, not a code
   assert.match(
@@ -222,4 +242,181 @@ test("log: dry run and error give a clear line with the video, the text and the 
     [refused.ok, refused.error, refused.params],
     [false, "socialcomment.network_unsupported", { network: "youtube" }],
   );
+});
+
+// ---------- an own text of a role (task 746): the registry command autocomment_text ----------
+
+const decideFor = (state, over = {}) =>
+  decide({ network: "youtube", bank: on, state, video: video("a"), canComment: true, now: NOW, ...over });
+
+test("own text: checkText trims, and refuses empty, too long, control characters and not strings", () => {
+  assert.deepEqual(checkText("  hello 🤔  "), { ok: true, text: "hello 🤔" });
+  assert.deepEqual(checkText("family 👨‍👩‍👧 together").ok, true, "the emoji joiner is not a control character");
+  for (const bad of ["", "   ", null, undefined, 5, {}])
+    assert.deepEqual(checkText(bad).reason, { error: "socialcomment.text_empty", params: {} }, String(bad));
+  for (const bad of ["a\nb", "a\tb", "a\u0000b", "a\u2028b", "a\u202eb", "a\u200bb", "a\ufeffb", "a\ud800b"])
+    assert.deepEqual(checkText(bad).reason, { error: "socialcomment.text_chars", params: {} }, JSON.stringify(bad));
+  assert.equal(checkText("y".repeat(TEXT_MAX)).ok, true);
+  assert.equal(checkText("😀".repeat(TEXT_MAX)).ok, true, "the length is in characters, not in code units");
+  assert.deepEqual(checkText("y".repeat(TEXT_MAX + 1)).reason, {
+    error: "socialcomment.text_too_long",
+    params: { max: TEXT_MAX },
+  });
+});
+
+test("own text: addText puts it into the queue (up to 5) or on a named video; refusals leave the memory as it was", () => {
+  let state = {};
+  for (let i = 1; i <= QUEUE_MAX; i++) {
+    const r = addText(state, { network: "youtube", text: `text ${i}` }, iso(NOW));
+    assert.equal(r.ok, true);
+    assert.equal(r.where, "queue");
+    assert.equal(r.queued, i);
+    state = r.state;
+  }
+  assert.deepEqual(addText(state, { network: "youtube", text: "sixth" }, iso(NOW)).reason, {
+    error: "socialcomment.text_queue_full",
+    params: { max: QUEUE_MAX },
+  });
+  assert.deepEqual(
+    addText({ queue: [{ text: "a", at: iso(NOW) }] }, { network: "youtube", text: "a" }, iso(NOW)).reason,
+    {
+      error: "socialcomment.text_duplicate",
+      params: {},
+    },
+  );
+  // a named video is not blocked by a full queue
+  const v = addText(state, { network: "youtube", text: "for the video", video_id: "abcDEF_-123" }, iso(NOW));
+  assert.equal(v.ok, true);
+  assert.equal(v.where, "video");
+  assert.equal(v.state.queue.length, QUEUE_MAX);
+  assert.equal(v.state.custom["abcDEF_-123"].text, "for the video");
+  // a second text for the same video replaces the first
+  const again = addText(v.state, { network: "youtube", text: "newer", video_id: "abcDEF_-123" }, iso(NOW + 1000));
+  assert.equal(again.state.custom["abcDEF_-123"].text, "newer");
+  // bad video id, unsupported network, already commented
+  for (const video_id of ["a b", "x/y", "\u044f", "a".repeat(65), 5])
+    assert.deepEqual(addText({}, { network: "youtube", text: "x", video_id }, iso(NOW)).reason, {
+      error: "socialcomment.text_video_id",
+      params: {},
+    });
+  assert.equal(
+    addText({}, { network: "tiktok", text: "x" }, iso(NOW)).reason.error,
+    "socialcomment.network_unsupported",
+  );
+  const done = { done: { a: { at: iso(NOW - DAY) } } };
+  assert.deepEqual(addText(done, { network: "youtube", text: "x", video_id: "a" }, iso(NOW)).reason, {
+    error: "socialcomment.text_commented",
+    params: { at: iso(NOW - DAY) },
+  });
+});
+
+test("own text: named videos are capped, the oldest drop out", () => {
+  let state = {};
+  for (let i = 0; i < CUSTOM_MAX + 3; i++)
+    state = addText(state, { network: "youtube", text: `t${i}`, video_id: `v${i}` }, iso(NOW + i * 1000)).state;
+  assert.equal(Object.keys(state.custom).length, CUSTOM_MAX);
+  assert.ok(!state.custom.v0 && state.custom[`v${CUSTOM_MAX + 2}`]);
+});
+
+test("own text goes first: the video's own, then the head of the queue, then the bank", () => {
+  const state = { queue: [{ text: "queue", at: iso(NOW) }], custom: { a: { text: "own", at: iso(NOW) } } };
+  assert.deepEqual(ownText(state, "a"), { text: "own", source: "video" });
+  assert.deepEqual(ownText(state, "b"), { text: "queue", source: "queue" });
+  assert.equal(ownText({}, "a"), null);
+  const d = decideFor(state);
+  assert.deepEqual([d.action, d.source, d.text, d.question], ["post", "video", "own", undefined]);
+  const q = decideFor(state, { video: video("b") });
+  assert.deepEqual([q.action, q.source, q.text], ["post", "queue", "queue"]);
+  const bank = decideFor({});
+  assert.deepEqual([bank.action, bank.source], ["post", "bank"]);
+  assert.equal(bank.text, commentText(BANK.frames[0], BANK.questions[0]));
+});
+
+test("own text works with an empty bank, but the flag and the right still decide", () => {
+  const state = { queue: [{ text: "own", at: iso(NOW) }] };
+  const empty = { ...on, questions: [] };
+  assert.equal(decideFor(state, { bank: empty }).action, "post");
+  assert.equal(decideFor({}, { bank: empty }).action, "skip");
+  const off = decideFor(state, { bank: { ...on, enabled: { youtube: false } } });
+  assert.deepEqual([off.action, off.text], ["dry-run", "own"]);
+  const noRight = decideFor(state, { canComment: false });
+  assert.deepEqual([noRight.action, noRight.text], ["dry-run", "own"]);
+});
+
+test("remember: an own text leaves the queue or the video, the bank text moves the question and the frame", () => {
+  const state = {
+    queue: [
+      { text: "first", at: iso(NOW) },
+      { text: "second", at: iso(NOW) },
+    ],
+    custom: { a: { text: "own", at: iso(NOW) }, z: { text: "other", at: iso(NOW) } },
+    waiting: { a: iso(NOW), b: iso(NOW) },
+    used: { 4: iso(NOW - DAY) },
+  };
+  const viaQueue = remember(state, "b", { source: "queue", text: "first" }, iso(NOW), { comment_id: "c1" });
+  assert.deepEqual(viaQueue.queue, [{ text: "second", at: iso(NOW) }]);
+  assert.deepEqual(viaQueue.done.b, { at: iso(NOW), source: "queue", comment_id: "c1" });
+  assert.deepEqual(Object.keys(viaQueue.waiting), ["a"]);
+  assert.deepEqual(viaQueue.used, state.used, "an own text uses up no bank question");
+  const viaVideo = remember(state, "a", { source: "video", text: "own" }, iso(NOW));
+  assert.deepEqual(Object.keys(viaVideo.custom), ["z"]);
+  assert.equal(viaVideo.queue.length, 2);
+  const viaBank = remember(state, "b", { source: "bank", question: { n: 7 }, frame: 2 }, iso(NOW));
+  assert.deepEqual([viaBank.used[7], viaBank.last_frame, viaBank.done.b.n, viaBank.done.b.frame], [iso(NOW), 2, 7, 2]);
+  assert.equal(viaBank.queue.length, 2, "the bank text does not touch the queue");
+});
+
+test("frames: they go round, one never comes twice in a row, and the bank frame has no promise to pin", () => {
+  let state = {};
+  const seen = [];
+  for (let i = 0; i < BANK.frames.length * 2; i++) {
+    const d = decideFor(state, { video: video(`v${i}`, 2), holdMinutes: 0 });
+    assert.equal(d.action, "post");
+    seen.push(d.frame);
+    state = remember(state, `v${i}`, d, iso(NOW));
+  }
+  seen.forEach((f, i) => i && assert.notEqual(f, seen[i - 1], `frame ${f} twice in a row`));
+  assert.deepEqual(new Set(seen).size, BANK.frames.length);
+  assert.deepEqual(pickFrame({ frames: ["only {q}"] }, { last_frame: 0 }), { i: 0, frame: "only {q}" });
+  assert.deepEqual(pickFrame({}, {}), { i: 0, frame: "{q}" }, "no frames in the bank: the bare question");
+  assert.equal(commentText("a $& {q}", { q: "b $&" }), "a $& b $&", "a question with $ is not a replace pattern");
+});
+
+test("wait: with no own text the bank's comment waits 30 minutes from the video's publication, an own text does not", () => {
+  const at = (min) => ({ video: { id: "a", published_at: iso(NOW - min * 60_000) } });
+  const early = decideFor({}, at(5));
+  assert.equal(early.action, "wait");
+  assert.deepEqual(early.reason, { error: "socialcomment.waiting_text", params: { minutes: HOLD_MINUTES, left: 25 } });
+  assert.equal(early.text, undefined, "no text goes to the journal while waiting");
+  assert.equal(decideFor({}, at(HOLD_MINUTES - 1)).action, "wait");
+  assert.equal(decideFor({}, at(HOLD_MINUTES)).action, "post");
+  assert.equal(decideFor({}, at(45)).action, "post");
+  assert.equal(decideFor({ queue: [{ text: "own", at: iso(NOW) }] }, at(1)).action, "post", "own text: at once");
+  assert.equal(decideFor({}, { ...at(1), holdMinutes: 0 }).action, "post");
+  // flag off or no right: the dry run is shown at once, nothing waits
+  assert.equal(decideFor({}, { ...at(1), canComment: false }).action, "dry-run");
+});
+
+test("waiting marks: the first moment stays, clearing is exact", () => {
+  const w = markWait({}, "a", iso(NOW));
+  assert.equal(markWait(w, "a", iso(NOW + 1000)).waiting.a, iso(NOW));
+  assert.deepEqual(clearWait(w, "a").waiting, {});
+  assert.equal(clearWait({}, "a") !== null, true);
+  assert.equal(clearWait(w, "zzz"), w);
+});
+
+test("log: an own text and a wait are written clearly; a wait has no text", () => {
+  const own = decideFor({ queue: [{ text: "own text", at: iso(NOW) }] });
+  const e = logEntry({ network: "youtube", video: video("a"), decision: own, at: iso(NOW) });
+  assert.equal(
+    e.note,
+    `youtube · ${video("a").url} · ${say("socialcomment.mode_posted")} · ${say("socialcomment.note_own", { text: "own text", source: say("socialcomment.source_queue") })} · ${said(own.reason)}`,
+  );
+  const wait = decideFor({}, { video: { id: "a", published_at: iso(NOW - 5 * 60_000) } });
+  const w = logEntry({ network: "youtube", video: video("a"), decision: wait, at: iso(NOW) });
+  assert.equal(
+    w.note,
+    `youtube · ${video("a").url} · ${say("socialcomment.mode_waiting")} · ${said({ error: "socialcomment.waiting_text", params: { minutes: 30, left: 25 } })}`,
+  );
+  assert.equal(w.items, 0);
 });

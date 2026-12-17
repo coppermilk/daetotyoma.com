@@ -50,7 +50,17 @@ import {
   threadsExchange,
   threadsRefreshIfNeeded,
 } from "./threads.mjs";
-import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
+import {
+  AUTOCOMMENT_NETWORKS,
+  COMMENT_SCOPES,
+  QUEUE_MAX,
+  addText,
+  clearWait,
+  decide,
+  logEntry,
+  markWait,
+  remember,
+} from "./autocomment.mjs";
 import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
 // The autocomment bank is data, not code: Tyoma edits and enables it through a PR to data/comment-bank.json
 import DOCS_DATA from "../../../data/docs.json";
@@ -1502,46 +1512,72 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   const feed = await kvGet(env, `${platform}:feed`);
   const byId = new Map(commentVideos(platform, feed).map((v) => [v.id, v]));
   const key = `autocomment:${platform}`;
-  let state = (await kvGet(env, key)) || {};
   const allowed = await canComment(env, platform, tokens).catch(() => false);
   const out = [];
-  for (const id of ids) {
-    const video = byId.get(String(id));
-    if (!video) continue; // not a video (photo, private video) — skip silently
+  // the oldest video first: the queue "the next video" goes to the one that came out first
+  const videos = ids
+    .map((id) => byId.get(String(id)))
+    .filter(Boolean) // not a video (photo, private video) — skip silently
+    .sort((a, b) => Date.parse(a.published_at || "") - Date.parse(b.published_at || ""));
+  for (const video of videos) {
     const at = new Date().toISOString();
-    // the preview decides on an old video too (age does not matter: it does not publish anyway)
+    // fresh memory for each video: a role may have put an own text in since the start of the run
+    let state = (await kvGet(env, key)) || {};
+    // the preview decides on an old video too (age does not matter: it does not publish anyway) and does not wait for a text
     let decision = decide({
       network: platform,
       bank: COMMENT_BANK,
       state,
       video,
       canComment: allowed,
-      ...(dry ? { maxAgeHours: Infinity } : {}),
+      ...(dry ? { maxAgeHours: Infinity, holdMinutes: 0 } : {}),
     });
     if (dry && decision.action === "post")
       decision = { ...decision, action: "dry-run", reason: refuse("social.preview_no_post") };
     let error = null; // the network's own words, or our refusal: { error, params }
+    let quiet = false; // a repeated wait is not written to the journal again
     if (decision.action === "post") {
       try {
         const commentId = await postComment(env, platform, tokens, video.id, decision.text);
-        state = remember(state, video.id, decision.question, at, { comment_id: commentId });
+        state = remember((await kvGet(env, key)) || state, video.id, decision, at, { comment_id: commentId });
         await kvPut(env, key, state);
       } catch (err) {
         error = refusalOf(err);
+        // a failed post is not retried by the waiting mark: the video is already in the feed, as before
+        const cur = (await kvGet(env, key)) || state;
+        if (cur.waiting?.[video.id]) await kvPut(env, key, clearWait(cur, video.id));
       }
+    } else if (!dry) {
+      // waiting for an own text: the first time is remembered (the retry of the check goes by this mark); any other
+      // decision ends the waiting
+      if (decision.action === "wait") {
+        quiet = Boolean(state.waiting?.[video.id]);
+        if (!quiet) await kvPut(env, key, markWait(state, video.id, at));
+      } else if (state.waiting?.[video.id]) await kvPut(env, key, clearWait(state, video.id));
     }
     const entry = logEntry({ network: platform, video, decision, at, error, source });
-    if (log) await logEvent(env, entry);
+    if (log && !quiet) await logEvent(env, entry);
     out.push({
       video,
       action: error ? "error" : decision.action,
       reason: decision.reason,
+      source: decision.source ?? null,
       question: decision.question?.n ?? null,
       text: decision.text ?? null,
       ...(error ?? {}),
     });
   }
   return out;
+}
+
+/**
+ * Videos that wait for an own text (state.waiting) get their decision again: the bank's text goes out when HOLD_MINUTES
+ * have passed, an own text — as soon as it is there. Called by every fresh check, so no cron of its own.
+ */
+async function retryWaiting(env, platform, tokens) {
+  const state = (await kvGet(env, `autocomment:${platform}`)) || {};
+  const ids = Object.keys(state.waiting || {});
+  if (ids.length) await autoComment(env, platform, tokens, ids, { source: "wait" });
 }
 
 // ---------- "video came out" events for go (events.mjs): wake audience-head at once, not on the hourly cycle ----------
@@ -1585,6 +1621,10 @@ async function freshCheck(env, reason) {
     if (!tokens) continue;
     try {
       tokens = await adapters[p].refresh(env, tokens);
+      // a video that waits for an own text is decided again before anything else
+      await retryWaiting(env, p, tokens).catch((err) =>
+        errors.push(say("social.autocomment_failed", { network: PLATFORM_NAME[p], reason: said(refusalOf(err)) })),
+      );
       const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
       const fresh = (await firstPageIds(env, p, tokens)).filter((id) => !known.has(id));
       if (!fresh.length) continue;
@@ -2068,6 +2108,47 @@ async function serve(request, env, ctx, internal = false) {
       folderName: DOCS_DATA.folder_name,
     });
   }
+  // An own text of the channel's autocomment from a role (registry command autocomment_text, machine entry only): with
+  // video_id — for that video, without — in the queue "the next video of the network". Only a checked text is stored.
+  if (head === "autocomment" && tail === "text") {
+    if (request.method !== "POST") return json(refuse("socialcomment.text_method"), 405);
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return json(refuse("socialcomment.text_bad_body"), 400);
+    const network = String(body.network ?? "");
+    if (!AUTOCOMMENT_NETWORKS.includes(network))
+      return json(refuse("socialcomment.network_unsupported", { network }), 400);
+    if (!(await kvGet(env, `${network}:tokens`)))
+      return json(refuse("socialcomment.text_not_connected", { network }), 409);
+    const key = `autocomment:${network}`;
+    const at = new Date().toISOString();
+    const added = addText((await kvGet(env, key)) || {}, { network, text: body.text, video_id: body.video_id }, at);
+    if (!added.ok) return json(added.reason, 400);
+    await kvPut(env, key, added.state);
+    const text = added.where === "video" ? added.state.custom[body.video_id].text : added.state.queue.at(-1).text;
+    const where =
+      added.where === "video"
+        ? say("socialcomment.where_video", { video: body.video_id })
+        : say("socialcomment.where_queue", { queued: added.queued, max: QUEUE_MAX });
+    await logEvent(env, {
+      at,
+      platform: "autocomment",
+      source: "text",
+      ok: true,
+      items: 0,
+      note: say("socialcomment.text_added", { network, where, text }),
+    });
+    return json({
+      ok: true,
+      network,
+      where: added.where,
+      video_id: added.where === "video" ? body.video_id : null,
+      queued: added.queued,
+      max: QUEUE_MAX,
+      text,
+    });
+  }
   // The start of a login for the site (internal entry only, POST { network, query }): the admin, under its own login, asks
   // where to send the browser and which state to put into the cookie — the person never types a password at this worker.
   // From the internet the address does not exist.
@@ -2152,7 +2233,7 @@ async function serve(request, env, ctx, internal = false) {
     if (gate) return gate;
     const out = {
       generated_at: new Date().toISOString(),
-      frame: COMMENT_BANK.frame,
+      frames: COMMENT_BANK.frames || [],
       questions: (COMMENT_BANK.questions || []).length,
       repeat_days: COMMENT_BANK.repeat_days,
       networks: {},
@@ -2173,6 +2254,9 @@ async function serve(request, env, ctx, internal = false) {
           can_comment: await canComment(env, p, tokens).catch(() => false),
           commented: Object.keys(state.done || {}).length,
           used: state.used || {},
+          queue: (state.queue || []).map((x) => x.text),
+          custom: Object.fromEntries(Object.entries(state.custom || {}).map(([id, x]) => [id, x.text])),
+          waiting: Object.keys(state.waiting || {}),
           preview: latest
             ? (
                 await autoComment(env, p, tokens, [latest.id], {

@@ -126,6 +126,8 @@ export default {
   "links.summary": "Ссылок: {total}. {check}",
   "links.noCheck": "Сверки ссылок ещё не было",
   "visitor.status": "ответ {status}",
+  "autocomment_text.video": "{network}: свой текст поставлен для ролика {video}",
+  "autocomment_text.queue": "{network}: свой текст в очереди «следующий ролик» ({queued} из {max})",
   "autocomment.off": "не подключена",
   "autocomment.error": "ошибка — {error}",
   "autocomment.none": "роликов нет",

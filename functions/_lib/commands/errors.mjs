@@ -54,6 +54,7 @@ export const ERRORS = {
   plan_owner_only: () => t("errors.plan_owner_only"),
   merge_owner_only: () => t("errors.merge_owner_only"),
   autopost_add_owner_only: () => t("errors.autopost_add_owner_only"),
+  autocomment_text_denied: () => t("errors.autocomment_text_denied"),
   autopost_cancel_owner_only: () => t("errors.autopost_cancel_owner_only"),
   autopost_check_owner_only: () => t("errors.autopost_check_owner_only"),
   autopost_settings_owner_only: () => t("errors.autopost_settings_owner_only"),

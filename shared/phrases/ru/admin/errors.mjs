@@ -41,6 +41,7 @@ export default {
   plan_owner_only: "Контент-план правит только Тёма: что снимать, решает он",
   merge_owner_only: "Склейку роликов правит только Тёма",
   autopost_add_owner_only: "Ставить ролики в автопостинг может только Тёма",
+  autocomment_text_denied: "Свой текст автокомментария задают audience-head, smm и Тёма",
   autopost_cancel_owner_only: "Убирать ролики из автопостинга может только Тёма",
   autopost_check_owner_only: "Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час",
   autopost_settings_owner_only: "Менять настройки автопостинга может только Тёма",
