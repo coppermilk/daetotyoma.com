@@ -173,9 +173,24 @@ const textDraftOf = (r) => {
 /** First comment under the post ("clean sheet", task 711): plain text set by the author role, stored in picks.comment; the userbot sends it
  *  as the first comment right after the post goes out. No comment — an empty object (the feed stays as before). */
 const commentOf = (r) => {
-  const comment = parse(r.picks, {}).comment;
-  return typeof comment === "string" && comment ? { comment } : {};
+  const picks = parse(r.picks, {});
+  return {
+    ...(typeof picks.comment === "string" && picks.comment ? { comment: picks.comment } : {}),
+    ...(Number.isSafeInteger(picks.comment_draft_msg_id) && picks.comment_draft_msg_id > 0
+      ? { comment_draft_msg_id: picks.comment_draft_msg_id }
+      : {}),
+  };
 };
+/** The picture of the first comment (task 732): a message id of the latest @draft_tg file; the userbot sends that media into the discussion thread
+ *  after the post goes out (the text comment, if any, is its caption). The file check is the edge's (findDraftMessage); here only the number.
+ *  undefined field — leave as is; 0 (edits only) — remove. */
+function readCommentDraft(input, { zeroOk = false } = {}) {
+  if (input?.comment_draft_msg_id == null) return { given: false, value: null };
+  const n = Number(input.comment_draft_msg_id);
+  if (!(Number.isSafeInteger(n) && n >= (zeroOk ? 0 : 1)))
+    return { error: { status: 400, ...refuse("tgposts.comment_draft_invalid") } };
+  return { given: true, value: n || null };
+}
 /** The comment from a request body: undefined — the field is absent (leave as is), "" — remove, a string — set. Not a string — { error }.
  *  Plain text: line breaks kept, control characters dropped, at most POST_PLAIN_LIMIT characters like the post itself. */
 function readComment(input) {
@@ -360,8 +375,11 @@ export async function setText(env, input, now = Date.now()) {
   // the first comment under the post (task 711): "" removes it, no field leaves it as is
   const cm = readComment(input);
   if (cm.error) return cm.error;
+  const cd = readCommentDraft(input, { zeroOk: true });
+  if (cd.error) return cd.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven && !cm.given) return { status: 400, ...refuse("tgposts.text_required") };
+  if (!textGiven && !when.at && !draftGiven && !cm.given && !cd.given)
+    return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
   let tokens = { text: "", errors: [] };
@@ -411,7 +429,8 @@ export async function setText(env, input, now = Date.now()) {
   const timeChanged = Boolean(when.at) && when.at !== row.publish_at;
   const photoChanged = draftGiven && (draftMsg || null) !== (picksNow.draft_msg_id || null);
   const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
-  if (!textGiven && !timeChanged && !photoChanged && !commentChanged)
+  const commentDraftChanged = cd.given && cd.value !== (picksNow.comment_draft_msg_id || null);
+  if (!textGiven && !timeChanged && !photoChanged && !commentChanged && !commentDraftChanged)
     return { status: 400, ...refuse("posts.edit_nothing", { id }) };
   // a personal post moves to a new time by the rules of its creation: the minimum lead, not a video slot day, the day limit without itself
   if (isOwn && timeChanged) {
@@ -444,6 +463,10 @@ export async function setText(env, input, now = Date.now()) {
     if (cm.value) next.comment = cm.value;
     else delete next.comment;
   }
+  if (cd.given) {
+    if (cd.value) next.comment_draft_msg_id = cd.value;
+    else delete next.comment_draft_msg_id;
+  }
   const picks = JSON.stringify(next);
   // WHERE status, text and time: a parallel decision or edit between read and write overwrites nothing; for "yes" also published_at and the window
   const saved = reopen
@@ -467,6 +490,7 @@ export async function setText(env, input, now = Date.now()) {
       timeChanged && "publish_at",
       photoChanged && "draft_msg_id",
       commentChanged && "comment",
+      commentDraftChanged && "comment_draft_msg_id",
     ].filter(Boolean),
     ...(reopen ? { reopened: true } : {}),
   };
@@ -936,6 +960,8 @@ export async function createTextPost(env, input, o = {}) {
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   const cm = readComment(input);
   if (cm.error) return cm.error;
+  const cd = readCommentDraft(input);
+  if (cd.error) return cd.error;
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const when = parsePublishAt(input?.publish_at, now);
@@ -968,6 +994,7 @@ export async function createTextPost(env, input, o = {}) {
         ...(draftMsg ? { draft_msg_id: draftMsg } : {}),
         ...(draftMsg && input?.draft_media === false ? { draft_media: false } : {}),
         ...(cm.value ? { comment: cm.value } : {}),
+        ...(cd.value ? { comment_draft_msg_id: cd.value } : {}),
       }),
       at,
       when.at,
