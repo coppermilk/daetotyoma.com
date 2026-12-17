@@ -1484,9 +1484,17 @@ test(
     const { env, state, tick, go, pages } = await stack();
     await tick(T0);
     const { createTextPost } = await import("../workers/go/src/tgposts.mjs");
-    const bad = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: "x" });
+    const bad = await createTextPost(
+      env,
+      { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: "x" },
+      { now: T0 },
+    );
     assert.equal(bad.error, "tgposts.draft_msg_invalid");
-    const made = await createTextPost(env, { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: 41 });
+    const made = await createTextPost(
+      env,
+      { actor_id: "admin", text: OWN, basis: BASIS, draft_msg_id: 41 },
+      { now: T0 },
+    );
     assert.equal(made.status, 201, made.error);
     assert.deepEqual(made.draft.draft, { chat: "draft_tg", msg_id: 41 });
     await withGo(go, async () => {
