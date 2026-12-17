@@ -54,6 +54,46 @@ test("tg-drafts inbox: a malformed custom_emoji is refused", () => {
   );
 });
 
+test("tg-drafts inbox: reply, kind, file facts and raw pass through; absent fields stay absent", () => {
+  const kept = (m) => JSON.parse(check({ ...BODY, messages: [m] }).message.body).messages[0];
+  const extras = {
+    reply_to_msg_id: 27,
+    reply_quote: "post unchanged",
+    kind: "voice",
+    duration: 12,
+    mime: "audio/ogg",
+    file_name: "a.ogg",
+    size: 40960,
+    raw: { media: "MessageMediaDocument", voice: true },
+  };
+  assert.deepEqual({ ...kept({ ...MSG, ...extras }) }, { ...kept(MSG), ...extras });
+  for (const key of Object.keys(extras)) assert.equal(key in kept(MSG), false, key);
+  assert.equal("reply_quote" in kept({ ...MSG, reply_quote: "" }), false, "an empty quote is no quote");
+});
+
+test("tg-drafts inbox: a malformed extra field is refused", () => {
+  const bad = (extra) => check({ ...BODY, messages: [{ ...MSG, ...extra }] }).error;
+  const code = "inbox.message_extras_invalid";
+  assert.equal(bad({ reply_to_msg_id: 0 }), code);
+  assert.equal(bad({ reply_to_msg_id: "27" }), code);
+  assert.equal(bad({ kind: "gif" }), code);
+  assert.equal(bad({ duration: -1 }), code);
+  assert.equal(bad({ size: 1.5 }), code);
+  assert.equal(bad({ mime: 5 }), code);
+  assert.equal(bad({ raw: [] }), code);
+  assert.equal(bad({ raw: { x: "a".repeat(1500) } }), code, "raw above the limit");
+});
+
+test("tg-drafts inbox: thirty full-size messages fit the kind's own body limit, not the common one", () => {
+  const full = (i) => ({ ...MSG, msg_id: i + 1, text: "a".repeat(1000), raw: { x: "a".repeat(1400) } });
+  const messages = Array.from({ length: 20 }, (_, i) => full(i));
+  assert.equal(check({ ...BODY, messages }).ok, true);
+  assert.equal(
+    check({ ...BODY, messages: [...messages, ...messages.map((m) => ({ ...m, msg_id: m.msg_id + 100 }))] }).status,
+    413,
+  );
+});
+
 test("tg_drafts command: custom_emoji of the stored message reaches the role next to the glyph", async () => {
   const msg = { ...MSG, custom_emoji: [{ offset: 0, length: 1, id: "7" }] };
   const ctx = {

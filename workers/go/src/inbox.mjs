@@ -48,6 +48,8 @@ export const INBOX_KINDS = {
   "tg-drafts": {
     about: refuse("inbox.about_tg_drafts"),
     history: 20,
+    // 30 messages of 4096 characters with raw do not fit the common BODY_LIMIT; nas-update checks the same number (report.py, OUTBOX_LIMITS)
+    limit: 64000,
     clean: tgDrafts,
   },
   "post-drafts": {
@@ -138,7 +140,48 @@ function tgCommentTexts(body) {
  *  of text, id — the document id as a digit string (above 2^53, so never a number). The files themselves are not sent: the userbot publishes a photo by msg_id, Telegram keeps it itself. */
 export const TG_DRAFTS_MAX = 30,
   TG_DRAFT_TEXT_LIMIT = 4096,
-  TG_DRAFT_EMOJI_MAX = 100;
+  TG_DRAFT_EMOJI_MAX = 100,
+  TG_DRAFT_RAW_LIMIT = 1500,
+  TG_DRAFT_KINDS = ["photo", "document", "video", "voice", "round", "sticker", "poll", "page", "other"];
+/** What Telegram says about a message besides its text, kept as sent when it is well-formed: reply_to_msg_id (+ reply_quote), kind, duration (seconds),
+ *  mime, file_name, size (bytes) and raw — the compact element of the message without files. Absent stays absent; a malformed field is null → refusal. */
+function draftExtras(m) {
+  const out = {};
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  if (m.reply_to_msg_id != null) {
+    if (!Number.isInteger(m.reply_to_msg_id) || m.reply_to_msg_id < 1) return null;
+    out.reply_to_msg_id = m.reply_to_msg_id;
+  }
+  if (m.reply_quote != null) {
+    if (typeof m.reply_quote !== "string" || m.reply_quote.length > TG_DRAFT_TEXT_LIMIT) return null;
+    if (m.reply_quote) out.reply_quote = m.reply_quote;
+  }
+  if (m.kind != null) {
+    if (!TG_DRAFT_KINDS.includes(m.kind)) return null;
+    out.kind = m.kind;
+  }
+  if (m.duration != null) {
+    if (!int(m.duration, 86_400)) return null;
+    out.duration = m.duration;
+  }
+  if (m.size != null) {
+    if (!int(m.size, 4 * 2 ** 30)) return null;
+    out.size = m.size;
+  }
+  for (const [key, max] of [
+    ["mime", 100],
+    ["file_name", 200],
+  ]) {
+    if (m[key] == null) continue;
+    if (typeof m[key] !== "string" || m[key].length > max) return null;
+    if (m[key]) out[key] = m[key];
+  }
+  if (m.raw != null) {
+    if (!isPlainObject(m.raw) || JSON.stringify(m.raw).length > TG_DRAFT_RAW_LIMIT) return null;
+    out.raw = m.raw;
+  }
+  return out;
+}
 /** The custom_emoji of one draft message as { offset, length, id }[]; null when the field is malformed (absent counts as empty). */
 function draftEmoji(list, textLength) {
   if (list == null) return [];
@@ -167,6 +210,8 @@ function tgDrafts(body) {
     if (!m.text.trim() && !m.media) return refuse("inbox.message_empty", { at });
     const emoji = draftEmoji(m.custom_emoji, m.text.length);
     if (!emoji) return refuse("inbox.message_emoji_invalid", { at, max: TG_DRAFT_EMOJI_MAX });
+    const extras = draftExtras(m);
+    if (!extras) return refuse("inbox.message_extras_invalid", { at, raw: TG_DRAFT_RAW_LIMIT });
     out.push({
       msg_id: Number(m.msg_id),
       at: isoOrNull(m.at),
@@ -174,6 +219,7 @@ function tgDrafts(body) {
       media: m.media,
       grouped_id: group,
       ...(emoji.length ? { custom_emoji: emoji } : {}),
+      ...extras,
     });
   }
   if (new Set(out.map((m) => m.msg_id)).size !== out.length) return refuse("inbox.message_id_repeated");
