@@ -33,20 +33,36 @@ const video = (id, hoursAgo = 1) => ({
 });
 const on = { ...BANK, enabled: { youtube: true, instagram: true } };
 
-test("bank: the 38 approved questions from #112 without 20 and 33, unique numbers, publishing on in both networks (Tyoma's ok, #296, #300)", () => {
+test("bank: the approved questions from #112 minus the second-person and first-person ones, unique numbers, publishing on in both networks (Tyoma's ok, #296, #300; task 746)", () => {
   const ns = BANK.questions.map((x) => x.n);
-  assert.equal(ns.length, 38);
-  assert.equal(new Set(ns).size, 38);
-  assert.ok(!ns.includes(20) && !ns.includes(33));
+  const dropped = [2, 5, 6, 12, 14, 15, 16, 18, 20, 26, 28, 33, 37, 38, 40];
+  assert.equal(ns.length, 25);
+  assert.equal(new Set(ns).size, 25);
+  for (const n of dropped) assert.ok(!ns.includes(n), `question ${n} is out of the bank`);
   assert.deepEqual(BANK.enabled, { youtube: true, instagram: true });
   assert.equal(BANK.repeat_days, 30);
-  assert.ok(BANK.frames.length >= 4, "several frames: one frame is what wore the comment out (task 746)");
+  assert.equal(BANK.frames.length, 4, "four frames, in this order (task 746)");
   assert.equal(new Set(BANK.frames).size, BANK.frames.length);
   for (const f of BANK.frames) {
     assert.ok(f.includes("{q}"), f);
     assert.ok(!/\u0437\u0430\u043a\u0440\u0435\u043f/i.test(f), `no promise to pin: the APIs have no pinning (${f})`);
+    assert.ok(
+      !/\u043f\u0440\u043e\u0441\u044c\u0431/i.test(f) && !f.startsWith("\u043e\u0431\u044a\u044f\u0441\u043d\u0438"),
+      `no direct ask (${f})`,
+    );
   }
-  assert.equal(commentText(BANK.frames[0], BANK.questions[0]), "объясни тёме 🤔 что тут вообще произошло?");
+  assert.equal(commentText(BANK.frames[0], BANK.questions[0]), "спорим, вы знаете ответ: что тут вообще произошло?");
+  const lines = BANK.frames.flatMap((f) => BANK.questions.map((q) => commentText(f, q)));
+  assert.equal(lines.length, 100);
+  const emoji = /\p{Extended_Pictographic}/gu;
+  for (const line of lines) {
+    assert.ok(line.length <= 200, line);
+    assert.ok((line.match(emoji) ?? []).length <= 1, `at most one emoji: ${line}`);
+  }
+  // The frames speak of Tyoma in the third person: no question may say "I", "me" or "you" (Cyrillic has no \b in JS).
+  const person =
+    /(^|[^\p{L}])(\u044f|\u043c\u043d\u0435|\u043c\u0435\u043d\u044f|\u043c\u043e\u0451\u043c|\u0442\u044b|\u0442\u0435\u0431\u044f|\u0442\u0435\u0431\u0435)($|[^\p{L}])/iu;
+  for (const q of BANK.questions) assert.ok(!person.test(q.q), `question ${q.n} speaks in the first or second person`);
 });
 
 test("flag off → dry run, nothing is published (even with the permission)", () => {
@@ -140,10 +156,10 @@ test("old videos are not commented: turning the flag on adds nothing under old o
   );
 });
 
-test("rotation: no question repeats within 30 days (a video every day for 90 days)", () => {
+test("rotation: no question repeats within 30 days (a video every 2 days for 90 days; the bank has 25, a daily video would run it dry)", () => {
   let state = {};
   const last = new Map();
-  for (let day = 0; day < 90; day++) {
+  for (let day = 0; day < 90; day += 2) {
     const now = NOW + day * DAY;
     const d = decide({
       network: "youtube",
@@ -193,7 +209,7 @@ test("rotation is per network: one network's memory does not use up another's qu
   const yt = remember({}, "a", { question: { n: 1 } }, iso(NOW));
   assert.equal(
     decide({ network: "youtube", bank: on, state: yt, video: video("b"), canComment: true, now: NOW }).question.n,
-    2,
+    3,
   );
   assert.equal(
     decide({ network: "instagram", bank: on, state: {}, video: video("b"), canComment: true, now: NOW }).question.n,
@@ -203,8 +219,8 @@ test("rotation is per network: one network's memory does not use up another's qu
 
 test("a question removed from the bank: rotation goes by numbers, not positions", () => {
   const cut = { ...on, questions: on.questions.filter((x) => x.n !== 1) };
-  assert.equal(pickQuestion(cut, {}, NOW).n, 2);
-  assert.equal(pickQuestion(cut, { 2: iso(NOW) }, NOW).n, 3);
+  assert.equal(pickQuestion(cut, {}, NOW).n, 3);
+  assert.equal(pickQuestion(cut, { 3: iso(NOW) }, NOW).n, 4);
 });
 
 test("log: dry run and error give a clear line with the video, the text and the reason", () => {
@@ -215,7 +231,7 @@ test("log: dry run and error give a clear line with the video, the text and the 
   assert.equal(e.items, 0);
   assert.match(
     e.note,
-    /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «объясни тёме 🤔 что тут вообще произошло\?» \(вопрос 1\)/,
+    /youtube · https:\/\/www\.youtube\.com\/shorts\/a · пробный режим · «спорим, вы знаете ответ: что тут вообще произошло\?» \(вопрос 1\)/,
   );
   // the worker writes the log row itself: the reason in it is a phrase, not a code
   assert.match(
