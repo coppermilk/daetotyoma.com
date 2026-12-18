@@ -67,6 +67,15 @@ test("who gets the short list is decided by one role list", () => {
   }
 });
 
+test('the owner keeps the full list unless the role list names "admin"; "*" is every role except the owner', () => {
+  const owner = { id: "admin", kind: "owner" };
+  assert.equal(isBrief(owner), BRIEF_ROLES.includes("admin"));
+  if (BRIEF_ROLES.includes("*") && !BRIEF_ROLES.includes("admin")) {
+    assert.equal(isBrief(owner), false, "the owner is not in the short mode under *");
+    assert.equal(isBrief({ id: "any-role", kind: "worker" }), true);
+  }
+});
+
 test("tool_help gives the full description and the input schema; an unknown name is a coded refusal", async () => {
   const r = await run("tool_help", {}, { name: "board_post" });
   const c = COMMANDS.find((x) => x.name === "board_post");
