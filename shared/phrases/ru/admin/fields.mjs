@@ -245,6 +245,9 @@ export default {
   "doc_put.text": "Текст, UTF-8",
   "doc_put.doc_id": "id документа: правка",
   doc_id: "id документа из doc_put",
+  doc_folder: "id роли: чья папка (ваша)",
+  "drive_search.query": "Что искать",
+  "drive_read.doc_id": "id из drive_search",
   "doc_list.limit": "Сколько вернуть (1–100)",
   "grant_revoke.grant": "id строки (вместо role_id и action)",
 };

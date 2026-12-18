@@ -47,7 +47,7 @@ test('the "Tyoma only" mark in a short description is on the owner\'s commands a
     );
 });
 
-test("budget: the owner's short list is no more than 14k tokens and half the full one", () => {
+test("budget: the owner's short list is no more than 14.3k tokens and half the full one", () => {
   const full = listSize(COMMANDS, false),
     short = listSize(COMMANDS, true);
   assert.ok(short.tokens <= TOOL_LIST_BUDGET, `short list ${short.tokens} tokens, budget ${TOOL_LIST_BUDGET}`);

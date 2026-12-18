@@ -2105,6 +2105,7 @@ async function serve(request, env, ctx, internal = false) {
     if (gate) return gate;
     return handleDocs(env, request, tail, json, fetch, {
       google: () => docsAccess(env),
+      reader: () => googleAccess(env),
       folderName: DOCS_DATA.folder_name,
     });
   }

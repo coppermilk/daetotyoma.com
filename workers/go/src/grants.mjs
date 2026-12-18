@@ -12,6 +12,7 @@ import {
   cascadeOf,
   ACTIONS,
 } from "../../../shared/grants.mjs";
+import { driveAccess } from "../../../shared/drive.mjs";
 import { refuse, asText } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -270,10 +271,26 @@ export async function grantLog(env, limit = 100) {
   ).results;
 }
 
-/** /api/grants: GET ?role=<id> — live grants (and the ACTIONS list), GET ?log=1 — the log; POST { op: grant|revoke (admin only), op: give|take (ladder, actor_id — a role: role_id, action, scope, days, reason | grant), actor_id, role_id, action, scope, expires_at, note, reason }. */
+/**
+ * The Drive reach of a role for the document commands (shared/drive.mjs): { read, search, write } — "*" or role ids. The roster and the live
+ * grants are read here on every call, so a revoked grant or a moved role changes the answer at once. No such role — { ok: false }.
+ */
+export async function driveReach(env, roleId, now = Date.now()) {
+  const roles = await rolesOf(env);
+  const role = roles.find((r) => r.id === String(roleId));
+  if (!role) return { ok: false, ...refuse("grants.role_missing", { role_id: String(roleId) }) };
+  return { ok: true, ...driveAccess({ role, roles, grants: await grantsOf(env, role.id, now), now }) };
+}
+
+/** /api/grants: GET ?role=<id> — live grants (and the ACTIONS list), GET ?log=1 — the log, GET ?drive=<role> — the Drive reach of a role (driveReach); POST { op: grant|revoke (admin only), op: give|take (ladder, actor_id — a role: role_id, action, scope, days, reason | grant), actor_id, role_id, action, scope, expires_at, note, reason }. */
 export async function handleGrants(request, env, url) {
   if (request.method === "GET") {
     if (url.searchParams.get("log")) return json({ log: await grantLog(env, url.searchParams.get("limit")) });
+    const drive = url.searchParams.get("drive");
+    if (drive) {
+      const r = await driveReach(env, drive);
+      return json(r, r.ok ? 200 : 404);
+    }
     const role = url.searchParams.get("role");
     return json({ actions: ACTIONS, ...(role ? { grants: await grantsOf(env, role) } : {}) });
   }
