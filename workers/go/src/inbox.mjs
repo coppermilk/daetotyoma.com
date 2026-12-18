@@ -61,6 +61,11 @@ export const INBOX_KINDS = {
     history: 50,
     clean: postDrafts,
   },
+  "schedule-probe": {
+    about: refuse("inbox.about_schedule_probe"),
+    history: 5,
+    clean: scheduleProbe,
+  },
 };
 /** The one-off export of the channel's past posts (task 741): minion2 cuts a period into at most TG_HISTORY_PARTS files
  *  tg-history-1 … tg-history-N, each within the body limit, so each part is a kind of its own. A rerun overwrites the parts, so a short history. */
@@ -301,6 +306,46 @@ function tgDrafts(body) {
   }
   if (new Set(out.map((m) => m.msg_id)).size !== out.length) return refuse("inbox.message_id_repeated");
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), messages: out } };
+}
+
+/** Telegram's scheduled-message limits, measured by the userbot (task 738). The database gets only the whitelisted numbers: horizon_days
+ *  (farthest day known to work, null — not measured), queue_len and queue_after (queued messages before and after the probe, null —
+ *  unreadable), removed (probes the run scheduled and deleted), limit_config (the "schedul*" entries of Telegram's client configuration
+ *  with number, boolean or short string values, null — unreadable). Anything else in the body is dropped before the write. */
+export const SCHEDULE_PROBE_CONFIG_MAX = 20;
+function scheduleProbe(body) {
+  const count = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 100_000;
+  const countOrNull = (v) => v === null || count(v);
+  if (body.horizon_days !== null && !(count(body.horizon_days) && body.horizon_days <= 36_500))
+    return refuse("inbox.probe_field_invalid", { field: "horizon_days" });
+  if (!count(body.queue_len)) return refuse("inbox.probe_field_invalid", { field: "queue_len" });
+  if (!countOrNull(body.queue_after)) return refuse("inbox.probe_field_invalid", { field: "queue_after" });
+  if (!count(body.removed)) return refuse("inbox.probe_field_invalid", { field: "removed" });
+  const config = scheduleConfig(body.limit_config);
+  if (config === undefined) return refuse("inbox.probe_field_invalid", { field: "limit_config" });
+  return {
+    body: {
+      v: BODY_VERSION,
+      horizon_days: body.horizon_days,
+      queue_len: body.queue_len,
+      limit_config: config,
+      removed: body.removed,
+      queue_after: body.queue_after,
+      at: isoOrNull(body.at),
+    },
+  };
+}
+
+/** The scheduling entries of the client configuration: a plain object, or null; undefined — malformed (the caller refuses). */
+function scheduleConfig(value) {
+  if (value === null) return null;
+  if (!isPlainObject(value)) return undefined;
+  const entries = Object.entries(value);
+  const simple = ([k, v]) =>
+    /^[A-Za-z0-9_.-]{1,64}$/.test(k) &&
+    (typeof v === "boolean" || Number.isFinite(v) || (typeof v === "string" && v.length <= 80));
+  if (entries.length > SCHEDULE_PROBE_CONFIG_MAX || !entries.every(simple)) return undefined;
+  return Object.fromEntries(entries);
 }
 
 /** Autopost drafts: id — "<first message of the video>-<draft number>" (a new draft of the same video is a new id, an old "yes"
