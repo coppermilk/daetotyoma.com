@@ -7,6 +7,9 @@
 import { refuse } from "../../../shared/refusal.mjs";
 import { emit } from "./events.mjs";
 
+/** How many numbered files a history export may have (one kind each, see historyKinds). */
+export const TG_HISTORY_PARTS = 6;
+
 /** Allowed kinds: what the message is about and how many latest to keep. The kind name is ^[a-z0-9-]{1,32}$, like the <kind>.json file in outbox.
  *  sender — whose key writes the kind: machine (VERSIONS_KEY, NAS and Windows) by default or ifttt (IFTTT_KEY, IFTTT applets);
  *  one sender's key does not work for another's kinds (422). limit — its own body limit; perHour — how many messages of the kind per hour
@@ -45,6 +48,7 @@ export const INBOX_KINDS = {
     history: 50,
     clean: tgCommentTexts,
   },
+  ...historyKinds(),
   "tg-drafts": {
     about: refuse("inbox.about_tg_drafts"),
     history: 20,
@@ -58,6 +62,16 @@ export const INBOX_KINDS = {
     clean: postDrafts,
   },
 };
+/** The one-off export of the channel's past posts (task 741): minion2 cuts a period into at most TG_HISTORY_PARTS files
+ *  tg-history-1 … tg-history-N, each within the body limit, so each part is a kind of its own. A rerun overwrites the parts, so a short history. */
+function historyKinds() {
+  return Object.fromEntries(
+    Array.from({ length: TG_HISTORY_PARTS }, (_, i) => [
+      `tg-history-${i + 1}`,
+      { about: refuse("inbox.about_tg_history"), history: 3, clean: tgHistory },
+    ]),
+  );
+}
 export const SENDERS = ["machine", "ifttt"];
 export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];
 
@@ -133,6 +147,69 @@ function tgCommentTexts(body) {
   if (new Set(out.map((c) => c.post)).size > TG_COMMENT_TEXTS_POSTS)
     return refuse("inbox.comments_too_many_posts", { max: TG_COMMENT_TEXTS_POSTS });
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
+}
+
+/** A part of the channel's past posts: the database gets part, of, complete and posts [{id, at, text, media, views, forwards, comments,
+ *  reactions}]; reactions — [{emoji | custom | paid, count}]. Counts are null when Telegram does not show them (comments off). Posts are
+ *  the channel's own text and numbers: no author or file fields exist, anything else is dropped. */
+export const TG_HISTORY_POSTS_MAX = 200,
+  TG_HISTORY_REACTIONS_MAX = 100;
+const COUNT_FIELDS = ["views", "forwards", "comments"];
+const isCount = (n) => n === null || (Number.isSafeInteger(n) && n >= 0);
+function historyReactions(list) {
+  if (!Array.isArray(list) || list.length > TG_HISTORY_REACTIONS_MAX) return null;
+  const out = [];
+  for (const r of list) {
+    if (!isPlainObject(r) || !Number.isSafeInteger(r.count) || r.count < 0) return null;
+    if (r.paid === true) out.push({ paid: true, count: r.count });
+    else if (typeof r.custom === "string" && /^\d{1,20}$/.test(r.custom))
+      out.push({ custom: r.custom, count: r.count });
+    else if (typeof r.emoji === "string" && r.emoji && r.emoji.length <= 32)
+      out.push({ emoji: r.emoji, count: r.count });
+    else return null;
+  }
+  return out;
+}
+function tgHistory(body) {
+  const list = Array.isArray(body.posts) ? body.posts : null;
+  if (!list || list.length > TG_HISTORY_POSTS_MAX)
+    return refuse("inbox.history_posts_invalid", { max: TG_HISTORY_POSTS_MAX });
+  const { part, of } = body;
+  if (!Number.isInteger(part) || !Number.isInteger(of) || part < 1 || part > of || of > TG_HISTORY_PARTS)
+    return refuse("inbox.history_part_invalid", { max: TG_HISTORY_PARTS });
+  if (typeof body.complete !== "boolean") return refuse("inbox.history_complete_invalid");
+  const out = [];
+  for (const [i, p] of list.entries()) {
+    const at = `body.posts[${i}]`;
+    if (!isPlainObject(p) || !ID_RE.test(String(p.id ?? ""))) return refuse("inbox.history_post_id_invalid", { at });
+    if (typeof p.text !== "string" || p.text.length > TG_DRAFT_TEXT_LIMIT)
+      return refuse("inbox.history_post_text_invalid", { at, max: TG_DRAFT_TEXT_LIMIT });
+    if (typeof p.media !== "boolean") return refuse("inbox.history_post_media_invalid", { at });
+    if (COUNT_FIELDS.some((f) => !isCount(p[f] ?? null))) return refuse("inbox.history_post_count_invalid", { at });
+    const reactions = historyReactions(p.reactions ?? []);
+    if (!reactions) return refuse("inbox.history_post_reactions_invalid", { at, max: TG_HISTORY_REACTIONS_MAX });
+    out.push({
+      id: Number(p.id),
+      at: isoOrNull(p.at),
+      text: p.text,
+      media: p.media,
+      views: p.views ?? null,
+      forwards: p.forwards ?? null,
+      comments: p.comments ?? null,
+      reactions,
+    });
+  }
+  if (new Set(out.map((p) => p.id)).size !== out.length) return refuse("inbox.history_post_id_repeated");
+  return {
+    body: {
+      v: BODY_VERSION,
+      generated_at: isoOrNull(body.generated_at),
+      complete: body.complete,
+      part,
+      of,
+      posts: out,
+    },
+  };
 }
 
 /** Tyoma's drafts from @draft_tg: the database gets only msg_id, at, text (up to 4096 characters, as a Telegram message), media (whether there is a photo or file) and
