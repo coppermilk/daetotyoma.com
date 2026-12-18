@@ -19,6 +19,8 @@ export default {
   message_group_invalid: "{at}.grouped_id: номер альбома или null",
   message_emoji_invalid:
     "{at}.custom_emoji: список до {max} записей { offset, length, id }: offset и length внутри text (в знаках), id — цифры",
+  message_extras_invalid:
+    "{at}: reply_to_msg_id (целое от 1), reply_quote (строка), kind (photo, document, video, voice, round, sticker, poll, page, other), duration и size (целые), mime, file_name, raw (объект до {raw} знаков в JSON) — либо поля нет, либо оно в таком виде",
   message_empty: "{at}: сообщение без текста и без медиа не передают",
   message_id_repeated: "body.messages: msg_id повторяется",
   drafts_invalid: "body.drafts: список до {max} черновиков",
@@ -50,7 +52,7 @@ export default {
   about_tg_comment_texts:
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
   about_tg_drafts:
-    "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+    "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст, есть ли в нём фото или файл, на какое сообщение это ответ, вид, длительность и сжатый raw; читает команда tg_drafts, фото публикует юзербот по id сообщения",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };
