@@ -90,6 +90,10 @@ export default {
   visitor_code_invalid: "Код человека — от 8 до 16 шестнадцатеричных знаков",
   autopost_id_required: "Нужен id записи из autopost_queue",
   doc_id_invalid: "doc_id — это id файла с Диска из doc_put или doc_list: буквы, цифры, «_» и «-», без ссылки и пути",
+  folder_invalid: "folder — id роли: буквы, цифры, «_» и «-», без пути",
+  folder_denied:
+    "Папка «{folder}» вам не открыта: своя папка и папки подчинённых — по цепочке подчинения, шире — только по праву от ceo (drive_read, drive_search)",
+  drive_query_required: "Нужен запрос (query)",
   doc_mismatch: "Диск ответил про другой файл, не {id}: документ не отдан",
   page_not_hideable: "Эту страницу скрыть нельзя; можно: {pages}",
   pages_no_storage: "У сайта нет привязки KV ADMIN_KV — скрывать некуда (docs/DEPLOY.md)",

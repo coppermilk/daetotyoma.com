@@ -74,6 +74,8 @@ export const ACTION_TITLES = phraseNames({
   post_own: "labels.actionPostOwn",
   post_approve: "labels.actionPostApprove",
   grant_give: "labels.actionGrantGive",
+  drive_read: "labels.actionDriveRead",
+  drive_search: "labels.actionDriveSearch",
 });
 
 /** Goals of the behaviour summary by key (goalsOf in workers/go/src/behavior.mjs). */

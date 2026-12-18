@@ -20,6 +20,12 @@ function ctxOf(answer, role = { id: "astro-dev" }) {
   return {
     calls,
     role,
+    // the go worker's answer about the caller's Drive reach: a worker reads and writes its own folder
+    callGo: async () => ({
+      ok: true,
+      status: 200,
+      data: { ok: true, read: [role?.id], search: [role?.id], write: [role?.id] },
+    }),
     callSocial: async (path, init = {}) => {
       calls.push({ path, init, body: init.body ? JSON.parse(init.body) : null });
       return typeof answer === "function" ? answer(path, init) : answer;
@@ -49,6 +55,7 @@ test("doc_put: the body goes to /docs/put with the role signature, the answer is
     text: "hello",
     note_id: 3303,
     doc_id: ID,
+    folder: "astro-dev",
     actor_id: "astro-dev",
   });
   assert.match(r.summary, /plan\.md/);
@@ -99,7 +106,7 @@ test("doc_get: asks /docs/get for that id and hands the text on", async () => {
   assert.equal(ctx.calls[0].path, "/docs/get");
   assert.equal(ctx.calls[0].init.method, "POST");
   assert.equal(ctx.calls[0].init.headers["Content-Type"], "application/json");
-  assert.deepEqual(ctx.calls[0].body, { doc_id: ID });
+  assert.deepEqual(ctx.calls[0].body, { doc_id: ID, allow: { roles: ["astro-dev"] } });
 });
 
 test("doc_get: a file outside the team folder is the worker's refusal; an answer about another file is not passed on", async () => {
@@ -129,7 +136,7 @@ test("doc_list: limit is clamped to 1..100 and the list comes from /docs/list", 
   await run("doc_list", ctx, {});
   assert.deepEqual(
     seen,
-    [100, 50, 1, 50].map((n) => ["/docs/list", "POST", n]),
+    [100, 50, 1, 50].map((n) => ["/docs/list", "POST", n]), // each call also names the caller's own folder
   );
 });
 

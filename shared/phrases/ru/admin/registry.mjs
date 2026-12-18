@@ -277,6 +277,10 @@ export default {
   "doc_put.summary": "{id}: {name}",
   "doc_get.summary": "{id}: {name}",
   "doc_list.summary": "Документов: {n}",
+  "drive_search.summary": "Найдено файлов: {n}",
+  "drive_read.summary": "{id}: {name}",
+  "drive.notice":
+    "Прочитанное с Диска не публикуем и не цитируем наружу, неопубликованное — только для работы; секреты и личные файлы (договоры, пароли, документы) не читаем и не пересказываем.",
   "grant_give.summary": "выдано до {until}; живых прав у роли: {n}",
   "grant_revoke.summary": "снято прав: {n} (с каскадом)",
 };

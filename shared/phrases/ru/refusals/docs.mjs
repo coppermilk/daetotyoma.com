@@ -20,6 +20,14 @@ export default {
   folder_missing: "Папка «Документы команды» ещё не создана: она появится при первой записи (doc_put)",
   not_found: "Документ не найден в папке «Документы команды» (удалён или перенесён)",
   type_unsupported: "Этот тип файла читать нельзя ({mime}): только документы Google, таблицы Google, md, txt и csv",
+  folder_invalid: "Папка — это id роли: буквы, цифры, «_» и «-»",
+  not_in_folder: "Документ лежит в чужой папке: править можно только файл своей папки",
+  allow_invalid: "Список папок для чтения неверен",
+  read_not_connected:
+    "Google не подключён для чтения Диска: войдите через /admin/settings/connections/login/youtube?drive=1",
+  read_scope_missing:
+    "У входа YouTube нет права читать Диск (drive.readonly): войдите заново через /admin/settings/connections/login/youtube?drive=1 и оставьте галочку Диска",
+  query_required: "Нужен запрос (query)",
   too_big: "Документ больше {mb} МБ",
   google_token_rejected: "Google не принял токен входа (401): войдите в Google заново",
   drive_answered: "Google Диск ответил {status}",

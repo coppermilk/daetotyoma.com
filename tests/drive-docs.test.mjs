@@ -98,6 +98,7 @@ test("put: the first write creates the folder, stores its id and registers the f
 
 test("put: with doc_id the registered file is updated in place (PATCH), the folder is not asked again", async () => {
   const d = drive({
+    "GET https://www.googleapis.com/drive/v3/files/DocIdOfFirstDocument1?": () => json({ parents: [FOLDER] }),
     "PATCH https://www.googleapis.com/upload/drive/v3/files/DocIdOfFirstDocument1?": () => json(filed),
   });
   const r = await call(
@@ -108,8 +109,8 @@ test("put: with doc_id the registered file is updated in place (PATCH), the fold
     d.fetchImpl,
   );
   assert.equal(r.status, 200);
-  assert.equal(d.seen.length, 1);
-  assert.doesNotMatch(await d.seen[0].body.text(), /parents/);
+  assert.equal(d.seen.length, 2); // the parent check, then the PATCH
+  assert.doesNotMatch(await d.seen[1].body.text(), /parents/);
 });
 
 test("put: updating an id the worker never wrote is refused by code, without a Drive request", async () => {
