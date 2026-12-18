@@ -4,7 +4,7 @@ import { HIDEABLE, MENU, TABS, DONATE_PATH } from "../../shared/pages.mjs";
 export { LINKS_URL, DONATE_URL, DONATE_PATH };
 
 /** Site menu — five items (the list and sections are in shared/pages.mjs, which the admin page switcher also reads). Addresses
- *  end with a slash — that way any static host works without redirects. «Ссылки» and «Поддержать» live in the footer. */
+ *  end with a slash — that way any static host works without redirects. «Ссылки» and «Поддержать» are viewer pages and are not linked from the site. */
 export const menu = MENU;
 /** Items the admin can hide: their links carry data-page, by which functions/_middleware.js cuts the item out. */
 export const hideable = (href: string) => HIDEABLE.includes(href);

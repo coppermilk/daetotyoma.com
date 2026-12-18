@@ -31,6 +31,12 @@ test("calls to action that lead brands anywhere but the letter do not grow in an
   );
 });
 
+test("the brand side is clean: no call to action leads anywhere but the letter", () => {
+  // cleaned up on 18.12.2026 (tasks 769, 770): 12 → 0. The table stays empty; a button "not there" fails the test above.
+  assert.equal(totalOf(TABLE), 0, `the table is not empty: ${JSON.stringify(TABLE)}`);
+  assert.equal(totalOf(measure(ROOT)), 0);
+});
+
 test("when the number falls, the table follows it down", () => {
   const fell = fallen(measure(ROOT), TABLE);
   assert.deepEqual(fell, [], `Cleaned up — refresh the table: node scripts/brand-funnel.mjs\n  ${fell.join("\n  ")}`);
@@ -63,8 +69,13 @@ test("the counter tells each kind of address and ignores the rest", () => {
 });
 
 test("the viewer page is the one place that is not counted; the exceptions are named and exact", () => {
-  assert.deepEqual([...VIEWER_TEMPLATES], ["src/pages/links.astro", "src/components/LinkButton.astro"]);
+  // the Links page with its button, and Support: one Revolut button, not linked from the site (Tyoma's session, 18.12.2026)
+  assert.deepEqual(
+    [...VIEWER_TEMPLATES],
+    ["src/pages/links.astro", "src/components/LinkButton.astro", "src/pages/[donate].astro"],
+  );
   assert.ok(!isBrandTemplate("src/pages/links.astro") && isBrandTemplate("src/pages/index.astro"));
+  assert.ok(!isBrandTemplate("src/pages/[donate].astro") && isBrandTemplate("src/pages/[locale]/donate.astro"));
   const files = brandTemplates(ROOT);
   for (const f of VIEWER_TEMPLATES) assert.ok(fs.existsSync(`${ROOT}/${f}`), `${f} exists`);
   assert.ok(files.includes("src/pages/index.astro") && files.includes("src/components/Footer.astro"));
