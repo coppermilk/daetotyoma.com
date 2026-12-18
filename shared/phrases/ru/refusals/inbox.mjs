@@ -64,6 +64,10 @@ export default {
   history_post_media_invalid: "{at}.media: true или false",
   history_post_count_invalid: "{at}: views, forwards и comments — целые ≥ 0 или null",
   history_post_reactions_invalid: "{at}.reactions: до {max} записей {emoji | custom | paid, count}",
+  about_schedule_probe:
+    "замер отложенных сообщений Telegram (юзербот minion2, outbox/schedule-probe.json): на сколько дней вперёд Telegram берёт сообщение с временем выхода, сколько сообщений уже стояло в очереди и что об этом пишет настройка клиента; последние пять замеров",
+  probe_field_invalid:
+    "body.{field}: число (целое ≥ 0, где не измерено — null) или, у limit_config, объект с числами, да/нет и короткими строками",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };
