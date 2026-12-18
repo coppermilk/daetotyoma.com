@@ -46,6 +46,8 @@ const without = (net: Net) => posts.filter((p) => p.missing.includes(net)).lengt
       <div class="card">
         <p class="muted">{t('videos.postsRules', {
           nets: nets.map((x) => PLATFORM_NAMES[x]).join(', '),
+          core: announceJson.core_platforms.map((x) => PLATFORM_NAMES[x]).join(', '),
+          minutes: announceJson.core_wait_minutes,
           hours: announceJson.wait_hours,
           kinds: announceJson.shorts_only ? t('videos.postsShortsOnly') : t('videos.postsAllKinds'),
           seconds: announceJson.max_duration_sec,
