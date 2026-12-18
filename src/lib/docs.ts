@@ -1,4 +1,6 @@
 import { RESOURCES } from "../../functions/_lib/commands.mjs";
+import { namesHider, secretNames } from "../../shared/secret-names.mjs";
+import secretsMarkdown from "../../docs/SECRETS.md?raw";
 
 /**
  * Documentation mirrors (one source of truth — the markdown in the repository and what MCP serves; every document is mirrored
@@ -44,6 +46,9 @@ const files = import.meta.glob<Md>([
 ]);
 const RES = RESOURCES as Resource[];
 
+/** Hides the names from docs/SECRETS.md in text for public pages (AGENTS.md, rule 9); the documents themselves stay whole. */
+export const hidePublicNames: (text: string) => string = namesHider(secretNames(secretsMarkdown));
+
 /** Which resources go on which page: public — /developers/; rules — the admin «Правила»: internal team documents (team://
  *  addresses); the other internal ones (docs://) are read in «Документация». */
 export const PICK = {
@@ -74,15 +79,26 @@ async function render(file: string, key: string, page: string) {
   };
 }
 
-/** MCP resources of the chosen part as HTML with a second-level table of contents. page — for the build error text. */
+/** MCP resources of the chosen part as HTML with a second-level table of contents. page — for the build error text.
+ *  The public part (/developers/) comes out with the secret names hidden: in the HTML and in the table of contents. */
 export async function mirrorDocs(part: keyof typeof PICK, page: string): Promise<MirrorDoc[]> {
   return Promise.all(
-    RES.filter(PICK[part]).map(async (r) => ({
-      key: r.key,
-      file: r.file,
-      uri: r.uri,
-      ...(await render(r.file, r.key, page)),
-    })),
+    RES.filter(PICK[part]).map(async (r) => {
+      const doc = await render(r.file, r.key, page);
+      return {
+        key: r.key,
+        file: r.file,
+        uri: r.uri,
+        ...(part === "public"
+          ? {
+              ...doc,
+              html: hidePublicNames(doc.html),
+              title: hidePublicNames(doc.title),
+              toc: doc.toc.map((t) => ({ ...t, text: hidePublicNames(t.text) })),
+            }
+          : doc),
+      };
+    }),
   );
 }
 
