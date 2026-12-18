@@ -144,7 +144,7 @@ test("routine instruction v2 is one for all roles: a role takes its brief and sk
   const p = tokenPrompt();
   assert.equal(p, tokenPrompt({ role: { id: "x", name: "Икс", kind: "worker" } }));
   assert.ok(
-    p.includes("brief") && p.includes("skills") && p.includes("Брифа нет") && p.includes("Свой бриф не правишь"),
+    p.includes("brief") && p.includes("skills") && p.includes("Брифа нет") && p.includes("кто чей бриф правит"),
   );
   assert.ok(!/ЗОНА —|МЕТРИКА:|РАСПИСАНИЕ:/.test(p), "the instruction has nothing role-specific");
 });

@@ -11,6 +11,7 @@ import commands from "../shared/phrases/ru/admin/commands.mjs";
 import mcp from "../shared/phrases/ru/admin/mcp.mjs";
 import role from "../shared/phrases/ru/admin/role.mjs";
 import teamRefusals from "../shared/phrases/ru/refusals/team.mjs";
+import { tokenPrompt } from "../functions/_lib/team.mjs";
 
 const owner = { id: "admin", kind: "owner", state: "active" };
 const ceo = { id: "ceo", kind: "ceo", state: "active", reports_to: "admin" };
@@ -52,4 +53,16 @@ test("commands and instructions carry the rule and none says «only Tyoma edits 
 test("docs point at the table instead of repeating the rule", () => {
   for (const file of ["docs/MCP.md", "docs/SECURITY.md", "workers/go/README.md"])
     assert.ok(fs.readFileSync(file, "utf8").includes("BRIEF_RIGHTS"), file);
+});
+
+test("the role prompt template and docs/TEAM.md follow the table", () => {
+  const prompt = tokenPrompt();
+  assert.ok(
+    prompt.includes("brief_propose") &&
+      !/\u043f\u0440\u0430\u0432\u0438\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0422\u0451\u043c\u0430/.test(
+        prompt,
+      ),
+  );
+  const team = fs.readFileSync("docs/TEAM.md", "utf8");
+  assert.ok(team.includes("BRIEF_RIGHTS") && !/ceo \u043d\u0435 \u043f\u0440\u0430\u0432\u0438\u0442/.test(team));
 });
