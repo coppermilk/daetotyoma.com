@@ -51,6 +51,10 @@ export default {
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
   about_tg_drafts:
     "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+  about_schedule_probe:
+    "замер отложенных сообщений Telegram (юзербот minion2, outbox/schedule-probe.json): на сколько дней вперёд Telegram берёт сообщение с временем выхода, сколько сообщений уже стояло в очереди и что об этом пишет настройка клиента; последние пять замеров",
+  probe_field_invalid:
+    "body.{field}: число (целое ≥ 0, где не измерено — null) или, у limit_config, объект с числами, да/нет и короткими строками",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };
