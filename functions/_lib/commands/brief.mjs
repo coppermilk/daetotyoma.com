@@ -6,13 +6,17 @@ import { DEFAULT_LOCALE } from "../../../shared/i18n.mjs";
 import { inLocale, t } from "../../../shared/phrases/admin.mjs";
 
 /**
- * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is everyone. Changing the list is a PR.
- * The rollout is an experiment with a metric (the board task names it): two workers first, then everyone, then the switch goes.
+ * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is every role except the owner
+ * (the owner keeps the full list unless "admin" is named). Changing the list is a PR; rollback — name the roles again.
+ * The rollout was an experiment with a metric (board task 631): two workers first, now every role.
  */
-export const BRIEF_ROLES = ["senior-dev", "astro-dev"];
+export const BRIEF_ROLES = ["*"];
 
 /** Whether this caller gets the short tool list. */
-export const isBrief = (who) => BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
+export const isBrief = (who) => {
+  if (who?.kind === "owner" || who?.id === "admin") return BRIEF_ROLES.includes("admin");
+  return BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
+};
 
 /** What the caller reads as the tool description in tools/list. */
 export const listedDescription = (c, brief) => (brief ? c.brief : c.description);
