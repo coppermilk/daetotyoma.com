@@ -52,6 +52,15 @@ export const TABS = Object.freeze({
   ]),
 });
 
+/** Templates of the viewer pages: the Links page (link.<domain>) is for viewers — networks, Telegram, support, events. Every other
+ *  template of the site (pages, components, the layout) is for brands, studios and casting: its one target action is the letter.
+ *  This list is the single place that tells the two apart; tests/brand-funnel.test.mjs counts the calls to action that lead
+ *  anywhere else on the brand side. */
+export const VIEWER_TEMPLATES = Object.freeze(["src/pages/links.astro", "src/components/LinkButton.astro"]);
+
+/** Whether a site template is a brand-side one (counted by the brand funnel lock): not a viewer template. */
+export const isBrandTemplate = (file) => !VIEWER_TEMPLATES.includes(String(file).replace(/\\/g, "/"));
+
 /** Paths that can be hidden from the admin. */
 export const HIDEABLE = Object.freeze(PAGES.filter((p) => !p.fixed).map((p) => p.href));
 
