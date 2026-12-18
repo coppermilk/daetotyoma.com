@@ -14,6 +14,7 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
 **Протокол — официальный SDK.** Протокол делает пакет
 `@modelcontextprotocol/server` (код репозитория `modelcontextprotocol/typescript-sdk`), версия закреплена точно в `package.json` и
 `package-lock.json`. Наш код — тонкая прослойка из двух частей:
+
 - `functions/mcp.js` — входная дверь: Origin, вход по токену, счётчик перебора, 401 с адресом входа и понятный отказ, если команда
   есть, но роли недоступна (пауза, «только Тёме», право);
 - `functions/_lib/mcp-server.mjs` — сервер SDK на каждый запрос под вошедшего: инструменты по его праву, документы, промпты и скиллы
@@ -68,12 +69,14 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
   `legacy: "reject"`) и тесты `tests/mcp-protocol.test.mjs`.
 
 Методы:
+
 - `server/discover` — новая эпоха, там же `tasks/get`, `tasks/update`, `tasks/cancel` (расширение задач, раздел «Задачи»);
 - `initialize` и `ping` — старая;
 - в обеих: `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`,
   `prompts/get`, `completion/complete` (подсказки аргументов промптов), `skills/list`, `skills/get` (расширение скиллов, ниже).
 
 Подсказки и прогресс:
+
 - **`completion/complete`** подсказывает аргументы промптов по началу ввода:
   - `days` — 7, 30, 90, 365;
   - `limit` — 50, 100, 200;
@@ -84,6 +87,7 @@ Streamable HTTP по спецификации MCP: JSON-RPC 2.0 в `POST /mcp`, 
   - В старой эпохе ответ — JSON, уведомлений нет. Быстрые команды отвечают JSON всегда.
 
 `tools/call`:
+
 - `content[0].text` — резюме команды (если есть) и JSON ответа;
 - `structuredContent` — тот же JSON (массив заворачивается в `{ value }`);
 - ошибка команды — результат с `isError: true`;
@@ -197,7 +201,11 @@ claude mcp add --transport http daetotyoma https://daetotyoma.com/mcp --header "
 Cursor и другие клиенты с файлом настроек: с токеном роли — заголовок, без него — вход через OAuth в браузере:
 
 ```json
-{ "mcpServers": { "daetotyoma": { "url": "https://daetotyoma.com/mcp", "headers": { "Authorization": "Bearer ТОКЕН" } } } }
+{
+  "mcpServers": {
+    "daetotyoma": { "url": "https://daetotyoma.com/mcp", "headers": { "Authorization": "Bearer ТОКЕН" } }
+  }
+}
 ```
 
 Проверка без клиента:
@@ -223,14 +231,14 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 - **Токен роли** — заголовок `Authorization: Bearer dt_…`. Подходит клиентам без браузера: модель работает от имени нанятой роли,
   с её правами и подписью. Токен выдаёт «Нанять» в «Команде».
 
-| Клиент | Вход | Как подключить |
-| --- | --- | --- |
-| ChatGPT (приложения, бывшие коннекторы) | OAuth | Настройки → Apps/Connectors → создать, адрес MCP, OAuth; колбэк `https://chatgpt.com/connector_platform_oauth_redirect` в списке |
-| Codex CLI и IDE (OpenAI) | OAuth или токен | `codex mcp add daetotyoma --url https://daetotyoma.com/mcp`, затем `codex mcp login daetotyoma` (колбэк `http://127.0.0.1/…`); без браузера — `--bearer-token-env-var DAETOTYOMA_TOKEN` |
-| OpenAI Responses API, Agents SDK | токен | инструмент `{"type":"mcp","server_label":"daetotyoma","server_url":"https://daetotyoma.com/mcp","headers":{"Authorization":"Bearer dt_…"}}`; вход OAuth API сам не проходит |
-| Gemini CLI (Google) | OAuth или токен | в `settings.json` → `mcpServers.daetotyoma.httpUrl`; вход сам по `401` (колбэк `http://localhost:<порт>/oauth/callback`); без браузера — `headers` с Bearer |
-| VS Code (Copilot) | OAuth или токен | колбэк `https://vscode.dev/redirect` или loopback в списке; токен — `headers`, как у Cursor выше |
-| DeepSeek | — | своего клиента MCP у DeepSeek не нашли: модель DeepSeek подключается через клиент из этой таблицы, который умеет её выбирать |
+| Клиент                                  | Вход            | Как подключить                                                                                                                                                                          |
+| --------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT (приложения, бывшие коннекторы) | OAuth           | Настройки → Apps/Connectors → создать, адрес MCP, OAuth; колбэк `https://chatgpt.com/connector_platform_oauth_redirect` в списке                                                        |
+| Codex CLI и IDE (OpenAI)                | OAuth или токен | `codex mcp add daetotyoma --url https://daetotyoma.com/mcp`, затем `codex mcp login daetotyoma` (колбэк `http://127.0.0.1/…`); без браузера — `--bearer-token-env-var DAETOTYOMA_TOKEN` |
+| OpenAI Responses API, Agents SDK        | токен           | инструмент `{"type":"mcp","server_label":"daetotyoma","server_url":"https://daetotyoma.com/mcp","headers":{"Authorization":"Bearer dt_…"}}`; вход OAuth API сам не проходит             |
+| Gemini CLI (Google)                     | OAuth или токен | в `settings.json` → `mcpServers.daetotyoma.httpUrl`; вход сам по `401` (колбэк `http://localhost:<порт>/oauth/callback`); без браузера — `headers` с Bearer                             |
+| VS Code (Copilot)                       | OAuth или токен | колбэк `https://vscode.dev/redirect` или loopback в списке; токен — `headers`, как у Cursor выше                                                                                        |
+| DeepSeek                                | —               | своего клиента MCP у DeepSeek не нашли: модель DeepSeek подключается через клиент из этой таблицы, который умеет её выбирать                                                            |
 
 Проверка подключения — `tools/list` из клиента: в ответе инструменты по праву вошедшего. Новый клиент в таблицу — после такой
 проверки, со ссылкой на его документацию в PR.
@@ -295,12 +303,14 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 ### Окна в чате (MCP Apps)
 
 У трёх инструментов есть окно — расширение `io.modelcontextprotocol/ui`:
+
 - `growth` — рост по сетям: подписчики и просмотры, прирост за 7 дней, мини-графики по сетям;
 - `board` — доска команды, только чтение: номер, вид, статус, исполнитель, срок, первая строка текста;
 - `link` — одна короткая ссылка: куда ведёт, переходы, люди, роботы, переходы по дням (по Вене) и главные источники. Отдельных
   переходов окно не показывает, только суммы.
 
 Как это устроено:
+
 - **Объявление.** У инструмента в `tools/list` стоит `_meta.ui.resourceUri` — `ui://daetotyoma/<имя>.html`, и старый ключ
   `_meta["ui/resourceUri"]` для старых хостов. Расширение объявлено в `server/discover` и в `initialize`.
 - **Чтение окна.** Хост читает окно через `resources/read`: MIME `text/html;profile=mcp-app`, `_meta.ui.prefersBorder: true`.
@@ -368,6 +378,7 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 ### Подтверждения необратимых команд
 
 Команда с полем `confirm` в реестре сначала задаёт вопрос «да / нет». Таких команд пять:
+
 - `delete_link` — удалить ссылку;
 - `team_state` — только `fire` (уволить) и `rotate` (новый токен);
 - `team_dept` — только `remove` (убрать отдел);
@@ -460,7 +471,7 @@ npx @modelcontextprotocol/inspector --cli https://daetotyoma.com/mcp --transport
 
 Инструкция рутины роли — одна на все роли, шаблон `tokenPrompt` (`functions/_lib/team.mjs`, его же
 показывает «Команда» → «Регламент»): в нём нет ничего про конкретную роль. Своё роль берёт из `start`: `brief` — её бриф (зона,
-метрика, расписание, особые правила; правит Тёма командой `team_brief` или в «Штате», читает любая роль — `role_brief`; предложить правку своего брифа или брифа прямого подчинённого — `brief_propose`: готовый текст и основание уходят вопросом с тегами `заявка`, `бриф`, `для-<id>` ceo, который применяет их `team_brief`; бриф ceo — отказ, его правит только Тёма) и `skills`.
+метрика, расписание, особые правила; читает любая роль — `role_brief`; кто чей бриф правит — таблица `BRIEF_RIGHTS` (`shared/brief-rights.mjs`), её слова в командах — `shared/phrases/ru/brief-rule.mjs`; `brief_propose` применяет правку сразу и кладёт начальнику и ceo заметку-уведомление) и `skills`.
 Первая строка шаблона — `шаблон vN`, номер — константа `PROMPT_VERSION` там же: меняется текст шаблона — номер растёт на один. Порядок
 старта в шаблоне и в инструкции `initialize` (`MCP_INSTRUCTIONS`) один: `initialize` → `start` → тред, который назвал будильник;
 `team` — когда нужна структура команды; в конце — `memo`. С v3 роль ходит родными инструментами (`initialize` делает сам Claude
