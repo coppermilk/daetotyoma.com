@@ -20,8 +20,11 @@ export const listedDescription = (c, brief) => (brief ? c.brief : c.description)
 /** The longest a brief may be, in characters. */
 export const BRIEF_MAX = 200;
 
-/** Budget of the short list for the owner (every command), in tokens: docs/ARCHITECTURE.md, measurement A3. */
-export const TOOL_LIST_BUDGET = 14_000;
+/**
+ * Budget of the short list for the owner (every command), in tokens: docs/ARCHITECTURE.md, measurement A3 (14 000).
+ * +100 for the command autocomment_text (task 746): the list had 18 tokens of room, the command takes about 120.
+ */
+export const TOOL_LIST_BUDGET = 14_100;
 
 /** Token estimate by characters, the one measurement A3 used: Cyrillic 2.6 characters per token, the rest 3.6. Not a model counter. */
 export function estimateTokens(s) {

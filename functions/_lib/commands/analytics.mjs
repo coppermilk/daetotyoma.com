@@ -27,12 +27,16 @@ import {
   NET_NAMES,
   GROWTH_DAYS,
 } from "./core.mjs";
-import { problem, workerFailed } from "./errors.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
+import { isFull } from "../../../shared/org.mjs";
 import { namedBehavior, namedLink } from "../labels.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
 /** A successful answer with the worker's keys named for people (labels.mjs); a refusal passes as it is. */
 const named = (name) => (r) => (r.ok ? { ...r, data: name(r.data) } : r);
+
+/** Roles besides Tyoma and the ceo that give the autocomment its own text (the rights matrix may narrow this further). */
+const AUTOCOMMENT_WRITERS = ["audience-head", "smm"];
 
 export const commands = [
   {
@@ -523,6 +527,38 @@ export const commands = [
             `${NET_NAMES[p] || p}: ${!n.connected ? t("registry.autocomment.off") : n.error ? t("registry.autocomment.error", { error: n.error }) : n.preview ? `${n.preview.action} — ${n.preview.reason}` : t("registry.autocomment.none")}`,
         )
         .join("; ") || t("registry.autocomment.noNetworks"),
+  },
+  {
+    name: "autocomment_text",
+    scope: "write",
+    ui: { page: "content.queue" },
+    schema: z.object({
+      network: z.enum(["youtube", "instagram"]).describe(t("fields.autocomment_text.network")),
+      text: z.string().describe(t("fields.autocomment_text.text")),
+      video_id: z.string().describe(t("fields.autocomment_text.video_id")).optional(),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      if (!isFull(ctx.role) && !AUTOCOMMENT_WRITERS.includes(ctx.role.id)) return problem("autocomment_text_denied");
+      const r = await ctx.callSocial("/autocomment/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          network: input.network,
+          text: input.text,
+          ...(input.video_id ? { video_id: input.video_id } : {}),
+        }),
+      });
+      return r.ok && r.data?.ok ? ok(r.data) : workerError("social", r);
+    },
+    summary: (d) =>
+      d.where === "video"
+        ? t("registry.autocomment_text.video", { network: NET_NAMES[d.network] || d.network, video: d.video_id })
+        : t("registry.autocomment_text.queue", {
+            network: NET_NAMES[d.network] || d.network,
+            queued: d.queued,
+            max: d.max,
+          }),
   },
   {
     name: "telegram",
