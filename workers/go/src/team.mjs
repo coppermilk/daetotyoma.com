@@ -23,6 +23,7 @@ import {
   isService,
 } from "../../../shared/org.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { mayEditBriefBy } from "../../../shared/brief-rights.mjs";
 // The task for Tyoma about the model of a role is written here for a person: its words come from the catalog (say).
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { teamTime } from "./timesheet.mjs";
@@ -240,15 +241,8 @@ export async function briefHistory(env, id, limit = 10) {
   ).results;
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
-/** Who edits a brief: Tyoma and ceo — of any role, ceo its own too; an active role — its own and a direct report's; not of the owner or people. */
-export const mayEditBrief = (actor, target) =>
-  !!target &&
-  target.state !== "fired" &&
-  target.kind !== "owner" &&
-  target.kind !== "human" &&
-  !isService(target) &&
-  (isFull(actor) ||
-    (actor?.state === "active" && !!actor.id && (actor.id === target.id || target.reports_to === actor.id)));
+/** Who edits a brief — the table BRIEF_RIGHTS (shared/brief-rights.mjs): Tyoma and ceo any, ceo its own too; an active role its own and a direct report's. */
+export const mayEditBrief = (actor, target) => mayEditBriefBy({ actor, target, full: isFull(actor), isService });
 /** Write a role brief whole; the previous one goes to history (the latest BRIEF_HISTORY). Empty text removes the brief. Rights — mayEditBrief of the caller. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
@@ -1161,7 +1155,7 @@ export async function handleTeam(request, env, url, parts) {
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json(refuse("team.role_not_found"), 404);
-  // Role brief: POST /api/team/<id>/brief { text, actor_id } — the whole text, empty removes; edited by Tyoma and ceo, a role — its own and a report's (mayEditBrief)
+  // Role brief: POST /api/team/<id>/brief { text, actor_id } — the whole text, empty removes; rights — BRIEF_RIGHTS (mayEditBrief)
   if (action === "brief") {
     if (!mayEditBrief(actor, target))
       return json(
