@@ -1,0 +1,17 @@
+{
+  "src/components/Footer.astro": {
+    "profile": 3,
+    "telegram": 1,
+    "links": 1,
+    "donate": 1
+  },
+  "src/pages/[donate].astro": {
+    "donate": 1
+  },
+  "src/pages/content.astro": {
+    "profile": 3
+  },
+  "src/pages/index.astro": {
+    "telegram": 2
+  }
+}
