@@ -47,6 +47,8 @@ export default {
   too_many_lines: "не больше {max} строк вместе с пустыми",
   own_too_long: "text: пост выходит {now} знаков, не длиннее {max}: сократи текст",
   comment_invalid: "comment: первый комментарий под постом — строка (пустая убирает его)",
+  comment_draft_invalid:
+    "comment_draft_msg_id: id сообщения в @draft_tg, целое число больше нуля (у post_text 0 — убрать)",
   comment_too_long: "comment: не длиннее {max} знаков, сейчас {now}",
   draft_msg_invalid: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля",
   skip_reason_required: "reason: причина пропуска одной строкой, не пустая",

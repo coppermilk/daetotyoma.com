@@ -1067,3 +1067,42 @@ test(
     });
   },
 );
+
+test(
+  "№732: comment_draft_msg_id (a @draft_tg media message) reaches post_drafts and the feed beside comment; a message without media or a foreign id is refused; post_text sets and removes it",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    state.drafts = [
+      { msg_id: 20, at: null, text: "", media: true, grouped_id: null },
+      { msg_id: 21, at: null, text: "only words", media: false, grouped_id: null },
+    ];
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const base = { text: OWN, basis: BASIS, publish_at: "2026-12-22T17:00", draft_msg_id: 21 };
+      assert.equal((await run("post_own", ah, { ...base, comment_draft_msg_id: 99 })).code, "draft_msg_missing");
+      assert.equal((await run("post_own", ah, { ...base, comment_draft_msg_id: 21 })).code, "draft_msg_no_media");
+      const made = await run("post_own", ah, { ...base, comment: "caption", comment_draft_msg_id: 20 });
+      assert.equal(made.ok, true, made.error);
+      assert.equal(made.data.draft.comment_draft_msg_id, 20);
+      const { id, rev } = made.data.draft;
+      assert.equal((await drafts(pages)).drafts.find((d) => d.id === id).comment_draft_msg_id, 20);
+      assert.equal(JSON.parse(row(env, id).picks).comment_draft_msg_id, 20);
+      // the same id again: nothing to change; 0 removes the picture, the text comment stays
+      assert.equal((await run("post_text", ah, { id, rev, comment_draft_msg_id: 20 })).code, "posts.edit_nothing");
+      const off = await run("post_text", ah, { id, rev, comment_draft_msg_id: 0 });
+      assert.equal(off.ok, true, off.error);
+      assert.deepEqual(off.data.changed, ["comment_draft_msg_id"]);
+      assert.equal(off.data.draft.comment_draft_msg_id, undefined);
+      assert.equal(off.data.draft.comment, "caption");
+      const back = await run("post_text", ah, { id, rev, comment_draft_msg_id: 20 });
+      assert.deepEqual(back.data.changed, ["comment_draft_msg_id"]);
+      await run("post_approve", ah, { id, verdict: "yes", rev });
+      state.now = Date.parse("2026-12-22T17:00:00+01:00") + 1;
+      const out = (await feed(pages)).posts.find((p) => p.id === id);
+      assert.equal(out.comment_draft_msg_id, 20);
+      assert.equal(out.comment, "caption");
+      assert.equal(out.draft, undefined, "the post itself is text only: the picture goes only into the comment");
+    });
+  },
+);

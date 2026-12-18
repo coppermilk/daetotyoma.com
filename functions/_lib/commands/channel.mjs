@@ -33,6 +33,18 @@ const SCHEDULING = {
   },
 };
 
+/** comment_draft_msg_id (task 732): the picture of the first comment is a message WITH media of the latest @draft_tg file; 0 (post_text) removes it.
+ *  → { body } to merge into the worker request, or { failed }. */
+async function commentDraftOf(ctx, input) {
+  if (input.comment_draft_msg_id == null) return { body: {} };
+  const id = Math.round(Number(input.comment_draft_msg_id));
+  if (id) {
+    const found = await findDraftMessage(ctx, id);
+    if (found.failed) return found;
+  }
+  return { body: { comment_draft_msg_id: id } };
+}
+
 export const commands = [
   {
     name: "post_drafts",
@@ -127,10 +139,13 @@ export const commands = [
       basis: z.string().describe(t("fields.post_text.basis")).optional(),
       draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
       comment: z.string().describe(t("fields.comment")).optional(),
+      comment_draft_msg_id: z.int().min(0).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
+      const commentDraft = await commentDraftOf(ctx, input);
+      if (commentDraft.failed) return commentDraft.failed;
       // the photo of the post: the same check as in post_own (a message with media of the latest @draft_tg file); 0 removes the photo
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
       if (draftMsg) {
@@ -147,6 +162,7 @@ export const commands = [
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           ...(input.comment == null ? {} : { comment: String(input.comment) }),
+          ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
@@ -231,10 +247,13 @@ export const commands = [
       basis: z.string().describe(t("fields.post_own.basis")),
       draft_msg_id: z.int().min(1).describe(t("fields.post_own.draft_msg_id")).optional(),
       comment: z.string().describe(t("fields.comment")).optional(),
+      comment_draft_msg_id: z.int().min(1).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
+      const commentDraft = await commentDraftOf(ctx, input);
+      if (commentDraft.failed) return commentDraft.failed;
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
       let textOnly = false;
       if (draftMsg !== null) {
@@ -252,6 +271,7 @@ export const commands = [
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           ...(textOnly ? { draft_media: false } : {}),
           ...(input.comment == null ? {} : { comment: String(input.comment) }),
+          ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
