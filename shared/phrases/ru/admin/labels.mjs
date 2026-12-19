@@ -43,6 +43,7 @@ export default {
   actionTgAbout: "Менять описание канала (движок tgedit)",
   actionPostText: "Править строку-анонс ждущего поста",
   actionPostOwn: "Класть личный текстовый пост канала (согласует другая роль)",
+  actionPoll: "Ставить опрос в канал (согласует другая роль)",
   actionPostApprove: "Согласовать пост канала",
   actionGrantGive: "Передавать выданные права подчинённым (grant_give)",
   actionDriveRead:

@@ -34,7 +34,7 @@ export default {
   channel_down_revoke_status:
     "снимок канала недоступен (фид канала: ответ {status}): без него не проверить, что пост ещё не вышел — повтори позже",
   changed_while_revoking: "пост {id} изменился, пока шёл отзыв (возможно, уже вышел): перечитай post_drafts",
-  poll_denied: "опрос ставит только {first} или {second}",
+  poll_denied: "опрос ставит только {first}, {second} или роль с выданным правом poll",
   poll_rules: "{problems}",
   poll_duplicate:
     "такой вопрос уже ставили {date}: опрос {id} — повторять вопрос можно не раньше чем через {days} дней",

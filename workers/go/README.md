@@ -872,7 +872,7 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   опрос в ту же таблицу `tg_posts` — колонка `kind = 'poll'` (поздняя колонка, `TG_POSTS_EXTRA`; у старых строк `post`), id `poll-<8 знаков>`,
   `title` — вопрос, `text` — канонический JSON `{ question, options }` (от него `rev`). Проверки — `shared/tgpoll.mjs` (`checkPoll`):
   вопрос 1–255 знаков в одну строку, 2–10 вариантов по 1–100 без повторов без учёта регистра, без эмодзи, основание от 20 знаков;
-  `400` — любое нарушение, в том числе `quiz` и `multiple_choice`; `403` — `actor_id` не из `POLL_CREATORS` (`admin`, `audience-head`);
+  `400` — любое нарушение, в том числе `quiz` и `multiple_choice`; `403` — `actor_id` не из `POLL_CREATORS` (`admin`, `audience-head`) и без выданного `poll` (grants, область `all`; автор своему опросу «да» не говорит);
   `409` — тот же вопрос уже есть за 30 дней (`duplicate_of` — id прежнего); `429` — больше 1 опроса в сутки или 3 за семь дней
   (считаются `pending` и `yes`, отклонённые — нет). Согласующему — заметка `для-audience-head` (ref `tg-post:<id>`); создал сам
   `audience-head` — заметка без будильника. Публичный фид `?feed=1` отдаёт опрос как `{ id, kind: "poll", question, options, approved_at }`;

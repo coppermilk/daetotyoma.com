@@ -94,8 +94,9 @@ export default {
   event_queue: "в твоей очереди есть задача в работу — продолжай с неё (запуск без простоя)",
   event_schedule: "плановый запуск по расписанию из карточки роли",
   event_fresh_video:
-    "вышел новый ролик: готовь пост в Telegram сразу, не жди планового запуска (post_drafts → post_approve)",
-  event_fresh_video_late: "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом",
+    "вышел новый ролик: веди пост в Telegram по скиллу video-fresh-routine, не жди планового запуска (post_drafts → post_text → post_approve с publish_at)",
+  event_fresh_video_late:
+    "с выхода ролика прошло 10 минут, а поста в Telegram нет: ответь на сигнал первым делом (порядок — скилл video-fresh-routine, повтор)",
   event_new_tg_draft:
     "в @draft_tg появился новый черновик Тёмы: прочти его (tg_drafts) до личного поста — черновик Тёмы главный материал поста",
   event_ask:

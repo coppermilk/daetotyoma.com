@@ -70,7 +70,7 @@ export const TEAM_EXTRA = [
   "skills_by TEXT",
   "skills_at TEXT",
   // role brief: the role's zone, metric, schedule and special rules as text; the routine instruction is the same for all roles
-  // (tokenPrompt v2), a role gets its own in catchup (the brief field). Edited only by Tyoma; who and when — brief_by, brief_at
+  // (tokenPrompt v2), a role gets its own in catchup (the brief field). Who edits whose — shared/brief-rights.mjs; who and when — brief_by, brief_at
   "brief TEXT",
   "brief_by TEXT",
   "brief_at TEXT",

@@ -58,7 +58,7 @@ export const PHASES = [1, 2, 3];
 /** Who archives and restores: management — Tyoma, ceo and department leads (higher management may archive tasks). One rule for
  *  the go worker (check before writing) and for MCP (refusal before the worker). */
 /** Tyoma's rights (ceo has the same rights as Tyoma): the owner and the active ceo. A ceo cannot turn these rights on itself
- *  (firing, pausing, editing its own brief and skills — only Tyoma); role rights edits («Доступы») are written only by the
+ *  (firing, pausing and its own skills — only Tyoma; briefs — shared/brief-rights.mjs); role rights edits («Доступы») are written only by the
  *  password-protected page. */
 export const isFull = (a) => !!a && (a.kind === "owner" || (a.kind === "ceo" && a.state === "active"));
 export const ARCHIVE_KINDS = ["owner", "ceo", "lead"];
