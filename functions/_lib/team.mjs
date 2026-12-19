@@ -210,7 +210,7 @@ export const roleNumbers = (r, days) => {
 // from the first line of its prompt to start, and the answer says «шаблон устарел: vX → vN» if the routine runs on an old text.
 // Since v5 the run starts with start (brief and skills only when brief_hash changes, wake threads at once), the site is used through
 // native MCP tools (mcp__daetotyoma__…) and curl only if they are missing in the session.
-export const PROMPT_VERSION = 5;
+export const PROMPT_VERSION = 6;
 
 /** The line for the environment setup script of the site:<id> routine — one for all roles: downloads the build of
  *  scripts/routine-setup.mjs from the site (/routine-setup.mjs, made by scripts/routine-assets.mjs at build) and runs it: the site
@@ -274,7 +274,7 @@ export function tokenPrompt({ origin = SITE_URL } = {}) {
 - Позвать роль, которой ты не ставишь задач (начальника, коллегу, независимую проверку), — заметка kind=question с тегами заявка и для-<id роли>. «На всякий случай» никого не зови.
 - Наружу — брендам, площадкам, организаторам, людям — ничего не отправляй сам и ничего не обещай от имени Тёмы: ни денег, ни сроков, ни условий, если твой бриф прямо этого не разрешает.
 - Скиллы аккаунта Claude (anthropic-skills:…) не загружай: твои скиллы — только из start.
-- Свой бриф не правишь: его правит только Тёма. Предложить правку — задачей Тёме с готовым текстом и числом-основанием.`;
+- Бриф правишь по таблице «кто чей бриф правит» (team_brief / brief_propose): свой и прямого подчинённого — brief_propose с основанием-числом; чужой — заметкой его начальнику.`;
 }
 
 /** The page after hiring or a token change: the token is shown once, with a ready prompt text for the scheduled task. */
