@@ -29,6 +29,8 @@ export default {
     "У входа YouTube нет права читать Диск (drive.readonly): войдите заново через /admin/settings/connections/login/youtube?drive=1 и оставьте галочку Диска",
   query_required: "Нужен запрос (query)",
   too_big: "Документ больше {mb} МБ",
+  brief_role_invalid: "Бриф — у роли: нужен id роли (role)",
+  brief_too_big: "Текст брифа больше {kb} КБ",
   google_token_rejected: "Google не принял токен входа (401): войдите в Google заново",
   drive_answered: "Google Диск ответил {status}",
 };

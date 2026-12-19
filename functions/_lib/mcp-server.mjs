@@ -264,10 +264,12 @@ const wantsTasks = (sctx, server) =>
 
 /** Create a task at the go worker; null — Workflow unavailable (the command runs at once). */
 async function startTask(c, ctx, args, principal) {
+  const call = c.task.call(args || {});
+  if (!call) return null; // a part of the command the edge does itself (task.local): it runs at once
   const r = await ctx.callGo("/api/mcp-tasks", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ who: principal, command: c.name, call: c.task.call(args || {}) }),
+    body: JSON.stringify({ who: principal, command: c.name, call }),
   });
   return r.status === 201 && r.data?.task ? { ...taskOf(r.data.task), resultType: "task" } : null;
 }

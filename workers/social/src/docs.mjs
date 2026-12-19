@@ -1,4 +1,5 @@
-// Team documents on Google Drive (task 714, part of 701; role folders and the Drive reads — task 754): /docs/put, get, list, drive_read, drive_search. The worker holds the Google
+// Team documents on Google Drive (task 714, part of 701; role folders and the Drive reads — task 754; role briefs — task 753):
+// /docs/put, get, list, drive_read, drive_search, brief_get, brief_put. The worker holds the Google
 // token; the site's registry commands (part b) call these routes through the SOCIAL binding and relay the answers.
 //
 // The token already has drive.readonly for the whole Drive, so reading is fenced twice: only files inside the app's own
@@ -8,11 +9,15 @@
 //
 // Every answer is JSON; a refusal is { error: "docs.<name>", params } (shared/refusal.mjs).
 import { refuse } from "../../../shared/refusal.mjs";
+import { BRIEF_FOLDER, BRIEF_FILE_BYTES, briefFileName } from "../../../shared/brief-sync.mjs";
 
 export const DOCS_FOLDER_KEY = "docs:folder";
 export const DOCS_FILES_KEY = "docs:files";
 /** KV: role id → id of that role's subfolder inside the team folder (task 754). */
 export const DOCS_FOLDERS_KEY = "docs:folders";
+/** KV: the briefs' folder «_briefs» and role id → id of that role's brief file: { folder, files } (task 753). Kept apart from
+ *  DOCS_FILES_KEY on purpose: doc_put and doc_get know only the ids registered there, so no role writes a brief file. */
+export const DOCS_BRIEFS_KEY = "docs:briefs";
 export const DOCS_TOKENS_KEY = "drive:tokens";
 export const DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
 export const DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly";
@@ -185,6 +190,8 @@ async function put(env, input, access, fetchImpl) {
   const updating = input.doc_id !== undefined && input.doc_id !== null && input.doc_id !== "";
   const target = updating ? await registered(env, input.doc_id) : null;
   if (target && !target.ok) return refuse(target.error, target.params);
+  // a brief file is written only by brief_put (the site's team_brief and brief_propose), whatever the registered list says
+  if (target && Object.values((await readBriefs(env)).files).includes(target.id)) return refuse("docs.not_registered");
   const role = input.folder === undefined ? null : roleOf(input.folder);
   if (input.folder !== undefined && !role) return refuse("docs.folder_invalid");
   const root = await folderId(env, access.token, fetchImpl, { create: !updating, name: access.folderName });
@@ -327,12 +334,150 @@ async function list(env, input, access, fetchImpl) {
   return { files: files.slice(0, limit).map(shown) };
 }
 
-const ACTIONS = { put, get, list, drive_read: driveRead, drive_search: driveSearch };
+// ---------- role briefs: «Team documents/_briefs/<role id>.md» (task 753, shared/brief-sync.mjs) ----------
+// The file is the source of a role's brief, the site keeps a mirror. Only these two routes touch it: the site's commands call
+// them after the go worker checked who may edit the brief (shared/brief-rights.mjs). What to do with a changed file is decided
+// at the edge; here — the file, its time and whether its last modifier is the signed-in user (the owner: by hand or through the site).
+
+const readBriefs = async (env) => {
+  const v = await env.SOCIAL.get(DOCS_BRIEFS_KEY, "json").catch(() => null);
+  const files = v?.files && typeof v.files === "object" && !Array.isArray(v.files) ? v.files : {};
+  return { folder: DRIVE_ID.test(v?.folder ?? "") ? v.folder : null, files };
+};
+const BRIEF_FIELDS = `${FIELDS},parents,size,trashed,lastModifyingUser(me)`;
+/** The first file with this exact name in a folder (not in the trash), or null: { ok, id }. */
+async function findByName(access, fetchImpl, parent, name, mime = null) {
+  const q = `'${parent}' in parents and name = '${literal(name)}' and trashed = false${mime ? ` and mimeType = '${mime}'` : ""}`;
+  const res = await fetchImpl(
+    `${API}?${new URLSearchParams({ q, fields: "files(id)", pageSize: "1", supportsAllDrives: "true", includeItemsFromAllDrives: "true" })}`,
+    { headers: { Authorization: `Bearer ${access.token}` } },
+  );
+  if (!res.ok) return { ok: false, ...driveFailed(res) };
+  return { ok: true, id: (await res.json().catch(() => null))?.files?.[0]?.id ?? null };
+}
+
+/** The folder of the briefs inside the team folder: remembered in KV, found by name after a lost KV, created on the first write. */
+async function briefsFolderId(env, access, fetchImpl) {
+  const map = await readBriefs(env);
+  if (map.folder) return { ok: true, id: map.folder };
+  const root = await folderId(env, access.token, fetchImpl, { create: true, name: access.folderName });
+  if (!root.ok) return root;
+  const found = await findByName(access, fetchImpl, root.id, BRIEF_FOLDER, FOLDER_MIME);
+  if (!found.ok) return found;
+  let id = found.id;
+  if (!id) {
+    const res = await fetchImpl(`${API}?${new URLSearchParams({ fields: "id", supportsAllDrives: "true" })}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${access.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: BRIEF_FOLDER, mimeType: FOLDER_MIME, parents: [root.id] }),
+    });
+    if (!res.ok) return { ok: false, ...driveFailed(res) };
+    id = (await res.json().catch(() => null))?.id;
+    if (!id) return { ok: false, ...refuse("docs.drive_answered", { status: res.status }) };
+  }
+  await env.SOCIAL.put(DOCS_BRIEFS_KEY, JSON.stringify({ ...(await readBriefs(env)), folder: id }));
+  return { ok: true, id };
+}
+
+/**
+ * brief_get { role, since? }: the role's brief file. No file (never written, deleted, moved out of the folder) — { missing: true };
+ * `since` equal to the file's modifiedTime — { unchanged: true } without the text; a file too big to be a brief — { too_big: true }.
+ * `mine` — the last modifier is the signed-in user.
+ */
+async function briefGet(env, input, access, fetchImpl) {
+  const role = roleOf(input.role);
+  if (!role) return refuse("docs.brief_role_invalid");
+  const map = await readBriefs(env);
+  const id = map.files[role];
+  if (!DRIVE_ID.test(id ?? "")) return { role, missing: true };
+  const auth = { Authorization: `Bearer ${access.token}` };
+  const metaRes = await fetchImpl(
+    `${API}/${encodeURIComponent(id)}?${new URLSearchParams({ fields: BRIEF_FIELDS, supportsAllDrives: "true" })}`,
+    { headers: auth },
+  );
+  if (metaRes.status === 404) return { role, missing: true };
+  if (!metaRes.ok) return driveFailed(metaRes);
+  const file = await metaRes.json().catch(() => null);
+  if (!file?.id || file.trashed || !inside(file, [map.folder])) return { role, missing: true };
+  const base = { role, doc_id: file.id, modifiedTime: file.modifiedTime, mine: file.lastModifyingUser?.me === true };
+  if (input.since && input.since === file.modifiedTime) return { ...base, unchanged: true };
+  if (Number(file.size) > BRIEF_FILE_BYTES) return { ...base, too_big: true };
+  const res = await fetchImpl(
+    `${API}/${encodeURIComponent(id)}?${new URLSearchParams({ alt: "media", supportsAllDrives: "true" })}`,
+    { headers: auth },
+  );
+  if (!res.ok) return driveFailed(res);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > BRIEF_FILE_BYTES) return { ...base, too_big: true };
+  return { ...base, text: new TextDecoder().decode(bytes) };
+}
+
+/**
+ * brief_put { role, text }: write the role's brief file whole (an empty text is a removed brief: the file stays, empty). The file
+ * the map names is updated; one that is gone, in the trash or moved out of the folder is replaced by a new one (a file with
+ * the role's name already in the folder is taken first, so a lost KV makes no duplicates).
+ */
+async function briefPut(env, input, access, fetchImpl) {
+  if (!access.scope.split(/\s+/).includes(DRIVE_FILE)) return refuse("docs.write_scope_missing");
+  const role = roleOf(input.role);
+  if (!role) return refuse("docs.brief_role_invalid");
+  if (typeof input.text !== "string") return refuse("docs.content_required");
+  if (new TextEncoder().encode(input.text).length > BRIEF_FILE_BYTES)
+    return refuse("docs.brief_too_big", { kb: BRIEF_FILE_BYTES / 1024 });
+  const folder = await briefsFolderId(env, access, fetchImpl);
+  if (!folder.ok) return refuse(folder.error, folder.params);
+  const name = briefFileName(role);
+  const meta = { name, mimeType: TEXT_TYPES.md };
+  const query = new URLSearchParams({ uploadType: "multipart", fields: BRIEF_FIELDS, supportsAllDrives: "true" });
+  const upload = async (id) => {
+    const { body, type } = multipart(id ? meta : { ...meta, parents: [folder.id] }, TEXT_TYPES.md, input.text);
+    return fetchImpl(`${UPLOAD}${id ? `/${encodeURIComponent(id)}` : ""}?${query}`, {
+      method: id ? "PATCH" : "POST",
+      headers: { Authorization: `Bearer ${access.token}`, "Content-Type": type },
+      body,
+    });
+  };
+  let known = (await readBriefs(env)).files[role];
+  if (!DRIVE_ID.test(known ?? "")) {
+    const found = await findByName(access, fetchImpl, folder.id, name);
+    if (!found.ok) return refuse(found.error, found.params);
+    known = found.id;
+  }
+  let file = null;
+  if (known) {
+    const res = await upload(known);
+    if (!res.ok && res.status !== 404) return driveFailed(res);
+    const updated = res.ok ? await res.json().catch(() => null) : null;
+    // an update of a file in the trash or outside the folder succeeds on Drive, but that file is not the brief any more
+    if (updated?.id && !updated.trashed && inside(updated, [folder.id])) file = updated;
+  }
+  const created = !file;
+  if (!file) {
+    const res = await upload(null);
+    if (!res.ok) return driveFailed(res);
+    file = await res.json().catch(() => null);
+    if (!file?.id) return refuse("docs.drive_answered", { status: res.status });
+  }
+  const map = await readBriefs(env);
+  if (map.files[role] !== file.id)
+    await env.SOCIAL.put(DOCS_BRIEFS_KEY, JSON.stringify({ ...map, files: { ...map.files, [role]: file.id } }));
+  return { role, ...shown(file), created };
+}
+
+const ACTIONS = {
+  put,
+  get,
+  list,
+  drive_read: driveRead,
+  drive_search: driveSearch,
+  brief_get: briefGet,
+  brief_put: briefPut,
+};
 /** The routes that read the whole Drive by the reach the registry decided; they take the reading token, not the documents' one. */
 const READS = ["drive_read", "drive_search"];
 
 /**
- * POST /docs/<put|get|list|drive_read|drive_search> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
+ * POST /docs/<put|get|list|drive_read|drive_search|brief_get|brief_put> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
  * deps.folderName — the team folder's name in Drive (data, data/docs.json: not a phrase the worker says to anyone).
  * Writes come only server-to-server or from the same origin, like /autopost/*.
  */
@@ -356,7 +501,8 @@ export async function handleDocs(env, request, tail, json, fetchImpl = fetch, de
   if (!reading && !scopes.includes(DRIVE_FILE) && !scopes.includes(DRIVE_READONLY))
     return json(refuse("docs.drive_scope_missing"), 403);
   const result = await action(env, input, { ...access, folderName: deps.folderName }, fetchImpl);
-  return json(result, result.error ? statusOf(result.error) : tail === "put" && !input.doc_id ? 201 : 200);
+  const made = (tail === "put" && !input.doc_id) || (tail === "brief_put" && result.created);
+  return json(result, result.error ? statusOf(result.error) : made ? 201 : 200);
 }
 
 /** HTTP status of a refusal: unknown things are 404, a Google failure is 502, the rest is a bad request. */

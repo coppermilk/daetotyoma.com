@@ -6,6 +6,7 @@ import { ok, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
 import { problem, workerFailedSaying } from "./errors.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
+import { syncAllBriefs } from "../brief-drive.mjs";
 
 export const commands = [
   {
@@ -113,16 +114,39 @@ export const commands = [
     name: "refresh",
     scope: "write",
     ui: { page: "settings.connections.sources" },
-    schema: z.object({ platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest"]).default("all") }),
+    schema: z.object({
+      platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest", "briefs"]).default("all"),
+    }),
     task: {
-      call: (input) => ({
-        worker: "social",
-        method: "POST",
-        path: "/refresh",
-        body: new URLSearchParams({ platform: text(input.platform) || "all" }).toString(),
-        contentType: "application/x-www-form-urlencoded",
-        timeoutMs: 90_000,
-      }),
+      // `briefs` is not a feed and no worker does it alone: the edge syncs every role's brief with its file on Drive (local)
+      call: (input) =>
+        text(input.platform) === "briefs"
+          ? null
+          : {
+              worker: "social",
+              method: "POST",
+              path: "/refresh",
+              body: new URLSearchParams({ platform: text(input.platform) || "all" }).toString(),
+              contentType: "application/x-www-form-urlencoded",
+              timeoutMs: 90_000,
+            },
+      // Briefs ↔ Drive (task 753): Tyoma and ceo; the first run exports every brief to «_briefs/<role id>.md» (the migration), a
+      // repeat changes nothing. briefs — per role: status and the brief's length before and after
+      local: async (ctx) => {
+        if (!isFull(ctx.role)) return problem("briefs_sync_owner_only");
+        const briefs = await syncAllBriefs(ctx);
+        if (!briefs) return problem("briefs_sync_no_team");
+        const count = (...statuses) => briefs.filter((b) => statuses.includes(b.status)).length;
+        return ok({
+          briefs,
+          message: t("registry.refresh.briefs", {
+            n: briefs.length,
+            written: count("pushed", "recreated", "restored"),
+            taken: count("pulled"),
+            kept: count("kept", "pending", "skipped", "failed"),
+          }),
+        });
+      },
       finish: (r) => {
         // a task of MCP brings the raw answer of the worker (its message may be coded words): the phrase, as call() gives it
         if (r.ok) return ok(spoken(r.data) || { message: t("registry.refresh.done") });
