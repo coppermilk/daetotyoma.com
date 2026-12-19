@@ -10,6 +10,8 @@ const BODY = {
   limit_config: { scheduled_limit: 100 },
   removed: 7,
   queue_after: 1,
+  queue_limit: 100,
+  queue_limit_exact: true,
   at: "2026-12-18T12:00:00Z",
 };
 const check = (body) => validateMessage({ body }, "minion2-nas", "schedule-probe");
@@ -56,4 +58,16 @@ test("schedule-probe: limit_config accepts only short scalar values under plain 
 
 test("schedule-probe: the body version is required", () => {
   assert.equal(check({ ...BODY, v: 2 }).ok, false);
+});
+
+test("schedule-probe: queue_limit is kept, null and a record of an older userbot are not-measured, junk is refused", () => {
+  const body = (r) => JSON.parse(r.message.body);
+  const { queue_limit, queue_limit_exact, ...older } = BODY;
+  const old = check(older);
+  assert.equal(old.ok, true);
+  assert.deepEqual([body(old).queue_limit, body(old).queue_limit_exact], [null, null]);
+  assert.equal(body(check({ ...BODY, queue_limit: null, queue_limit_exact: null })).queue_limit, null);
+  assert.equal(field({ queue_limit: -1 }), "queue_limit");
+  assert.equal(field({ queue_limit: "100" }), "queue_limit");
+  assert.equal(field({ queue_limit_exact: "yes" }), "queue_limit_exact");
 });
