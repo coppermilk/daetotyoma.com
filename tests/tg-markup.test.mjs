@@ -243,3 +243,29 @@ test(
     });
   },
 );
+
+test("a build package cannot carry tags in new: the path of defect 687 is closed, the applied package is the one named exception", async () => {
+  const { checkPackage, LEGACY_TAG_PACKAGES } = await import("../shared/tgedit.mjs");
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const pkg = (edit) => ({
+    id: "900-test",
+    author: "site-lead",
+    why: "test",
+    edits: [{ post: 5, action: "edit", old: "a", ...edit }],
+  });
+  const refused = (edit) => checkPackage(pkg(edit)).filter((e) => e.includes("markup that would show as text"));
+  assert.equal(refused({ new: 'Watch: <a href="https://tiktok.daetotyoma.com/x">TikTok</a>' }).length, 1);
+  assert.equal(refused({ new: "a &lt;b&gt; c" }).length, 1);
+  assert.equal(refused({ new: "<b>bold</b>" }).length, 1);
+  assert.deepEqual(refused({ new: 'plain <tg-emoji emoji-id="5224181713848019823">✨</tg-emoji> text, 2 < 3' }), []);
+  assert.deepEqual(refused({ new: "TikTok", link_to: "https://tiktok.daetotyoma.com/x" }), []);
+  // every package in the repository passes, and only the named legacy one holds a tag
+  assert.deepEqual([...LEGACY_TAG_PACKAGES], ["655-1189-vaza"]);
+  const dir = new URL("../data/tgedit/", import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const p = JSON.parse(readFileSync(new URL(file, dir), "utf8"));
+    assert.deepEqual(checkPackage(p, file), [], file);
+    const tagged = p.edits.some((e) => typeof e.new === "string" && e.action !== "link" && /<a\s|&lt;/.test(e.new));
+    assert.equal(tagged, LEGACY_TAG_PACKAGES.includes(p.id), `${file}: tags in new`);
+  }
+});

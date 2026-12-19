@@ -4,15 +4,18 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Zoom from '../components/Zoom.astro';
 import HandNote from '../components/HandNote.astro';
 import LinkButton from '../components/LinkButton.astro';
-import { links, email, film, HANDLE } from '../lib/data';
+import Arrow from '../components/Arrow.astro';
+import { links, film, HANDLE } from '../lib/data';
 import { resolveAsset } from '../lib/images';
 import { track, REFERRER } from '../lib/track';
-import { LINKS_URL } from '../lib/nav';
+import { LINKS_URL, DONATE_URL } from '../lib/nav';
 import { SITE_URL } from '../lib/golinks';
 
 // The page for the TikTok profile lives on link.daetotyoma.com (one version, without the site header and menu — it is not
-// a parallel site but a list of links; the «Site» button leads to the site). On the main domain /links/ redirects here
+// a parallel site but a list of links). On the main domain /links/ redirects here
 // (functions/links/index.js). Links to the site are absolute: on the subdomain the root is this page itself.
+// This is the page for viewers: networks, Telegram, events, the film and Support (shared/pages.mjs, VIEWER_TEMPLATES). Nothing is
+// sold to brands here — they get one line at the bottom, «For brands», which leads to the site (the site is theirs: its one action is the letter).
 // Button order and colors: Telegram first (the team's goal is people in the channel), networks in their colors, our own buttons white.
 // The avatar is the same portrait as in the circle on the home page:
 // a real circle with transparency that enlarges on click.
@@ -35,15 +38,15 @@ const t = phrases('links');
     <p class="lead">{t.lead}</p>
     <nav aria-label={t.nav.label} class="list">
       <LinkButton href={track(links.telegram)} referrerpolicy={REFERRER} icon="telegram" title="Telegram" brand="telegram" external>{fill(t.nav.telegram.text, { name: links.telegram_name })}</LinkButton>
-      <LinkButton href={`${SITE_URL}/`} icon="globe" title={t.nav.site.title}>{t.nav.site.text}</LinkButton>
       <LinkButton href={track(links.tiktok)} referrerpolicy={REFERRER} icon="tiktok" title="TikTok" brand="tiktok" external>{fill(t.nav.tiktok.text, { handle: HANDLE })}</LinkButton>
       <LinkButton href={track(links.youtube.url)} referrerpolicy={REFERRER} icon="youtube" title="YouTube" brand="youtube" external>{HANDLE}</LinkButton>
       <LinkButton href={track(links.instagram)} referrerpolicy={REFERRER} icon="instagram" title="Instagram" brand="instagram" external>{HANDLE}</LinkButton>
       <LinkButton href={`${SITE_URL}/events/`} icon="film" title={t.nav.events.title}>{t.nav.events.text}</LinkButton>
-      <LinkButton href={`${SITE_URL}/contact/`} icon="mail" title={t.nav.contact.title} brand="accent">{email.display}</LinkButton>
       <LinkButton href={track(links.pinterest)} referrerpolicy={REFERRER} icon="pinterest" title="Pinterest" brand="pinterest" external>{HANDLE}</LinkButton>
       <LinkButton href={track(film.letterboxd)} referrerpolicy={REFERRER} icon="film" title={fill(t.nav.film.title, { title: film.title })} brand="letterboxd" external>{t.nav.film.text}</LinkButton>
+      {DONATE_URL && <LinkButton href={DONATE_URL} icon="heart" title={t.nav.donate.title} external>{t.nav.donate.text}</LinkButton>}
     </nav>
+    <p class="brands"><a href={`${SITE_URL}/collabs/`}>{t.nav.brands} <Arrow /></a></p>
     <div class="bye"><HandNote size={30} rotate={-3} scale={false}>{t.bye}</HandNote></div>
   </div>
 </BaseLayout>
@@ -66,6 +69,9 @@ const t = phrases('links');
   .avatar :global(.face img) { width: 100%; height: 100%; }
   .lead { max-width: 560px; text-align: center; font-size: 17px; line-height: 1.6; color: var(--body); }
   .list { width: 100%; display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+  .brands { font-family: var(--font-text); font-size: 14px; }
+  .brands a { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .brands a:hover, .brands a:focus-visible { color: var(--red); }
   .bye { margin-top: 8px; }
 
   @media (max-width: 600px) {

@@ -9,8 +9,9 @@ import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
-/** A brief edit proposal lives in a board note (up to 4000 characters per note): the brief text and the reason share this budget. */
-export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
+/** A brief edit is applied at once and the board note carries only a short diff, so the text limit is the worker's own
+ *  (BRIEF_MAX in workers/go/src/team.mjs; tests/brief-propose.test.mjs keeps the two equal). The reason goes into the note. */
+export const BRIEF_PROPOSE = { textMax: 12000, reasonMax: 400 };
 
 /** A skill proposal: the draft SKILL.md lives in the note to ceo (up to 4000 characters per note) and in KV; name, text and reason share this budget. */
 export const SKILL_PROPOSE = { textMax: 2800, reasonMax: 300, nameRe: /^[a-z0-9][a-z0-9-]{1,39}$/, ttl: 60 * 86_400 };

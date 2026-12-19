@@ -72,6 +72,7 @@ export const ACTION_TITLES = phraseNames({
   "tg.about": "labels.actionTgAbout",
   post_text: "labels.actionPostText",
   post_own: "labels.actionPostOwn",
+  poll: "labels.actionPoll",
   post_approve: "labels.actionPostApprove",
   grant_give: "labels.actionGrantGive",
   drive_read: "labels.actionDriveRead",

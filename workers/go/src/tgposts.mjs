@@ -53,7 +53,7 @@ import { say } from "../../../shared/phrases/refusals.mjs";
 
 /** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
 export const POST_APPROVERS = ["admin", "audience-head"];
-/** Who creates a poll: for now the same as those who decide; the shared model of command rights (grants) is separate and will replace this list. */
+/** Who creates a poll without a grant; any other role needs the `poll` action granted (shared/grants.mjs, scope all). */
 export const POLL_CREATORS = ["admin", "audience-head"];
 /** Who adds a text post without a video and how many such posts can be created per day (rejected ones do not count). */
 export const TEXT_CREATORS = ["admin", "audience-head"];
@@ -836,7 +836,7 @@ export async function revoke(env, input, o = {}) {
  */
 export async function createPoll(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
-  if (!POLL_CREATORS.includes(by))
+  if (!(POLL_CREATORS.includes(by) || (await mayAct(env, by, "poll", { scope: "all" })).ok))
     return { status: 403, ...refuse("tgposts.poll_denied", { first: POLL_CREATORS[0], second: POLL_CREATORS[1] }) };
   const checked = checkPoll(input);
   if (checked.errors.length) return { status: 400, ...listed("tgposts.poll_rules", checked.errors) };

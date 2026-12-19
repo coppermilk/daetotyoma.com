@@ -29,8 +29,8 @@ export const PAGES = Object.freeze([
 ]);
 
 /** Site menu — five items (ten items in two rows hid what matters). An item is highlighted on any page of its section (section:
- *  the page's path and everything below it). «Ссылки» and «Поддержать» are in the footer, the language is the RU · EN · DE
- *  switcher in the header. */
+ *  the page's path and everything below it). «Ссылки» and «Поддержать» are not linked from the site: they are for viewers
+ *  (VIEWER_TEMPLATES below). The language is the RU · EN · DE switcher in the header. */
 export const MENU = Object.freeze([
   { href: "/content/", label: "Скетчи", section: ["/content/", "/series/"] },
   { href: "/collabs/", label: "Брендам", section: ["/collabs/"] },
@@ -52,11 +52,16 @@ export const TABS = Object.freeze({
   ]),
 });
 
-/** Templates of the viewer pages: the Links page (link.<domain>) is for viewers — networks, Telegram, support, events. Every other
+/** Templates of the viewer pages: the Links page (link.<domain>) is for viewers — networks, Telegram, support, events — and so is
+ *  Support (/donate/): one Revolut button, no link to it from the site, viewers come by its address. Every other
  *  template of the site (pages, components, the layout) is for brands, studios and casting: its one target action is the letter.
  *  This list is the single place that tells the two apart; tests/brand-funnel.test.mjs counts the calls to action that lead
- *  anywhere else on the brand side. */
-export const VIEWER_TEMPLATES = Object.freeze(["src/pages/links.astro", "src/components/LinkButton.astro"]);
+ *  anywhere else on the brand side. A new entry here is Tyoma's decision, not a way to pass the test. */
+export const VIEWER_TEMPLATES = Object.freeze([
+  "src/pages/links.astro",
+  "src/components/LinkButton.astro",
+  "src/pages/[donate].astro",
+]);
 
 /** Whether a site template is a brand-side one (counted by the brand funnel lock): not a viewer template. */
 export const isBrandTemplate = (file) => !VIEWER_TEMPLATES.includes(String(file).replace(/\\/g, "/"));

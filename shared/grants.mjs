@@ -21,6 +21,7 @@ export const ACTIONS = Object.freeze({
   post_text: { scopes: ["all"] },
   post_own: { scopes: ["all"] },
   post_approve: { scopes: ["all"] },
+  poll: { scopes: ["all"] },
   grant_give: { scopes: ["all"] },
   // Drive reading beyond the reach the reports_to tree gives (shared/drive.mjs): own — the role's folder, dept — plus everyone below, all — the whole Drive
   drive_read: { scopes: ["own", "dept", "all"] },

@@ -1203,7 +1203,11 @@ const NIGHTLY = ["tiktok", "instagram", "telegram", "pinterest", "youtube"];
 // FRESH_WATCH_HOURS after it) every five minutes, the rest of the time once an hour the worker looks at the first page of
 // each network; a new id → a full sync of the network and a site rebuild, so that the posts feed and «Контент» update a
 // few minutes after the video comes out.
-const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC with margin for winter and summer time; inSlot checks the exact window in Vienna time
+// Weekdays by name: Cloudflare counts them from 1 = Sunday, so "1,4" ran the five-minute check on Sundays and Wednesdays
+// and the Monday and Thursday videos were found only by the hourly run (task 595).
+const FRESH_CRON = "*/5 15-20 * * MON,THU"; // UTC with margin for winter and summer time; inSlot checks the exact window in Vienna time
+/** Whether a cron is the five-minute fresh check: by its minute and hour fields, however the weekdays are spelled back to us. */
+export const isFreshCron = (cron) => String(cron).startsWith("*/5 15-20 ");
 const HOURLY_CRON = "0 * * * *";
 
 // ---------- shared ----------
@@ -2056,9 +2060,20 @@ async function serve(request, env, ctx, internal = false) {
       const results = [];
       let synced = false;
       for (const p of targets) {
+        // a manual sync that brings a new video tells go too: after it the fresh check sees no new id, and the «video is
+        // out» event would never be sent (17.12: TikTok synced by the button at 16:07, no event). Old videos are cut by age.
+        const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
         const st = await syncPlatform(env, p, "manual");
         const network = PLATFORM_NAME[p];
         if (st.ok) synced = true;
+        if (st.ok && known.size) {
+          const feed = await kvGet(env, `${p}:feed`);
+          const fresh = feedIds(p, feed).filter((id) => !known.has(id));
+          if (fresh.length)
+            await queueFresh(eventsKv(env), videoEvents(p, feed, fresh))
+              .then(() => sendFreshEvents(env, new Set()))
+              .catch((err) => console.log(`fresh events (manual): ${err.message}`));
+        }
         results.push(
           !st.ok
             ? `${network}: ${said(st)}`
@@ -2343,7 +2358,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
-        if (event.cron === FRESH_CRON) {
+        if (event.cron === FRESH_CRON || isFreshCron(event.cron)) {
           const slots = parseSlots(env.FRESH_SLOTS || "mon,thu 17:00-18:00");
           if (inSlot(slots, new Date(), env.FRESH_TZ || TIME_ZONE, Number(env.FRESH_WATCH_HOURS) || 3)) {
             await freshCheck(env, "slot");
