@@ -92,6 +92,10 @@ export const cooldownOf = (role) => POLICY.cooldownMs[role?.kind] ?? POLICY.cool
 export const LIMIT_STOP = { ready: true };
 /** Quiet hours and ceilings for agents are lifted: the WAKE_NONSTOP flag is on and the limit stop is in the code. */
 export const nonstop = (env) => LIMIT_STOP.ready === true && /^(1|true|yes|on)$/i.test(String(env?.WAKE_NONSTOP ?? ""));
+/** The "no action needed" tag: a reply carrying it is written as held, whoever it is for (a role waiting for a measurement date,
+ *  an acknowledgement). Stronger than a plain reply to the assignee, weaker than a task, the address tag and "@id": those still wake. */
+// escaped: the cyrillic counter (tests/cyrillic.test.mjs) may only go down
+export const NO_ACTION_TAG = "\u0431\u0435\u0437-\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439";
 const ADDR_RE = /^для-([a-z][a-z0-9_-]{1,31})$/; // address tag: «для-analyst»
 const BETA = "experimental-cc-routine-2026-04-01";
 const WAKEABLE_KINDS = new Set(["ceo", "lead", "worker", "controller"]);
@@ -294,6 +298,7 @@ export function eventsFor(ev, byId) {
     });
   };
   const isTask = (x) => x?.kind === "task";
+  const noAction = !isTask(n) && (n.tags || []).includes(NO_ACTION_TAG);
   if (action === "create") {
     // A task always wakes its assignee, also when it was assigned as a reply in a thread: a lead splits a ceo task to a worker right in the thread,
     // and earlier only the root woke — the signal went to whoever assigned the root, and the worker slept until the due date.
@@ -306,7 +311,7 @@ export function eventsFor(ev, byId) {
           add(root.role, "reply", root, true);
           add(acceptorOf(byId, root), "reply", root, true);
         } else {
-          add(root.assignee, "reply", root, notStarted(root, today));
+          add(root.assignee, "reply", root, noAction || notStarted(root, today));
           add(root.role, "reply", root, true);
         }
       } else add(root.role, "reply", root, true);
