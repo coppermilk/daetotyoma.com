@@ -245,7 +245,7 @@ test(
       // a rejected post frees the day
       const rev = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).rev;
       const id = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).id;
-      await run("post_approve", await as(pages, "admin"), { id, verdict: "no", reason: "передумали", rev });
+      await run("post_approve", await as(pages, "admin"), { id, verdict: "no", reason: "changed our minds", rev });
       assert.equal((await own(pages, "2026-12-20T09:00")).ok, true);
     });
   },
@@ -325,6 +325,41 @@ test(
     });
   },
 );
+
+test(
+  "the feed lists a post planned ahead under scheduled until its hour, then under posts; no plan — no key (task 784)",
+  { skip },
+  async () => {
+    const { go, pages, state } = await stack();
+    await withGo(go, async () => {
+      assert.equal("scheduled" in (await feed(pages)), false, "nothing planned: the feed is as it was");
+      const id = await approvedOwn(pages, "2026-12-05T18:00"); // 17:00Z
+      const f = await feed(pages);
+      assert.deepEqual(f.posts, []);
+      assert.deepEqual(
+        f.scheduled.map((p) => [p.id, p.publish_at]),
+        [[id, "2026-12-05T17:00:00.000Z"]],
+      );
+      state.now = Date.parse("2026-12-05T17:00:00.000Z");
+      const due = await feed(pages);
+      assert.deepEqual(
+        due.posts.map((p) => p.id),
+        [id],
+      );
+      assert.equal("scheduled" in due, false, "the hour came: the post moved to posts");
+    });
+  },
+);
+
+test("a withdrawn post leaves the planned list at once (task 784)", { skip }, async () => {
+  const { go, pages } = await stack();
+  await withGo(go, async () => {
+    const id = await approvedOwn(pages, "2026-12-05T18:00");
+    assert.equal((await feed(pages)).scheduled.length, 1);
+    await run("post_revoke", await as(pages, "admin"), { id, reason: "changed our minds" });
+    assert.equal("scheduled" in (await feed(pages)), false);
+  });
+});
 
 test("a post without publish_at is in the feed as before: an item without the publish_at field", { skip }, async () => {
   const st = await stack();

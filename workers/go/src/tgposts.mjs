@@ -513,6 +513,17 @@ const unpublished = async (env, now) =>
       .all()
   ).results;
 
+/** Approved posts whose hour has not come: not for publishing yet, but listed so the userbot can queue them in Telegram's own scheduled
+ *  messages (task 784). The same elements as posts; PLAN_LIMIT of them, the nearest first. */
+const planned = async (env, now) =>
+  (
+    await env.DB.prepare(
+      "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL AND publish_at > ?1 ORDER BY publish_at LIMIT ?2",
+    )
+      .bind(new Date(now).toISOString(), PLAN_LIMIT)
+      .all()
+  ).results;
+
 /** Which @draft_tg messages already have their file on the site (inbox kind tg-draft-files), as message ids in ascending order: the
  *  userbot sends the files one at a time and moves on to the next when it sees the id here. Not read — null: "unknown", never "none". */
 async function draftFileIds(env) {
@@ -529,37 +540,43 @@ async function draftFileIds(env) {
  *  draft_files — the receipt for the userbot's draft files (ids only); the key is absent when the list could not be read. */
 export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env, now);
+  const ahead = await planned(env, now);
   const files = await draftFileIds(env);
   return {
     version: 2,
     generated_at: new Date(now).toISOString(),
     ...(files ? { draft_files: files } : {}),
-    // a poll — without text, title, links and cover: an older userbot skips such an element as "not a post"; publishing order is arbitrary
-    posts: rows.map((r) => {
-      const poll = r.kind === "poll" ? parsePoll(r.text) : null;
-      return poll
-        ? {
-            id: r.id,
-            kind: "poll",
-            question: poll.question,
-            options: poll.options,
-            approved_at: r.decided_at,
-            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
-          }
-        : {
-            id: r.id,
-            title: r.title,
-            text: r.text,
-            parse_mode: PARSE_MODE,
-            links: parse(r.links, {}),
-            cover: r.cover,
-            ...draftOf(r),
-            ...commentOf(r),
-            approved_at: r.decided_at,
-            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
-          };
-    }),
+    posts: rows.map(feedItem),
+    // the plan ahead (task 784): the key is absent when nothing is planned, so the feed stays as it was; an older userbot ignores it
+    ...(ahead.length ? { scheduled: ahead.map(feedItem) } : {}),
   };
+}
+
+/** One element of the feed. A poll — without text, title, links and cover: an older userbot skips such an element as "not a post";
+ *  publishing order is arbitrary. */
+function feedItem(r) {
+  const poll = r.kind === "poll" ? parsePoll(r.text) : null;
+  return poll
+    ? {
+        id: r.id,
+        kind: "poll",
+        question: poll.question,
+        options: poll.options,
+        approved_at: r.decided_at,
+        ...(r.publish_at ? { publish_at: r.publish_at } : {}),
+      }
+    : {
+        id: r.id,
+        title: r.title,
+        text: r.text,
+        parse_mode: PARSE_MODE,
+        links: parse(r.links, {}),
+        cover: r.cover,
+        ...draftOf(r),
+        ...commentOf(r),
+        approved_at: r.decided_at,
+        ...(r.publish_at ? { publish_at: r.publish_at } : {}),
+      };
 }
 
 /** The two feeds the worker reads: the code thrown when one answers, but not with 200 (the status is its parameter). */

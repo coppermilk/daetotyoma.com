@@ -77,6 +77,11 @@ export const INBOX_KINDS = {
     history: 5,
     clean: scheduleProbe,
   },
+  "tg-scheduled": {
+    about: refuse("inbox.about_tg_scheduled"),
+    history: 5,
+    clean: tgScheduled,
+  },
 };
 /** The one-off export of the channel's past posts (task 741): minion2 cuts a period into at most TG_HISTORY_PARTS files
  *  tg-history-1 … tg-history-N, each within the body limit, so each part is a kind of its own. A rerun overwrites the parts, so a short history. */
@@ -418,6 +423,48 @@ function scheduleProbe(body) {
       queue_limit: limit,
       queue_limit_exact: exact,
       at: isoOrNull(body.at),
+    },
+  };
+}
+
+/** What stands in the channel's native scheduled queue and where it differs from the site's plan (task 784): the userbot reports the
+ *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text, never silently written
+ *  over) and how many queued messages are not ours (foreign). Only these fields are kept; head is the first 60 characters of a public post; 100 entries fit the common body limit. */
+export const TG_SCHEDULED_MAX = 100;
+export const TG_SCHEDULED_DRIFT_KINDS = ["missing", "time", "text"];
+const KEY_RE = /^[a-z0-9-]{1,64}$/;
+function tgScheduled(body) {
+  const items = Array.isArray(body.items) ? body.items : null;
+  if (!items || items.length > TG_SCHEDULED_MAX)
+    return refuse("inbox.scheduled_list_invalid", { field: "items", max: TG_SCHEDULED_MAX });
+  const drift = Array.isArray(body.drift) ? body.drift : null;
+  if (!drift || drift.length > TG_SCHEDULED_MAX)
+    return refuse("inbox.scheduled_list_invalid", { field: "drift", max: TG_SCHEDULED_MAX });
+  if (!Number.isSafeInteger(body.foreign) || body.foreign < 0 || body.foreign > 100_000)
+    return refuse("inbox.scheduled_field_invalid", { at: "body.foreign" });
+  const outItems = [];
+  for (const [i, m] of items.entries()) {
+    const at = `body.items[${i}]`;
+    if (!isPlainObject(m) || !KEY_RE.test(String(m.key ?? "")) || !Number.isSafeInteger(m.msg_id) || m.msg_id < 1)
+      return refuse("inbox.scheduled_field_invalid", { at });
+    const when = isoOrNull(m.at);
+    if (!when) return refuse("inbox.scheduled_field_invalid", { at: `${at}.at` });
+    outItems.push({ key: m.key, msg_id: m.msg_id, at: when, head: line(m.head, 60) });
+  }
+  const outDrift = [];
+  for (const [i, d] of drift.entries()) {
+    const at = `body.drift[${i}]`;
+    if (!isPlainObject(d) || !KEY_RE.test(String(d.key ?? "")) || !TG_SCHEDULED_DRIFT_KINDS.includes(d.kind))
+      return refuse("inbox.scheduled_field_invalid", { at });
+    outDrift.push({ key: d.key, kind: d.kind, detail: line(d.detail, 40) });
+  }
+  return {
+    body: {
+      v: BODY_VERSION,
+      generated_at: isoOrNull(body.generated_at),
+      items: outItems,
+      drift: outDrift,
+      foreign: body.foreign,
     },
   };
 }
