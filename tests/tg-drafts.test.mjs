@@ -137,6 +137,8 @@ const inbox = (history) => ({
     if (path === "/api/inbox/tg-drafts?limit=1") return { ok: true, status: 200, data: { history } };
     if (path === "/api/tg-posts")
       return { ok: true, status: 200, data: { drafts: [{ draft: { msg_id: 41 } }], decided: [] } };
+    // files of the messages (kind tg-draft-files) — tests/tg-draft-files.test.mjs; none here
+    if (path.startsWith("/api/inbox/tg-draft-files")) return { ok: true, status: 200, data: { history: [] } };
     throw new Error(`unexpected call ${path}`);
   },
   role: { id: "audience-head", name: "a", kind: "lead" },

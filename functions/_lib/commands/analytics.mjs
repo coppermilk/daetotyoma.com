@@ -11,6 +11,7 @@ import {
   SHORT_ADDRESS_RE,
   ok,
   lastDrafts,
+  draftFileIds,
   fromGo,
   fromSocial,
   TG_COMMENTS,
@@ -636,7 +637,8 @@ export const commands = [
     run: async (ctx) => {
       const last = await lastDrafts(ctx);
       if (last.failed) return last.failed;
-      const model = (await ctx.callGo("/api/tg-posts")).data;
+      const [posts, files] = await Promise.all([ctx.callGo("/api/tg-posts"), draftFileIds(ctx)]);
+      const model = posts.data;
       // a post with a text-only draft carries no draft field in the feed: its id is in picks, so the model gives it as draft_msg_id too
       const used = new Set(
         [...(model?.drafts || []), ...(model?.decided || [])]
@@ -644,8 +646,10 @@ export const commands = [
           .filter(Boolean),
       );
       const skipped = new Map((model?.skipped_drafts || []).map((k) => [k.msg_id, k.reason]));
+      // file_id — the picture or file of the message in the file storage: file_get opens it by a short link
       const messages = last.messages.map((m) => ({
         ...m,
+        ...(files.has(m.msg_id) ? { file_id: files.get(m.msg_id) } : {}),
         used: used.has(m.msg_id) || skipped.has(m.msg_id),
         ...(skipped.has(m.msg_id) ? { skipped: skipped.get(m.msg_id) } : {}),
       }));

@@ -117,11 +117,9 @@ export async function linkOf(env, origin, id, now = Date.now()) {
 
 // ---------- writing ----------
 
-/** Put a file: { status, file } or { status, error, params }. input: actor_id, name, text | content_base64, mime?, note_id?, prev_id?. */
-export async function putFile(env, input, now = Date.now()) {
-  if (!env.FILES) return { status: 503, ...refuse("files.storage_missing") };
-  const actor = String(input?.actor_id ?? "");
-  if (!actor) return { status: 403, ...refuse("files.actor_required") };
+/** What a file is checked against before anything is written: name, type, content, size, and an image stripped of its metadata.
+ *  → { name, mime, bytes, sha256 (of the bytes as stored), stripped } or a refusal { status, error, params }. input: name, text | content_base64, mime?. */
+export async function prepareFile(input) {
   const name = cleanName(input?.name);
   if (!name) return { status: 400, ...refuse("files.name_required") };
   const hasText = typeof input.text === "string",
@@ -149,7 +147,24 @@ export async function putFile(env, input, now = Date.now()) {
     return { status: 400, ...refuse("files.file_broken") };
   }
   if (clean.reason) return { status: 400, ...refuse("files.webp_has_meta") };
-  const bytes = clean.bytes;
+  return {
+    name,
+    mime,
+    bytes: clean.bytes,
+    sha256: await sha256(clean.bytes),
+    stripped: clean.bytes.length !== raw.length,
+  };
+}
+
+/** Put a file: { status, file } or { status, error, params }. input: actor_id, name, text | content_base64, mime?, note_id?, prev_id?.
+ *  ready — the same file already checked by prepareFile (the inbox compares its hash before it writes); without it the input is checked here. */
+export async function putFile(env, input, now = Date.now(), ready = null) {
+  if (!env.FILES) return { status: 503, ...refuse("files.storage_missing") };
+  const actor = String(input?.actor_id ?? "");
+  if (!actor) return { status: 403, ...refuse("files.actor_required") };
+  const checked = ready ?? (await prepareFile(input));
+  if (checked.error) return checked;
+  const { name, mime, bytes } = checked;
 
   const noteId = input.note_id == null || input.note_id === "" ? null : Number(input.note_id);
   if (noteId !== null) {
@@ -176,7 +191,7 @@ export async function putFile(env, input, now = Date.now()) {
       name,
       mime,
       size: bytes.length,
-      sha256: await sha256(bytes),
+      sha256: checked.sha256,
       r2_key: key,
       author_role: actor,
       note_id: noteId,
@@ -196,7 +211,7 @@ export async function putFile(env, input, now = Date.now()) {
     await env.FILES.delete(key).catch(() => {}); // no row — the bytes have no business in the bucket
     throw err;
   }
-  return { status: 201, file: shape(row), stripped: bytes.length !== raw.length };
+  return { status: 201, file: shape(row), stripped: checked.stripped };
 }
 
 // ---------- reading ----------

@@ -49,6 +49,18 @@ export async function lastDrafts(ctx) {
   };
 }
 
+/** Files of @draft_tg messages that lie in the file storage (inbox kind tg-draft-files, one file per message; the worker gives at most the
+ *  kind's history): msg_id → file_id of the latest one. The inbox did not answer — an empty map: tg_drafts still gives the messages. */
+export async function draftFileIds(ctx) {
+  const r = await ctx.callGo("/api/inbox/tg-draft-files?limit=100");
+  const out = new Map();
+  for (const m of (r.ok && r.data?.history) || []) {
+    const { msg_id, file_id } = m.body || {};
+    if (msg_id && file_id && !out.has(msg_id)) out.set(msg_id, file_id);
+  }
+  return out;
+}
+
 /** A message of the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign id must not occur. A message without media
  *  is refused (the photo of a post needs one) unless `textOk` — post_own takes a text-only draft too: its text comes from the post, nothing is attached. */
 export async function findDraftMessage(ctx, msgId, { textOk = false } = {}) {

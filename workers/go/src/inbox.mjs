@@ -6,6 +6,7 @@
 // conf and nas-update. An unknown kind — 422 and a line in the worker log: the sender sees the refusal in its log, we see it in Workers Logs.
 import { refuse } from "../../../shared/refusal.mjs";
 import { emit } from "./events.mjs";
+import { deleteFile, prepareFile, putFile } from "./files.mjs";
 
 /** How many numbered files a history export may have (one kind each, see historyKinds). */
 export const TG_HISTORY_PARTS = 6;
@@ -13,7 +14,8 @@ export const TG_HISTORY_PARTS = 6;
 /** Allowed kinds: what the message is about and how many latest to keep. The kind name is ^[a-z0-9-]{1,32}$, like the <kind>.json file in outbox.
  *  sender — whose key writes the kind: machine (VERSIONS_KEY, NAS and Windows) by default or ifttt (IFTTT_KEY, IFTTT applets);
  *  one sender's key does not work for another's kinds (422). limit — its own body limit; perHour — how many messages of the kind per hour
- *  (above — 429); clean — what of the body gets into the database at all (the rest is dropped before the write); refresh — a rebuild on the event.
+ *  (above — 429); clean — what of the body gets into the database at all (the rest is dropped before the write); refresh — a rebuild on the event;
+ *  store — the kind carries a file: clean hands it over apart from the body, store puts it into the file storage and names what the database keeps.
  *  about is coded words (the list GET /api/inbox answers with): the edge turns it into the line, the code alongside in about_code. */
 export const INBOX_KINDS = {
   "tgedit-report": {
@@ -55,6 +57,15 @@ export const INBOX_KINDS = {
     // 30 messages of 4096 characters with raw do not fit the common BODY_LIMIT; nas-update checks the same number (report.py, OUTBOX_LIMITS)
     limit: 64000,
     clean: tgDrafts,
+  },
+  "tg-draft-files": {
+    about: refuse("inbox.about_tg_draft_files"),
+    history: 60,
+    // one file per message, base64 inside the body: a picture of 1280 px is ~300 KB, so ~400 000 characters; nas-update checks the
+    // same number (report.py, OUTBOX_LIMITS). The base64 never reaches the database: the bytes go to R2, the row keeps the file id
+    limit: 600_000,
+    clean: tgDraftFile,
+    store: storeDraftFile,
   },
   "post-drafts": {
     about: refuse("inbox.about_post_drafts"),
@@ -219,14 +230,17 @@ function tgHistory(body) {
 
 /** Tyoma's drafts from @draft_tg: the database gets only msg_id, at, text (up to 4096 characters, as a Telegram message), media (whether there is a photo or file) and
  *  grouped_id (the shared album number or null), plus custom_emoji when the text has any: [{offset, length, id}], offsets in characters
- *  of text, id — the document id as a digit string (above 2^53, so never a number). The files themselves are not sent: the userbot publishes a photo by msg_id, Telegram keeps it itself. */
+ *  of text, id — the document id as a digit string (above 2^53, so never a number). The files themselves are not sent here: the userbot publishes a photo by
+ *  msg_id, Telegram keeps it itself; what a role may open comes one by one in the tg-draft-files kind (below). */
 export const TG_DRAFTS_MAX = 30,
   TG_DRAFT_TEXT_LIMIT = 4096,
   TG_DRAFT_EMOJI_MAX = 100,
   TG_DRAFT_RAW_LIMIT = 1500,
+  TG_DRAFT_TRANSCRIPT_LIMIT = 4096,
   TG_DRAFT_KINDS = ["photo", "document", "video", "voice", "round", "sticker", "poll", "page", "other"];
 /** What Telegram says about a message besides its text, kept as sent when it is well-formed: reply_to_msg_id (+ reply_quote), kind, duration (seconds),
- *  mime, file_name, size (bytes) and raw — the compact element of the message without files. Absent stays absent; a malformed field is null → refusal. */
+ *  mime, file_name, size (bytes), raw — the compact element of the message without files — and transcript, the words of a voice or round
+ *  video message (cut to TG_DRAFT_TRANSCRIPT_LIMIT with "…"). Absent stays absent; a malformed field is null → refusal. */
 function draftExtras(m) {
   const out = {};
   const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
@@ -261,6 +275,13 @@ function draftExtras(m) {
   if (m.raw != null) {
     if (!isPlainObject(m.raw) || JSON.stringify(m.raw).length > TG_DRAFT_RAW_LIMIT) return null;
     out.raw = m.raw;
+  }
+  if (m.transcript != null) {
+    if (typeof m.transcript !== "string") return null;
+    const said = m.transcript.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, " ").trim();
+    if (said)
+      out.transcript =
+        said.length > TG_DRAFT_TRANSCRIPT_LIMIT ? `${said.slice(0, TG_DRAFT_TRANSCRIPT_LIMIT - 1)}…` : said;
   }
   return out;
 }
@@ -306,6 +327,64 @@ function tgDrafts(body) {
   }
   if (new Set(out.map((m) => m.msg_id)).size !== out.length) return refuse("inbox.message_id_repeated");
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), messages: out } };
+}
+
+/** A picture or file of one @draft_tg message, so that a role can open what Tyoma attached (task 729): the body is
+ *  { v, msg_id, mime, name, content_base64 } — one file per message. The file is not written to the database: clean hands it to store,
+ *  the row keeps { v, msg_id, file_id, name, mime, size, sha256 } — which file of the storage (file_get) belongs to which message. */
+export const TG_DRAFT_FILES_KIND = "tg-draft-files",
+  TG_DRAFT_FILE_NAME_MAX = 200,
+  /** Whose file it is in the storage: Tyoma put it into his drafts chat, so only he may delete it (file_delete). */
+  TG_DRAFT_FILES_AUTHOR = "admin";
+function tgDraftFile(body) {
+  if (!ID_RE.test(String(body.msg_id ?? ""))) return refuse("inbox.file_msg_id_invalid");
+  if (typeof body.name !== "string" || !body.name.trim() || body.name.length > TG_DRAFT_FILE_NAME_MAX)
+    return refuse("inbox.file_name_invalid", { max: TG_DRAFT_FILE_NAME_MAX });
+  if (body.mime != null && (typeof body.mime !== "string" || body.mime.length > 100))
+    return refuse("inbox.file_mime_invalid");
+  if (typeof body.content_base64 !== "string" || !body.content_base64) return refuse("inbox.file_content_invalid");
+  return {
+    body: { v: BODY_VERSION, msg_id: Number(body.msg_id) },
+    file: { name: body.name, mime: body.mime ?? "", content_base64: body.content_base64 },
+  };
+}
+
+/** The latest inbox row with a file of this message (by kind — the inbox_kind index), or null. */
+async function draftFileRow(env, msgId) {
+  return row(
+    await env.DB.prepare(
+      "SELECT * FROM inbox WHERE kind = ?1 AND json_extract(body, '$.msg_id') = ?2 ORDER BY id DESC LIMIT 1",
+    )
+      .bind(TG_DRAFT_FILES_KIND, msgId)
+      .first(),
+  );
+}
+
+/** Put the file of a draft message into the file storage (the same checks and the same bucket as file_put, so file_get opens it).
+ *  The same bytes for the same message again — { repeat: the row already there }, nothing is written; other bytes for a message that has
+ *  a file — a new version (prev_id) and a new row. → { body, file_id } for the database, or a refusal { status, error, params }. */
+async function storeDraftFile(env, body, file) {
+  const ready = await prepareFile(file);
+  if (ready.error) return ready;
+  const last = await draftFileRow(env, body.msg_id);
+  if (last?.body?.sha256 === ready.sha256) return { repeat: last };
+  const actor = { actor_id: TG_DRAFT_FILES_AUTHOR };
+  let put = await putFile(env, { ...actor, prev_id: last?.body?.file_id }, Date.now(), ready);
+  // the earlier version was deleted in the meantime: the new file is simply the first one again
+  if (put.error === "files.prev_not_found") put = await putFile(env, actor, Date.now(), ready);
+  if (!put.file) return put;
+  const { id, name, mime, size, sha256 } = put.file;
+  return { body: { ...body, file_id: id, name, mime, size, sha256 }, file_id: id };
+}
+
+/** Which draft messages have a file in the storage: msg_id → { file_id, name, mime, size } of the latest file (the kind's history). */
+export async function draftFiles(env) {
+  const out = new Map();
+  for (const m of await messageHistory(env, TG_DRAFT_FILES_KIND, INBOX_KINDS[TG_DRAFT_FILES_KIND].history)) {
+    const { msg_id, file_id, name, mime, size } = m.body || {};
+    if (msg_id && file_id && !out.has(msg_id)) out.set(msg_id, { file_id, name, mime, size });
+  }
+  return out;
 }
 
 /** Telegram's scheduled-message limits, measured by the userbot (task 738). The database gets only the whitelisted numbers: horizon_days
@@ -483,6 +562,8 @@ export function validateMessage(input, project, kind, sender = "machine") {
   if (cleaned.error) return { ok: false, status: 400, ...cleaned };
   return {
     ok: true,
+    // a file the kind carries stays apart from the message: it goes to the storage (INBOX_KINDS[kind].store), not to the database
+    ...(cleaned.file ? { file: cleaned.file } : {}),
     message: {
       kind,
       project: p,
@@ -581,6 +662,7 @@ export async function latestMessages(env) {
 
 /** Routes /api/inbox*: GET /api/inbox — kinds and the latest; GET /api/inbox/<kind>?limit= — history; PUT|POST /api/inbox/<project>/<kind> — write.
  *  Access was checked by the caller (the worker's api()). */
+const fileOf = ({ msg_id, file_id }) => ({ msg_id, file_id });
 export async function handleInbox(request, env, url, parts) {
   if (request.method === "GET") {
     if (parts.length === 2)
@@ -603,9 +685,33 @@ export async function handleInbox(request, env, url, parts) {
     return json(refuse(v.error, v.params), v.status);
   }
   const before = v.message.kind === "tg-drafts" ? (await messageHistory(env, "tg-drafts", 1))[0]?.body : null;
-  const message = await recordMessage(env, v.message, request.headers.get("cf-connecting-ip"));
-  if (!message)
-    return json(refuse("inbox.rate_limited", { kind: v.message.kind, max: INBOX_KINDS[v.message.kind].perHour }), 429);
+  const kind = INBOX_KINDS[v.message.kind];
+  let stored = null;
+  if (kind.store) {
+    stored = await kind.store(env, JSON.parse(v.message.body), v.file);
+    if (stored.error) return json(refuse(stored.error, stored.params), stored.status);
+    // the same file again (the sender lost its memory, or the answer did not reach it): nothing new to write, the answer names the file
+    if (stored.repeat) {
+      const { body, ...was } = stored.repeat;
+      return json({
+        ok: true,
+        repeat: true,
+        message: { ...was, size: JSON.stringify(body).length },
+        file: fileOf(body),
+      });
+    }
+    v.message.body = JSON.stringify(stored.body);
+  }
+  let message;
+  try {
+    message = await recordMessage(env, v.message, request.headers.get("cf-connecting-ip"));
+  } catch (e) {
+    // no row — nobody would ever find the file by its message: it leaves the storage the usual way (soft delete, then the purge)
+    if (stored) await deleteFile(env, stored.file_id, TG_DRAFT_FILES_AUTHOR).catch(() => {});
+    throw e;
+  }
+  if (!message) return json(refuse("inbox.rate_limited", { kind: v.message.kind, max: kind.perHour }), 429);
+  if (stored) return json({ ok: true, message, file: fileOf(stored.body) }, 201);
   // a new Tyoma draft wakes audience-head (the tg-draft-new rule); an event failure does not break the inbox — the file is already written
   if (v.message.kind === "tg-drafts") {
     try {

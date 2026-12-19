@@ -44,7 +44,7 @@ import {
   viennaDay,
   weekdayName,
 } from "../../../shared/schedule.mjs";
-import { messageHistory } from "./inbox.mjs";
+import { draftFiles, messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
 import { PARSE_MODE, visibleTagsInHtml, visibleTagsInPlain } from "../../../shared/tgmarkup.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -513,13 +513,27 @@ const unpublished = async (env, now) =>
       .all()
   ).results;
 
+/** Which @draft_tg messages already have their file on the site (inbox kind tg-draft-files), as message ids in ascending order: the
+ *  userbot sends the files one at a time and moves on to the next when it sees the id here. Not read — null: "unknown", never "none". */
+async function draftFileIds(env) {
+  try {
+    return [...(await draftFiles(env)).keys()].sort((a, b) => a - b);
+  } catch (e) {
+    console.warn(`go: tg-posts: draft_files not read: ${e?.message || e}`);
+    return null;
+  }
+}
+
 /** The public part: approved and not yet published posts in full — exactly what the userbot will publish. A published post leaves the feed:
- *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here. */
+ *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here.
+ *  draft_files — the receipt for the userbot's draft files (ids only); the key is absent when the list could not be read. */
 export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env, now);
+  const files = await draftFileIds(env);
   return {
     version: 2,
     generated_at: new Date(now).toISOString(),
+    ...(files ? { draft_files: files } : {}),
     // a poll — without text, title, links and cover: an older userbot skips such an element as "not a post"; publishing order is arbitrary
     posts: rows.map((r) => {
       const poll = r.kind === "poll" ? parsePoll(r.text) : null;
