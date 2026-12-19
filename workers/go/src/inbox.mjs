@@ -310,7 +310,7 @@ function tgDrafts(body) {
 
 /** Telegram's scheduled-message limits, measured by the userbot (task 738). The database gets only the whitelisted numbers: horizon_days
  *  (farthest day known to work, null — not measured), queue_len and queue_after (queued messages before and after the probe, null —
- *  unreadable), removed (probes the run scheduled and deleted), limit_config (the "schedul*" entries of Telegram's client configuration
+ *  unreadable), removed (probes the run scheduled and deleted), queue_limit (queue length when the fill stopped, others' messages included, null — not measured; runs of older userbots omit it) with queue_limit_exact (true — Telegram refused there, false — "at least"), limit_config (the "schedul*" entries of Telegram's client configuration
  *  with number, boolean or short string values, null — unreadable). Anything else in the body is dropped before the write. */
 export const SCHEDULE_PROBE_CONFIG_MAX = 20;
 function scheduleProbe(body) {
@@ -321,6 +321,11 @@ function scheduleProbe(body) {
   if (!count(body.queue_len)) return refuse("inbox.probe_field_invalid", { field: "queue_len" });
   if (!countOrNull(body.queue_after)) return refuse("inbox.probe_field_invalid", { field: "queue_after" });
   if (!count(body.removed)) return refuse("inbox.probe_field_invalid", { field: "removed" });
+  const limit = body.queue_limit ?? null;
+  const exact = body.queue_limit_exact ?? null;
+  if (!countOrNull(limit)) return refuse("inbox.probe_field_invalid", { field: "queue_limit" });
+  if (exact !== null && typeof exact !== "boolean")
+    return refuse("inbox.probe_field_invalid", { field: "queue_limit_exact" });
   const config = scheduleConfig(body.limit_config);
   if (config === undefined) return refuse("inbox.probe_field_invalid", { field: "limit_config" });
   return {
@@ -331,6 +336,8 @@ function scheduleProbe(body) {
       limit_config: config,
       removed: body.removed,
       queue_after: body.queue_after,
+      queue_limit: limit,
+      queue_limit_exact: exact,
       at: isoOrNull(body.at),
     },
   };
