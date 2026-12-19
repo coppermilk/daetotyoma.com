@@ -18,6 +18,7 @@ import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t, inPseudo } from "../../../shared/phrases/admin.mjs";
 import { markContent } from "../../../shared/pseudo.mjs";
 import { EVENT_RULES } from "../../../shared/event-rules.mjs";
+import { syncBrief } from "../brief-drive.mjs";
 
 /** The assembled command list: the registry (../commands.mjs) fills it once all domains are loaded. Commands read it when called. */
 export const COMMANDS = [];
@@ -518,6 +519,10 @@ export async function startRun(ctx, input = {}) {
   });
   if (!c.ok) return c;
   const d = c.data;
+  // the brief's source is its file on Drive (task 753): an edit of the owner there reaches the mirror here, before the role reads
+  // it; Drive is down — the role works by the mirror as catchup gave it (syncBrief never throws and never fails a start)
+  const synced = await syncBrief(ctx, ctx.role.id);
+  if (synced.status === "pulled" && synced.brief) d.brief = synced.brief;
   const skills = d.skills || [];
   const bhash = await briefHash(d.brief, skills);
   const briefSame = text(input.brief_hash) === bhash;

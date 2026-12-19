@@ -7,6 +7,7 @@ import { COMPETITORS_NOTE } from "../competitors.mjs";
 import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
+import { syncBrief, pushBrief, driveAnswer } from "../brief-drive.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
 /** A brief edit is applied at once and the board note carries only a short diff, so the text limit is the worker's own
@@ -300,10 +301,14 @@ export const commands = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return workerError("go", r);
+      const own = isFull(ctx.role) || id === ctx.role.id;
+      // drive — the brief's source file on Google Drive: its id, the file's time at the last sync, whether the mirror is ahead of it
+      // (pending) and the last incident of a sync (note, note_at)
       return ok({
         role: id,
         brief: r.data.brief,
-        ...(isFull(ctx.role) || id === ctx.role.id ? { history: r.data.history || [] } : {}),
+        ...(own ? { history: r.data.history || [] } : {}),
+        ...(own && r.data.drive ? { drive: r.data.drive } : {}),
       });
     },
     summary: (d) =>
@@ -407,15 +412,20 @@ export const commands = [
       if (!isFull(ctx.role)) return problem("brief_owner_only");
       const id = text(input.id).toLowerCase();
       if (!id) return problem("brief_id_required");
+      // the brief's source is its file on Drive (task 753): an edit of the owner there is taken into the mirror first, so it lands
+      // in the history instead of being overwritten unseen; then the mirror is written, then the file
+      await syncBrief(ctx, id, { writing: true });
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: String(input.text ?? ""), ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : workerError("go", r);
+      if (!r.data?.role) return workerError("go", r);
+      // a file that could not be written does not undo the edit: the mirror is saved, the answer carries a warning, the next sync writes the file
+      return ok({ ...r.data, ...driveAnswer(await pushBrief(ctx, id, r.data.brief?.text ?? "")) });
     },
     summary: (d) =>
-      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
+      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}${d.warning ? ` — ${d.warning}` : ""}`,
   },
   {
     // A brief edit without waiting: a role writes its own brief and the brief of a direct subordinate itself (the go worker checks the
@@ -450,6 +460,7 @@ export const commands = [
       if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
       if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
         return problem("brief_propose_not_yours", { role: role.name });
+      await syncBrief(ctx, id, { writing: true }); // the owner's edit of the file on Drive first (see team_brief)
       const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!cur.ok) return workerError("go", cur);
       const before = cur.data?.brief?.text ?? "";
@@ -460,6 +471,7 @@ export const commands = [
         body: JSON.stringify({ text: body, ...actorBody(ctx) }),
       });
       if (!saved.data?.role || !saved.data?.brief) return workerError("go", saved);
+      const pushed = await pushBrief(ctx, id, saved.data.brief.text);
       const notified = [];
       for (const to of await briefWatchers(ctx, role)) {
         if (to === ctx.role.id) continue;
@@ -484,14 +496,14 @@ export const commands = [
         });
         if (note.data?.note) notified.push(to);
       }
-      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200 });
+      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200, ...driveAnswer(pushed) });
     },
     summary: (d) =>
-      t("registry.brief_propose.summary", {
+      `${t("registry.brief_propose.summary", {
         role: d.role,
         chars: [...d.brief.text].length,
         notified: d.notified.length ? d.notified.join(", ") : "—",
-      }),
+      })}${d.warning ? ` — ${d.warning}` : ""}`,
   },
   {
     // A skill proposal: a role cannot assign skills to itself (team_skills — Tyoma and ceo), so it hands ceo a ready draft: a request

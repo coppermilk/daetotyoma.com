@@ -65,6 +65,8 @@ export default {
   "sync_links.removed": "старых имён без переходов удалено: {n}",
   "sync_links.noFeed": "нет фида: {list}",
   "refresh.done": "Готово",
+  "refresh.briefs":
+    "Брифы и Диск: ролей {n}; записано на Диск {written}, принято с Диска {taken}, без изменений по причине {kept}",
   "traffic_sync.done": "Собрано: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.doneAll": "Собрано за всё окно: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.failed": "Собрано с ошибкой: {error}; записано дней: {days}",

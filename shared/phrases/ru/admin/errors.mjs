@@ -15,6 +15,8 @@ export default {
     "{social} не ответил вовремя ({message}) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»",
   refresh_timeout_offline:
     "{social} не ответил вовремя (нет связи) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»",
+  briefs_sync_owner_only: "Сверить брифы ролей с Диском (refresh, platform=briefs) могут только Тёма и ceo",
+  briefs_sync_no_team: "Воркер go не отдал состав команды: брифы с Диском не сверены",
   youtube_not_connected: "YouTube ещё не подключён к воркеру фидов",
   instagram_not_connected: "Instagram не подключён к воркеру фидов",
   telegram_not_synced: "Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)",

@@ -407,8 +407,20 @@ created_at)` — свои треды роли для catchup; план запр�
 - `GET /api/team/<id>/brief[?history=N]` — бриф роли `{ text, by, at }` (или `null`) и прежние версии `history` (новые сверху, до
   20: `id`, `text`, `by`, `at`, `chars`) из таблицы `team_briefs`. `POST /api/team/<id>/brief { text, actor_id }` — бриф целиком
   (до 12 000 знаков, переносы строк чистятся, как у заметок): прежний уходит в историю, на роль хранится 20 последних; пустой текст
-  снимает бриф (пустая строка, не `NULL`). Кто чей бриф правит — таблица `BRIEF_RIGHTS` (`shared/brief-rights.mjs`), проверка — `mayEditBrief`; не владельцу, людям и уволенным — `403`. Бриф живёт
-  только в базе.
+  снимает бриф (пустая строка, не `NULL`). Кто чей бриф правит — таблица `BRIEF_RIGHTS` (`shared/brief-rights.mjs`), проверка — `mayEditBrief`; не владельцу, людям и уволенным — `403`. В ответе `GET` ещё
+  `drive` — как зеркало стоит к файлу на Диске (ниже).
+- `GET /api/team/<id>/brief-drive` — бриф роли и `drive` без истории; `POST /api/team/<id>/brief-drive { op, doc_id, modified, text, note }` —
+  отчёт сайта о сверке брифа с его файлом на Google Диске (№753). Источник брифа — файл «Документы команды/\_briefs/<id роли>.md»,
+  столбец `brief` — его зеркало; у воркера go входа в Диск нет, файл читает и пишет воркер social (`/docs/brief_get`,
+  `/docs/brief_put`), решает сайт по `shared/brief-sync.mjs` (`functions/_lib/brief-drive.mjs`: при `start` роли, после `team_brief` и
+  `brief_propose`, по `refresh platform=briefs`). Здесь хранится только состояние (поздние столбцы `team_roles`): `brief_drive_id` — id
+  файла, `brief_drive_at` — `modifiedTime` файла при последней сверке, `brief_drive_pending` — зеркало новее файла (ставит каждая
+  запись брифа, снимает отчёт `pushed`), `brief_drive_note` и `brief_drive_note_at` — последний случай при сверке кодом
+  (`BRIEF_SYNC_NOTES`; тот же случай в течение 6 часов — одна запись). `op`: `pushed` — текст зеркала записан в файл; `pending` —
+  запись в файл не удалась; `pulled` — текст файла принят как бриф (прежний уходит в историю, подпись — имя владельца и «· Drive»:
+  принимается только правка самого Тёмы); `kept` — ничего не принято, только `note`. Ответ: `{ role, brief, drive: { id, at, pending,
+note, note_at }, unchanged? }`. Владельцу, людям, сервисным и уволенным — `403`. В карточке роли (`GET /api/team`) — `brief_on_drive`:
+  файл есть и зеркало с ним сверено.
 - `POST /api/team/<id>/skills { skills: [имя, …], actor_id }` — скиллы роли целиком (что не названо — снимается, `[]` — все; имена —
   как папки `skills/`, до 8; какие существуют, проверяет Pages по реестру). Owner — любой роли-агенту, ceo — lead и worker (не себе,
   не controller; `mayAssignSkills`), остальным и для owner, human, уволенных — `403`. Прежние назначения из реестра перенесены

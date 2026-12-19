@@ -126,6 +126,8 @@ for (const c of COMMANDS) {
  * Long commands (task field: refresh, traffic_sync, sync_links): call(input) — which worker call to make, finish(r, input) — how to
  * shape its answer. A plain call runs at once; for an MCP client that declared tasks the go worker's Workflow runs the same call
  * (workers/go/src/tasks.mjs), and finish is applied to the task result (functions/_lib/mcp-server.mjs). One implementation for both paths.
+ * call(input) may return null for a part of the command that no single worker does: then local(ctx, input) runs here, at once, and
+ * no task is started for it.
  */
 export const callWorker = (ctx, spec) =>
   (spec.worker === "social" ? ctx.callSocial : ctx.callGo)(spec.path, {
@@ -135,7 +137,10 @@ export const callWorker = (ctx, spec) =>
   });
 for (const c of COMMANDS)
   if (c.task && !c.run)
-    c.run = (ctx, input = {}) => callWorker(ctx, c.task.call(input)).then((r) => c.task.finish(r, input));
+    c.run = (ctx, input = {}) => {
+      const spec = c.task.call(input);
+      return spec ? callWorker(ctx, spec).then((r) => c.task.finish(r, input)) : c.task.local(ctx, input);
+    };
 
 export const command = (name) => COMMANDS.find((c) => c.name === name) || null;
 
