@@ -2,7 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
-import { handleTeam, tokenHash } from "../workers/go/src/team.mjs";
+import { handleTeam, tokenHash, BRIEF_MAX } from "../workers/go/src/team.mjs";
 import { handleBoard } from "../workers/go/src/board.mjs";
 import { run, COMMANDS } from "../functions/_lib/commands.mjs";
 import { BRIEF_PROPOSE } from "../functions/_lib/commands/staff.mjs";
@@ -102,6 +102,7 @@ test("refusals by code: the ceo brief, another role's brief, not a report, empty
     reason: "x",
   });
   assert.equal(long.code, "brief_propose_text_long");
+  assert.equal(BRIEF_PROPOSE.textMax, BRIEF_MAX, "a brief the worker stores can also be proposed");
   assert.equal((await propose("senior-dev", { role_id: "nobody", text: NEW, reason: "x" })).ok, false);
   for (const id of ["senior-dev", "other-dev", "site-lead", "strateg"]) assert.equal((await brief(id)).brief, null, id);
 });
