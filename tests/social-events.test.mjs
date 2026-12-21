@@ -79,7 +79,7 @@ test("a go error (500 and a dropped connection) → the video stays in fresh:pen
   for (const bad of [500, "throw"]) {
     const go = goMock([bad]);
     const r = await flushFresh(env, k, { fetchImpl: go.fetchImpl, now: NOW + 60_000 });
-    assert.equal(go.calls.length, 1);
+    assert.equal(go.calls.length, bad === 500 ? 1 : 2, "a dropped connection is tried twice, an answer once");
     assert.equal(r.sent, 0);
     assert.deepEqual(
       r.errors[0],
@@ -179,6 +179,19 @@ test("control: POST /api/signals/tick with the same sign-in; without it — an e
   assert.equal(none.calls.length, 0);
   const bad = await tickEvents(env, { fetchImpl: goMock([404]).fetchImpl });
   assert.deepEqual([bad.ok, bad.error, bad.params], [false, "socialevents.go_answered", { status: 404 }]);
+});
+
+test("control: one timeout does not lose the tick — a second attempt; two failures give the coded refusal; an answer is not repeated", async () => {
+  const once = goMock(["throw", 200]);
+  assert.equal((await tickEvents(env, { fetchImpl: once.fetchImpl })).ok, true);
+  assert.equal(once.calls.length, 2);
+  assert.notEqual(once.calls[0].init.signal, once.calls[1].init.signal, "each attempt has its own timeout");
+  const twice = goMock(["throw"]);
+  const lost = await tickEvents(env, { fetchImpl: twice.fetchImpl });
+  assert.deepEqual([lost.ok, lost.error, twice.calls.length], [false, "socialevents.go_unreachable", 2]);
+  const answered = goMock([500, 200]);
+  assert.equal((await tickEvents(env, { fetchImpl: answered.fetchImpl })).status, 500);
+  assert.equal(answered.calls.length, 1);
 });
 
 test("sign-in: the service password → Basic, no new secret; no secrets in error text", async () => {
