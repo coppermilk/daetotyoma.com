@@ -173,3 +173,64 @@ test("hourly check: after the hold the bank's comment goes out with a frame, and
   assert.notEqual(next.sent[0], first.sent[0]);
   assert.equal(stored(next.e, "autocomment:youtube").last_frame, 1);
 });
+
+/** The hourly check with an Instagram reel already in the feed (a manual sync put it there) published `hours` ago. */
+async function instagramHourly({ hours, seed = {}, canComment = true }) {
+  const published = new Date(Date.now() - hours * 3600_000).toISOString();
+  const e = {
+    DASHBOARD_PASSWORD: "secret",
+    INSTAGRAM_APP_ID: "app",
+    INSTAGRAM_APP_SECRET: "secret",
+    SOCIAL: kv({
+      "instagram:tokens": { access_token: "ig", expires_at: Date.now() + 86400_000 * 30 },
+      "instagram:feed": {
+        items: [{ id: "reel1", type: "REELS", timestamp: published, permalink: "https://www.instagram.com/reel/r1/" }],
+      },
+      "autocomment:instagram": seed,
+    }),
+  };
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith("/debug_token"))
+      return Response.json({ data: { scopes: canComment ? [COMMENT_SCOPES.instagram] : [] } });
+    if (u.pathname.endsWith("/comments") && init.method === "POST") {
+      sent.push(u.searchParams.get("message"));
+      return Response.json({ id: "c1" });
+    }
+    if (u.pathname.endsWith("/media")) return Response.json({ data: [{ id: "reel1" }] });
+    return Response.json({});
+  };
+  await new Promise((resolve) => {
+    const pending = [];
+    social.scheduled({ cron: "0 * * * *" }, e, { waitUntil: (p) => pending.push(p) });
+    Promise.all(pending).then(resolve);
+  });
+  return { e, sent };
+}
+const journal = (e) => (stored(e, "sync:log") || []).filter((x) => x.platform === "autocomment");
+// own text in the queue, so the decision is "post" at once and does not wait for the hold
+const OWN = { queue: [{ text: "own text", at: new Date().toISOString() }] };
+
+test("hourly check: a reel that reached the feed by a manual sync gets its comment once (21.12 case)", async () => {
+  const first = await instagramHourly({ hours: 0.2, seed: OWN });
+  assert.deepEqual(first.sent, ["own text"]);
+  const state = stored(first.e, "autocomment:instagram");
+  assert.equal(state.done.reel1.source, "queue");
+  assert.equal(journal(first.e)[0].source, "catchup");
+  const again = await instagramHourly({ hours: 0.2, seed: { ...state, queue: OWN.queue } });
+  assert.deepEqual(again.sent, [], "a repeated check posts nothing");
+});
+
+test("hourly check: a reel older than 24 hours gets no catch-up comment", async () => {
+  const { sent, e } = await instagramHourly({ hours: 25, seed: OWN });
+  assert.deepEqual(sent, []);
+  assert.equal(journal(e).length, 0);
+});
+
+test("hourly check: without the comment right the catch-up writes nothing to the journal", async () => {
+  const { sent, e } = await instagramHourly({ hours: 0.2, seed: OWN, canComment: false });
+  assert.deepEqual(sent, []);
+  assert.equal(journal(e).length, 0, "dry-run is not journaled by the sweep");
+  assert.equal(stored(e, "autocomment:instagram").done, undefined);
+});
