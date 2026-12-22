@@ -1,5 +1,5 @@
 ---
-import { phrases, fill, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
+import { phrases, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HandNote from '../components/HandNote.astro';
@@ -7,10 +7,8 @@ import Icon from '../components/Icon.astro';
 import EmailOff from '../components/EmailOff.astro';
 import { resolveAsset } from '../lib/images';
 import BriefForm from '../components/BriefForm.astro';
-import { email, emailIn, agent, manager, mailHref, nameIn } from '../lib/data';
+import { email, emailIn } from '../lib/data';
 
-// Whom to write: «Acting» already lists the agent and the manager, and media-kit.json has the same addresses; so does this page.
-const filled = (a?: string) => !!a && !a.trim().startsWith('[');
 
 // The envelope and note are Tyoma's picture (like the envelope link on magicbymikaila.com/contact). On a wide screen the whole composition
 // is one picture linking to email; on a phone the envelope (link) and the note are stacked so the note's text is readable.
@@ -32,12 +30,6 @@ const t = phrases('contact', locale);
       <HandNote size={36} weight={700}>{t.note}</HandNote>
       <p class="lead">{t.lead}</p>
       <EmailOff><a class="address" href={emailIn(locale)}><Icon name="mail" />{email.display}</a></EmailOff>
-      {(filled(agent.email) || filled(manager.email)) && (
-        <ul class="reps" aria-label={t.reps.label}>
-          {filled(agent.email) && <li><span class="who">{fill(t.reps.agent, { name: nameIn(agent, locale) })}</span><EmailOff><a href={mailHref(agent.email, 'casting', locale)}>{agent.email}</a></EmailOff></li>}
-          {filled(manager.email) && <li><span class="who">{fill(t.reps.manager, { name: nameIn(manager, locale) })}</span><EmailOff><a href={mailHref(manager.email, 'manager', locale)}>{manager.email}</a></EmailOff></li>}
-        </ul>
-      )}
     </div>
 
     <div class="mail">
@@ -111,11 +103,6 @@ const t = phrases('contact', locale);
   }
   .address:hover,
   .address:focus-visible { color: var(--red); }
-  .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: var(--body); }
-  .reps li { display: flex; flex-direction: column; gap: 2px; }
-  .reps .who { font-weight: 700; }
-  .reps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
-  .reps a:hover, .reps a:focus-visible { color: var(--red); }
   .mail { display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .art { display: block; width: 100%; max-width: 760px; }
   .art img {
