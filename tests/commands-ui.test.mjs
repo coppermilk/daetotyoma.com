@@ -67,6 +67,7 @@ test("parity: 10 commands without a page run through a form from the schema (4 w
     "telegram",
     "tg_about",
     "tg_comments",
+    "tg_dm",
     "tg_draft_skip",
     "tg_drafts",
     "tg_pin",

@@ -7,7 +7,15 @@
 // channel snapshot, the right is grant tgedit.edit in scope all.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
-import { LINK_TO, LINK_TO_LIMIT, ABOUT_LIMIT, PIN_STATES } from "../../../shared/tgedit.mjs";
+import {
+  LINK_TO,
+  LINK_TO_LIMIT,
+  ABOUT_LIMIT,
+  PIN_STATES,
+  DM_LIMIT,
+  DM_PER_DAY,
+  DM_TO,
+} from "../../../shared/tgedit.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { tagsInAuthorText } from "../../../shared/tgmarkup.mjs";
 /** An edit of a published post changes a piece of the first line only: at most three emoji in it (the whole post text has its own limit). */
@@ -34,7 +42,7 @@ export const TG_EDITS_SCHEMA = [
 /** A column added after the table (schema.mjs, LATE_COLUMNS): the address the edit links to (link_to); empty — an ordinary text edit. */
 export const TG_EDITS_EXTRA = ["link_to TEXT", "action TEXT"];
 /** Actions that are not text edits: pinning an existing post (pin, new — on|off) and replacing the channel description (about, post 0). Older rows have an empty action — that is edit. */
-export const OTHER_ACTIONS = ["pin", "about"];
+export const OTHER_ACTIONS = ["pin", "about", "dm"];
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data, null, 1), {
@@ -311,6 +319,38 @@ async function addAbout(env, input, by, now) {
   return insertEdit(env, { draft: CHANNEL_DRAFT, post: 0, old, next, basis: why.basis, by, now, action: "about" });
 }
 
+/** One private message from the userbot account: input.to — the addressee (@username), input.text — plain text up to DM_LIMIT. Right — grant tg.dm (scope all), at most DM_PER_DAY per role in 24 hours
+ *  (rows of tg_edits are the journal: to whom, when, text, by whom). A sent message cannot be taken back, so the limit counts requests, not deliveries. */
+async function addDm(env, input, by, now) {
+  const denied = await tgEditDenied(env, by, "all", "tg.dm");
+  if (denied) return denied;
+  const why = checkBasis(input?.basis);
+  if (why.error) return { status: 400, ...why };
+  const to = String(input?.to ?? "").trim(),
+    text = String(input?.text ?? "");
+  if (!DM_TO.test(to)) return { status: 400, ...refuse("tgedits.dm_to") };
+  if (!text.trim()) return { status: 400, ...refuse("tgedits.new_required") };
+  if (text.length > DM_LIMIT) return { status: 400, ...refuse("tgedits.dm_too_long", { max: DM_LIMIT }) };
+  if (/<\/?tg-emoji|emoji-id=|<a\b/i.test(text)) return { status: 400, ...refuse("tgedits.dm_markup") };
+  const since = new Date(now - 86_400_000).toISOString();
+  const today = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM tg_edits WHERE action = 'dm' AND by = ?1 AND created_at >= ?2",
+  )
+    .bind(by, since)
+    .first();
+  if ((today?.n ?? 0) >= DM_PER_DAY) return { status: 429, ...refuse("tgedits.dm_limit", { max: DM_PER_DAY }) };
+  return insertEdit(env, {
+    draft: CHANNEL_DRAFT,
+    post: 0,
+    old: to,
+    next: text,
+    basis: why.basis,
+    by,
+    now,
+    action: "dm",
+  });
+}
+
 /** Edit of a channel post by number: the post is not among the approved ones (a Tyoma post, someone else's announcement), the text comes from the social worker's channel snapshot.
  *  Right — grant tgedit.edit in scope all (such a post has no author role); edits any one line of the post, a poll post is not editable. */
 async function addChannelEdit(env, input, by, now, o) {
@@ -346,6 +386,7 @@ export async function addEdit(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   if (input?.action === "pin") return addPin(env, input, by, now, o);
   if (input?.action === "about") return addAbout(env, input, by, now);
+  if (input?.action === "dm") return addDm(env, input, by, now);
   const draft = String(input?.id ?? "");
   if (!draft) return addChannelEdit(env, input, by, now, o);
   let row = await env.DB.prepare(
@@ -389,6 +430,7 @@ const rowOut = (r) => ({
 function feedItem(r) {
   if (r.action === "pin") return { post: r.post, action: "pin", new: r.new };
   if (r.action === "about") return { post: 0, action: "about", old: r.old, new: r.new };
+  if (r.action === "dm") return { post: 0, action: "dm", old: r.old, new: r.new };
   return { post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) };
 }
 
@@ -397,6 +439,7 @@ function whyOf(r) {
   const basis = oneLine(r.basis, 160);
   if (r.action === "pin") return say("tgedits.why_pin", { post: r.post, basis });
   if (r.action === "about") return say("tgedits.why_about", { basis });
+  if (r.action === "dm") return say("tgedits.why_dm", { to: r.old, basis });
   if (r.draft_id === CHANNEL_DRAFT) return say("tgedits.why_channel", { post: r.post, basis });
   return say("tgedits.why_own", { draft: r.draft_id, post: r.post, basis });
 }

@@ -5,14 +5,18 @@
 // of reaching the channel.
 import { tagsInAuthorText } from "./tgmarkup.mjs";
 
-export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about", "drop_emoji"];
+export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about", "drop_emoji", "dm"];
 /** drop_emoji: old — the id of a premium emoji to remove from the post (with its glyph and the space before it). Only these ids: the same list as the
  *  engine's DROPPABLE (minions/userbot/core/tgedit.py); widening it is a reviewed change in both repositories. 5413595874750148652 — no. 51, red speech bubbles. */
 export const DROPPABLE_EMOJI = ["5413595874750148652"];
-export const CHANNEL_ACTIONS = ["desc", "pin_new", "about"];
+export const CHANNEL_ACTIONS = ["desc", "pin_new", "about", "dm"];
 /** pin: new — on (pin an existing post without notification) or off (unpin); about: the whole channel description, up to Telegram's limit. */
 export const PIN_STATES = ["on", "off"];
 export const ABOUT_LIMIT = 255;
+/** dm: one private message from the userbot account. old — the addressee (@username, 5–32 characters), new — plain text up to DM_LIMIT; post is 0 (no channel post). */
+export const DM_LIMIT = 1000;
+export const DM_PER_DAY = 3;
+export const DM_TO = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
 export const RULES = { max_deletes: 15, min_pause_sec: 10, apply_once: true, old_must_match_once: true };
 const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to"]);
 /** The address an edit links to (link_to): one https address without spaces, quotes or angle brackets — the same check as the engine's (`_ADDRESS`). */
@@ -77,11 +81,16 @@ export function checkPackage(pkg, file = "") {
     }
     const onChannel = CHANNEL_ACTIONS.includes(e.action);
     if (onChannel !== (e.post === 0)) at(`${n}: ${e.action} — post ${onChannel ? "0" : "> 0"}`);
-    if (["edit", "link", "about", "drop_emoji"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
-    if (["link", "desc", "pin_new", "pin", "about"].includes(e.action) && !e.new) at(`${n}: ${e.action} — нужен new`);
+    if (["edit", "link", "about", "drop_emoji", "dm"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
+    if (["link", "desc", "pin_new", "pin", "about", "dm"].includes(e.action) && !e.new)
+      at(`${n}: ${e.action} — нужен new`);
     if (e.action === "pin" && !PIN_STATES.includes(e.new)) at(`${n}: pin — new это ${PIN_STATES.join(" или ")}`);
     if (e.action === "about" && (String(e.old ?? "").length > ABOUT_LIMIT || String(e.new ?? "").length > ABOUT_LIMIT))
       at(`${n}: about — old и new до ${ABOUT_LIMIT} знаков`);
+    if (e.action === "dm") {
+      if (!DM_TO.test(String(e.old ?? ""))) at(`${n}: dm — old must be an @username`);
+      if (String(e.new ?? "").length > DM_LIMIT) at(`${n}: dm — new up to ${DM_LIMIT} characters`);
+    }
     if (e.action === "delete") deletes++;
   });
   if (deletes > RULES.max_deletes) at(`удалений ${deletes}, можно не больше ${RULES.max_deletes}`);
