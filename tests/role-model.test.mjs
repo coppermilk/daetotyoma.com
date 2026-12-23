@@ -129,17 +129,23 @@ test("go worker: applied means the model is set at once, no task for Tyoma; with
     );
     return { status: res.status, body: await res.json() };
   };
-  const a = await post({ model: "cloudflare/dynamic/haiku", applied: true, actor_id: "lead-site" });
+  const a = await post({
+    model: "cloudflare/dynamic/haiku",
+    applied: true,
+    actor_id: "lead-site",
+    reason: "Tests red three runs in a row",
+  });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model, "cloudflare/dynamic/haiku");
   assert.equal(a.body.role.model_waits, false, "no click in the routine is needed");
   assert.equal(a.body.owner_task, undefined);
   assert.equal(
-    (await post({ model: "", applied: true, actor_id: "lead-site" })).body.role.model_waits,
+    (await post({ model: "", applied: true, actor_id: "lead-site", reason: "Tests red three runs in a row" })).body.role
+      .model_waits,
     false,
     "default clears without waiting",
   );
-  const b = await post({ model: "Model X", actor_id: "lead-site" });
+  const b = await post({ model: "Model X", actor_id: "lead-site", reason: "Tests red three runs in a row" });
   assert.equal(b.body.role.model_waits, true, "without applied, as before");
   assert.ok(b.body.owner_task?.task_no);
 });

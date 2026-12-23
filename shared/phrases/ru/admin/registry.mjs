@@ -119,6 +119,7 @@ export default {
   "tgedit_edit.summary": "пакет {id}: правка поста {post} встала в фид, юзербот применит её один раз (итог — в tgedit)",
   "tg_pin.summary":
     "пакет {id}: пост {post}, закреп {state} встал в фид, юзербот применит его один раз (итог — в tgedit)",
+  "tg_dm.summary": "пакет {id}: личное сообщение {to} встало в фид, юзербот отправит его один раз (итог — в tgedit)",
   "tg_about.summary":
     "пакет {id}: новое описание канала встало в фид, юзербот применит его один раз (итог — в tgedit; прежнее остаётся в журнале движка)",
   // analytics.mjs
@@ -249,6 +250,7 @@ export default {
   "team_wake.noCron": "нет (только события)",
   "team_wake.noModel": "не выбрана",
   "team_wake.waits": "ждёт Тёму",
+  "team_wake.noteFailed": "заметка о смене модели не записалась: {error}",
   "wake.summary": "подключено {ready} из {hired} нанятых ролей",
   "wake_test.confirm": "Запустить рутину роли {id} сейчас? Это настоящая сессия в Claude Code — расход.",
   "wake_test.sent":

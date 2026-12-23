@@ -299,9 +299,12 @@ function launchTab({ r, wake, oauth, base, now }) {
   const model = r.model || row?.model || "";
   // An agent in GitHub Actions: the model is picked in a list and applies at once (the runner reads it from the card); a Claude Code routine role keeps the old text
   const agent = agentForRole(r.id);
+  const why = r.model_reason
+    ? `<p class="muted">${t("role.modelLastChange", { by: esc(r.model_by || "—"), at: r.model_at ? `, ${when(r.model_at, DMHM)}` : "", reason: esc(r.model_reason) })}</p>`
+    : "";
   const modelSection = agent
-    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model, MODEL_WORDS), model), t("role.agentModelNote"))}</section>`
-    : `<section><h2>${t("role.model")}</h2><p>${model ? `${t("role.modelSetHtml", { model: esc(model) })} ` : ""}${t("role.modelInRoutine")}</p></section>`;
+    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model, MODEL_WORDS), model), t("role.agentModelNote"))}${why}</section>`
+    : `<section><h2>${t("role.model")}</h2><p>${model ? `${t("role.modelSetHtml", { model: esc(model) })} ` : ""}${t("role.modelInRoutine")}</p>${why}</section>`;
   const waits =
     !agent && row?.model_waits
       ? `${alertBox("warn", t("role.waitsModel", { model }), t("role.waitsModelText"), `${openRoutine}${post(`${base}/wake/${esc(r.id)}/plan`, `<input type="hidden" name="model_ok" value="1"><button type="submit">${t("role.modelDone")}</button>`)}`)}`

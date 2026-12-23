@@ -27,6 +27,9 @@ crons = ["0 3 * * *", "*/5 15-20 * * MON,THU", "0 * * * *"]
 FRESH_SLOTS = "mon,thu 17:00-18:00"
 FRESH_TZ = "Europe/Vienna"
 FRESH_WATCH_HOURS = "3"
+# Trust boundaries, step 5 (docs/DEPLOY.md): the worker no longer accepts the password from outside; the site calls through
+# the binding, the build reads with BUILD_KEY. Rollback: delete this line and deploy.
+API_PASSWORD = "off"
 # Адрес сайта и воркера, домен коротких ссылок и канал Telegram — не здесь: их единственный источник shared/site.mjs (из data/links.json).
 # Канал Telegram воркер читает с публичной веб-версии t.me/s/<канал> без входа и ключей: подписчики и просмотры ночью и по кнопке «Обновить».
 # Сколько страниц канала (по ~20 постов) читать назад: маркетологу нужны все живые ссылки постов, не только свежие

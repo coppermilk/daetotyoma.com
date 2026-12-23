@@ -16,7 +16,7 @@ const letters = Object.entries(mail)
 test("mail: every ready letter has a subject and a body", () => {
   assert.deepEqual(
     Object.keys(mail).filter((k) => !k.startsWith("_")),
-    ["collab", "sketch", "casting", "manager"],
+    ["collab"],
   );
   for (const [kind, lang, letter] of letters) {
     assert.ok(LOCALES.includes(lang), `${kind}.${lang}: a site language`);
@@ -29,19 +29,15 @@ test("mail: every ready letter has a subject and a body", () => {
   );
 });
 
-test("letters by language: the schema catches a letter without Russian and a language the site does not have", () => {
+test("letters by language: the schema catches a language the site does not have and a letter that is not collab", () => {
   const letter = { subject: "тема", body: "тело" };
-  assert.ok(!MailData.safeParse({ ...links.mail, sketch: { en: letter } }).success, "a letter without Russian");
+  assert.ok(!MailData.safeParse({ ...links.mail, extra: { ru: letter } }).success, "one letter only: collab");
   assert.ok(
-    !MailData.safeParse({ ...links.mail, sketch: { ru: letter, fr: letter } }).success,
+    !MailData.safeParse({ ...links.mail, collab: { ...mail.collab, fr: letter } }).success,
     "a language not from the site",
   );
   assert.ok(!MailData.safeParse({ ...links.mail, collab: { ru: letter } }).success, "collab is in every language");
   assert.ok(!MailData.safeParse({ ...links.mail, collab_en: letter }).success, "a twin letter with the old suffix");
-  assert.ok(
-    MailData.safeParse({ ...links.mail, sketch: { ru: letter, en: letter } }).success,
-    "a translation is optional",
-  );
 });
 
 test("mail.collab.en: an English subject and brief without Cyrillic", () => {

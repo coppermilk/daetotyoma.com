@@ -1,0 +1,35 @@
+# Пилотная роль на модели OpenAI вне claude.ai (№683): Responses API с инструментом mcp ходит на сайт с токеном роли, промпт — шаблон
+# роли tokenPrompt() (как у всех ролей), бриф и правила отдаёт сайт по токену. Модель — вход запуска (по умолчанию gpt-6.2-sol), в коде её нет.
+# Секреты репозитория: OPENAI_API_KEY (ключ с месячным лимитом расходов) и PILOT_ROLE_TOKEN (токен роли из «Команда» → «Штат»), docs/SECRETS.md.
+# Цена запуска — строка «usage» в логе (токены входа, кэша, выхода). Пн–пт 07:00 UTC; без токена и ключа запуск падает сразу.
+name: openai-role
+on:
+  schedule:
+    - cron: "0 7 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Модель OpenAI для этого запуска"
+        type: string
+        required: false
+        default: gpt-6.2-sol
+permissions:
+  contents: read
+concurrency:
+  group: openai-role
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENAI_MODEL: ${{ inputs.model || 'gpt-6.2-sol' }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      PILOT_ROLE_TOKEN: ${{ secrets.PILOT_ROLE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types scripts/openai-role.mjs

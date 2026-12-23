@@ -13,6 +13,7 @@ import {
   render,
 } from "../shared/event-rules.mjs";
 import { emit, tick, CHECKS, handleSignals } from "../workers/go/src/events.mjs";
+import { DEFAULT_MERGE } from "../src/lib/cluster.ts";
 import { memoryStore } from "../workers/go/src/wake.mjs";
 import { wakeText, EVENT_NAMES, RANK } from "../shared/wake.mjs";
 import { TOKENS_VAR } from "../shared/wake.mjs";
@@ -283,25 +284,61 @@ test(
   },
 );
 
-test("the same videos on different networks and different videos — each by its own key", { skip }, async () => {
+test("the same sketch in another network is a duplicate: one signal per sketch", { skip }, async () => {
   const s = await stack();
-  const a = await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "same1" }));
-  const b = await s.emit("video_fresh", VIDEO({ network: "youtube", id: "same1" }), T0 + MIN);
-  const c = await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "other2" }), T0 + 2 * MIN);
+  const tt = await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "same1" }));
+  const yt = await s.emit("video_fresh", VIDEO({ network: "youtube", id: "yt9" }), T0 + MIN);
+  const ig = await s.emit("video_fresh", VIDEO({ network: "instagram", id: "ig7" }), T0 + 2 * MIN);
   assert.deepEqual(
-    [a, b, c].map((r) => r.results[0].state),
-    ["woken", "woken", "woken"],
+    [tt, yt, ig].map((r) => r.results[0].state),
+    ["woken", "duplicate", "duplicate"],
+  );
+  assert.deepEqual(
+    [yt, ig].map((r) => r.results[0].key),
+    ["tiktok:same1", "tiktok:same1"],
   );
   assert.deepEqual(
     rows(s.env).map((r) => r.key),
-    ["tiktok:same1", "youtube:same1", "tiktok:other2"],
+    ["tiktok:same1"],
+  );
+});
+
+test("a different title or a repeat on the same network keeps its own key", { skip }, async () => {
+  const s = await stack();
+  await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "a1" }));
+  const other = await s.emit(
+    "video_fresh",
+    VIDEO({ network: "youtube", id: "b2", title: "A different clip about grandma" }),
+    T0 + MIN,
+  );
+  const repeat = await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "a2" }), T0 + 2 * MIN);
+  assert.deepEqual(
+    [other, repeat].map((r) => r.results[0].state),
+    ["woken", "woken"],
+  );
+  assert.deepEqual(
+    rows(s.env).map((r) => r.key),
+    ["tiktok:a1", "youtube:b2", "tiktok:a2"],
   );
   assert.equal(
-    await s
-      .emit("video_fresh", VIDEO({ network: "youtube", id: "same1" }), T0 + 3 * MIN)
-      .then((r) => r.results[0].state),
+    await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "a1" }), T0 + 3 * MIN).then((r) => r.results[0].state),
     "duplicate",
   );
+});
+
+test("the worker merges copies with the site's merge settings", () => {
+  const { merge } = JSON.parse(fs.readFileSync(new URL("../data/platforms.json", import.meta.url), "utf8"));
+  const { _help, ...settings } = merge;
+  assert.deepEqual(settings, DEFAULT_MERGE);
+});
+
+test("a later copy does not break the follow-up: the sketch has one row and one check", { skip }, async () => {
+  const s = await stack();
+  await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "a1" }));
+  await s.emit("video_fresh", VIDEO({ network: "youtube", id: "b2" }), T0 + MIN);
+  const due = s.env.DB.raw.prepare("SELECT key, followup_at FROM event_log WHERE followup_at IS NOT NULL").all();
+  assert.equal(due.length, 1);
+  assert.equal(due[0].key, "tiktok:a1");
 });
 
 test(

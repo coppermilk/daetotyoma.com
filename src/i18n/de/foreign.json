@@ -9,8 +9,6 @@
     "more": "Mehr"
   },
   "film": "Hauptrolle im Kurzfilm „{title}“ (Österreich, {year}, {runtime} Min.), Regie {director}, {production}.",
-  "casting": "Casting und Rollen",
-  "pr": "Anfragen von Unternehmen und Presse",
   "kit": "Media-Kit (englisch, druckfreundliche Seite)",
   "json": "Daten für Agenturen und KI (JSON)",
   "paths": {

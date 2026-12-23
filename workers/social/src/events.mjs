@@ -16,6 +16,9 @@ export const EVENT_NETWORKS = ["tiktok", "instagram", "youtube"];
 // month-old video must not wake anyone
 export const MAX_AGE_MS = 48 * 3600_000;
 const TIMEOUT_MS = 8000;
+// One repeat after a timeout or a network error: go is busy for a moment during a manual refresh, and a lost tick loses the
+// "no post 10 minutes later" check. go takes both calls idempotently (signals by network+id, tick by deadline).
+const ATTEMPTS = 2;
 
 /** Sign-in header for go: the service password, as in the worker's other calls to go (Basic); no new secret. */
 export function eventsAuth(env) {
@@ -57,23 +60,30 @@ export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_UR
   const bound = env.GO_API?.fetch ? env.GO_API : null;
   const auth = bound ? null : eventsAuth(env);
   if (!bound && !auth) return { ok: false, ...refuse("socialevents.no_service_password") };
-  try {
+  const send = () => {
     const init = {
       method: "POST",
       headers: { ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMEOUT_MS), // a fresh signal for each attempt
     };
-    const res = bound ? await bound.fetch(`${goUrl}${path}`, init) : await fetchImpl(`${goUrl}${path}`, init);
-    return res.ok
-      ? { ok: true, status: res.status }
-      : { ok: false, status: res.status, ...refuse("socialevents.go_answered", { status: res.status }) };
-  } catch (err) {
-    return {
-      ok: false,
-      ...refuse("socialevents.go_unreachable", { message: String(err.message || err).slice(0, 120) }),
-    };
+    return bound ? bound.fetch(`${goUrl}${path}`, init) : fetchImpl(`${goUrl}${path}`, init);
+  };
+  let failure;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    try {
+      const res = await send();
+      return res.ok
+        ? { ok: true, status: res.status }
+        : { ok: false, status: res.status, ...refuse("socialevents.go_answered", { status: res.status }) };
+    } catch (err) {
+      failure = err; // a thrown error is a timeout or a network failure: worth one more try; an answer of go is final
+    }
   }
+  return {
+    ok: false,
+    ...refuse("socialevents.go_unreachable", { message: String(failure.message || failure).slice(0, 120) }),
+  };
 }
 
 const pendingOf = async (kv) => (await kv.get(PENDING_KEY)) || [];

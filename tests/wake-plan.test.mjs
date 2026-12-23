@@ -10,6 +10,7 @@ import { sweep, dispatch, memoryStore, scheduleEvents, LIMIT_STOP, POLICY } from
 import { handleTeam, tokenHash, modelRef } from "../workers/go/src/team.mjs";
 import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import NOTES from "../shared/phrases/ru/notes/team.mjs";
 import WAKE from "../shared/phrases/ru/refusals/wake.mjs";
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -306,7 +307,11 @@ test("POST /wake: a lead sets the schedule of its own worker; another's and inde
 
 test("POST /wake: a model change by a lead — one task for Tyoma per role and model (ref), «waits for Tyoma» until he marks it; only Tyoma marks", async () => {
   const e = await teamEnv();
-  const a = await post(e, "dev", { model: "Model X 2", actor_id: "lead-site" });
+  const a = await post(e, "dev", {
+    model: "Model X 2",
+    actor_id: "lead-site",
+    reason: "Tests red three runs in a row",
+  });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model_waits, true);
   assert.ok(a.body.owner_task?.task_no, "the task for Tyoma is set");
@@ -315,8 +320,8 @@ test("POST /wake: a model change by a lead — one task for Tyoma per role and m
   assert.deepEqual([t[0].assignee, t[0].level], ["admin", "week"]);
   assert.match(t[0].text, /claude\.ai\/code\/routines\/trig_/);
   // there and back and the same model again — no duplicate
-  await post(e, "dev", { model: "Model Y", actor_id: "lead-site" });
-  await post(e, "dev", { model: "Model X 2", actor_id: "lead-site" });
+  await post(e, "dev", { model: "Model Y", actor_id: "lead-site", reason: "Tests red three runs in a row" });
+  await post(e, "dev", { model: "Model X 2", actor_id: "lead-site", reason: "Tests red three runs in a row" });
   assert.equal((await tasksWithRef(e, modelRef("dev", "Model X 2"))).length, 1);
   assert.equal((await post(e, "dev", { model_ok: true, actor_id: "lead-site" })).status, 403);
   const done = await post(e, "dev", { model_ok: true, actor_id: "admin" });
@@ -326,4 +331,39 @@ test("POST /wake: a model change by a lead — one task for Tyoma per role and m
   assert.equal(self.body.owner_task, undefined);
   assert.equal(self.body.role.model_waits, true);
   assert.equal((await post(e, "dev", { model: "<script>", actor_id: "admin" })).status, 400);
+});
+
+test("POST /wake: a manager must give a reason for a model change (else 400, nothing in the DB); the reason is in the card and in a board note under their name; optional for Tyoma", async () => {
+  const e = await teamEnv();
+  const notes = async () =>
+    (
+      await e.DB.prepare(
+        "SELECT author, kind, text FROM board_notes WHERE kind = 'note' AND text LIKE '%Model R%' ORDER BY id",
+      ).all()
+    ).results;
+  const none = await post(e, "dev", { model: "Model R", actor_id: "lead-site" });
+  assert.equal(none.status, 400);
+  assert.match(none.body.error, /reason/);
+  assert.equal(
+    (await post(e, "dev", { model: "Model R", reason: "need", actor_id: "lead-site" })).status,
+    400,
+    "shorter than 10 characters",
+  );
+  assert.equal((await e.DB.prepare("SELECT model FROM team_roles WHERE id = 'dev'").first()).model, null);
+  assert.equal((await notes()).length, 0);
+  const why = "Three PRs in a row with red tests on this model";
+  const ok = await post(e, "dev", { model: "Model R", reason: why, actor_id: "lead-site" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.role.model_reason, why);
+  assert.ok(ok.body.model_note?.id);
+  const [n] = await notes();
+  assert.equal(n.author, (await e.DB.prepare("SELECT name FROM team_roles WHERE id = 'lead-site'").first()).name);
+  assert.ok(n.text.includes("default → Model R") && n.text.includes(why), n.text);
+  // a schedule without a model change needs no reason; the same model writes no new note
+  assert.equal((await post(e, "dev", { cron: "0 9 * * 1-5", model: "Model R", actor_id: "lead-site" })).status, 200);
+  assert.equal((await notes()).length, 1);
+  // Tyoma changes it without a reason — the note is still written
+  assert.equal((await post(e, "dev", { model: "", actor_id: "admin" })).status, 200);
+  const last = (await notes())[1].text;
+  assert.ok(last.includes("Model R → default") && last.endsWith(NOTES.reason_missing), last);
 });

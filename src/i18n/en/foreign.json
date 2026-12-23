@@ -9,8 +9,6 @@
     "more": "More"
   },
   "film": "Lead role in the short film “{title}” (Austria, {year}, {runtime} min), directed by {director}, {production}.",
-  "casting": "Casting and roles",
-  "pr": "Offers from companies and press",
   "kit": "Media kit (English, print-friendly page)",
   "json": "Data for agencies and AI (JSON)",
   "paths": {

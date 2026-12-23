@@ -18,8 +18,6 @@ test("the call to action at the end of pages: the button leads to the brief form
 
 test("email addresses in page text have a tap area of at least 40px", () => {
   const rules = [
-    ["src/pages/acting.astro", /\.rep a \{[^}]*min-height: 44px/],
-    ["src/pages/contact.astro", /\.reps a \{[^}]*min-height: 44px/],
     ["src/pages/contact.astro", /\.address \{[^}]*min-height: 44px/],
     ["src/pages/collabs.astro", /\.pitch a \{[^}]*min-height: 44px/],
   ];

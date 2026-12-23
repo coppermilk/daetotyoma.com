@@ -408,6 +408,32 @@ export const commands = [
     summary: (d) => t("registry.tg_pin.summary", { id: d.edit.id, post: d.edit.post, state: d.edit.new }),
   },
   {
+    name: "tg_dm",
+    scope: "write",
+    grant: "tg.dm",
+    schema: z.object({
+      to: z.string().describe(t("fields.tg_dm.to")),
+      text: z.string().describe(t("fields.tg_dm.text")),
+      basis: z.string().describe(t("fields.tg_dm.basis")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "dm",
+          to: input.to == null ? "" : String(input.to),
+          text: input.text == null ? "" : String(input.text),
+          basis: input.basis == null ? "" : String(input.basis),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.edit ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_dm.summary", { id: d.edit.id, to: d.edit.old }),
+  },
+  {
     name: "tg_about",
     scope: "write",
     grant: "tg.about",
