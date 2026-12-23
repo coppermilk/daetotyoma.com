@@ -1,6 +1,6 @@
-// Найм агентами по обоснованию (#661, workers/go/src/hiring.mjs): ceo и роль hr нанимают из плана только агента, только по заметке-
-// обоснованию с числами старше 24 ч, без возражения и не чаще раза в 7 дней; токен агенту не выдаётся, Тёме — задача someday,
-// через 14 дней будильник зовёт нанявшего. База — node:sqlite в памяти (как board-db.test.mjs); без него тесты пропускаются.
+// Hiring by agents on justification (workers/go/src/hiring.mjs): ceo and the hr role hire from the plan only an agent, only by a
+// justification note with numbers older than 24 h, without an objection and at most once in 7 days; the agent gets no token, Tyoma
+// gets a someday task, after 14 days the wake calls the hirer. The database is node:sqlite in memory (as board-db.test.mjs); without it the tests are skipped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA } from "../workers/go/src/board.mjs";
@@ -16,7 +16,7 @@ import {
 import { sweep, memoryStore } from "../workers/go/src/wake.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
 
@@ -78,7 +78,7 @@ async function freshEnv() {
   }
   return env;
 }
-/** Заметка прямо в базу: так задаётся её возраст. */
+/** A note straight into the database: this is how its age is set. */
 async function note(
   env,
   { role = "strateg", kind = "report", tags = "найм", text = GOOD, hoursAgo = 25, parent = null } = {},
@@ -102,15 +102,15 @@ const activate = (env, id, actor, noteId) =>
     ["api", "team", id, "activate"],
   ).then(async (res) => ({ status: res.status, body: await res.json() }));
 
-test("строки обоснования и номера задач читаются из текста", () => {
+test("justification lines and task numbers are read from the text", () => {
   const l = hireLines(GOOD);
   assert.deepEqual(Object.keys(l), ["НАГРУЗКА", "ПОЧЕМУ НЕ ДРУГИЕ", "МЕТРИКА", "ИЗДЕРЖКА"]);
   assert.equal(taskRefs(l["НАГРУЗКА"]), 5);
-  assert.equal(taskRefs("№1, №1, #2"), 2, "один номер дважды — одна задача");
-  assert.equal(hireLines("НАГРУЗКАХ: 5").НАГРУЗКА, undefined, "имя строки — целым словом");
+  assert.equal(taskRefs("№1, №1, #2"), 2, "one number twice is one task");
+  assert.equal(hireLines("НАГРУЗКАХ: 5").НАГРУЗКА, undefined, "the line name is a whole word");
 });
 
-test("обоснование: тег, автор, возраст, строки, нагрузка", () => {
+test("justification: tag, author, age, lines, load", () => {
   const base = {
     id: 7,
     board: "admin",
@@ -150,16 +150,20 @@ test("обоснование: тег, автор, возраст, строки, 
   assert.equal(justificationProblem(null, me)?.error, "hiring.note_not_found");
 });
 
-test("возражение — тег «против-найма» и число", () => {
+test("an objection is the objection tag and a number", () => {
   assert.equal(isObjection({ tags: "против-найма", text: "у аналитика очередь 2, хватит" }), true);
-  assert.equal(isObjection({ tags: "против-найма", text: "не нужно" }), false, "без числа — мнение, не возражение");
+  assert.equal(
+    isObjection({ tags: "против-найма", text: "не нужно" }),
+    false,
+    "without a number it is an opinion, not an objection",
+  );
   assert.equal(isObjection({ tags: "найм", text: "очередь 2" }), false);
 });
 
-test("найм ceo: каждый запрет — 403 с причиной", { skip }, async () => {
+test("ceo hiring: every ban is 403 with a reason", { skip }, async () => {
   const env = await freshEnv();
   assert.equal((await activate(env, "analyst-2", "strateg")).body.error, "hiring.note_required");
-  assert.equal((await activate(env, "analyst-2", "strateg")).status, 403, "без обоснования");
+  assert.equal((await activate(env, "analyst-2", "strateg")).status, 403, "no justification");
   const young = await note(env, { hoursAgo: 3 });
   assert.deepEqual(
     [
@@ -174,13 +178,13 @@ test("найм ceo: каждый запрет — 403 с причиной", { sk
   assert.equal(
     (await activate(env, "courier", "strateg", good)).body.error,
     "hiring.agents_hire_agents_only",
-    "человека — только Тёма",
+    "a person only by Tyoma",
   );
-  assert.equal((await activate(env, "pair", "strateg", good)).status, 403, "«вместе» — только Тёма");
+  assert.equal((await activate(env, "pair", "strateg", good)).status, 403, "mixed mode only by Tyoma");
   assert.equal(
     (await activate(env, "analyst-2", "dev", good)).body.error,
     "team.activate_denied",
-    "работник не нанимает",
+    "a worker does not hire",
   );
   const objected = await note(env);
   await note(env, {
@@ -193,12 +197,12 @@ test("найм ceo: каждый запрет — 403 с причиной", { sk
   });
   const refused = (await activate(env, "analyst-2", "strateg", objected)).body;
   assert.deepEqual([refused.error, refused.params.tag], ["hiring.objection", "против-найма"]);
-  assert.ok(refused.params.objection > objected, "отказ называет номер возражения");
-  assert.equal((await getRole(env, "analyst-2")).state, "planned", "после отказов роль всё ещё в плане");
+  assert.ok(refused.params.objection > objected, "the refusal names the objection number");
+  assert.equal((await getRole(env, "analyst-2")).state, "planned", "after the refusals the role is still planned");
 });
 
 test(
-  "найм ceo по обоснованию: работает без токена, Тёме задача someday, второй за 7 дней — 403",
+  "ceo hiring on justification: works without a token, a someday task for Tyoma, a second one within 7 days is 403",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -218,34 +222,34 @@ test(
       t.text,
       new RegExp(`Нанята роль Аналитик-2 \\(analyst-2\\), обоснование #${good}\\. Отменить — «расстаться» в «Штате»`),
     );
-    // Тёма выдаёт токен, когда подключает рутину
+    // Tyoma issues the token when connecting the routine
     assert.ok((await setState(env, "analyst-2", "rotate")).body.token);
-    // второй агентский найм за 7 дней — нет, даже по годному обоснованию
+    // a second agent hire within 7 days — no, even with a good justification
     const second = await note(env);
     assert.deepEqual((await activate(env, "scout", "strateg", second)).body, {
       error: "hiring.weekly_limit",
       params: { roles: "analyst-2", max: 1 },
     });
-    // найм Тёмой лимит не трогает и не требует обоснования; токен — сразу
+    // a hire by Tyoma does not touch the limit and needs no justification; the token — at once
     const own = await activate(env, "scout", "admin");
     assert.deepEqual([own.status, !!own.body.token, own.body.role.hired_by], [200, true, "admin"]);
   },
 );
 
-test("роль hr нанимает как ceo; через 7 дней лимит снова пускает", { skip }, async () => {
+test("the hr role hires like ceo; after 7 days the limit lets it through again", { skip }, async () => {
   const env = await freshEnv();
   assert.equal(
     (await hire(env, { id: "hr", name: "Кадры", kind: "worker", reports_to: "strateg", mode: "agent" }, "тест")).status,
     201,
   );
   const old = new Date(Date.now() - 8 * DAY).toISOString();
-  await env.DB.prepare("UPDATE team_roles SET hired_by = 'strateg', hired_at = ? WHERE id = 'lead'").bind(old).run(); // найм агентом 8 дней назад
+  await env.DB.prepare("UPDATE team_roles SET hired_by = 'strateg', hired_at = ? WHERE id = 'lead'").bind(old).run(); // a hire by an agent 8 days ago
   const r = await activate(env, "analyst-2", "hr", await note(env, { role: "hr" }));
   assert.deepEqual([r.status, r.body.role?.hired_by], [200, "hr"], r.body.error);
 });
 
-test("через 14 дней — один сигнал нанявшему проверить МЕТРИКУ", { skip }, async () => {
-  const now = Date.parse("2026-11-20T11:00:00Z"); // полдень по Вене: тихие часы не откладывают сигнал
+test("after 14 days, one signal to the hirer to check the METRIC line", { skip }, async () => {
+  const now = Date.parse("2026-11-20T11:00:00Z"); // noon Vienna time: quiet hours do not defer the signal
   const roles = [
     { id: "strateg", kind: "ceo", state: "active", mode: "agent" },
     { id: "admin", kind: "owner", state: "active", mode: "human" },
@@ -283,8 +287,12 @@ test("через 14 дней — один сигнал нанявшему про
   ];
   const byId = new Map(roles.map((r) => [r.id, r]));
   assert.deepEqual(hireChecks(roles, byId, now), [{ role: "strateg", event: "hire_check", note: 9, urgent: false }]);
-  assert.deepEqual(hireChecks(roles, byId, now + DAY + HIRE_RULES.checkWindowMs), [], "окно прошло у обеих — не будим");
-  // обход: сигнал уходит один раз за окно
+  assert.deepEqual(
+    hireChecks(roles, byId, now + DAY + HIRE_RULES.checkWindowMs),
+    [],
+    "the window has passed for both: no wake",
+  );
+  // the sweep: the signal goes once per window
   const env = { WAKE_DRY_RUN: "1" },
     store = memoryStore();
   const run = (at) =>
@@ -295,13 +303,13 @@ test("через 14 дней — один сигнал нанявшему про
       tasks: [],
     });
   await run(now);
-  assert.equal(await store.sentFor("strateg", "hire_check", 9, 0), true, "сигнал записан как отправленный");
-  await run(now + 21 * HOUR); // обычное напоминание повторилось бы через 20 ч, проверка найма — нет
-  assert.equal(await store.sentFor("strateg", "hire_check", 9, now + HOUR), false, "второго сигнала нет");
+  assert.equal(await store.sentFor("strateg", "hire_check", 9, 0), true, "the signal is recorded as sent");
+  await run(now + 21 * HOUR); // a normal reminder would repeat after 20 h, the hire check does not
+  assert.equal(await store.sentFor("strateg", "hire_check", 9, now + HOUR), false, "no second signal");
 });
 
 test(
-  "два одновременных найма агентами: проходит один, второй — 403 «уже наняли», Тёме одна задача",
+  "two simultaneous agent hires: one passes, the other gets 403 already hired, one task for Tyoma",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -311,7 +319,7 @@ test(
       201,
     );
     const byCeo = await note(env),
-      byHr = await note(env, { role: "hr" }); // заметки заранее: оба activate стартуют в одном такте
+      byHr = await note(env, { role: "hr" }); // notes in advance: both activate start in one tick
     const [a, b] = await Promise.all([
       activate(env, "analyst-2", "strateg", byCeo),
       activate(env, "scout", "hr", byHr),
@@ -320,11 +328,11 @@ test(
     const lost = a.status === 403 ? a : b;
     assert.equal(lost.body.error, "hiring.weekly_limit");
     const tasks = await env.DB.prepare("SELECT id FROM board_notes WHERE kind = 'task' AND assignee = 'admin'").all();
-    assert.equal(tasks.results.length, 1, "задача Тёме — только за прошедший найм");
+    assert.equal(tasks.results.length, 1, "a task for Tyoma only for the hire that passed");
   },
 );
 
-test("одну роль двумя одновременными activate не нанять дважды", { skip }, async () => {
+test("two simultaneous activate calls do not hire one role twice", { skip }, async () => {
   const env = await freshEnv();
   const good = await note(env);
   const [a, b] = await Promise.all([
@@ -334,13 +342,13 @@ test("одну роль двумя одновременными activate не н
   assert.deepEqual([a.status, b.status].sort(), [200, 409]);
 });
 
-test("одно обоснование — один найм", { skip }, async () => {
+test("one justification, one hire", { skip }, async () => {
   const env = await freshEnv();
   const good = await note(env);
   assert.equal((await activate(env, "analyst-2", "strateg", good)).status, 200);
   await env.DB.prepare("UPDATE team_roles SET hired_at = ? WHERE id = 'analyst-2'")
     .bind(new Date(Date.now() - 8 * DAY).toISOString())
-    .run(); // лимит недели прошёл
+    .run(); // the weekly limit has passed
   assert.deepEqual((await activate(env, "scout", "strateg", good)).body, {
     error: "hiring.note_used",
     params: { id: good, role: "analyst-2" },

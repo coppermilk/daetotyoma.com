@@ -1,8 +1,7 @@
-// «Настройки» → «Состояние» (/admin/settings/status/; план упрощения админки 08.12.2026, шаг 8): три прежние страницы — «Версии»,
-// «Журнал» синхронизаций и «Правки канала» — одной. Сверху проекты и их версии (последний снимок: живой опрос — кнопкой
-// «Опросить сейчас», шаг 3), ниже единый журнал с фильтром: синхронизации сетей, правки канала, пересборки и деплои; порциями
-// по 50 строк. Счётчики самой админки и кода (бывшее «Использование») — в свёрнутом «Для разработчика».
-// Данные — команды реестра versions, feeds_log, tgedit и usage; отрисовщик версий — прежний (versions.mjs).
+// Settings → Status (/admin/settings/status/): three former pages — versions, the sync log and channel edits — in one. On top the
+// projects and their versions (the last snapshot: a live poll by the «Poll now» button), below one log with a filter: network
+// syncs, channel edits, rebuilds and deploys; in portions of 50 rows. Counters of the admin itself and of the code are in the
+// collapsed «For developers». Data — the registry commands versions, feeds_log, tgedit and usage; the versions renderer is versions.mjs.
 import { periodList } from "./ui.mjs";
 import { esc, fmtN, when, page, plain } from "./html.mjs";
 import { block, bodyOf, mergedBody, staleNote, tabs } from "./components.mjs";
@@ -13,7 +12,7 @@ import { WHO, sourceOf } from "./feeds.mjs";
 import { usageBody } from "./usage.mjs";
 
 export const LOG_DAYS = periodList([1, 7, 30, 90]);
-/** Виды журнала: что показать — [id, ключ названия]. */
+/** Log kinds: what to show — [id, name key]. */
 export const LOG_KINDS = [
   ["all", "status.kindAll"],
   ["sync", "status.kindSync"],
@@ -28,11 +27,12 @@ const ACTION_KEYS = {
   delete: "status.actionDelete",
   desc: "status.actionDesc",
   pin_new: "status.actionPinNew",
+  drop_emoji: "status.actionDropEmoji",
 };
 
 /**
- * Строки единого журнала, новые сверху: { at, kind, what, from, ok, outcome, details }. kind — sync · edits · deploys.
- * log — ответ feeds_log (events), tgedit — ответ tgedit (archive, skipped), versions — сводка versions (последний деплой проекта).
+ * Rows of the single log, newest first: { at, kind, what, from, ok, outcome, details }. kind — sync · edits · deploys.
+ * log — the feeds_log answer (events), tgedit — the tgedit answer (archive, skipped), versions — the versions summary (a project's last deploy).
  */
 export function logRows({ log = null, tgedit = null, versions = null, since = 0 } = {}) {
   const rows = [];
@@ -84,7 +84,7 @@ export function logRows({ log = null, tgedit = null, versions = null, since = 0 
   return rows.filter((r) => !since || !r.at || time(r) >= since).sort((a, b) => time(b) - time(a));
 }
 
-/** Блок журнала: фильтр вида, период, таблица порцией по 50 и «показать ещё». */
+/** The log block: kind filter, period, a table in portions of 50 and «show more». */
 export function logBlock({ rows, kind = "all", days = 7, shown = LOG_STEP, errors = [] }) {
   const base = href("settings.status"),
     q = (o) => {
@@ -120,7 +120,7 @@ export function logBlock({ rows, kind = "all", days = 7, shown = LOG_STEP, error
   return `${errors.map((e) => `<p class="msg">${esc(e)}</p>`).join("")}${filter}${period}${totals}${table}${more}`;
 }
 
-/** Страница: ctx и cached — реестр с коротким кэшем (cache.mjs), run — без кэша (счётчики для разработчика). */
+/** The page: ctx and cached — the registry with the short cache (cache.mjs), run — without cache (developer counters). */
 export async function statusPage({ ctx, cached, url }) {
   const fresh = url.searchParams.get("fresh") === "1",
     msg = url.searchParams.get("msg") || "";
@@ -130,7 +130,7 @@ export async function statusPage({ ctx, cached, url }) {
     : 7;
   const shown = Math.min(Math.max(Number(url.searchParams.get("n")) || LOG_STEP, LOG_STEP), 300);
   const withDev = url.searchParams.get("dev") === "1";
-  // версии — последний снимок (час): живой опрос сайта, воркеров и GitHub идёт только по кнопке «Опросить сейчас» (?fresh=1)
+  // versions — the last snapshot (an hour): a live poll of the site, workers and GitHub runs only on the «Poll now» button (?fresh=1)
   const [v, lg, te, us] = await Promise.all([
     cached("versions", ctx, {}, { ttl: 3600, fresh }),
     cached("feeds_log", ctx, { days, limit: 300 }, { ttl: 60, fresh }),

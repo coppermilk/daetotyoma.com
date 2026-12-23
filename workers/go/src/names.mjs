@@ -1,8 +1,8 @@
-// Закреплённые читаемые имена роликов (№321, приёмка 01.12.2026): tiktok.daetotyoma.com/chernyy-pidzhak.
-// Адрес из поста канала живёт годами, поэтому имя выдаётся один раз и хранится здесь: правка подписи, удаление более раннего
-// ролика или пустой фид его не меняют и не передают другому ролику. Формула (shared/linknames.mjs) только предлагает имя
-// новому ролику; занятые здесь имена заняты навсегда. Строка — сеть/имя → source и адрес ролика: переход по имени пишется
-// на хешевую ссылку ролика (links), счёт со старым адресом общий; адрес нужен, чтобы имя работало и без фида.
+// Pinned readable video names: tiktok.daetotyoma.com/chernyy-pidzhak.
+// An address from a channel post lives for years, so a name is issued once and stored here: a caption edit, deletion of an earlier
+// video or an empty feed do not change it or pass it to another video. The formula (shared/linknames.mjs) only proposes a name
+// for a new video; names taken here are taken forever. A row is network/name → source and video address: a click by name is recorded
+// on the video's hash link (links), the count is shared with the old address; the address is needed so the name works without the feed.
 
 import { assignNames } from "../../../shared/linknames.mjs";
 
@@ -10,7 +10,7 @@ export const NAMES_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS link_names (net TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL UNIQUE, url TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (net, name))",
 ];
 
-/** Все выданные имена: Map(source → имя). */
+/** All issued names: Map(source → name). */
 export async function pinnedNames(env) {
   const rows = (
     await env.DB.prepare(
@@ -21,9 +21,9 @@ export async function pinnedNames(env) {
 }
 
 /**
- * Выдать имена роликам фида, у которых их ещё нет, и вернуть все выданные. items — ролики фида ({ source, url, titles, published }).
- * Пустой фид (social не ответил) ничего не выдаёт и ничего не отнимает. Гонка двух запросов решается базой: INSERT OR IGNORE по
- * (сеть, имя) и по source, затем перечитывание — побеждает записанное первым.
+ * Issue names to feed videos that have none yet and return all issued ones. items — feed videos ({ source, url, titles, published }).
+ * An empty feed (social did not answer) issues nothing and takes nothing away. A race of two requests is resolved by the database: INSERT OR IGNORE by
+ * (network, name) and by source, then a reread — what was written first wins.
  */
 export async function pinNames(env, items) {
   const fixed = await pinnedNames(env);
@@ -45,6 +45,6 @@ export async function pinNames(env, items) {
   return pinnedNames(env);
 }
 
-/** Ролик по имени в сети: { source, url } или null — такого имени не выдавали. */
+/** A video by its name in a network: { source, url } or null — no such name was issued. */
 export const nameTarget = (env, net, name) =>
   env.DB.prepare("SELECT source, url FROM link_names WHERE net = ? AND name = ?").bind(net, name).first();

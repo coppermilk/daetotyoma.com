@@ -92,7 +92,7 @@ function samples() {
   return xs;
 }
 
-test("числа аудитории: локаль по умолчанию печатает то же, что прежние fmtStat, fmtStatEn, fmtStatDe и fmtViews", () => {
+test("audience numbers: the default locale prints the same as the old fmtStat, fmtStatEn, fmtStatDe and fmtViews", () => {
   for (const x of samples()) {
     if (x === "") continue; // the old helpers printed "0" for an empty string; nothing passes one, and the wrappers keep that too
     assert.equal(fmtStat(x), old.fmtStat(x), `fmtStat(${x})`);
@@ -115,7 +115,7 @@ test("числа аудитории: локаль по умолчанию печ
   assert.deepEqual([fmtViews(537_600), fmtViews(537_600, "en")], ["537,6 тыс.", "537.6K"]);
 });
 
-test("проценты: запятая в русском и немецком, точка в английском — как у прежних fmtPercent и fmtPercentEn", () => {
+test("percentages: a comma in Russian and German, a dot in English — as the old fmtPercent and fmtPercentEn", () => {
   for (const p of [null, undefined, NaN, 0, 0.04, 0.05, 1, 4.25, 12.6, 12.64, 12.65, 99.95, 100, "7.31"]) {
     assert.equal(fmtPercent(p), old.fmtPercent(p), `fmtPercent(${p})`);
     assert.equal(fmtPercent(p, "en"), old.fmtPercent(p).replace(",", "."));
@@ -125,7 +125,7 @@ test("проценты: запятая в русском и немецком, т
   assert.equal(fmtPercent(12.6, "de"), "12,6%");
 });
 
-test("склонение по правилам языка: русские формы совпадают с прежней функцией на 0–3000, у английского и немецкого — две формы", () => {
+test("plurals by the language's rules: Russian forms match the old function over 0–3000, English and German have two forms", () => {
   const F = ["ролик", "ролика", "роликов"];
   for (let k = 0; k <= 3000; k++) {
     assert.equal(pluralForm(k, F), old.plural(k, ...F), `pluralForm(${k})`);
@@ -147,7 +147,7 @@ test("склонение по правилам языка: русские фор
   );
 });
 
-test("числа и даты админки: fmtN и when печатают то же, что с зашитой локалью", () => {
+test("admin numbers and dates: fmtN and when print the same as with the hard-coded locale", () => {
   for (const n of [null, "", NaN, 0, 7, 999, 1000, 12_345.6, 33_116, 11_987_476, "6804003"])
     assert.equal(html.fmtN(n), old.fmtN(n), `fmtN(${n})`);
   assert.equal(fmtNumber(11_987_476), new Intl.NumberFormat("ru-RU").format(11_987_476));
@@ -173,7 +173,7 @@ test("числа и даты админки: fmtN и when печатают то 
   assert.equal(html.TZ, TIME_ZONE);
 });
 
-test("даты словами: совпадают с прежними таблицами месяцев сайта, без «г.» на конце", () => {
+test("dates in words: match the site's old month tables, without «г.» at the end", () => {
   // former src/lib/format.ts, kept here as the reference: "5 ноября 2026" and "ноябрь 2026"
   const GEN = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(" ");
   const NOM = "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь".split(" ");
@@ -189,11 +189,11 @@ test("даты словами: совпадают с прежними табли
   // the zone is the caller's choice: late evening in UTC is already the next day in Vienna
   const late = new Date("2026-11-05T23:30:00Z");
   assert.equal(fmtDay(late, "ru", "UTC"), "5 ноября 2026");
-  assert.equal(fmtDay(late, "ru"), "6 ноября 2026", "без зоны — зона сайта");
+  assert.equal(fmtDay(late, "ru"), "6 ноября 2026", "no zone means the site's zone");
   assert.equal(fmtDay(late, "ru", TIME_ZONE), "6 ноября 2026");
 });
 
-test("день на страницах сайта — по часовому поясу сайта: своего пояса у страниц нет", () => {
+test("the day on site pages follows the site's time zone: pages have no zone of their own", () => {
   // the same moment, the day of each zone, in numbers and as an ISO day
   const late = new Date("2026-11-05T23:30:00Z");
   assert.deepEqual(dayParts(late), { year: 2026, month: 11, day: 6 });
@@ -216,18 +216,18 @@ test("день на страницах сайта — по часовому по
   assert.doesNotMatch(landing, /toISOString\(\)\.slice\(0, 10\)/);
 });
 
-test("перечисление: союз по правилам языка — как прежняя склейка «A, B и C»", () => {
+test("lists: the conjunction by the language's rules — as the old «A, B и C» join", () => {
   const former = (names, and = "и") =>
     names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? "");
   const nets = ["TikTok", "YouTube", "Instagram", "Telegram", "Pinterest"];
   for (let k = 0; k <= nets.length; k++) {
-    assert.equal(fmtList(nets.slice(0, k)), former(nets.slice(0, k)), `русский, ${k}`);
-    assert.equal(fmtList(nets.slice(0, k), "de"), former(nets.slice(0, k), "und"), `немецкий, ${k}`);
+    assert.equal(fmtList(nets.slice(0, k)), former(nets.slice(0, k)), `Russian, ${k}`);
+    assert.equal(fmtList(nets.slice(0, k), "de"), former(nets.slice(0, k), "und"), `German, ${k}`);
   }
   assert.equal(fmtList(["TikTok", "YouTube"], "en"), "TikTok and YouTube");
 });
 
-test("число внутри фразы: форма по правилам языка, число — подстановка {n}", () => {
+test("a number inside a phrase: the form by the language's rules, the number is the {n} substitution", () => {
   const ru = { one: "{n} ролик", few: "{n} ролика", many: "{n} роликов", other: "{n} ролика" };
   for (let k = 0; k <= 300; k++) assert.equal(counted(k, ru), plural(k, ["ролик", "ролика", "роликов"]), String(k));
   assert.equal(counted(1, { one: "{n} video", other: "{n} videos" }, "en"), "1 video");
@@ -236,12 +236,12 @@ test("число внутри фразы: форма по правилам яз�
   assert.equal(
     counted(1, { one: "ein Video", other: "{n} Videos" }, "de"),
     "ein Video",
-    "форма может обойтись без числа",
+    "a form may do without the number",
   );
-  assert.equal(counted(-2.4, ru), "2 ролика", "число округляется и идёт без знака, как в plural");
+  assert.equal(counted(-2.4, ru), "2 ролика", "the number is rounded and goes without a sign, as in plural");
 });
 
-test("локаль — параметр: три языка сайта, неизвестное значение — язык по умолчанию", () => {
+test("locale is a parameter: the site's three languages, an unknown value means the default", () => {
   assert.deepEqual([...LOCALES], ["ru", "en", "de"]);
   assert.equal(DEFAULT_LOCALE, "ru");
   assert.equal(TIME_ZONE, "Europe/Vienna");
@@ -256,7 +256,7 @@ test("локаль — параметр: три языка сайта, неиз�
   assert.equal(fmtNumber(1_234_567, "en"), "1,234,567");
 });
 
-test("тег локали Intl назван в одном файле: «ru-RU» в коде есть только в shared/i18n.mjs", () => {
+test("the Intl locale tag is named in one file: «ru-RU» appears in code only in shared/i18n.mjs", () => {
   const DIRS = ["functions", "workers", "shared", "src", "public", "scripts"];
   const SKIP = new Set(["node_modules", "dist", ".astro", ".wrangler", "data"]);
   const CODE = /\.(mjs|js|ts|astro)$/;
@@ -273,5 +273,9 @@ test("тег локали Intl назван в одном файле: «ru-RU» 
   for (const e of fs.readdirSync(ROOT, { withFileTypes: true }))
     if (e.isFile() && CODE.test(e.name) && fs.readFileSync(path.join(ROOT, e.name), "utf8").includes("ru-RU"))
       hits.push(e.name);
-  assert.deepEqual(hits, ["shared/i18n.mjs"], "локаль передаётся параметром: формат — через shared/i18n.mjs");
+  assert.deepEqual(
+    hits,
+    ["shared/i18n.mjs"],
+    "the locale is passed as a parameter: formatting goes through shared/i18n.mjs",
+  );
 });

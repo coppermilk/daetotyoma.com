@@ -1,6 +1,8 @@
 // The words of a role's page (functions/_lib/role.mjs, /admin/team/staff/<id>/): its head and numbers, the tabs «Сейчас»,
 // «Инструкции», «Запуск» and «Отдел и права», the schedule in words, the menu «⋯» and the messages of saving a tab. A count in
 // these phrases is {count}, written as it comes (the form is chosen by n).
+import { BRIEF_RULE } from "../brief-rule.mjs";
+
 export default {
   tabNow: "Сейчас",
   tabInstructions: "Инструкции",
@@ -66,7 +68,7 @@ export default {
   nextRun: "Что роль увидит в следующем запуске",
   briefFailed: "Бриф не получен",
   brief: "Бриф роли",
-  briefEditor: "правят Тёма, ceo, сама роль и её начальник",
+  briefEditor: BRIEF_RULE,
   briefChars: "{chars} знаков · {by}, {at}",
   noBrief: "брифа пока нет",
   briefLabel: "бриф",
@@ -118,6 +120,7 @@ export default {
     "default — работа по подписке Anthropic (рутина Claude Code), токены отдельно не оплачиваются. Остальное — подключённая модель из списка этого агента: роль запускается в GitHub Actions на этой модели, оплата за токены через шлюз Cloudflare. Применяется со следующего запуска, список меняется PR",
   modelSetHtml: "Записана: <b>{model}</b>.",
   modelInRoutine: "Задаётся в рутине: сайт её выставить не может.",
+  modelLastChange: "Последняя смена: {by}{at} · {reason}",
   waitsModel: "Ждёт тебя: выставить в рутине модель «{model}»",
   waitsModelText: "Сайт модель поменять не может: это один щелчок в рутине.",
   modelDone: "Модель выставлена",

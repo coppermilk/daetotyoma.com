@@ -1,7 +1,7 @@
-// Подтверждения необратимых команд в MCP (вопрос посреди работы, MRTR протокола 2026-07-28; functions/_lib/mcp-server.mjs, поле confirm
-// в реестре): первый вызов — вопрос «да / нет» и подписанный requestState, выполняется только повтор с «да» и теми же аргументами;
-// «нет», подделанное состояние и чужие аргументы до команды не доходят; клиент без elicitation — -32021; старая эпоха — как раньше.
-// Воркер go — настоящий (team.mjs на D1 понарошку), вызовы к нему считаются. Запуск: npm test.
+// Confirmations of irreversible commands in MCP (a question mid-work, MRTR of protocol 2026-07-28; functions/_lib/mcp-server.mjs,
+// the confirm field in the registry): the first call is a yes / no question and a signed requestState, only a repeat with "yes"
+// and the same arguments runs; "no", a forged state and other arguments do not reach the command; a client without elicitation —
+// -32021; the old era — as before. The go worker is real (team.mjs on a pretend D1), calls to it are counted. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -95,7 +95,7 @@ const yes = (requestState, confirm = true) => ({
 });
 const FIRE = { id: "analyst", action: "fire" };
 
-test("реестр: confirm только у необратимых команд, и у них destructiveHint", async () => {
+test("registry: confirm only on irreversible commands, and they carry destructiveHint", async () => {
   assert.deepEqual(
     COMMANDS.filter((c) => c.confirm)
       .map((c) => c.name)
@@ -116,11 +116,11 @@ test("реестр: confirm только у необратимых команд,
   assert.equal(t.annotations.destructiveHint, true);
   assert.equal(tools.find((x) => x.name === "board_post").annotations.destructiveHint, false);
   const d = COMMANDS.find((c) => c.name === "team_state").confirm;
-  assert.equal(d({ id: "x", action: "pause" }), null, "пауза обратима — без вопроса");
+  assert.equal(d({ id: "x", action: "pause" }), null, "a pause is reversible: no question");
   assert.match(d(FIRE), /Уволить роль analyst/);
 });
 
-test("новая эпоха: сначала вопрос и подписанное состояние, команда не вызвана; «да» с тем же состоянием — выполняется", async () => {
+test("new era: first a question and a signed state, the command is not called; yes with the same state runs it", async () => {
   const ask = await call(FIRE);
   assert.equal(ask.status, 200);
   const r = ask.body.result;
@@ -128,13 +128,13 @@ test("новая эпоха: сначала вопрос и подписанно
   assert.equal(r.inputRequests.confirm.method, "elicitation/create");
   assert.match(r.inputRequests.confirm.params.message, /Уволить роль analyst\?/);
   assert.equal(typeof r.requestState, "string");
-  assert.deepEqual(calls, [], "до ответа воркер не вызывается");
+  assert.deepEqual(calls, [], "the worker is not called before the answer");
   const done = await call(FIRE, { extra: yes(r.requestState) });
   assert.equal(done.body.result.resultType, "complete");
-  assert.deepEqual(calls, ["analyst/fire"], "после «да» — один вызов");
+  assert.deepEqual(calls, ["analyst/fire"], "one call after yes");
 });
 
-test("«нет», отказ и отмена — команда не выполняется; обратимое действие — без вопроса", async () => {
+test("no, decline and cancel do not run the command; a reversible action needs no question", async () => {
   const { requestState } = (await call(FIRE)).body.result;
   const no = await call(FIRE, { extra: yes(requestState, false) });
   assert.equal(no.body.result.isError, true);
@@ -149,18 +149,18 @@ test("«нет», отказ и отмена — команда не выпол�
   assert.deepEqual(calls, ["analyst/pause"]);
 });
 
-test("состояние подписано и привязано: подделка — -32602, другие аргументы и другая роль — новый вопрос, а не выполнение", async () => {
+test("the state is signed and bound: a forgery is -32602, other arguments or another role get a new question, not a run", async () => {
   const { requestState } = (await call(FIRE)).body.result;
   const forged = await call(FIRE, { extra: yes(`${requestState.slice(0, -4)}AAAA`) });
   assert.equal(forged.body.error.code, -32602);
   const other = await call({ id: "strateg", action: "fire" }, { extra: yes(requestState) });
-  assert.equal(other.body.result.resultType, "input_required", "подтверждение увольнения analyst не увольняет strateg");
+  assert.equal(other.body.result.resultType, "input_required", "confirming the analyst firing does not fire strateg");
   const stranger = await call(FIRE, { extra: yes(requestState), token: "dt_analyst" });
-  assert.equal(stranger.body.error?.code, -32602, "состояние привязано к роли: другой роли оно не годится");
+  assert.equal(stranger.body.error?.code, -32602, "the state is bound to the role: no good for another role");
   assert.deepEqual(calls, []);
 });
 
-test("клиент новой эпохи без elicitation — -32021, команда не вызвана; старая эпоха — как раньше, без вопроса", async () => {
+test("a new-era client without elicitation gets -32021, the command is not called; the old era works as before, without a question", async () => {
   const r = await call(FIRE, { meta: META({}) });
   assert.equal(r.body.error?.code, -32021);
   assert.deepEqual(calls, []);
@@ -178,5 +178,5 @@ test("клиент новой эпохи без elicitation — -32021, кома
     env,
   });
   assert.equal(old.status, 200);
-  assert.deepEqual(calls, ["analyst/fire"], "в старой эпохе вопросов посреди работы нет");
+  assert.deepEqual(calls, ["analyst/fire"], "the old era has no mid-work questions");
 });

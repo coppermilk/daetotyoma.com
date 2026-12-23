@@ -1,13 +1,13 @@
-/* Маячок поведения сайта «Да это Тёма» (решение Тёмы: видеть, сколько раз каждый человек нажимал на каждую кнопку и сколько
-   времени был на страницах). Шлёт события в наш же сервис (адрес в data-endpoint у <script>), без куки и без отпечатка устройства;
-   человек — код на сутки, который считает сервер. Уважает Do Not Track и Global Privacy Control. В браузере посетителя не
-   сохраняется ничего. Единственная запись — метка владельца: Тёма сам открывает /?own=1 на своём устройстве, и его заходы идут
-   отдельной строкой, а не в «посетители»; /?own=0 снимает метку.
-   События: view — страница открыта; click — нажатие на ссылку, кнопку или раскрывашку (подпись и адрес); leave — уход со
-   страницы: активное время (пока вкладка видна) в мс и максимальная глубина прокрутки в процентах; play — ролик TikTok или YouTube
-   в плеере на странице: «сеть:id» и рубеж 0/25/50/75/100 % (плееры сообщают это странице через postMessage). К view идут хвост адреса
-   (?s=, utm_) как метка источника и размер экрана. Форма брифа сообщает странице событием brief:sent, что бриф принят, — это цель
-   «Отправить бриф». Описание — docs/ANALYTICS.md. */
+/* The site's behavior beacon: shows how many times each person clicked each button and how long they stayed on pages.
+Sends events to our own service (address in data-endpoint of the <script>), without cookies or device fingerprinting;
+a person is a one-day code computed by the server. Honors Do Not Track and Global Privacy Control. Nothing is stored in
+the visitor's browser. The only record is the owner mark: Tyoma opens /?own=1 on his own device, and his visits go to a
+separate row instead of "visitors"; /?own=0 removes the mark.
+Events: view — page opened; click — a click on a link, button or disclosure (label and address); leave — leaving the
+page: active time (while the tab is visible) in ms and max scroll depth in percent; play — a TikTok or YouTube video
+in a player on the page: «network:id» and a milestone 0/25/50/75/100 % (players report it to the page via postMessage). A view
+carries the address tail (?s=, utm_) as the source tag and the screen size. The brief form tells the page with a brief:sent
+event that the brief was accepted — that is the «Send brief» goal. Description: docs/ANALYTICS.md. */
 (function () {
   "use strict";
   var nav = window.navigator;
@@ -15,7 +15,7 @@
   var script = document.currentScript;
   var endpoint = script && script.getAttribute("data-endpoint");
   if (!endpoint) return;
-  // метка владельца: ставится и снимается только ссылкой ?own=1 / ?own=0 на этом устройстве; у остальных посетителей ничего не пишется
+  // the owner mark: set and removed only by the ?own=1 / ?own=0 link on this device; nothing is written for other visitors
   var own = 0;
   try {
     var m = /[?&]own=([01])(?:&|$)/.exec(location.search || "");
@@ -28,7 +28,7 @@
     own = 0;
   }
   var session = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  // q — хвост адреса посадочной страницы (?s=…, utm_…): метка источника визита; экран — чтобы знать, на чём смотрят
+  // q — the landing address tail (?s=…, utm_…): the visit's source tag; the screen size tells what people view on
   var scr = window.screen || {};
   var base = {
     h: location.hostname,
@@ -50,7 +50,7 @@
     try {
       if (nav.sendBeacon && nav.sendBeacon(endpoint, body)) return;
     } catch (e) {
-      /* ниже — fetch */
+      /* fetch below */
     }
     try {
       fetch(endpoint, {
@@ -61,7 +61,7 @@
         headers: { "Content-Type": "text/plain" },
       }).catch(function () {});
     } catch (e) {
-      /* молча */
+      /* silently */
     }
   }
   function label(el) {
@@ -103,7 +103,7 @@
     },
     true,
   );
-  // бриф принят сервером (форма в BriefForm.astro шлёт это событие после ответа «ок»): цель сайта, не нажатие кнопки
+  // the brief was accepted by the server (the form in BriefForm.astro sends this event after an "ok" answer): a site goal, not a click
   document.addEventListener("brief:sent", function () {
     send([{ t: "click", g: "бриф отправлен", u: "brief:sent" }]);
   });
@@ -115,8 +115,8 @@
       leaveSent = false;
     }
   });
-  // Досмотр роликов: плееры TikTok (player/v1) и YouTube сообщают состояние и время через postMessage; пишем рубежи
-  // 0 / 25 / 50 / 75 / 100 % по ключу data-video у iframe, каждый рубеж один раз за загрузку страницы. Instagram так не умеет.
+  // Video completion: the TikTok (player/v1) and YouTube players report state and time via postMessage; we record milestones
+  // 0 / 25 / 50 / 75 / 100 % by the iframe's data-video key, each milestone once per page load. Instagram cannot do this.
   var progress = {};
   var STEPS = [0, 25, 50, 75, 100];
   function frames() {
@@ -156,20 +156,20 @@
     }
     if (!data || typeof data !== "object") return;
     if (origin.indexOf("tiktok") !== -1) {
-      // player/v1: { "x-tiktok-player": true, type: "onStateChange" | "onCurrentTime", value } — 1 играет, 0 закончился
+      // player/v1: { "x-tiktok-player": true, type: "onStateChange" | "onCurrentTime", value } — 1 playing, 0 ended
       if (data.type === "onStateChange" && (data.value === 1 || data.value === "playing")) milestone(video, 0);
       if (data.type === "onCurrentTime" && data.value && data.value.duration > 0)
         milestone(video, (data.value.currentTime / data.value.duration) * 100);
       if (data.type === "onStateChange" && data.value === 0) milestone(video, 100);
     } else if (data.event === "infoDelivery" && data.info) {
-      // YouTube: { event: "infoDelivery", info: { playerState, currentTime, duration } } — 1 играет, 0 закончился
+      // YouTube: { event: "infoDelivery", info: { playerState, currentTime, duration } } — 1 playing, 0 ended
       var info = data.info;
       if (info.playerState === 1) milestone(video, 0);
       if (info.duration > 0 && info.currentTime != null) milestone(video, (info.currentTime / info.duration) * 100);
       if (info.playerState === 0) milestone(video, 100);
     }
   });
-  // YouTube отдаёт события только после подписки (внешний скрипт не нужен); TikTok шлёт их сам
+  // YouTube sends events only after subscribing (no external script needed); TikTok sends them by itself
   function subscribe() {
     frames().forEach(function (f, i) {
       if (f.src.indexOf("youtube") === -1 || f.__sub || !f.contentWindow) return;
@@ -177,7 +177,7 @@
       try {
         f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: String(i + 1), channel: "widget" }), "*");
       } catch (e) {
-        /* молча */
+        /* silently */
       }
     });
   }
@@ -186,8 +186,8 @@
   });
   setTimeout(subscribe, 1500);
   setTimeout(subscribe, 5000);
-  // Уход со страницы: beforeunload — Chromium при переходе по ссылке доставляет маячок только отсюда; pagehide — iOS Safari;
-  // visibilitychange — свернули вкладку. Повторы одной загрузки сервер сводит к максимуму, лишних записей не будет.
+  // Leaving the page: beforeunload — on link navigation Chromium delivers the beacon only from here; pagehide — iOS Safari;
+  // visibilitychange — the tab was hidden. The server reduces repeats of one page load to the maximum, so no extra records.
   window.addEventListener("beforeunload", leave);
   window.addEventListener("pagehide", leave);
   depth();

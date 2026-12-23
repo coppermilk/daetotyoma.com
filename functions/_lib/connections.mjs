@@ -1,6 +1,6 @@
-// «Фиды» → «Подключения» (/admin/settings/connections/, просьба Тёмы №275, задача №329): все внешние приложения одной таблицей —
-// подключено ли, последняя удачная синхронизация, когда войти заново; сломалось — красным. Представление команды connections реестра
-// (functions/_lib/commands.mjs), правило состояний — shared/connections.mjs. Задачу Тёме ставит крон воркера go, не эта страница.
+// Connections (/admin/settings/connections/): all external apps in one table — connected or not, the last successful sync, when to
+// sign in again; broken — in red. A view of the registry command connections (functions/_lib/commands.mjs), the state rule —
+// shared/connections.mjs. The task for Tyoma is posted by the go worker's cron, not by this page.
 import { esc, plain, when, page } from "./html.mjs";
 import { href, navName } from "./nav.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
@@ -31,7 +31,7 @@ const NAMES = { gdrive: "connections.nameGdrive" };
 const nameOf = (r) => (Object.hasOwn(NAMES, r.id) ? t(NAMES[r.id]) : r.name);
 
 const withParam = (url, param) => (url ? `${url}${url.includes("?") ? "&" : "?"}${param}` : "");
-/** Вход с правом публикации для сети: YouTube — вход с правом загрузки, Instagram и Facebook — общий вход Meta, Pinterest — с правом записи. */
+/** Sign-in with the publish right for a network: YouTube — sign-in with the upload right, Instagram and Facebook — the shared Meta sign-in, Pinterest — with the write right. */
 const publishLogin = (id, conn) =>
   ({
     youtube: withParam(conn.youtube?.login_url, "upload=1"),
@@ -42,13 +42,12 @@ const publishLogin = (id, conn) =>
   })[id] || "";
 
 /**
- * Одна строка на сеть (шаг 8 плана упрощения: раньше сеть жила на четырёх страницах — «Подключения», «Источники данных», «Очередь»,
- * «Журнал»): вход и срок, последняя синхронизация и «Обновить», право публикации и «Дать право публикации», последняя ошибка.
- * pub — { networks, access } из очереди публикаций (null — очередь не ответила), conn — строки по id.
+ * One row per network: sign-in and expiry, the last sync and «Refresh», the publish right and «Grant publish right», the last
+ * error. pub — { networks, access } from the publishing queue (null — the queue did not answer), conn — rows by id.
  */
 /**
- * Строка «Google Диск»: право читать Диск — такой же вход, как у сети, и кнопка его — здесь, а не только в блоке подхвата ниже.
- * d — поле drive очереди публикаций (access: true | false | null — не проверено; last — последняя проверка папки).
+ * The «Google Drive» row: the right to read Drive is a sign-in like a network's, and its button is here, not only in the pickup block below.
+ * d — the drive field of the publishing queue (access: true | false | null — not checked; last — the last folder check).
  */
 function driveRow(r, d, conn) {
   const need = driveNeed(d),
@@ -81,7 +80,7 @@ function row(r, { pub = null, conn = {}, drive = null } = {}) {
   if (r.id === "gdrive" && drive) return driveRow(r, drive, conn);
   const [tone, key] = STATE[r.state] || ["off", null];
   const label = key ? t(key) : r.state;
-  // у сети два слова: «вход» и «право публикации» (словарь, шаг 6). «Войти» — входа не было, «Войти заново» — обновить вход
+  // a network has two words: «sign-in» and «publish right». «Sign in» — never signed in, «Sign in again» — renew the sign-in
   const enter = r.login_url
     ? `<div class="conn-act"><a class="btn${r.state === "ok" ? " ghost" : ""}" href="${esc(r.login_url)}">${r.state === "off" ? t("connections.login") : t("connections.relogin")}</a></div>`
     : "";
@@ -112,7 +111,7 @@ function row(r, { pub = null, conn = {}, drive = null } = {}) {
 <td class="m-hide">${st(label, tone)}${term}${enter}</td><td class="m-hide">${sync}</td><td>${right}</td><td class="m-hide wrap${errors ? " down" : " muted"}">${errors || "—"}</td></tr>`;
 }
 
-/** Тело «Подключений»: c — ответ connections, q — ответ autopost_queue (подхват с Диска и права публикации), stale — копии. */
+/** The connections body: c — the connections answer, q — the autopost_queue answer (Drive pickup and publish rights), stale — copies. */
 export function connectionsBody({ c, q = null, error = "", stale = [] }) {
   const lead = t("connections.lead");
   const pub = q?.publish || null,

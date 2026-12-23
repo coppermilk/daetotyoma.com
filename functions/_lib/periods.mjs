@@ -1,6 +1,6 @@
-// Один словарь периодов на всю админку (план упрощения, шаг 4: переключатели периода были разные): страница выбирает, какие
-// периоды ей нужны, а слова и вид у всех одни — «сегодня · 7 дней · 30 дней · 90 дней · год · 2 года · всё время».
-// Модуль без зависимостей: его читают и страницы (через ui.mjs), и модели, которые грузит реестр команд.
+// One period dictionary for the whole admin: a page picks which periods it needs, and the words and look are the same for all —
+// today · 7 days · 30 days · 90 days · year · 2 years · all time.
+// A module without dependencies: both pages (through ui.mjs) and the models the command registry loads read it.
 // The words are phrases of shared/phrases/<language>/admin/periods.mjs: a name is read in the language of the request each
 // time it is asked for, so lists built once at import (PERIODS, LOG_DAYS, …) still speak the language of each page.
 import { t } from "../../shared/phrases/admin.mjs";

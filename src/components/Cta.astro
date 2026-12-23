@@ -4,7 +4,7 @@ import EmailOff from './EmailOff.astro';
 import { email, emailIn } from '../lib/data';
 import { localeOf } from '../../shared/i18n.mjs';
 import { phrases, fill } from '../i18n';
-/** Призыв в конце страницы: заголовок, строка под ним (красная 16/800 или обычная 18) и кнопка. */
+/** The call to action at the end of a page: heading, a line under it (red 16/800 or plain 18) and a button. */
 interface Props {
   title: string;
   href: string;
@@ -12,7 +12,7 @@ interface Props {
   size?: 'lg' | 'md';
   lead?: 'accent' | 'text';
   external?: boolean;
-  /** Вторая ссылка под кнопкой — письмо (кнопка ведёт к форме брифа). */
+  /** A second link under the button: email (the button leads to the brief form). */
   mail?: boolean;
 }
 const { title, href, label, size = 'lg', lead = 'accent', external = false, mail = false } = Astro.props;

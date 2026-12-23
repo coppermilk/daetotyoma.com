@@ -1,6 +1,6 @@
-// «Команда» → «Документы»: поиск по тексту всех документов (src/pages/admin/team/docs/index.astro). Указатель —
-// /admin/docs-index.json — грузится при первом поиске, а не со страницей. Без скрипта остаются список документов и их разделы.
-// Старые ссылки на якоря одной длинной страницы (/admin/team/docs/#deploy-…) скрипт переводит на страницу документа.
+// «Team» → «Documents»: full-text search over all documents (src/pages/admin/team/docs/index.astro). The index,
+// /admin/docs-index.json, loads on the first search, not with the page. Without the script the document list and sections remain.
+// Old anchor links to the former single long page (/admin/team/docs/#deploy-…) are redirected to the document's page.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
@@ -11,7 +11,7 @@
   const keys = [...list.querySelectorAll("[data-doc]")].map((li) => li.dataset.doc).sort((a, b) => b.length - a.length);
   const pageOf = (key) => `/admin/team/docs/${key}/`;
 
-  // старый якорь: «#<ключ>» открывал документ, «#<ключ>-<раздел>» — его раздел
+  // old anchor: «#<key>» opened a document, «#<key>-<section>» its section
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash && !new URLSearchParams(location.search).get("q")) {
     const key = keys.find((k) => hash === k || hash.startsWith(`${k}-`));
@@ -38,7 +38,7 @@
   };
   const norm = (s) => String(s).toLowerCase().replace(/ё/g, "е");
 
-  /** Кусок текста вокруг первого совпадения, совпадение — в <mark>. */
+  /** A piece of text around the first match, the match in <mark>. */
   function snippet(text, q) {
     const p = el("p", "dc-s"),
       at = norm(text).indexOf(q);
@@ -122,7 +122,7 @@
     e.preventDefault();
     run();
   });
-  // запрос из адреса (?q=…): так сюда приходит общий поиск админки
+  // the query from the address (?q=…): that is how the admin's global search arrives here
   const asked = new URLSearchParams(location.search).get("q");
   if (asked) {
     input.value = asked;

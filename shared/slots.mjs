@@ -1,12 +1,12 @@
-// Слоты публикаций автопостинга — одно правило для воркера social (он расставляет очередь) и админки (она показывает неделю и
-// «ближайший слот»): дни недели и окно по часам Вены, один ролик на слот, новые файлы первыми (эталон — описание Тёмы в №409).
-// Здесь же единственный перевод «время на часах пояса → момент»: смещение подбирается по самой дате, летнее время учтено.
+// Autopost publishing slots — one rule for the social worker (it arranges the queue) and the admin (it shows the week and the
+// "next slot"): weekdays and a window in Vienna hours, one video per slot, newest files first.
+// Also the only conversion "wall-clock time in a zone → instant": the offset is found for the date itself, DST included.
 
 import { TIME_ZONE } from "./i18n.mjs";
 import { refuse } from "./refusal.mjs";
 
 export const SLOT_TZ = TIME_ZONE;
-/** Расписание по умолчанию (№409, №411): понедельник и четверг, 17:00–19:00 по Вене. Меняется в админке, хранит воркер social. */
+/** Default schedule: Monday and Thursday, 17:00–19:00 Vienna time. Changed in the admin, stored by the social worker. */
 export const DEFAULT_SCHEDULE = Object.freeze({ days: Object.freeze([1, 4]), from: "17:00", to: "19:00" });
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -17,7 +17,7 @@ const minutes = (hm) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
-/** Дата и время момента ms на часах пояса tz: { y, mo, d, h, mi, wd (0 — вс) }. */
+/** Date and time of instant ms on the clock of zone tz: { y, mo, d, h, mi, wd (0 — Sun) }. */
 export function zonedParts(ms, tz = SLOT_TZ) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -36,7 +36,7 @@ export function zonedParts(ms, tz = SLOT_TZ) {
   return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, wd: WEEKDAYS.indexOf(p.weekday) };
 }
 
-/** Момент (мс) для времени на часах пояса tz. */
+/** Instant (ms) for a wall-clock time in zone tz. */
 export function zonedMs(tz, y, mo, d, h = 0, mi = 0) {
   const want = Date.UTC(y, mo - 1, d, h, mi);
   let t = want;
@@ -47,7 +47,7 @@ export function zonedMs(tz, y, mo, d, h = 0, mi = 0) {
   return t;
 }
 
-/** Расписание из формы или JSON: { ok, value: { days, from, to } } или { ok: false, error, params } — отказ кодом (shared/refusal.mjs). */
+/** Schedule from a form or JSON: { ok, value: { days, from, to } } or { ok: false, error, params } — a coded refusal (shared/refusal.mjs). */
 export function parseSchedule(input = {}) {
   const raw = Array.isArray(input.days) ? input.days : String(input.days ?? "").split(/[\s,]+/);
   const days = [...new Set(raw.filter((d) => d !== "" && d != null).map(Number))].sort((a, b) => a - b);
@@ -67,7 +67,7 @@ export function parseSchedule(input = {}) {
   };
 }
 
-/** Ближайшие count слотов, которые ещё не закончились к now: [{ from, to }] в мс. Идущий сейчас слот — первый. */
+/** The next `count` slots not yet over at `now`: [{ from, to }] in ms. A slot in progress comes first. */
 export function upcomingSlots(schedule, now = Date.now(), count = 1, tz = SLOT_TZ) {
   const from = minutes(schedule.from),
     to = minutes(schedule.to),
@@ -83,7 +83,7 @@ export function upcomingSlots(schedule, now = Date.now(), count = 1, tz = SLOT_T
   return out;
 }
 
-/** Начало ближайшего слота (ISO): идущий сейчас слот — первый. Одно правило для подхвата с Диска и формы «Поставить публикацию». */
+/** Start of the next slot (ISO); a slot in progress comes first. One rule for Drive pickup and the «Поставить публикацию» form. */
 export function nextSlotStart(schedule, now = Date.now(), tz = SLOT_TZ) {
   const next = upcomingSlots(schedule, now, 1, tz)[0];
   return next ? new Date(next.from).toISOString() : null;
@@ -91,13 +91,13 @@ export function nextSlotStart(schedule, now = Date.now(), tz = SLOT_TZ) {
 
 const isOpen = (x) => x.status === "copying" || x.status === "ready";
 const isAuto = (x) => x.source === "drive";
-/** Ролик уже ушёл в сети (или уходит): его слот занят, второй ролик в тот же слот не встанет. */
+/** The video has gone out to the networks (or is going): its slot is taken, a second video cannot take the same slot. */
 const isOut = (x) => x.status === "publishing" || x.status === "published";
 
 /**
- * Расставить ролики, пришедшие с Диска сами (source: "drive"), по слотам: один ролик на слот, новый файл (file_at) — в ближайший.
- * Слот занят, если в нём стоит ролик с выбранным вручную временем или ролик, который уже вышел либо выходит. Возвращает
- * очередь с новыми at; остальные записи не трогает.
+ * Place videos that arrived from Drive on their own (source: "drive") into slots: one video per slot, the newest file (file_at)
+ * into the nearest one. A slot is taken if it holds a video with a manually chosen time or a video that has gone or is going
+ * out. Returns the queue with new `at` values; other entries are left untouched.
  */
 export function planSlots(items = [], schedule = DEFAULT_SCHEDULE, now = Date.now(), tz = SLOT_TZ) {
   const auto = items

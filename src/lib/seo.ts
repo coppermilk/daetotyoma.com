@@ -1,21 +1,22 @@
 import { thumbOf, videoThumbnail } from "../../shared/video-thumb.mjs";
-import { HANDLE, links, film, email, agent, manager, nameIn } from "./data";
+import { HANDLE, links, film, email } from "./data";
 import { phrases, fill } from "../i18n";
 import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 
-/** Структурированные данные (JSON-LD) из data/*.json. Ничего сверх того, что есть на сайте.
- *  Слова узлов (имя сайта, описание, род занятий) — из каталога `meta` на языке, который называет страница. */
+/** Structured data (JSON-LD) from data/*.json. Nothing beyond what is on the site.
+ *  Node words (site name, description, occupation) come from the `meta` catalog in the language the page names. */
 type Node = Record<string, unknown>;
 
 const actorName = film.role.match(/\(([^)]+)\)/)?.[1] ?? "";
-// «Artem Herych» → givenName «Artem», familyName «Herych»: имя из титров фильма, оно уже есть в alternateName и в теме письма кастингу
+// "Artem Herych" → givenName "Artem", familyName "Herych": the name from the film credits, already in alternateName and in the
+// casting email subject
 const [givenName, ...familyParts] = actorName.split(/\s+/).filter(Boolean);
 const releaseDate = (() => {
   const m = film.release.match(/(\d{2})\.(\d{2})\.(\d{4})/);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
 })();
 
-/** Имена, по которым сайт ищут (брендовые запросы): хендл без «@» и домен без зоны — «da_eto_tyoma», «daetotyoma». */
+/** Names people search the site by (brand queries): the handle without "@" and the domain without the TLD — "da_eto_tyoma", "daetotyoma". */
 const brandNames = (site: URL) => [HANDLE.replace(/^@/, ""), site.hostname.replace(/^www\./, "").split(".")[0]];
 
 export function websiteNode(site: URL, locale: Locale = DEFAULT_LOCALE): Node {
@@ -32,7 +33,7 @@ export function websiteNode(site: URL, locale: Locale = DEFAULT_LOCALE): Node {
   };
 }
 
-/** Главная как страница-профиль создателя (schema.org ProfilePage): главное на ней — Person. */
+/** The home page as the creator's profile page (schema.org ProfilePage): its main entity is the Person. */
 export function profilePageNode(site: URL, locale: Locale = DEFAULT_LOCALE): Node {
   return {
     "@type": "ProfilePage",
@@ -45,7 +46,7 @@ export function profilePageNode(site: URL, locale: Locale = DEFAULT_LOCALE): Nod
   };
 }
 
-/** Профили в соцсетях: адрес и название сервиса — для sameAs и счётчиков подписчиков. */
+/** Social profiles: address and service name — for sameAs and follower counters. */
 export const PROFILES: Record<string, { name: string; url: string } | undefined> = {
   tiktok: links.tiktok ? { name: "TikTok", url: links.tiktok } : undefined,
   youtube: links.youtube?.url ? { name: "YouTube", url: links.youtube.url } : undefined,
@@ -53,8 +54,8 @@ export const PROFILES: Record<string, { name: string; url: string } | undefined>
   pinterest: links.pinterest ? { name: "Pinterest", url: links.pinterest } : undefined,
 };
 
-/** Person с профилями (sameAs) и числом подписчиков по сетям (InteractionCounter) — это читают поисковики и ИИ-агенты.
- *  extra.profiles — профили, которых нет в data/links.json (Instagram приходит из фида), extra.followers — подписчики по сетям. */
+/** Person with profiles (sameAs) and followers per network (InteractionCounter) — read by search engines and AI agents.
+ *  extra.profiles — profiles missing from data/links.json (Instagram comes from the feed), extra.followers — followers per network. */
 export function personNode(
   site: URL,
   extra: { profiles?: Record<string, { name: string; url: string }>; followers?: Record<string, number> } = {},
@@ -83,7 +84,8 @@ export function personNode(
     jobTitle: t.person.jobTitle,
     ...(givenName && familyParts.length ? { givenName, familyName: familyParts.join(" ") } : {}),
     homeLocation: { "@type": "Place", name: t.person.home },
-    // языки и темы — только то, что есть на сайте: русские скетчи, английские медиакит и блок «In English»; темы — из форматов и био
+    // languages and topics — only what is on the site: Russian sketches, the English media kit and the "In English" block; topics
+    // come from the formats and the bio
     knowsLanguage: ["ru", "en"],
     knowsAbout: t.person.knowsAbout,
     performerIn: { "@type": "Movie", name: film.title, sameAs: film.letterboxd },
@@ -93,8 +95,7 @@ export function personNode(
   };
 }
 
-const real = (addr?: string) => !!addr && !addr.trim().startsWith("[");
-/** Контакты: сотрудничество — почта сайта, кастинги — агент, предложения от компаний — менеджер (data/links.json). */
+/** Contacts: collaborations — the site email (data/links.json). */
 function contactPoints(locale: Locale): Node[] {
   const list: Node[] = [];
   if (email.filled)
@@ -104,26 +105,10 @@ function contactPoints(locale: Locale): Node[] {
       email: email.display,
       availableLanguage: ["ru", "en"],
     });
-  if (real(agent?.email))
-    list.push({
-      "@type": "ContactPoint",
-      contactType: "casting",
-      name: nameIn(agent, locale),
-      email: agent.email,
-      availableLanguage: ["ru", "en"],
-    });
-  if (real(manager?.email))
-    list.push({
-      "@type": "ContactPoint",
-      contactType: "public relations",
-      name: nameIn(manager, locale),
-      email: manager.email,
-      availableLanguage: ["ru", "en"],
-    });
   return list;
 }
 
-/** Услуги для брендов (страница «Брендам» и посадочные): Service с каталогом форматов; цены и сроки — в media-kit.json (data/offer.json). */
+/** Services for brands (the «Брендам» page and landings): a Service with a catalog of formats; prices and terms are in media-kit.json (data/offer.json). */
 export function serviceNode(
   site: URL,
   opts: { path: string; name: string; description: string; formats: { title: string; text: string }[] },
@@ -151,7 +136,7 @@ export function serviceNode(
   };
 }
 
-/** FAQPage: вопросы и ответы, которые целиком видны на странице (разметка не отличается от текста). */
+/** FAQPage: questions and answers fully visible on the page (the markup does not differ from the text). */
 export function faqNode(site: URL, path: string, items: { q: string; a: string }[]): Node {
   return {
     "@type": "FAQPage",
@@ -165,7 +150,8 @@ export function faqNode(site: URL, path: string, items: { q: string; a: string }
   };
 }
 
-/** Ролик для VideoObject: то, что есть в фиде (название, дата, адреса). Обложка — YouTube (стабильный адрес) или своя копия на сайте (TikTok: /images/tiktok/<id>.webp, fetch-feeds; временные ссылки сетей в разметку не идут). */
+/** A video for VideoObject: what the feed has (title, date, addresses). The thumbnail is YouTube's (a stable address) or our own
+ *  copy on the site (TikTok: /images/tiktok/<id>.webp, fetch-feeds; temporary network links never go into the markup). */
 export interface VideoLd {
   title: string;
   published: string | null;
@@ -178,7 +164,7 @@ export interface VideoLd {
 
 export { thumbOf };
 
-/** VideoObject; null, если у ролика нет стабильной обложки: Search Console («Missing field thumbnailUrl») — лучше без узла, чем узел с ошибкой. */
+/** VideoObject; null if the video has no stable thumbnail: for Search Console ("Missing field thumbnailUrl") no node beats a node with an error. */
 export function videoNode(site: URL, v: VideoLd, locale: Locale = DEFAULT_LOCALE): Node | null {
   const thumbnailUrl = videoThumbnail(site, v);
   if (!thumbnailUrl) return null;
@@ -188,7 +174,7 @@ export function videoNode(site: URL, v: VideoLd, locale: Locale = DEFAULT_LOCALE
     name: v.title,
     description: v.description ?? fill(t.video.description, { title: v.title, handle: HANDLE }),
     ...(v.published ? { uploadDate: new Date(v.published).toISOString() } : {}),
-    url: v.url.replace(/\?utm_[^#]*$/, ""), // у TikTok адрес из API с utm-метками — в разметке чистый
+    url: v.url.replace(/\?utm_[^#]*$/, ""), // TikTok's API address carries utm tags — the markup gets a clean one
     embedUrl: v.embed.replace(/\?.*$/, ""),
     thumbnailUrl,
     inLanguage: "ru", // the language of the sketch itself, whatever the language of the page
@@ -206,7 +192,7 @@ export function itemListNode(name: string, items: Node[]): Node {
   };
 }
 
-/** hreflang для страницы и её переводов (ru ↔ en ↔ de): link rel="alternate" в head делает BaseLayout. */
+/** hreflang for a page and its translations (ru ↔ en ↔ de): BaseLayout puts link rel="alternate" in head. */
 export interface Alternate {
   hreflang: string;
   href: string;

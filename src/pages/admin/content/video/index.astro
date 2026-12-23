@@ -1,6 +1,6 @@
 ---
 import '../../../../lib/admin-build'; // first: the language of the build's admin pages
-import { headAssets, header, bottomNav, when } from '../../../../../functions/_lib/html.mjs'; // общие шапка и стили админки — одни для функций и для этой страницы
+import { headAssets, header, bottomNav, when } from '../../../../../functions/_lib/html.mjs'; // the shared admin header and styles — one set for the functions and this page
 import { adminIntl, htmlLang, t } from '../../../../../shared/phrases/admin.mjs';
 import { fmtStat, formatViews } from '../../../../lib/format';
 import { PLATFORM_ORDER } from '../../../../lib/admin';
@@ -10,18 +10,18 @@ import VideoRows from '../../../../components/admin/VideoRows.astro';
 import { fmtNumber } from '../../../../../shared/i18n.mjs';
 
 /**
- * «Контент» → «Видео» (/admin/content/video/): все ролики TikTok, YouTube и Instagram в одной таблице — один скетч = одна строка,
- * копии по сетям собраны вместе (склейка в src/lib/shorts.ts), цифры по каждой сети и суммарно, гантель разброса, короткие
- * ссылки с переходами (если при сборке есть пароль админки), графики, фильтры и сортировка (скрипт внизу), выгрузки videos.csv
- * и videos.json. Страница статическая, данные на момент сборки; отдаётся только через функцию админки (пароль) —
- * functions/admin/[[path]].js. Страница отдаёт первые 50 строк; остальные строки, графики и блок Pinterest догружает частями
- * (part/[part].astro, public/admin/more.js) — так она не тяжелее 200 КБ.
+ * «Content» → «Videos» (/admin/content/video/): all TikTok, YouTube and Instagram videos in one table — one sketch = one row,
+ * copies on different networks merged (merge in src/lib/shorts.ts), numbers per network and in total, a spread dumbbell, short
+ * links with clicks (if the build has the admin password), charts, filters and sorting (script below), the videos.csv and
+ * videos.json exports. The page is static, data as of the build; served only through the admin function (password) —
+ * functions/admin/[[path]].js. The page serves the first 50 rows; the other rows, charts and the Pinterest block load in parts
+ * (part/[part].astro, public/admin/more.js) — so it stays under 200 KB.
  */
 const { builtAt, rows, truth, pin, yearMedian, yearCount } = await videoData();
 const intl = adminIntl(); // numbers in the language of the build
 const n = (v: number | null | undefined) => (v == null ? '—' : fmtNumber(v, intl));
 
-// --- таблица: варианты фильтров
+// --- table: filter options
 const tagCounts = new Map<string, number>();
 for (const r of rows) for (const tag of r.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
 const tagOptions = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
@@ -149,9 +149,9 @@ const parts = partsOf(rows.length);
 </html>
 
 <script>
-  // Фильтры и сортировка таблицы — по data-атрибутам строк, без перезагрузки. Страница отдаёт первые 50 строк: «Показать ещё»
-  // догружает следующую часть (public/admin/more.js), а первый же фильтр или сортировка — все части разом (фильтровать можно
-  // только весь список); после этого видно по 50 подходящих строк.
+  // Table filters and sorting work on the rows' data attributes, without a reload. The page serves the first 50 rows: «Show more»
+  // loads the next part (public/admin/more.js), and the first filter or sort loads all parts at once (only the whole list can be
+  // filtered); after that 50 matching rows are shown at a time.
   type More = { next(tb: HTMLElement): Promise<boolean>; all(tb: HTMLElement): Promise<void>; done(tb: HTMLElement): boolean };
   const STEP = 50;
   const form = document.getElementById('filters') as HTMLFormElement | null;
@@ -213,14 +213,14 @@ const parts = partsOf(rows.length);
           : phrase("clientVideos.shown", { shown: line.shown, of: line.of, views: line.views });
       moreBtn.hidden = shown >= of;
     };
-    // всё, что меняет состав или порядок, сначала дотягивает все части
+    // anything that changes the set or the order first loads all parts
     const full = async () => {
       if (more.done(tbody)) return;
       countEl.textContent = phrase("clientVideos.loading");
       try { await more.all(tbody); } catch { countEl.textContent = phrase("clientVideos.loadFailed"); }
     };
     const refresh = async () => { limit = STEP; if (active()) await full(); apply(); };
-    // состояние фильтров живёт в адресе: ссылку на отфильтрованный список можно отправить, из скетча возвращаешься туда же
+    // the filter state lives in the address: a filtered list can be shared by link, and going back from a sketch returns to it
     const params = new URLSearchParams(location.search);
     for (const name of FIELDS) {
       const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
@@ -233,7 +233,7 @@ const parts = partsOf(rows.length);
       history.replaceState(null, '', `${location.pathname}${s ? `?${s}` : ''}${location.hash}`);
     };
     form.addEventListener('input', () => { refresh(); remember(); });
-    form.addEventListener('submit', (e) => { e.preventDefault(); refresh(); }); // Enter в поиске — фильтр, а не перезагрузка страницы
+    form.addEventListener('submit', (e) => { e.preventDefault(); refresh(); }); // Enter in search filters instead of reloading the page
     form.addEventListener('reset', () => setTimeout(() => { refresh(); remember(); }));
     moreBtn.addEventListener('click', async () => {
       moreBtn.disabled = true;
@@ -275,7 +275,7 @@ const parts = partsOf(rows.length);
   .pin-kpi { margin: 12px 0 16px; }
   .pins td a { word-break: break-word; }
 
-  /* Таблица всех видео */
+  /* The all-videos table */
   .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
   .filters input, .filters select { width: auto; max-width: 100%; }
   .filters input { flex: 1 1 220px; }
@@ -309,7 +309,7 @@ const parts = partsOf(rows.length);
 
   @media (max-width: 600px) {
     .filters input, .filters select { flex: 1 1 100%; }
-    /* На телефоне в таблице остаются номер, видео и «Всего» (классы m-hide из общих стилей); цифры по сетям — в «по сетям» */
+    /* On a phone the table keeps the number, video and «Total» (m-hide classes from the shared styles); per-network numbers are under «by network» */
     .videos th, .videos td { padding: 8px 6px; }
     .videos .video { min-width: 0; }
     .videos .n { width: 2em; }

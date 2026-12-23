@@ -1,5 +1,5 @@
-// Живой текст (docs/LIVE-TEXT.md, ресурс docs://live-text, задача №192): документ на месте, отдаётся MCP,
-// на него ссылаются правила текстов канала (docs://tg-emoji) и docs://mcp. Запуск: npm test.
+// Live text (docs/LIVE-TEXT.md, the docs://live-text resource): the document is in place, MCP serves it,
+// the channel text rules (docs://tg-emoji) and docs://mcp link to it. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { RESOURCES } from "../functions/_lib/commands.mjs";
 const root = new URL("../", import.meta.url);
 const read = (f) => fs.readFileSync(new URL(f, root), "utf8");
 
-test("docs/LIVE-TEXT.md — ресурс MCP docs://live-text, на него ссылаются правила текстов", () => {
+test("docs/LIVE-TEXT.md is the MCP resource docs://live-text, the text rules link to it", () => {
   const doc = read("docs/LIVE-TEXT.md");
   for (const h of [
     "## Главное",
@@ -18,21 +18,21 @@ test("docs/LIVE-TEXT.md — ресурс MCP docs://live-text, на него с�
     "## Что нравится и за что привязываются",
     "## Источники",
   ]) {
-    assert.ok(doc.includes(h), `в документе нет раздела ${h}`);
+    assert.ok(doc.includes(h), `the document has no section ${h}`);
   }
   const likes = doc.slice(doc.indexOf("## Что нравится и за что привязываются"), doc.indexOf("\n## Источники"));
   for (const h of ["### Рекомендуется", "### Нельзя", "### Источники к этому разделу"]) {
-    assert.ok(likes.includes(h), `в разделе «Что нравится» нет ${h}`);
+    assert.ok(likes.includes(h), `the «Что нравится» section has no ${h}`);
   }
   assert.ok(
     doc.indexOf("## Как мерить") < doc.indexOf("## Что нравится и за что привязываются"),
-    "раздел «Что нравится» — после «Как мерить»",
+    "the «Что нравится» section comes after «Как мерить»",
   );
   const r = RESOURCES.find((x) => x.uri === "docs://live-text");
   assert.ok(
     r && r.file === "docs/LIVE-TEXT.md" && r.internal === true,
-    "docs://live-text — внутренний ресурс с docs/LIVE-TEXT.md",
+    "docs://live-text is an internal resource with docs/LIVE-TEXT.md",
   );
-  assert.ok(read("docs/TG-EMOJI.md").includes("docs://live-text"), "правила текстов канала ссылаются на документ");
-  assert.ok(read("docs/MCP.md").includes("docs://live-text"), "docs://mcp называет ресурс");
+  assert.ok(read("docs/TG-EMOJI.md").includes("docs://live-text"), "the channel text rules link to the document");
+  assert.ok(read("docs/MCP.md").includes("docs://live-text"), "docs://mcp names the resource");
 });

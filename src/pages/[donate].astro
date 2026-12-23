@@ -1,8 +1,8 @@
 ---
-// «Поддержать» (/donate/, задача №323, слова Тёмы в №276): одна кнопка на Revolut Тёмы. Адрес — data/links.json (donate.revolut)
-// через shared/site.mjs; пусто — getStaticPaths не отдаёт ни одного пути, страница не собирается и пропадает из меню (shared/pages.mjs).
-// Нажатие на кнопку — цель «Поддержать через Revolut» в маячке (workers/go/src/behavior.mjs). Вводный абзац и рукописная строка —
-// необязательные donate.intro и donate.note в data/links.json (пишет Тёма); пусто — блока нет, шаблонов в [скобках] на странице нет (AGENTS.md п.5).
+// «Support» (/donate/): one button to Tyoma's Revolut. The address is data/links.json (donate.revolut)
+// via shared/site.mjs; empty — getStaticPaths returns no paths, the page is not built and drops out of the menu (shared/pages.mjs).
+// A click on the button is the «Support via Revolut» goal in the beacon (workers/go/src/behavior.mjs). The intro paragraph and
+// handwritten line are the optional donate.intro and donate.note in data/links.json (Tyoma writes them); empty — no block, no [bracket] placeholders on the page (AGENTS.md rule 5).
 import { phrases, localeOf } from '../i18n'; // first on purpose: stylesheets go into <head> in import order, an import added below the components would move this page's own
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageIntro from '../components/PageIntro.astro';
@@ -12,8 +12,8 @@ import { DONATE_PATH } from '../../shared/pages.mjs';
 import { untranslated } from '../../shared/localized.mjs';
 import { links } from '../lib/data';
 
-// Вводный абзац и рукописная строка в data/links.json написаны по-русски: странице на другом языке они нужны на её языке —
-// иначе сборка остановится и назовёт поле (shared/localized.mjs, untranslated), русский текст на такую страницу не попадёт.
+// The intro paragraph and handwritten line in data/links.json are in Russian: a page in another language needs them in its language,
+// otherwise the build stops and names the field (shared/localized.mjs, untranslated); Russian text never reaches such a page.
 const locale = localeOf(Astro.currentLocale);
 const intro = untranslated((links.donate?.intro || '').trim(), locale, 'data/links.json → donate.intro');
 const note = untranslated((links.donate?.note || '').trim(), locale, 'data/links.json → donate.note');

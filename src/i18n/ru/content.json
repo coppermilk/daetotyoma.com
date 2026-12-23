@@ -20,17 +20,14 @@
     },
     "recaps": {
       "title": "Пересказы"
-    },
-    "subscribe": "Подписаться в TikTok"
+    }
   },
   "more": {
     "title": "Ещё скетчи",
     "titleNoGroups": "Короткий формат"
   },
-  "allTiktok": "Все видео в TikTok",
   "long": {
-    "title": "Длинный формат",
-    "channel": "Канал на YouTube"
+    "title": "Длинный формат"
   },
   "cta": {
     "title": "Давайте придумаем что‑нибудь вместе!",

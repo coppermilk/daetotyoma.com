@@ -1,21 +1,23 @@
-// Текст автора поста канала (post_text, задача №498): правила кодом, а не памяткой. Чистые функции без сети — их используют
-// воркер go (эмодзи, стрелка, основание), Pages Functions и тесты.
-// Текст — блоками, а не одной строкой (слова Тёмы 08.12.2026: «роль пишет одну строку, остальное зашито в коде… это в корне
-// неправильно»): первая строка — заголовок поста, остальные — тело, оно встаёт под строкой ссылок (shared/tgpost.mjs, composePost).
-// Правило Тёмы (07.12.2026): эмодзи вне набора docs://tg-emoji в канале не используем вообще — только <tg-emoji> с id из набора;
-// стрелку «вниз» под названием ставит сайт; длину ролика («60 секунд») в тексте не пишем, слова названия ролика писать можно.
-// Отказ правила — код и параметры (shared/refusal.mjs), а не фраза: фразы — в shared/phrases/ru/refusals/tgtext.mjs.
+// The author text of a channel post (post_text): the rules as code, not as a memo. Pure functions without network — used by the
+// go worker (emoji, arrow, basis), Pages Functions and tests.
+// The text is in blocks, not a single line (a role must not write one line with the rest hard-coded): the first line is the
+// post heading, the rest is the body, placed under the link line (shared/tgpost.mjs, composePost).
+// Emoji outside the docs://tg-emoji set are not used in the channel at all — only <tg-emoji> with an id from the set; the site
+// puts the "down" arrow under the title; the video length («60 секунд») is not written in the text, words of the video title
+// are allowed. A rule's refusal is a code and params (shared/refusal.mjs), not a phrase: phrases live in
+// shared/phrases/ru/refusals/tgtext.mjs.
 import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.gen.mjs";
 import { refuse } from "./refusal.mjs";
+import { tagsInAuthorText } from "./tgmarkup.mjs";
 
-/** Сколько эмодзи набора можно поставить в тексте автора: длинный пост по скиллу personal-channel-style — до 10–12. */
+/** How many set emoji the author text may hold: a long post per the personal-channel-style skill — up to 10–12. */
 export const AUTHOR_EMOJI_MAX = 12;
-/** Текст автора: сколько знаков и строк (пустые считаются). */
+/** Author text: how many characters and lines (empty lines count). */
 export const AUTHOR_TEXT_LIMIT = 800,
   AUTHOR_LINES_MAX = 16;
-/** Весь пост глазами читателя: пост уходит подписью к обложке, длиннее Telegram подпись не примет (1024 знака). */
+/** The whole post as a reader sees it: the post goes out as a cover caption, and Telegram accepts no longer caption (1024 characters). */
 export const POST_PLAIN_LIMIT = 1000;
-/** Основание: от скольки знаков (не «по правилам канала») и до скольки. */
+/** Basis: minimum characters (not «по правилам канала») and maximum. */
 export const BASIS_MIN = 20,
   BASIS_LIMIT = 1000;
 
@@ -31,8 +33,8 @@ const TOKEN = /\{e(\d{1,3})\}/g;
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Текст автора как его набрали → чистый текст блоками: переводы строк сохраняются, управляющие знаки и хвостовые пробелы
- *  убираются, пробелы внутри строки схлопываются, пустых строк подряд — не больше одной. */
+/** Author text as typed → clean text in blocks: line breaks are kept, control characters and trailing spaces are removed,
+ *  spaces within a line are collapsed, at most one empty line in a row. */
 export function normalizeAuthorText(raw) {
   return String(raw ?? "")
     .replace(/\r\n?/g, "\n")
@@ -44,14 +46,14 @@ export function normalizeAuthorText(raw) {
     .trim();
 }
 
-/** Текст автора → заголовок (первая строка) и тело (всё остальное, без пустых строк по краям). */
+/** Author text → heading (the first line) and body (everything else, without empty lines at the edges). */
 export function splitAuthorText(text) {
   const [head = "", ...rest] = String(text ?? "").split("\n");
   return { head: head.trim(), body: rest.join("\n").replace(/^\n+|\n+$/g, "") };
 }
 
-/** Токены {eN} (N — номер карточки docs://tg-emoji) → теги <tg-emoji>; остальной текст как есть. Неизвестный номер — отказ кодом.
- *  Прежний вид тега остаётся рабочим: его проверяет checkAuthorLine. */
+/** {eN} tokens (N — a docs://tg-emoji card number) → <tg-emoji> tags; the rest of the text as is. An unknown number — a coded
+ *  refusal. The old tag form keeps working: checkAuthorLine checks it. */
 export function expandTokens(line) {
   const errors = [];
   const text = String(line ?? "").replace(TOKEN, (whole, n) => {
@@ -65,13 +67,13 @@ export function expandTokens(line) {
   return { text, errors };
 }
 
-// Адреса в тексте автора (правило Тёмы 08.12.2026, №516/№539): служебный хост go. людям не показываем, а адрес ролика с кодом
-// (tiktok.daetotyoma.com/jb4nw3g) — тоже: ссылки сетей ставит сайт под названием с читаемым именем (tiktok.daetotyoma.com/odna-krasavitsa).
-// Код узнаётся по цифре в имени из 7–12 знаков: читаемое имя (shared/linknames.mjs, NAME_RE) цифр не содержит.
+// Addresses in the author text: the internal go. host is not shown to people, nor is a video address with a code
+// (tiktok.daetotyoma.com/jb4nw3g): network links use the readable name (tiktok.daetotyoma.com/odna-krasavitsa).
+// A code is recognized by a digit in a 7–12 character name: a readable name (shared/linknames.mjs, NAME_RE) has no digits.
 const SHORT_ADDRESS = /\b(go|tiktok|youtube|instagram|pinterest)\.daetotyoma\.com\/([a-z0-9-]+)/gi;
 const CODE_NAME = /^(?=[a-z0-9]*\d)[a-z0-9]{7,12}$/i;
 
-/** Отказы адресов в тексте автора (коды): хост go. и адрес ролика с кодом. Пустой список — адресов нет или они читаемые. */
+/** Address refusals in the author text (codes): the go. host and a video address with a code. Empty list — no addresses, or readable ones. */
 export function checkAddresses(text) {
   const errors = [];
   for (const [whole, host, name] of String(text ?? "").matchAll(SHORT_ADDRESS)) {
@@ -81,9 +83,10 @@ export function checkAddresses(text) {
   return errors;
 }
 
-/** Текст автора → { errors, markup }: errors — отказы кодами, markup — тот же текст, если их нет. Теги <tg-emoji> узнаются только точной формы
- *  и только с id набора; любой другой эмодзи и ⬇ — отказ с причиной. max — сколько эмодзи можно (правка одной строки — меньше). */
-export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
+/** Author text → { errors, markup }: errors — coded refusals, markup — the same text if there are none. <tg-emoji> tags are
+ *  recognized only in their exact form and only with a set id; any other emoji and ⬇ — a refusal with the reason. max — how
+ *  many emoji are allowed (fewer for a one-line edit). `tags: false` — the caller refuses angle brackets by its own rule (tgedit new). */
+export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX, { tags: checkTags = true } = {}) {
   const text = String(line ?? "");
   const errors = [];
   const tags = [...text.matchAll(TAG)];
@@ -95,6 +98,10 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   const rest = text.replace(TAG, "");
   if (/<\/?tg-emoji/i.test(rest)) errors.push(refuse("tgtext.emoji_tag_malformed"));
   errors.push(...checkAddresses(rest));
+  // tags and HTML entities typed by hand would be escaped and shown as letters (defect 687): links are "[label](url)", emoji are {eN}
+  const typed = checkTags ? tagsInAuthorText(rest) : { tags: [], entities: [] };
+  if (typed.tags.length) errors.push(refuse("tgtext.html_tag", { tag: typed.tags[0], token: HINT_TOKEN }));
+  if (typed.entities.length) errors.push(refuse("tgtext.html_entity", { entity: typed.entities[0] }));
   if (ARROW_DOWN.test(rest)) errors.push(refuse("tgtext.arrow_down"));
   const plain = [...new Set(rest.match(EMOJI) ?? [])].filter((c) => c !== "️" || !ARROW_DOWN.test(rest));
   const shown = plain.filter((c) => c !== "️" && c !== "⬇");
@@ -103,17 +110,17 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   return { errors, markup: errors.length ? null : text };
 }
 
-// Ссылки в тексте автора (решение Тёмы 10.12.2026: «даже добавление от сайта убрал, пускай всё делает он»): сайт строку ссылок
-// больше не ставит, роль пишет её сама — «[подпись](адрес)». Адреса — только короткие ссылки этого ролика из post_drafts → links
-// (клики считаются), любой другой адрес в тексте о ролике — отказ (checkLinks).
+// Links in the author text: the site no longer adds a link line, the role writes it itself — "[label](url)". Addresses may be
+// only this video's short links from post_drafts → links (clicks are counted); any other address in a text about the video
+// is refused (checkLinks).
 const LINK_MD = /\[([^\]\n]{1,80})\]\((https?:\/\/[^\s()<>]+)\)/g;
 const ANY_URL = /https?:\/\/[^\s()<>\[\]]+/g;
 
-/** Текст автора без разметки ссылок «[подпись](адрес)» → «подпись»: так его видит читатель (для лимита знаков). */
+/** Author text without link markup "[label](url)" → "label": as the reader sees it (for the character limit). */
 export const visibleAuthorText = (text) => String(text ?? "").replace(LINK_MD, "$1");
 
-/** Строка автора для текста поста: текст экранирован, проверенные теги <tg-emoji> остаются тегами, «[подпись](адрес)» — скрытой
- *  ссылкой <a href>. Адрес без подписи остаётся обычным текстом (Telegram сам делает его ссылкой). */
+/** The author line for the post text: the text is escaped, checked <tg-emoji> tags stay tags, "[label](url)" becomes a hidden
+ *  <a href> link. An address without a label stays plain text (Telegram makes it a link itself). */
 export function renderAuthorLine(markup) {
   const src = String(markup ?? "");
   const found = [
@@ -138,9 +145,10 @@ export function renderAuthorLine(markup) {
   return out + esc(src.slice(at));
 }
 
-/** Адреса в тексте автора о ролике, которых нет среди разрешённых (короткие ссылки этого ролика): отказ с причиной. allowed — адреса
- *  из post_drafts → links. Возвращает { errors, text } — errors — отказы кодами, по одному на адрес; text без разрешённых адресов
- *  (дальше его проверяют checkAddresses и эмодзи: разрешённый адрес с кодом в имени не ошибка). */
+/** Addresses in the author text about a video that are not among the allowed ones (this video's short links): a refusal with
+ *  the reason. allowed — addresses from post_drafts → links. Returns { errors, text } — errors — coded refusals, one per
+ *  address; text without the allowed addresses (checkAddresses and the emoji check run on it next: an allowed address with a
+ *  code in its name is not an error). */
 export function checkLinks(line, allowed) {
   const ok = new Set([...allowed].map((u) => String(u)));
   const errors = new Map(); // one refusal per address, however many times it stands in the text
@@ -157,8 +165,8 @@ export function checkLinks(line, allowed) {
   return { errors: [...errors.values()], text: rest };
 }
 
-/** Основание текста: какая живая деталь в нём и откуда она, какой пост Тёмы взят за образец. Одной строкой.
- *  → { basis } или отказ кодом { error, params }. */
+/** The text's basis: which live detail it holds and where it comes from, which of Tyoma's posts served as the model. One line.
+ *  → { basis } or a coded refusal { error, params }. */
 export function checkBasis(raw) {
   const basis = String(raw ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
@@ -170,13 +178,13 @@ export function checkBasis(raw) {
   return { basis };
 }
 
-/** Хронометраж в тексте о ролике («60 секунд», «минутный», «за 2 минуты»): пост не привязывается к длине ролика — это не живая деталь
- *  и не стиль канала (решение Тёмы 10.12.2026, №599: «почему есть привязка к времени 60 секунд, вместо того чтобы написать что-то в
- *  стиле Алины Букстар»). Отказ в post_text и tgedit_edit кодом, а не памяткой роли. Возвращает найденные куски. */
+/** Duration in a text about a video («60 секунд», «минутный», «за 2 минуты»): a post is not tied to the video's length — it is
+ *  not a live detail and not the channel's style. A coded refusal in post_text and tgedit_edit, not a memo for the role.
+ *  Returns the pieces found. */
 const L = "[а-яё]";
 const NUM = `\\d+|${L}*(?:дцать|надцать|десят|сорок|сто)|одну|одна|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|полторы|пару|несколько`;
 const UNIT = `(?:секунд${L}*|сек|минут${L}*|мин)`;
-// \b и \w в JS не знают кириллицы: границы слова — явные lookaround
+// \b and \w in JS do not know Cyrillic: word boundaries are explicit lookarounds
 const DURATION = new RegExp(
   `(?<!${L})(?:${NUM})\\s*${UNIT}(?!${L})|(?<!${L})(?:минутк${L}*|минутн${L}*|получас${L}*|полминуты)(?!${L})`,
   "giu",
@@ -184,7 +192,7 @@ const DURATION = new RegExp(
 export function durationIn(line) {
   return [...new Set((String(line ?? "").match(DURATION) ?? []).map((m) => m.trim().toLowerCase()))];
 }
-/** Отказы строки автора о ролике (коды): хронометраж запрещён. */
+/** Refusals of an author line about a video (codes): duration is forbidden. */
 export function checkDuration(line) {
   const hits = durationIn(line);
   return hits.length ? [refuse("tgtext.duration", { found: hits.join(", ") })] : [];

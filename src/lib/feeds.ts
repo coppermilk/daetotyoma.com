@@ -3,12 +3,13 @@ import path from "node:path";
 import { phraseOf } from "../../shared/phrases/refusals.mjs";
 
 /**
- * Фиды соцсетей на страницах и в админке: src/data/<сеть>.json пишет шаг сборки scripts/fetch-feeds.mjs из фидов воркера
- * social.daetotyoma.com (docs/FEEDS.md). Без сети до воркера файлов нет — загрузчики возвращают null, страницы ничего не показывают
- * (у «Контента» есть ручной запасной список data/videos.json). YouTube читает src/lib/youtube.ts (у него есть запасные источники).
+ * Social feeds on the pages and in the admin: src/data/<network>.json is written by the scripts/fetch-feeds.mjs build step from
+ * the social.daetotyoma.com worker feeds (docs/FEEDS.md). Without network access to the worker there are no files — loaders
+ * return null, pages show nothing («Контент» has a manual fallback list, data/videos.json). YouTube is read by
+ * src/lib/youtube.ts (it has fallback sources).
  */
 
-/** Точка истории: подписчики n и, когда воркер их уже пишет, суммарные просмотры v на день d. */
+/** A history point: followers n and, where the worker already writes them, total views v on day d. */
 export interface HistoryPoint {
   d: string;
   n: number;
@@ -29,8 +30,8 @@ export interface TikTokVideo {
   duration: number | null;
   url: string | null;
   embed: string | null;
-  cover: string | null; // временная ссылка TikTok — для обложки поста в фиде постов, на страницах не используется
-  thumb?: string | null; // своя копия обложки на сайте (/images/tiktok/<id>.webp, fetch-feeds): только для VideoObject; нет файла — null
+  cover: string | null; // a temporary TikTok link — for the post cover in the post feed, not used on pages
+  thumb?: string | null; // our own copy of the cover on the site (/images/tiktok/<id>.webp, fetch-feeds): only for VideoObject; no file — null
 }
 export interface TikTokData {
   fetched_at: string | null;
@@ -48,15 +49,15 @@ export interface IgItem {
   title: string;
   hashtags: string[];
   permalink: string | null;
-  thumbnail: string | null; // временная ссылка CDN Instagram, на сайт не кладётся
+  thumbnail: string | null; // a temporary Instagram CDN link, never put on the site
   timestamp: string | null;
   likes: number | null;
   comments: number | null;
-  views: number | null; // из insights, только у роликов
+  views: number | null; // from insights, videos only
   shares: number | null;
   saved: number | null;
 }
-/** Инсайты аккаунта Instagram за 30 дней (Graph API): по дням, итоги, демография подписчиков; errors — метрики, которые Meta не отдала. */
+/** Instagram account insights over 30 days (Graph API): by day, totals, follower demographics; errors — metrics Meta did not return. */
 export interface IgAccount {
   since: string;
   until: string;
@@ -77,19 +78,19 @@ export interface IgFeed {
   items: IgItem[];
   account?: IgAccount | null;
   history?: HistoryPoint[];
-  /** Итог insights воркера: у скольких роликов спросили просмотры, у скольких получили, что ответил Graph API */
+  /** The worker's insights summary: for how many videos views were requested, how many got them, what the Graph API answered */
   insights?: { asked: number; got: number; errors: string[] };
 }
 
-// ---------- Telegram (публичная веб-версия канала, без входа) ----------
-/** Ссылка из поста канала: из текста, превью под постом или инлайн-кнопки; short — ведёт на домен коротких ссылок (трекабельная). */
+// ---------- Telegram (the channel's public web version, no sign-in) ----------
+/** A link from a channel post: from the text, the preview under the post or an inline button; short — leads to the short link domain (trackable). */
 export interface TgLink {
   href: string;
   text: string;
   kind: "text" | "preview" | "button";
   short: boolean;
 }
-/** Пост канала: text — без тегов, html — только a[href] b i u s code pre blockquote br (в страницы не вставлять, только экранированным). */
+/** A channel post: text — without tags, html — only a[href] b i u s code pre blockquote br (never insert into pages unescaped). */
 export interface TgPost {
   id: number;
   date: string;
@@ -110,7 +111,7 @@ export interface TgFeed {
   history?: HistoryPoint[];
 }
 
-// ---------- Pinterest (воркер social: все пины всех досок, аналитика — docs/FEEDS.md) ----------
+// ---------- Pinterest (social worker: all pins of all boards, analytics — docs/FEEDS.md) ----------
 export interface Pin {
   id: string;
   title: string;
@@ -118,9 +119,9 @@ export interface Pin {
   link: string | null;
   url: string;
   created_at: string | null;
-  image: { url: string; width: number | null; height: number | null; src?: string | null } | null; // src — адрес webp на сайте
+  image: { url: string; width: number | null; height: number | null; src?: string | null } | null; // src — the webp address on the site
   is_video?: boolean;
-  /** Аналитика пина за days (90) дней до as_of (period "90d"): показы, сохранения, клики, переходы по ссылке, видео-просмотры; null — цифр нет */
+  /** Pin analytics over `days` (90) days before as_of (period "90d"): impressions, saves, clicks, outbound clicks, video views; null — no numbers */
   stats?: {
     impressions: number | null;
     saves: number | null;
@@ -131,7 +132,7 @@ export interface Pin {
     period?: "90d";
     as_of?: string;
   } | null;
-  /** За всё время (pin_metrics → lifetime_metrics списка; видео-просмотров за всё время в API нет); null — Pinterest не отдал */
+  /** All time (pin_metrics → the list's lifetime_metrics; the API has no all-time video views); null — Pinterest did not return it */
   lifetime?: {
     impressions: number | null;
     saves: number | null;
@@ -161,7 +162,7 @@ export interface PinFeed {
   } | null;
   boards: PinBoard[];
   history?: HistoryPoint[];
-  /** Итог аналитики пинов воркера: у скольких спросили, у скольких получили, окно в днях, ошибки Pinterest */
+  /** The worker's pin analytics summary: how many were requested, how many got numbers, the window in days, Pinterest errors */
   analytics?: {
     asked: number;
     got: number;
@@ -188,7 +189,7 @@ const read = <T>(name: string): T | null => {
   }
 };
 
-/** Фид TikTok, если шаг сборки его положил; null — файла нет или фид пустой. */
+/** The TikTok feed, if the build step put it there; null — no file or an empty feed. */
 export const loadTikTok = (): TikTokData | null => {
   const data = read<TikTokData>("tiktok");
   return data && Array.isArray(data.videos) && data.videos.length > 0 ? data : null;
@@ -208,13 +209,14 @@ export const loadPinterest = (): PinFeed | null => {
 };
 export const loadTelegram = (): TgFeed | null => read<TgFeed>("telegram");
 
-/** Адрес встраивания рилса/поста Instagram (плеер Instagram в iframe). */
+/** Embed address of an Instagram reel/post (the Instagram player in an iframe). */
 export const igEmbedUrl = (item: IgItem) =>
   item.shortcode ? `https://www.instagram.com/${item.type === "REELS" ? "reel" : "p"}/${item.shortcode}/embed/` : null;
-/** Официальный виджет пина Pinterest (только iframe, без pinit.js) — его рисует Player.astro в кадре ровно под размер виджета. */
+/** The official Pinterest pin widget (iframe only, no pinit.js) — Player.astro draws it in a frame sized exactly to the widget. */
 export const pinEmbedUrl = (id: string) => `https://assets.pinterest.com/ext/embed.html?id=${encodeURIComponent(id)}`;
 
-/** Ручные решения по склейке со страницы скетча в админке (src/data/merge-overrides.json пишет шаг сборки из /merge-overrides.json
- *  сайта); файла нет — решений нет. Складываются с data/merge_overrides.json в src/lib/shorts.ts (shared/sketch.mjs, mergeOverrides). */
+/** Merge overrides from the admin sketch page (src/data/merge-overrides.json is written by the build step from the site's
+ *  /merge-overrides.json); no file — no overrides. Combined with data/merge_overrides.json in src/lib/shorts.ts
+ *  (shared/sketch.mjs, mergeOverrides). */
 export const loadSiteOverrides = (): { merge?: string[][]; split?: string[][] } =>
   read<{ merge?: string[][]; split?: string[][] }>("merge-overrides") ?? {};

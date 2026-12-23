@@ -2,12 +2,12 @@ import type { APIRoute } from "astro";
 import { buildFeed, checkQuotePackage, quoteOf } from "../../shared/tgedit.mjs";
 import { cuesOfFile, subtitleEntries, transcriptText } from "../lib/subtitles";
 
-/** /tgedit.json — фид редактора канала Telegram: одобренные (слитые в main) пакеты правок из data/tgedit/*.json.
- *  Читает юзербот на NAS (minion2, движок tgedit) без токена; схема и правила — shared/tgedit.mjs, docs/FEEDS.md. */
+/** /tgedit.json — the Telegram channel editor feed: approved (merged to main) edit packages from data/tgedit/*.json.
+ *  The userbot on the NAS (minion2, the tgedit engine) reads it without a token; schema and rules: shared/tgedit.mjs, docs/FEEDS.md. */
 const files = import.meta.glob("../../data/tgedit/*.json", { eager: true, import: "default" });
 
-/** Реплика пакета В3 сверяется со всеми дорожками ролика: тексты YouTube есть только в сборке, поэтому сверка здесь, а не в npm test.
- *  Реплики нет ни в одной дорожке — сборка падает; у ролика нет текста вовсе (фиды не пришли) — предупреждение: сверять не с чем. */
+/** A package's cue (В3) is checked against all tracks of the video: YouTube texts exist only in the build, so the check is here, not in npm test.
+ *  A cue in no track fails the build; a video with no text at all (feeds did not come) gives a warning: nothing to check against. */
 function checkQuotes(packages: unknown[]): void {
   const errs: string[] = [];
   for (const pkg of packages) {

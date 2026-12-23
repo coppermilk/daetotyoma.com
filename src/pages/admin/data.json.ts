@@ -17,9 +17,10 @@ import { TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import { fmtNumber } from "../../../shared/i18n.mjs";
 
 /**
- * Сводка последней сборки для админки (реестр команд functions/_lib/commands.mjs читает её через ASSETS: overview, feeds, growth):
- * по каждой сети — что лежало в фиде, подписчики и суммарные просмотры из единого источника истины (truth), история точек
- * { d, n, v } из воркера, что попало в топ «Контента», и сам объект truth — те же цифры, что на страницах. Живое состояние фидов команды берут у воркера сами.
+ * The last build's summary for the admin (the command registry functions/_lib/commands.mjs reads it through ASSETS: overview,
+ * feeds, growth): per network what the feed held, followers and total views from the single source of truth (truth), the
+ * { d, n, v } history points from the worker, what made the «Content» top, and the truth object itself — the same numbers as on
+ * the pages. Commands get the live feed state from the worker themselves.
  */
 const sum = (xs: Array<number | null | undefined>) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
 const hist = (f: { history?: HistoryPoint[] } | null | undefined): HistoryPoint[] => (f?.history ?? []).slice(-730);
@@ -33,7 +34,7 @@ export const GET: APIRoute = async () => {
   const ytFeed = workerFeed();
   const yt = cachedYouTube();
   const ranked = await rankShorts();
-  const truth = await computeTruth(); // единый источник истины: подписчики и просмотры сетей только отсюда
+  const truth = await computeTruth(); // the single source of truth: network followers and views only from here
 
   const igReels = ig?.items.filter((i) => i.type === "REELS" || i.type === "VIDEO").length ?? 0;
   const ytShorts = ytFeed ? ytFeed.items.filter((i) => i.short).length : yt.shorts.length;
@@ -41,9 +42,9 @@ export const GET: APIRoute = async () => {
   const ytKnown = !!ytFeed || yt.shorts.length > 0 || yt.videos.length > 0;
   const pins = pin?.boards.reduce((s, b) => s + b.pins.length, 0) ?? 0;
   const tgViews = (tg?.posts ?? []).slice(0, 30).reduce((s, p) => s + (p.views ?? 0), 0);
-  const tgLinks = (tg?.posts ?? []).flatMap((p) => p.links ?? []); // ссылки постов канала: сколько всего и сколько не трекабельных
-  const acc = ig?.account ?? null; // инсайты аккаунта Instagram за 30 дней (охват, просмотры профиля, клики по ссылке в био)
-  // Первоисточник каждого фида — для цепочки «откуда берётся» в «Фидах» (у YouTube — какой из путей сработал в этой сборке)
+  const tgLinks = (tg?.posts ?? []).flatMap((p) => p.links ?? []); // channel post links: how many in total and how many untrackable
+  const acc = ig?.account ?? null; // Instagram account insights for 30 days (reach, profile views, bio link clicks)
+  // The origin of each feed, for the "where it comes from" chain in «Feeds» (for YouTube, which path worked in this build)
   const YT_SOURCE: Record<string, () => string> = {
     worker: () => t("buildData.youtube.originWorker"),
     rss: () => t("buildData.youtube.originRss"),
@@ -116,7 +117,7 @@ export const GET: APIRoute = async () => {
       followers: truth.followers.by.pinterest ?? null,
       views_total: truth.views.by.pinterest ?? null,
       history: hist(pin),
-      monthly_views: pin?.user?.monthly_views ?? null, // показы профиля за 30 дней по данным Pinterest — другая величина, не просмотры роликов
+      monthly_views: pin?.user?.monthly_views ?? null, // profile impressions for 30 days per Pinterest — a different quantity, not video views
       analytics: pin?.analytics ?? null,
       origin: {
         name: t("buildData.pinterest.origin"),
@@ -145,7 +146,7 @@ export const GET: APIRoute = async () => {
       },
     },
   ];
-  // Исходящие фиды сборки — для раздела «Фиды»: что отдаём, из чего, кому и сколько в них; доступ — пароль админки или открыто
+  // The build's outgoing feeds, for «Feeds»: what we serve, from what, to whom and how much is in them; access is the admin password or open
   const [feedPosts, shortLinks, rows] = await Promise.all([announceFeed(), allShortLinks(), sketchRows()]);
   const sitePages = Object.keys(import.meta.glob("../../pages/**/*.astro")).filter(
     (p) => !/\/admin\/|\/(developers|links|404)\.astro$/.test(p),
@@ -320,7 +321,7 @@ export const GET: APIRoute = async () => {
   ];
   const data = {
     builtAt: at,
-    projects: projectsJson.projects, // раздел «Версии»: какие проекты опрашивать и от кого ждать отчёты (data/projects.json)
+    projects: projectsJson.projects, // the «Versions» section: which projects to poll and whom to expect reports from (data/projects.json)
     nets,
     outputs,
     top: ranked.items.map((s) => ({

@@ -1,18 +1,18 @@
-// Табель команды (вкладка «Команда» → «Время», команда team_time): когда каждая роль на самом деле работала — по часам суток (Вена)
-// за сегодня (с полуночи по Вене), 7 или 30 дней. Только факт из базы, ничего не выдумывается: заметки роли на доске, её голоса и запуски будильника.
-// Плана смен на сайте нет: расписание роли — cron её рутины и строка в брифе роли (решение Тёмы 28.11.2026), здесь — что из него вышло.
+// Team timesheet (the admin team time tab, the team_time command): when each role actually worked — by hour of day (Vienna)
+// for today (since midnight in Vienna), 7 or 30 days. Only facts from the database, nothing made up: the role's board notes, its votes and wake runs.
+// The site has no shift plan: a role's schedule is its routine's cron and a line in the role brief; here is what came of it.
 import { listRoles } from "./team.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
 
 export const TZ = TIME_ZONE;
-/** Периоды табеля: сегодня (с полуночи по Вене), неделя, месяц (дней). */
+/** Timesheet periods: today (since midnight in Vienna), week, month (days). */
 export const TIME_DAYS = [1, 7, 30];
 const DAY = 86_400_000,
   HOUR = 3_600_000;
-const LIMIT = 20_000; // на месяц доски с запасом: 3000 заметок в сутки — потолок доски, на деле — десятки
+const LIMIT = 20_000; // a month of the board with headroom: 3000 notes a day is the board ceiling, in practice it is dozens
 const hourFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ });
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
-/** Час суток по Вене (0–23) для метки времени (мс или ISO). */
+/** Hour of day in Vienna (0–23) for a timestamp (ms or ISO). */
 export const viennaHourOf = (t) => Number(hourFmt.format(typeof t === "number" ? t : Date.parse(t)));
 const viennaDayOf = (t) => dayFmt.format(typeof t === "number" ? t : Date.parse(t));
 const zeros = () => Array(24).fill(0);
@@ -23,20 +23,20 @@ const clockFmt = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
   timeZone: TZ,
 });
-/** Начало сегодняшних суток по Вене (мс). Отнимаем часы на стене, в день перевода часов поправляем на час. */
+/** Start of today in Vienna (ms). Subtract the wall-clock hours, correct by an hour on the day the clocks change. */
 export function viennaMidnight(now) {
   const [h, m, s] = clockFmt.format(now).split(":").map(Number);
   let t = now - ((h * 60 + m) * 60 + s) * 1000 - (now % 1000);
   if (viennaDayOf(t) !== viennaDayOf(now))
-    t += HOUR; // весной сутки короче: мы на час раньше полуночи
-  else if (viennaHourOf(t) !== 0) t -= HOUR; // осенью длиннее: мы в 01:00
+    t += HOUR; // in spring the day is shorter: we are an hour before midnight
+  else if (viennaHourOf(t) !== 0) t -= HOUR; // in autumn it is longer: we are at 01:00
   return t;
 }
 
-/** Табель за days дней до now (days = 1 — сегодня с полуночи по Вене: скользящие 24 ч клали вчерашний вечер в часы, которые сегодня
- *  ещё не наступили — №319): роли штата (нанятые, кроме людей без токена — почты) с числами по часам суток.
- *  notes — заметки роли, votes — её голоса, wakes — удачные запуски будильника; actions = notes + votes (что роль сделала сама),
- *  active_hours — в скольких часах суток она что-то сделала, active_days — в сколько разных дней (Вена). */
+/** Timesheet for days days before now (days = 1 — today since midnight in Vienna: a sliding 24 h put yesterday evening into hours that
+ *  have not come yet today): staff roles (hired, except people without a token — mail) with numbers by hour of day.
+ *  notes — the role's notes, votes — its votes, wakes — successful wake runs; actions = notes + votes (what the role did itself),
+ *  active_hours — in how many hours of the day it did something, active_days — on how many distinct days (Vienna). */
 export async function teamTime(env, days = 7, now = Date.now()) {
   const d = TIME_DAYS.includes(Number(days)) ? Number(days) : 7;
   const sinceMs = d === 1 ? viennaMidnight(now) : now - d * DAY,
@@ -47,7 +47,7 @@ export async function teamTime(env, days = 7, now = Date.now()) {
     if (!acc.has(k)) acc.set(k, { notes: zeros(), votes: zeros(), wakes: zeros(), days: new Set() });
     return acc.get(k);
   };
-  // журнала будильника может ещё не быть — это «запусков нет»; любая другая ошибка (опечатка в SQL, колонки нет) — падение, а не нули
+  // the wake log may not exist yet — that means "no runs"; any other error (a typo in SQL, a missing column) is a failure, not zeros
   const all = async (sql, ...args) => {
     try {
       return (
@@ -71,7 +71,7 @@ export async function teamTime(env, days = 7, now = Date.now()) {
     a.notes[viennaHourOf(r.created_at)]++;
     a.days.add(viennaDayOf(r.created_at));
   }
-  // голос роли подписан agent:<id роли> (у Тёмы — agent:admin)
+  // a role's vote is signed agent:<role id> (Tyoma's — agent:admin)
   for (const r of await all(
     "SELECT voter, created_at FROM board_votes WHERE voter >= 'agent:' AND voter < 'agent;' AND created_at >= ? LIMIT ?",
     since,

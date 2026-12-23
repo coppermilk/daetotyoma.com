@@ -1,5 +1,5 @@
-// Модель роли-агента Actions: выпадающий список в карточке роли (default и разрешённые маршруты), проверка списка в команде team_wake,
-// сразу выставленная модель в воркере go (без задачи Тёме), маршрут шлюза с косой чертой как допустимое имя. Запуск: npm test.
+// The model of an Actions agent role: a dropdown in the role card (default and allowed routes), the list check in the team_wake
+// command, the model set at once in the go worker (no task for Tyoma), a gateway route with a slash as an allowed name. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,9 +19,9 @@ const AGENT = {
   models: ["cloudflare/dynamic/sonnet", "cloudflare/dynamic/haiku"],
 };
 
-test("agentForRole и modelOptions: агент Actions находится по роли; список — default и разрешённые, текущее вне списка остаётся видимым", () => {
+test("agentForRole and modelOptions: the Actions agent is found by role; the list is default plus allowed ones, a current value outside the list stays visible", () => {
   assert.equal(agentForRole("coding-agent")?.id, "coding-agent");
-  assert.equal(agentForRole("analyst"), null, "роль рутины Claude Code — не агент Actions");
+  assert.equal(agentForRole("analyst"), null, "a Claude Code routine role is not an Actions agent");
   assert.deepEqual(
     modelOptions(AGENT).map(([v]) => v),
     ["", "cloudflare/dynamic/sonnet", "cloudflare/dynamic/haiku"],
@@ -29,17 +29,17 @@ test("agentForRole и modelOptions: агент Actions находится по �
   // the words are the admin's page (phrases of its catalog); without them — the ids as they are
   assert.equal(modelOptions(AGENT)[0][1], "default");
   const words = { byDefault: () => t("role.modelDefault"), outside: (model) => t("role.modelOutside", { model }) };
-  assert.equal(modelOptions(AGENT, "", words)[0][1], "default — по подписке Anthropic");
+  assert.equal(modelOptions(AGENT, "", words)[0][1], t("role.modelDefault"));
   const odd = modelOptions(AGENT, "openrouter/old/model", words);
-  assert.deepEqual(odd.at(-1), ["openrouter/old/model", "openrouter/old/model (вне списка)"]);
+  assert.deepEqual(odd.at(-1), ["openrouter/old/model", t("role.modelOutside", { model: "openrouter/old/model" })]);
   assert.deepEqual(modelOptions(null), []);
-  assert.equal(modelAllowed(AGENT, ""), true, "пусто — default");
+  assert.equal(modelAllowed(AGENT, ""), true, "empty means default");
   assert.equal(modelAllowed(AGENT, "cloudflare/dynamic/haiku"), true);
   assert.equal(modelAllowed(AGENT, "openrouter/evil/m"), false);
-  assert.equal(modelAllowed(null, "любая"), true, "у роли рутины список не проверяется");
+  assert.equal(modelAllowed(null, "любая"), true, "a routine role's list is not checked");
 });
 
-test("parseModel: маршрут шлюза «провайдер/модель» допустим, разметка по-прежнему нет", () => {
+test("parseModel: a gateway route provider/model is allowed, markup still is not", () => {
   assert.deepEqual(parseModel("cloudflare/dynamic/haiku"), { model: "cloudflare/dynamic/haiku" });
   assert.ok(parseModel("<b>x</b>").error);
   assert.ok(parseModel("/начало").error);
@@ -70,18 +70,21 @@ const roleCard = (roleId, model) => {
   });
 };
 
-test("карточка роли: у агента Actions — выпадающий список с default и разрешёнными, без «ждёт Тёму»; у роли рутины — прежний текст", () => {
+test("role card: an Actions agent gets a dropdown with default and allowed models, without waiting-for-Tyoma; a routine role keeps the old text", () => {
   const html = roleCard("coding-agent", "cloudflare/dynamic/ergo");
   assert.match(html, /<select name="model">/);
-  assert.ok(html.includes('<option value="">default — по подписке Anthropic</option>'), "default — подписка Anthropic");
-  assert.ok(html.includes('<option value="cloudflare/dynamic/ergo" selected>'), "выбранная модель отмечена");
-  assert.equal((html.match(/name="model"/g) || []).length, 1, "поле модели одно: скрытого дубля нет");
+  assert.ok(
+    html.includes(`<option value="">${t("role.modelDefault")}</option>`),
+    "default is the Anthropic subscription",
+  );
+  assert.ok(html.includes('<option value="cloudflare/dynamic/ergo" selected>'), "the chosen model is selected");
+  assert.equal((html.match(/name="model"/g) || []).length, 1, "one model field: no hidden duplicate");
   assert.equal(html.includes("Ждёт тебя"), false);
   const routine = roleCard("analyst", "Haiku 5.5");
   assert.ok(routine.includes("Задаётся в рутине") && !routine.includes('<select name="model">'));
 });
 
-test("team_wake: агенту Actions модель вне списка не ставится, из списка и default — ставятся с признаком applied; роли рутины — без признака", async () => {
+test("team_wake: an Actions agent does not get a model outside the list, listed ones and default are set with the applied flag; routine roles get no flag", async () => {
   const sent = [];
   const ctx = {
     role: { kind: "worker", id: "lead-site" },
@@ -94,16 +97,16 @@ test("team_wake: агенту Actions модель вне списка не ст
   const bad = await wake.run(ctx, { id: "coding-agent", model: "openrouter/evil/m" });
   assert.equal(bad.ok, false);
   assert.match(bad.error, /не разрешена/);
-  assert.equal(sent.length, 0, "до воркера не дошло");
+  assert.equal(sent.length, 0, "did not reach the worker");
   assert.equal((await wake.run(ctx, { id: "coding-agent", model: "cloudflare/dynamic/ergo" })).ok, true);
   assert.equal(sent[0].applied, true);
-  assert.equal((await wake.run(ctx, { id: "coding-agent", model: "" })).ok, true, "default — пусто");
+  assert.equal((await wake.run(ctx, { id: "coding-agent", model: "" })).ok, true, "default is empty");
   assert.equal(sent[1].applied, true);
   assert.equal((await wake.run(ctx, { id: "analyst", model: "Haiku 5.5" })).ok, true);
-  assert.equal(sent[2].applied, undefined, "у роли рутины щелчок остаётся");
+  assert.equal(sent[2].applied, undefined, "a routine role keeps the manual click");
 });
 
-test("воркер go: applied — модель сразу выставлена, задачи Тёме нет; без applied прежнее поведение (задача и «ждёт Тёму»)", async () => {
+test("go worker: applied means the model is set at once, no task for Tyoma; without applied the old behaviour (a task and waiting-for-Tyoma)", async () => {
   const e = await migratedEnv();
   const at = new Date().toISOString();
   for (const [id, kind, boss] of [
@@ -126,36 +129,42 @@ test("воркер go: applied — модель сразу выставлена,
     );
     return { status: res.status, body: await res.json() };
   };
-  const a = await post({ model: "cloudflare/dynamic/haiku", applied: true, actor_id: "lead-site" });
+  const a = await post({
+    model: "cloudflare/dynamic/haiku",
+    applied: true,
+    actor_id: "lead-site",
+    reason: "Tests red three runs in a row",
+  });
   assert.equal(a.status, 200);
   assert.equal(a.body.role.model, "cloudflare/dynamic/haiku");
-  assert.equal(a.body.role.model_waits, false, "щелчок в рутине не нужен");
+  assert.equal(a.body.role.model_waits, false, "no click in the routine is needed");
   assert.equal(a.body.owner_task, undefined);
   assert.equal(
-    (await post({ model: "", applied: true, actor_id: "lead-site" })).body.role.model_waits,
+    (await post({ model: "", applied: true, actor_id: "lead-site", reason: "Tests red three runs in a row" })).body.role
+      .model_waits,
     false,
-    "default снимает без ожидания",
+    "default clears without waiting",
   );
-  const b = await post({ model: "Model X", actor_id: "lead-site" });
-  assert.equal(b.body.role.model_waits, true, "без applied — как раньше");
+  const b = await post({ model: "Model X", actor_id: "lead-site", reason: "Tests red three runs in a row" });
+  assert.equal(b.body.role.model_waits, true, "without applied, as before");
   assert.ok(b.body.owner_task?.task_no);
 });
 
-test("shared/agents.gen.mjs не разошёлся с .github/agents.json (лечится: npm run agents:gen)", () => {
+test("shared/agents.gen.mjs matches .github/agents.json (fix: npm run agents:gen)", () => {
   const registry = JSON.parse(fs.readFileSync(new URL("../.github/agents.json", import.meta.url), "utf8"));
   assert.equal(
     fs.readFileSync(AGENTS_GEN, "utf8"),
     renderAgentsGen(registry),
-    "shared/agents.gen.mjs устарел: выполните npm run agents:gen и закоммитьте файл",
+    "shared/agents.gen.mjs is stale: run npm run agents:gen and commit the file",
   );
   for (const a of registry.agents)
     assert.ok(
       a.models === undefined || a.models.includes(a.model) || a.models.length === 0,
-      `у ${a.id} модель по умолчанию вне списка models`,
+      `${a.id} has a default model outside the models list`,
     );
 });
 
-test("карточка роли: расход токенов за 7 дней — строка этой роли из команды tokens; нет сессий — «нет данных»; не получен — предупреждение", () => {
+test("role card: token usage over 7 days is this role's row from the tokens command; no sessions means no data; not received means a warning", () => {
   const me = {
     id: "worker1",
     name: "Работник",
@@ -198,8 +207,8 @@ test("карточка роли: расход токенов за 7 дней —
   assert.match(ok, /<b>3<\/b><span>сессий/);
   assert.match(ok, /<b>40<\/b><span>ходов модели/);
   assert.match(ok, /<b>≈ \$4,50<\/b>/);
-  assert.ok(!ok.includes("≈ $9"), "чужая роль не попадает");
+  assert.ok(!ok.includes("≈ $9"), "another role does not get in");
   assert.match(card({ days: 7, actors: [] }), /сессий нет данных/);
   assert.match(card(null), /Расход не получен/);
-  assert.ok(!card(undefined).includes("Расход токенов"), "без данных блока нет (старые вызовы)");
+  assert.ok(!card(undefined).includes("Расход токенов"), "no data, no block (old calls)");
 });

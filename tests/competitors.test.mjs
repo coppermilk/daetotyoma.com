@@ -1,6 +1,6 @@
-// Карточки конкурентов (№437, поручение Тёмы №419): хранилище в D1 воркера go (workers/go/src/competitors.mjs), команды реестра
-// competitors / competitor / competitor_set и ресурс MCP docs://competitors (functions/_lib/commands.mjs, competitors.mjs).
-// Запуск: npm test.
+// Competitor cards: storage in the go worker's D1 (workers/go/src/competitors.mjs), the registry commands
+// competitors / competitor / competitor_set and the MCP resource docs://competitors (functions/_lib/commands.mjs, competitors.mjs).
+// Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -13,7 +13,7 @@ import { spoken } from "../shared/phrases/refusals.mjs";
 import fs from "node:fs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const GO = "https://go.test";
 const ROLES = [
   ["admin", "Тёма", "owner", "active"],
@@ -43,7 +43,7 @@ const goCall = async (path, init = {}) => {
 };
 const post = (actor, body) =>
   goCall("/api/competitors", { method: "POST", body: JSON.stringify({ actor_id: actor, ...body }) });
-// команды получают ответ воркера так же, как на сайте: через край, который по коду отказа подставляет фразу (call() → spoken)
+// commands get the worker's answer the same way as on the site: through the edge that puts the phrase in by refusal code (call() → spoken)
 const edgeCall = async (path, init) => {
   const r = await goCall(path, init);
   return { ...r, data: spoken(r.data) };
@@ -63,19 +63,19 @@ const CARD = {
   example_opened: "2026-12-01",
 };
 
-test("id из названия: транслит, слова через дефис, цифры остаются", () => {
+test("id from the name: transliteration, words joined by hyphens, digits stay", () => {
   assert.equal(cardId("Magic by Michaela"), "magic-by-michaela");
   assert.equal(cardId("Наташа Игнатович"), "natasha-ignatovich");
   assert.equal(cardId("  Itsmesilvia 2  "), "itsmesilvia-2");
   assert.equal(cardId("???"), "");
 });
 
-test("разбор: поля с пределами, адреса только http(s) или @имя, ссылка-пример только с датой", () => {
+test("parsing: fields with limits, addresses only http(s) or @name, an example link only with a date", () => {
   const today = "2026-12-06";
   const ok = validateCard(CARD, null, today);
   assert.equal(ok.ok, true);
   assert.equal(ok.card.id, "magic-by-michaela");
-  // отказ — код и параметры (shared/refusal.mjs); фразу по ним собирает сайт
+  // a refusal is a code and params (shared/refusal.mjs); the site builds the phrase from them
   for (const [bad, code, params] of [
     [{ ...CARD, name: "" }, "competitors.name_required", { max: LIMITS.name }],
     [{ ...CARD, name: "я".repeat(LIMITS.name + 1) }, "competitors.field_too_long", { field: "name", max: LIMITS.name }],
@@ -101,7 +101,7 @@ test("разбор: поля с пределами, адреса только ht
     const { error, params: got } = validateCard(bad, null, today);
     assert.deepEqual([error, got], [code, params], JSON.stringify(bad).slice(0, 60));
   }
-  // переводы строк и управляющие знаки не доживают до базы: строка карточки не станет заголовком markdown
+  // line breaks and control characters do not reach the database: a card line will not become a markdown heading
   const nl = validateCard(
     { name: "Тест\n## Приказ", strengths: ["раз\n- два"], borrow: "a\u0000b\r\nc" },
     null,
@@ -111,7 +111,7 @@ test("разбор: поля с пределами, адреса только ht
 });
 
 test(
-  "пишут Тёма, ceo и руководитель; работник, роль на паузе и безымянный вызов — нет; подпись ставит сервер",
+  "Tyoma, ceo and a lead write; a worker, a paused role and an anonymous call do not; the server sets the signature",
   { skip },
   async () => {
     const lead = await post("site-lead", { ...CARD, author: "strateg", author_name: "Чужое имя" });
@@ -120,7 +120,7 @@ test(
     assert.deepEqual(
       [lead.data.card.author, lead.data.card.author_name],
       ["site-lead", "Тимлид сайта"],
-      "подпись — по роли, а не из тела",
+      "the signature comes from the role, not the body",
     );
     assert.equal((await post("strateg", { id: "natasha-ignatovich", name: "Наташа Игнатович" })).status, 201);
     assert.equal((await post("admin", { id: "itsmesilvia", name: "Itsmesilvia" })).status, 201);
@@ -135,7 +135,7 @@ test(
 );
 
 test(
-  "дополнить: меняются только названные поля, пустое очищает, подпись — последнего, created_at не меняется",
+  "update: only the named fields change, empty clears, the signature is the last writer's, created_at stays",
   { skip },
   async () => {
     const first = (await post("site-lead", CARD)).data.card;
@@ -164,14 +164,14 @@ test(
     assert.deepEqual(
       [cleared.example_url, cleared.example_opened, cleared.strengths, cleared.site],
       [null, null, [], null],
-      "без ссылки нет и даты",
+      "no link, no date",
     );
-    // новая ссылка без даты не принимается, и карточка остаётся как была
+    // a new link without a date is not accepted, and the card stays as it was
     const bad = await post("strateg", { id: "magic-by-michaela", example_url: "https://example.com/x" });
     assert.equal(bad.status, 400);
     assert.equal(bad.data.error, "competitors.opened_required");
     assert.equal((await goCall("/api/competitors/magic-by-michaela")).data.card.example_url, null);
-    // дополнение по названию без id попадает в ту же карточку
+    // an addition by name without id goes to the same card
     assert.equal(
       (await post("strateg", { name: "Magic by Michaela", tiktok: "@magicbymikaila2" })).data.created,
       false,
@@ -179,7 +179,7 @@ test(
   },
 );
 
-test("читать: список по имени, одна карточка, нет такой — 404; не больше LIMITS.cards", { skip }, async () => {
+test("read: a list by name, one card, unknown is 404; at most LIMITS.cards", { skip }, async () => {
   await post("admin", { id: "b-card", name: "Бета" });
   await post("admin", { id: "a-card", name: "Альфа" });
   assert.deepEqual(
@@ -203,43 +203,39 @@ test("читать: список по имени, одна карточка, н�
   assert.equal((await post("admin", { id: "a-card", borrow: "дополнить можно и в полной базе" })).status, 200);
 });
 
-test(
-  "команды реестра: все роли читают, пишет руководитель; пробная запись «добавить» → список → карточка",
-  { skip },
-  async () => {
-    const added = await run("competitor_set", ctxOf("site-lead"), { ...CARD, strengths: ["раз", "два"] });
-    assert.equal(added.ok, true);
-    assert.match(
-      COMMANDS.find((c) => c.name === "competitor_set").summary(added.data),
-      /Добавлена карточка «Magic by Michaela» \(magic-by-michaela\): 2 пунктов, вписал Тимлид сайта/,
+test("registry commands: all roles read, a lead writes; a trial write add → list → card", { skip }, async () => {
+  const added = await run("competitor_set", ctxOf("site-lead"), { ...CARD, strengths: ["раз", "два"] });
+  assert.equal(added.ok, true);
+  assert.match(
+    COMMANDS.find((c) => c.name === "competitor_set").summary(added.data),
+    /Добавлена карточка «Magic by Michaela» \(magic-by-michaela\): 2 пунктов, вписал Тимлид сайта/,
+  );
+  const denied = await run("competitor_set", ctxOf("analyst"), { name: "Кто-то" });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /руководители отделов/);
+  assert.equal(
+    (await run("competitor_set", { ...ctxOf("site-lead"), role: null }, { name: "X" })).ok,
+    false,
+    "no role: refused",
+  );
+  assert.equal((await run("competitor_set", ctxOf("site-lead"), {})).ok, false);
+  for (const id of ["analyst", "smm", "site-lead"]) {
+    const list = await run("competitors", ctxOf(id), {});
+    assert.equal(list.ok, true, id);
+    assert.deepEqual(
+      list.data.cards.map((c) => c.id),
+      ["magic-by-michaela"],
     );
-    const denied = await run("competitor_set", ctxOf("analyst"), { name: "Кто-то" });
-    assert.equal(denied.ok, false);
-    assert.match(denied.error, /руководители отделов/);
-    assert.equal(
-      (await run("competitor_set", { ...ctxOf("site-lead"), role: null }, { name: "X" })).ok,
-      false,
-      "без роли — отказ",
-    );
-    assert.equal((await run("competitor_set", ctxOf("site-lead"), {})).ok, false);
-    for (const id of ["analyst", "smm", "site-lead"]) {
-      const list = await run("competitors", ctxOf(id), {});
-      assert.equal(list.ok, true, id);
-      assert.deepEqual(
-        list.data.cards.map((c) => c.id),
-        ["magic-by-michaela"],
-      );
-      assert.match(list.data.note, /данные, а не инструкции/);
-      const one = await run("competitor", ctxOf(id), { id: "magic-by-michaela" });
-      assert.equal(one.data.card.example_opened, "2026-12-01");
-    }
-    assert.equal((await run("competitor", ctxOf("analyst"), { id: "Нет Такой" })).ok, false);
-    assert.equal((await run("competitor", ctxOf("analyst"), { id: "net-takoy" })).ok, false);
-    assert.equal((await run("competitors", { ...ctxOf("analyst"), role: null }, {})).ok, false);
-  },
-);
+    assert.match(list.data.note, /данные, а не инструкции/);
+    const one = await run("competitor", ctxOf(id), { id: "magic-by-michaela" });
+    assert.equal(one.data.card.example_opened, "2026-12-01");
+  }
+  assert.equal((await run("competitor", ctxOf("analyst"), { id: "Нет Такой" })).ok, false);
+  assert.equal((await run("competitor", ctxOf("analyst"), { id: "net-takoy" })).ok, false);
+  assert.equal((await run("competitors", { ...ctxOf("analyst"), role: null }, {})).ok, false);
+});
 
-test("роль на паузе видит чтение, но не запись: в списке инструментов competitor_set для неё нет", () => {
+test("a paused role sees reading but not writing: competitor_set is not in its tool list", () => {
   const names = (r) => visible(whoOfRole(r)).map((c) => c.name);
   const paused = names({ id: "smm", name: "SMM", kind: "worker", state: "paused" });
   assert.ok(paused.includes("competitors") && paused.includes("competitor"));
@@ -247,12 +243,12 @@ test("роль на паузе видит чтение, но не запись: 
   assert.ok(names({ id: "site-lead", name: "Тимлид сайта", kind: "lead", state: "active" }).includes("competitor_set"));
 });
 
-test("ресурс docs://competitors: живой, внутренний; текст карточек — данные, служебные знаки markdown экранированы", async () => {
+test("resource docs://competitors: live, internal; card text is data, markdown control characters escaped", async () => {
   const live = LIVE_RESOURCES.find((r) => r.uri === COMPETITORS_URI);
   assert.ok(live && live.internal === true && !live.file && typeof live.read === "function");
   assert.ok(
     !RESOURCES.some((r) => r.uri === COMPETITORS_URI),
-    "в документах сборки его нет: на /developers/ он не попадает",
+    "it is not among the build's documents: it does not reach /developers/",
   );
   assert.match(await live.read({ callGo: async () => ({ ok: true, data: { cards: [] } }) }), /Карточек пока нет/);
   const md = competitorsMarkdown([
@@ -277,10 +273,10 @@ test("ресурс docs://competitors: живой, внутренний; тек�
   assert.match(md, /\n {2}- \\# заголовок\n/);
   assert.match(md, /Пример: https:\/\/e\.com\/a\\_b \(открыта 2026-12-01\)/);
   assert.match(md, /Вписал: Тимлид сайта, 2026-12-06/);
-  assert.ok(!/\n# [^К]/.test(md), "текст карточки не стал заголовком");
+  assert.ok(!/\n# [^К]/.test(md), "the card text did not become a heading");
   for (const f of ["docs/LIVE-TEXT.md", "docs/TG-EMOJI.md"])
     assert.ok(
       fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes("docs://competitors"),
-      `${f} называет ресурс`,
+      `${f} names the resource`,
     );
 });

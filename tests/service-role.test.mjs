@@ -1,6 +1,6 @@
-// Служебная учётка (вид роли service, №399): программа без ИИ с токеном — читает доску и пишет только question, report, note;
-// задач, статусов, памятки, catchup, рейтинга и будильника у неё нет, начальником не бывает. Чистые правила (shared/org.mjs,
-// workers/go/src/team.mjs, wake.mjs) и проверка перед записью на настоящем SQLite. Без node:sqlite тесты на базе пропускаются.
+// A service account (role kind service): a program without AI with a token — reads the board and writes only question, report,
+// note; it has no tasks, statuses, memo, catchup, rating or wake, and is never a boss. Pure rules (shared/org.mjs,
+// workers/go/src/team.mjs, wake.mjs) and the pre-write check on real SQLite. Without node:sqlite the database tests are skipped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard } from "../workers/go/src/board.mjs";
@@ -42,25 +42,25 @@ const LEAD = {
 };
 const CEO = { id: "strateg", name: "Стратег", kind: "ceo", reports_to: "admin", state: "active", mode: "agent" };
 
-test("вид service: права словами, галочка формы, имя вида", () => {
+test("the service kind: rights in words, the form checkbox, the kind name", () => {
   assert.match(RIGHTS.service, /служебная учётка/);
   assert.equal(kindFor({ service: true }), "service");
   assert.equal(
     kindFor({ service: true, leads: true, controls: true }),
     "service",
-    "служебная учётка не руководитель и не проверка",
+    "a service account is neither a lead nor a controller",
   );
-  assert.equal(kindFor({ service: true, mode: "human" }), "human", "человек без токена остаётся человеком");
+  assert.equal(kindFor({ service: true, mode: "human" }), "human", "a human without a token stays a human");
   assert.equal(validateRole({ id: "userbot", name: "Юзербот", service: "1" }).role.kind, "service");
   assert.equal(KIND_NAMES.service, "сервис");
   assert.deepEqual(SERVICE_NOTE_KINDS, ["question", "report", "note"]);
 });
 
-test("вид service: без задач, рейтинга, будильника, брифа, скиллов и расписания; начальником не бывает", () => {
-  assert.equal(mayAssign(OWNER, BOT), false, "даже Тёма не ставит задачу служебной учётке");
+test("the service kind: no tasks, rating, wake, brief, skills or schedule; never a boss", () => {
+  assert.equal(mayAssign(OWNER, BOT), false, "even Tyoma cannot give a task to a service account");
   assert.equal(mayAssign(CEO, BOT), false);
   assert.equal(mayAssign(LEAD, BOT), false);
-  assert.equal(mayAssign(BOT, OWNER), false, "служебная учётка не ставит задач и Тёме");
+  assert.equal(mayAssign(BOT, OWNER), false, "a service account cannot give tasks even to Tyoma");
   assert.equal(
     mayTransition(BOT, { assignee: "admin", assignee_kind: "owner", status: "open" }, "done").error,
     "org.service_denied",
@@ -72,13 +72,13 @@ test("вид service: без задач, рейтинга, будильника,
   assert.equal(rated(BOT), false);
   const ranks = rankRoles([CEO, LEAD, BOT]);
   assert.equal(ranks.has("userbot"), false);
-  assert.equal(ranks.get("site-lead").of, 2, "служебная учётка не увеличивает «из скольких»");
+  assert.equal(ranks.get("site-lead").of, 2, "a service account does not raise the «out of how many»");
   const roles = [OWNER, CEO, LEAD, BOT];
   assert.equal(bossProblem(roles, "new", "userbot", { kind: "worker", dept: null }).error, "org.boss_service");
 });
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
@@ -135,7 +135,7 @@ async function api(env, path, body = null, query = "") {
 }
 const post = (env, actor, extra) => createNote(env, { board: "admin", actor_id: actor, ...extra }, CLIENT(actor));
 
-test("найм service: галочкой формы, с токеном, сразу работает", { skip }, async () => {
+test("hiring a service account: by the form checkbox, with a token, works at once", { skip }, async () => {
   const env = await freshEnv();
   const h = await hire(env, { id: "userbot", name: "Юзербот", service: "1", reports_to: "site-lead" }, "тест");
   assert.equal(h.status, 201, h.body.error);
@@ -144,7 +144,7 @@ test("найм service: галочкой формы, с токеном, сраз
   assert.match(h.body.token, /^dt_/);
 });
 
-test("service пишет только question, report, note; задачу, идею, памятку и catchup — 403", { skip }, async () => {
+test("service writes only question, report, note; task, idea, memo and catchup give 403", { skip }, async () => {
   const env = await freshEnv();
   await hire(env, { id: "userbot", name: "Юзербот", kind: "service", reports_to: "site-lead" }, "тест");
   for (const kind of SERVICE_NOTE_KINDS) {
@@ -170,7 +170,7 @@ test("service пишет только question, report, note; задачу, ид
   assert.equal(cu.body.error, "org.service_denied");
 });
 
-test("задачу service не поставить (403) — ни Тёме, ни руководителю; в начальники не назначить", { skip }, async () => {
+test("a service account cannot get a task (403) — from Tyoma or a lead; cannot be made a boss", { skip }, async () => {
   const env = await freshEnv();
   await hire(env, { id: "userbot", name: "Юзербот", kind: "service", reports_to: "site-lead" }, "тест");
   for (const actor of ["admin", "site-lead"]) {
@@ -182,5 +182,5 @@ test("задачу service не поставить (403) — ни Тёме, ни
   assert.equal(boss.status, 400);
   assert.equal(boss.body.error, "org.boss_service");
   const demote = await updateRole(env, "site-lead", { kind: "service" });
-  assert.equal(demote.status, 400, "роль с подчинёнными в служебную учётку не перевести");
+  assert.equal(demote.status, 400, "a role with reports cannot become a service account");
 });

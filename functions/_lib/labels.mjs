@@ -35,7 +35,7 @@ export const deviceOsName = (key) => {
   return `${Object.hasOwn(DEVICE_NAMES, device) ? DEVICE_NAMES[device] : device}${at < 0 ? "" : text.slice(at)}`;
 };
 
-/** How a role does its work (MODES of shared/org.mjs): its word and its letters ([А] / [Ч] / [А+Ч] in Тёма's scheme). */
+/** How a role does its work (MODES of shared/org.mjs): its word and its letters ([А] / [Ч] / [А+Ч] in Tyoma's scheme). */
 export const MODE_NAMES = phraseNames({
   agent: "labels.modeAgent",
   human: "labels.modeHuman",
@@ -46,9 +46,8 @@ export const MODE_SHORT = phraseNames({
   human: "labels.modeHumanShort",
   mixed: "labels.modeMixedShort",
 });
-/** The rights of a kind of role in words, without labels («контролёр», «тимлид», «работник» — disputed words, Тёма's decision
- *  24.11.2026). The code still lives on the kind (shared/org.mjs): this is only the text of the interface and the documents;
- *  the command team gives it to agents. */
+/** The rights of a kind of role in words, without kind labels (controller, lead, worker are disputed words). The code still lives
+ *  on the kind (shared/org.mjs): this is only the text of the interface and the documents; the command team gives it to agents. */
 export const RIGHTS = phraseNames({
   owner: "labels.rightsOwner",
   ceo: "labels.rightsCeo",
@@ -71,9 +70,14 @@ export const ACTION_TITLES = phraseNames({
   "tgedit.edit": "labels.actionTgeditEdit",
   "tg.pin": "labels.actionTgPin",
   "tg.about": "labels.actionTgAbout",
+  "tg.dm": "labels.actionTgDm",
   post_text: "labels.actionPostText",
   post_own: "labels.actionPostOwn",
+  poll: "labels.actionPoll",
   post_approve: "labels.actionPostApprove",
+  grant_give: "labels.actionGrantGive",
+  drive_read: "labels.actionDriveRead",
+  drive_search: "labels.actionDriveSearch",
 });
 
 /** Goals of the behaviour summary by key (goalsOf in workers/go/src/behavior.mjs). */

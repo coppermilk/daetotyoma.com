@@ -27,7 +27,7 @@ const catalogs = new Map();
 const catalog = (area) => {
   if (!catalogs.has(area)) {
     const source = ["ru", "en"].find((lang) => fs.existsSync(path.join(ROOT, `src/i18n/${lang}/${area}.json`)));
-    assert.ok(source, `у области ${area} нет каталога-источника`);
+    assert.ok(source, `area ${area} has no source catalog`);
     catalogs.set(area, JSON.parse(read(`src/i18n/${source}/${area}.json`)));
   }
   return catalogs.get(area);
@@ -104,7 +104,7 @@ const CHOSEN_AT_RUN_TIME = [
   },
 ];
 
-test("фразы с подстановками: каждый вызов fill передаёт ровно те значения, что стоят во фразе", () => {
+test("phrases with placeholders: every fill call passes exactly the values the phrase has", () => {
   let checked = 0;
   for (const file of siteCode()) {
     const src = read(file);
@@ -115,11 +115,11 @@ test("фразы с подстановками: каждый вызов fill п�
       const where = resolve(map, m[1]);
       if (!where) continue; // counted below with the calls chosen at run time
       const phrase = at(where);
-      assert.equal(typeof phrase, "string", `${here}: в каталоге нет фразы ${where.join(".")}`);
+      assert.equal(typeof phrase, "string", `${here}: the catalog has no phrase ${where.join(".")}`);
       assert.deepEqual(
         keysOfObject(src, m.index + m[0].length - 1),
         placeholders(phrase),
-        `${here}: значения вызова и подстановки фразы «${phrase}» (${where.join(".")})`,
+        `${here}: the call's values against the placeholders of the phrase «${phrase}» (${where.join(".")})`,
       );
       checked++;
     }
@@ -129,31 +129,31 @@ test("фразы с подстановками: каждый вызов fill п�
     assert.equal(
       total - resolved,
       listed,
-      `${file}: вызовов fill, где фраза выбирается на ходу, ${total - resolved}, записано ${listed} (CHOSEN_AT_RUN_TIME)`,
+      `${file}: fill calls where the phrase is chosen at run time: ${total - resolved}, listed ${listed} (CHOSEN_AT_RUN_TIME)`,
     );
   }
-  assert.ok(checked >= 60, `проверено вызовов: ${checked}`);
+  assert.ok(checked >= 60, `calls checked: ${checked}`);
 });
 
-test("фразы с подстановками: вызовы, где фраза выбирается на ходу, получают значения для каждой возможной фразы", () => {
+test("phrases with placeholders: calls where the phrase is chosen at run time get the values for every possible phrase", () => {
   for (const d of CHOSEN_AT_RUN_TIME) {
     const list = d.phrases(read(d.file));
-    assert.ok(list.length > 0, `${d.file} ${d.call}: фразы нашлись`);
+    assert.ok(list.length > 0, `${d.file} ${d.call}: phrases found`);
     for (const where of list) {
       const phrase = at(where);
-      assert.equal(typeof phrase, "string", `${d.call}: в каталоге нет фразы ${where.join(".")}`);
+      assert.equal(typeof phrase, "string", `${d.call}: the catalog has no phrase ${where.join(".")}`);
       const need = placeholders(phrase);
       if (d.some)
         assert.ok(
           need.every((name) => d.values.includes(name)),
           `${where.join(".")}: {${need}}`,
         );
-      else assert.deepEqual(need, d.values, `${d.file} ${d.call}: подстановки фразы ${where.join(".")}`);
+      else assert.deepEqual(need, d.values, `${d.file} ${d.call}: placeholders of the phrase ${where.join(".")}`);
     }
   }
 });
 
-test("фразы с подстановками: у <Phrase> на каждую подстановку есть слот или значение", () => {
+test("phrases with placeholders: <Phrase> has a slot or a value for every placeholder", () => {
   let checked = 0;
   for (const file of siteCode().filter((f) => f.endsWith(".astro"))) {
     const src = read(file);
@@ -161,9 +161,9 @@ test("фразы с подстановками: у <Phrase> на каждую п
     for (const m of src.matchAll(/<Phrase\s+text=\{([^}]+)\}[^>]*?(\/?)>/g)) {
       const here = `${file}:${lineOf(src, m.index)} <Phrase text={${m[1]}}>`;
       const where = resolve(map, m[1].trim());
-      assert.ok(where, `${here}: неизвестно, из какого каталога фраза`);
+      assert.ok(where, `${here}: unknown which catalog the phrase is from`);
       const phrase = at(where);
-      assert.equal(typeof phrase, "string", `${here}: в каталоге нет фразы ${where.join(".")}`);
+      assert.equal(typeof phrase, "string", `${here}: the catalog has no phrase ${where.join(".")}`);
       const inner = src.slice(m.index, m[2] ? m.index + m[0].length : src.indexOf("</Phrase>", m.index));
       const slots = [...inner.matchAll(/\bslot="(\w+)"/g)].map((s) => s[1]);
       const valuesAt = inner.indexOf("values={{");
@@ -171,15 +171,15 @@ test("фразы с подстановками: у <Phrase> на каждую п
       assert.deepEqual(
         [...new Set([...slots, ...values])].sort(),
         placeholders(phrase),
-        `${here}: слоты и значения против подстановок фразы «${phrase}»`,
+        `${here}: slots and values against the placeholders of the phrase «${phrase}»`,
       );
       checked++;
     }
   }
-  assert.ok(checked >= 10, `проверено <Phrase>: ${checked}`);
+  assert.ok(checked >= 10, `<Phrase> checked: ${checked}`);
 });
 
-test("фразы с подстановками: разбор кода видит вложенные шаблоны, строки и сокращённые ключи", () => {
+test("phrases with placeholders: the code parser sees nested templates, strings and shorthand keys", () => {
   const src = "fill(t.a, { views, source: `x${d ? `, ${d}` : ''}`, list: [1, 2].join(', '), 'n': f({ a: 1 }) })";
   assert.deepEqual(keysOfObject(src, src.indexOf("{")), ["list", "n", "source", "views"]);
   assert.deepEqual(keysOfObject("{}", 0), []);

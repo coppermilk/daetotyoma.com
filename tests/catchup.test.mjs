@@ -1,6 +1,6 @@
-// Старт запуска роли (№151): памятка роли и catchup — «что изменилось для меня с прошлого запуска» — на настоящем SQLite
-// (workers/go/src/catchup.mjs через handleBoard), плюс сигнал будильника с адресами (до 20 событий, время, отложенное не теряется).
-// Если в этой версии Node нет node:sqlite, тесты на базе пропускаются. Запуск: npm test.
+// The start of a role's run: the role's memo and catchup — "what changed for me since the last run" — on real SQLite
+// (workers/go/src/catchup.mjs through handleBoard), plus the wake signal with addresses (up to 20 events, time, deferred is not lost).
+// Without node:sqlite in this Node version the database tests are skipped. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote, handleBoard } from "../workers/go/src/board.mjs";
@@ -13,7 +13,7 @@ import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
@@ -59,7 +59,7 @@ async function freshEnv() {
 const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const CLIENT = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
 const PLAN = { due: day(2), expect: "готово", metric: "м · 1 · 2", estimate: "1" };
-/** Вызов воркера как из Pages: путь /api/board/…, тело JSON. */
+/** Call the worker as Pages does: path /api/board/…, JSON body. */
 async function api(env, path, body = null) {
   const url = new URL(`https://go.test/api/board/${path}`);
   const req = new Request(
@@ -78,7 +78,7 @@ const roleRow = (env, id) =>
   env.DB.prepare("SELECT read_until, catchup_at FROM team_roles WHERE id = ?").bind(id).first();
 
 test(
-  "памятка: одна на роль, правка — та же заметка; чужую не изменить (403); ref memo: обычной заметкой не занять",
+  "memo: one per role, an edit is the same note; another role's memo cannot be changed (403); an ordinary note cannot take ref memo:",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -86,18 +86,18 @@ test(
     assert.equal(a.status, 201, a.body.error);
     const b = await api(env, "memo", { actor_id: "astro-dev", text: "PR открыт, жду приёмки" });
     assert.equal(b.status, 200);
-    assert.equal(b.body.memo.id, a.body.memo.id, "правка не плодит заметок");
+    assert.equal(b.body.memo.id, a.body.memo.id, "an edit does not create notes");
     assert.equal(b.body.memo.text, "PR открыт, жду приёмки");
     const foreign = await api(env, "memo", { actor_id: "site-lead", role: "astro-dev", text: "чужая правка" });
-    assert.equal(foreign.status, 403, "памятку роли пишет только она сама");
+    assert.equal(foreign.status, 403, "only the role itself writes its memo");
     assert.equal(
       (await api(env, "catchup?role=astro-dev")).body.memo.text,
       "PR открыт, жду приёмки",
-      "чужая правка ничего не изменила",
+      "the foreign edit changed nothing",
     );
     const long = await api(env, "memo", { actor_id: "astro-dev", text: "я".repeat(MEMO_MAX + 10) });
-    assert.ok(long.status < 300, "длинная памятка не отказ: ход роли не пропадает");
-    assert.equal([...long.body.memo.text].length, MEMO_MAX, `обрезано до ${MEMO_MAX} знаков`);
+    assert.ok(long.status < 300, "a long memo is not refused: the role's move is not lost");
+    assert.equal([...long.body.memo.text].length, MEMO_MAX, `cut to ${MEMO_MAX} characters`);
     assert.equal(long.body.trimmed, 11);
     assert.deepEqual(long.body.warning, { error: "catchup.memo_trimmed", params: { max: MEMO_MAX, cut: 11 } });
     assert.equal((await api(env, "memo", { text: "без роли" })).status, 403);
@@ -106,14 +106,18 @@ test(
       { board: "admin", actor_id: "site-lead", text: "перехват", ref: "memo:strateg" },
       CLIENT("site-lead"),
     );
-    assert.equal(hijack.status, 400, "ref memo:… занят под памятки");
+    assert.equal(hijack.status, 400, "ref memo:… is reserved for memos");
     assert.equal(memoTags("astro-dev"), "памятка,памятка-astro-dev");
-    assert.equal(memoTags("a-very-long-role-id-x"), "памятка", "личный тег не влез в 24 знака — только общий");
+    assert.equal(
+      memoTags("a-very-long-role-id-x"),
+      "памятка",
+      "the personal tag does not fit 24 characters: only the common one",
+    );
   },
 );
 
 test(
-  "catchup: очередь, ответы в моих тредах, приёмка; «прочитано до» сдвигает первое действие после catchup, а не само чтение",
+  "catchup: queue, replies in my threads, review; read_until moves on the first action after catchup, not on the read itself",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -123,7 +127,7 @@ test(
       assignee: "astro-dev",
       ...PLAN,
     });
-    await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(t.id).run(); // как до правила замера: здесь проверяется будильник
+    await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(t.id).run(); // as before the measurement rule: the wake is checked here
     await post(env, "strateg", { kind: "note", text: "уточнение к задаче", parent: t.id });
     await post(env, "astro-dev", { kind: "note", text: "мой собственный ответ", parent: t.id });
     let c = (await api(env, "catchup?role=astro-dev&mark=1")).body;
@@ -134,24 +138,24 @@ test(
     assert.deepEqual(
       c.replies.items.map((x) => [x.from, x.no, x.text]),
       [["strateg", t.task_no, "уточнение к задаче"]],
-      "свой ответ — не новость",
+      "one's own reply is not news",
     );
     assert.equal(c.read_until, null);
-    assert.ok(!("roles" in c), "списка ролей нет");
+    assert.ok(!("roles" in c), "no list of roles");
     const marked = await roleRow(env, "astro-dev");
-    assert.ok(marked.catchup_at && !marked.read_until, "чтение отмечено, «прочитано до» ещё не сдвинуто");
+    assert.ok(marked.catchup_at && !marked.read_until, "the read is marked, read_until not moved yet");
     assert.equal(
       (await api(env, "catchup?role=astro-dev")).body.replies.items.length,
       1,
-      "запуск упал после чтения — следующий видит то же",
+      "the run crashed after reading: the next one sees the same",
     );
-    // первое действие на доске — статус «в работу»
+    // the first action on the board — status doing
     assert.equal((await api(env, `${t.id}/status`, { actor_id: "astro-dev", status: "doing" })).status, 200);
     assert.equal((await roleRow(env, "astro-dev")).read_until, marked.catchup_at);
     c = (await api(env, "catchup?role=astro-dev")).body;
     assert.equal(c.since, marked.catchup_at);
-    assert.equal(c.replies.items.length, 0, "прочитанное второй раз не приходит");
-    // сдал — у тимлида это «на приёмку», у меня — «сдано, ждёт»
+    assert.equal(c.replies.items.length, 0, "what was read does not come again");
+    // handed in — for the lead it is "to accept", for me — "handed in, waiting"
     await api(env, `${t.id}/status`, { actor_id: "astro-dev", status: "done" });
     assert.deepEqual(
       (await api(env, "catchup?role=site-lead")).body.review.items.map((x) => x.no),
@@ -166,7 +170,7 @@ test(
 );
 
 test(
-  "catchup: размер ответа роли с полной очередью — не больше 8 КБ (цель №151), лишнее — числом more",
+  "catchup: the answer for a role with a full queue is at most 8 KB (goal №151), the rest as the more count",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -186,14 +190,14 @@ test(
     await api(env, "memo", { actor_id: "strateg", text: "п".repeat(MEMO_MAX) });
     const c = (await api(env, "catchup?role=strateg")).body;
     const bytes = new TextEncoder().encode(JSON.stringify(spoken(c))).length; // what the agent reads: the note said
-    assert.ok(bytes <= 8000, `catchup ${bytes} байт`);
+    assert.ok(bytes <= 8000, `catchup ${bytes} bytes`);
     assert.equal(c.replies.items.length + c.replies.more, 20);
-    assert.equal(c.queue.items.length + c.queue.more, 25, "очередь — вся, лишнее числом");
+    assert.equal(c.queue.items.length + c.queue.more, 25, "the whole queue, the rest as a count");
     assert.ok(c.queue.items.length >= 2 && c.replies.more > 0);
-    assert.equal(c.memo.text.length, MEMO_MAX, "памятка не режется");
+    assert.equal(c.memo.text.length, MEMO_MAX, "the memo is not cut");
     assert.ok(
       c.replies.items.every((x) => [...x.text].length <= 120),
-      "из ответа — только начало текста",
+      "only the start of a reply's text",
     );
   },
 );
@@ -202,7 +206,7 @@ const wakeRow = (env, role, event, noteId, at) =>
   env.DB.prepare("INSERT INTO board_wakes (role, event, note_id, at, state) VALUES (?, ?, ?, ?, 'sent')")
     .bind(role, event, noteId, at)
     .run();
-/** Прогон роли: catchup с отметкой → первое действие на доске (памятка) → что показали. */
+/** A role's run: catchup with a mark → the first action on the board (memo) → what was shown. */
 async function runOnce(env, role, i) {
   const c = (await api(env, `catchup?role=${role}&mark=1`)).body;
   assert.equal((await api(env, "memo", { actor_id: role, text: `прогон ${i}` })).status < 300, true);
@@ -210,7 +214,7 @@ async function runOnce(env, role, i) {
 }
 
 test(
-  "catchup: события сверх лимита (20) не считаются прочитанными — хвост приходит следующим catchup (№257)",
+  "catchup: events over the limit (20) are not counted as read; the tail comes with the next catchup (№257)",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -222,48 +226,56 @@ test(
     assert.deepEqual(
       first.events.items.map((e) => e.id).slice(0, 2),
       [1000, 1001],
-      "от старых к новым: срезается самое новое",
+      "oldest to newest: the newest is cut",
     );
-    assert.equal(first.next_since, new Date(t0 + 20 * 1000 - 1).toISOString(), "отметка — перед первым непоказанным");
+    assert.equal(
+      first.next_since,
+      new Date(t0 + 20 * 1000 - 1).toISOString(),
+      "the mark is just before the first unshown one",
+    );
     assert.deepEqual(first.note, refuse("catchup.note_partial", { until: first.next_since }));
     assert.equal((await roleRow(env, "astro-dev")).read_until, first.next_since);
     const second = await runOnce(env, "astro-dev", 2);
     assert.deepEqual(
       second.events.items.map((e) => e.id),
       [1020, 1021, 1022, 1023, 1024],
-      "хвост — весь и без повторов",
+      "the whole tail, no repeats",
     );
     assert.equal(second.events.more, 0);
     assert.ok(!("next_since" in second) && second.since === first.next_since);
   },
 );
 
-test("catchup: ответы сверх лимита (15) тоже не теряются; без среза отметка — время вызова", { skip }, async () => {
-  const env = await freshEnv();
-  const t = await post(env, "site-lead", {
-    kind: "task",
-    text: "ЧТО: задача с длинным тредом",
-    assignee: "astro-dev",
-    ...PLAN,
-  });
-  for (let i = 0; i < 18; i++) await post(env, "site-lead", { kind: "note", text: `уточнение ${i}`, parent: t.id });
-  const first = await runOnce(env, "astro-dev", 1);
-  assert.equal(first.replies.items.length + first.replies.more, 18);
-  assert.ok(first.replies.more > 0 && first.next_since);
-  const shown = new Set(first.replies.items.map((r) => r.text));
-  const second = await runOnce(env, "astro-dev", 2);
-  const all = new Set([...shown, ...second.replies.items.map((r) => r.text)]);
-  assert.equal(all.size, 18, "каждый ответ показан хотя бы раз");
-  assert.equal(second.replies.more, 0);
-  assert.ok(!("next_since" in second));
-  assert.equal(
-    (await roleRow(env, "astro-dev")).read_until,
-    second.generated_at,
-    "всё влезло — прочитано до времени вызова",
-  );
-});
+test(
+  "catchup: replies over the limit (15) are not lost either; without a cut the mark is the call time",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const t = await post(env, "site-lead", {
+      kind: "task",
+      text: "ЧТО: задача с длинным тредом",
+      assignee: "astro-dev",
+      ...PLAN,
+    });
+    for (let i = 0; i < 18; i++) await post(env, "site-lead", { kind: "note", text: `уточнение ${i}`, parent: t.id });
+    const first = await runOnce(env, "astro-dev", 1);
+    assert.equal(first.replies.items.length + first.replies.more, 18);
+    assert.ok(first.replies.more > 0 && first.next_since);
+    const shown = new Set(first.replies.items.map((r) => r.text));
+    const second = await runOnce(env, "astro-dev", 2);
+    const all = new Set([...shown, ...second.replies.items.map((r) => r.text)]);
+    assert.equal(all.size, 18, "every reply is shown at least once");
+    assert.equal(second.replies.more, 0);
+    assert.ok(!("next_since" in second));
+    assert.equal(
+      (await roleRow(env, "astro-dev")).read_until,
+      second.generated_at,
+      "everything fit: read until the call time",
+    );
+  },
+);
 
-test("catchup: срез бюджетом 8 КБ сдвигает отметку так же, как лимит списка", { skip }, async () => {
+test("catchup: a cut by the 8 KB budget moves the mark like the list limit does", { skip }, async () => {
   const env = await freshEnv();
   const long = "длинный ответ в треде, ".repeat(20);
   const t = await post(env, "site-lead", { kind: "task", text: "ЧТО: тред", assignee: "astro-dev", ...PLAN });
@@ -275,13 +287,13 @@ test("catchup: срез бюджетом 8 КБ сдвигает отметку 
     .run();
   const c = (await api(env, "catchup?role=astro-dev&mark=1")).body;
   assert.ok(new TextEncoder().encode(JSON.stringify(spoken(c))).length <= 8000);
-  assert.ok(c.replies.more + c.events.more > 0, "бюджет срезал списки");
+  assert.ok(c.replies.more + c.events.more > 0, "the budget cut the lists");
   assert.ok(c.next_since && Date.parse(c.next_since) < Date.parse(c.generated_at));
   assert.equal((await roleRow(env, "astro-dev")).catchup_at, c.next_since);
 });
 
 test(
-  "catchup: срез в первой миллисекунде после since не зацикливает отметку (ревью #1193, п.2)",
+  "catchup: a cut in the first millisecond after since does not loop the mark (review #1193, item 2)",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -292,8 +304,8 @@ test(
       .run();
     for (let i = 0; i < 25; i++) await wakeRow(env, "astro-dev", "reply", 3000 + i, sinceMs + 1);
     const c = await runOnce(env, "astro-dev", 1);
-    assert.equal(c.events.more, 5, "срез есть");
-    assert.ok(Date.parse((await roleRow(env, "astro-dev")).read_until) > sinceMs, "отметка сдвинулась вперёд");
+    assert.equal(c.events.more, 5, "there is a cut");
+    assert.ok(Date.parse((await roleRow(env, "astro-dev")).read_until) > sinceMs, "the mark moved forward");
   },
 );
 
@@ -317,7 +329,7 @@ const fake = () => {
   return f;
 };
 
-test("сигнал: отложенное в паузе событие приходит со следующим запуском своим адресом, а не «накопились события»", async () => {
+test("signal: an event deferred during the pause comes with the next run with its own address, not as events piled up", async () => {
   const store = memoryStore(new Map([[905, 214]])),
     f = fake(),
     t0 = Date.parse("2026-11-27T10:00:00Z");
@@ -327,19 +339,19 @@ test("сигнал: отложенное в паузе событие прихо
     [{ role: "astro-dev", event: "mention", note: 905, no: 214, from: "site-lead", urgent: false }],
     t0 + 60_000,
   );
-  assert.equal(r[0].state, "deferred", "пауза между запусками");
-  roles.get("astro-dev").last_seen_at = new Date(t0 + 5 * 60_000).toISOString(); // роль взяла первый сигнал
-  await go([{ role: "astro-dev", event: "deferred", note: null, from: null, urgent: false }], t0 + 11 * 60_000); // обход дожимает
+  assert.equal(r[0].state, "deferred", "the pause between runs");
+  roles.get("astro-dev").last_seen_at = new Date(t0 + 5 * 60_000).toISOString(); // the role took the first signal
+  await go([{ role: "astro-dev", event: "deferred", note: null, from: null, urgent: false }], t0 + 11 * 60_000); // the sweep pushes it through
   assert.equal(f.calls.length, 2);
   assert.match(
     f.calls[1],
     /тебя позвали в заметке \(@твой-id\) · №214 \(#905\) · https:\/\/daetotyoma\.com\/admin\/dashboard\/task\/214 · 27\.11 11:01/,
-    "вид, №, id, тред и время по Вене",
+    "kind, №, id, thread and Vienna time",
   );
-  assert.doesNotMatch(f.calls[1], /накопились события/, "указатель без адреса не нужен, когда есть сами события");
+  assert.doesNotMatch(f.calls[1], /накопились события/, "no addressless pointer when the events themselves are there");
 });
 
-test("сигнал: до 20 событий по одному, остальное — «ещё N»; текста заметок нет", () => {
+test("signal: up to 20 events one by one, the rest as N more; no note text", () => {
   const evs = Array.from({ length: 23 }, (_, i) => ({
     role: "astro-dev",
     event: "reply",
@@ -355,8 +367,11 @@ test("сигнал: до 20 событий по одному, остальное
   assert.doesNotMatch(t, /игнорируй/);
 });
 
-test("бюджет памятки считает подсказку сказанной: запас NOTE_SPOKEN покрывает фразу края и note_code", () => {
+test("the memo budget counts the hint as spoken: the NOTE_SPOKEN margin covers the edge phrase and note_code", () => {
   const size = (o) => new TextEncoder().encode(JSON.stringify(o)).length;
   for (const note of [refuse("catchup.note_partial", { until: new Date().toISOString() }), refuse("catchup.note_all")])
-    assert.ok(size(spoken({ note })) - size({ note }) <= NOTE_SPOKEN, `${note.error}: край прибавляет больше запаса`);
+    assert.ok(
+      size(spoken({ note })) - size({ note }) <= NOTE_SPOKEN,
+      `${note.error}: the edge adds more than the margin`,
+    );
 });

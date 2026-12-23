@@ -1,6 +1,6 @@
-// Страница скетча (/admin/content/video/<id>/, functions/_lib/video.mjs) и склейка кнопками (shared/sketch.mjs, команда video_merge,
-// открытый /merge-overrides.json, шаг сборки) — этап 5 плана рефакторинга: вопрос о ролике закрывается на одной странице, а
-// data/merge_overrides.json больше не правится руками. Запуск: npm test.
+// The sketch page (/admin/content/video/<id>/, functions/_lib/video.mjs) and merging with buttons (shared/sketch.mjs, the video_merge
+// command, the open /merge-overrides.json, a build step): a question about a video is settled on one page, and
+// data/merge_overrides.json is no longer edited by hand. Run: npm test.
 import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
@@ -24,6 +24,7 @@ import { yearMedian } from "../shared/metrics.mjs";
 import { href, moved, PAGES, SUBPAGES, SUBPAGE_NAMES } from "../functions/_lib/nav.mjs";
 import { header } from "../functions/_lib/html.mjs";
 import { withAdmin } from "./setup/admin.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const V = {
   key: "безопасность хогвартса",
@@ -79,19 +80,19 @@ const V = {
   ],
 };
 
-test("адрес скетча: id копии в первой из сетей по порядку — не зависит от названия; поиск скетча по id любой копии", () => {
+test("sketch address: the id of the copy in the first network by order, independent of the title; a sketch is found by the id of any copy", () => {
   assert.deepEqual(SKETCH_ID_ORDER, ["tiktok", "youtube", "instagram", "pinterest"]);
   assert.equal(sketchId(V), "7649040867092696342");
   assert.equal(sketchId({ by: { instagram: { id: 18 }, pinterest: { id: "9" } } }), "18");
   assert.equal(sketchId({ by: {} }), null);
   assert.equal(sketchHref(V), "/admin/content/video/7649040867092696342/");
-  assert.equal(sketchHref({ by: {} }), "/admin/content/video/", "у строки без копий — библиотека");
+  assert.equal(sketchHref({ by: {} }), "/admin/content/video/", "a row without copies points to the library");
   assert.equal(href("content.video"), "/admin/content/video/");
   assert.equal(findSketch([{ key: "a", by: { youtube: { id: "q" } } }, V], "XAPLiCPiHGQ"), V);
   assert.equal(findSketch([V], "нет"), null);
 });
 
-test("решения по склейке: имена — коды ссылок; добавить, убрать, сложить с файлом без повторов; чужой мусор не проходит", () => {
+test("merge decisions: names are link codes; add, remove, combine with the file without repeats; foreign garbage is rejected", () => {
   assert.deepEqual(cleanNames(" N23X885, abc1234 abc1234 ../etc <b> "), ["abc1234", "n23x885"]);
   let { decisions, changed } = changeDecision(null, "merge", ["n23x885", "abc1234"], true, "2026-12-01T10:00:00Z");
   assert.ok(changed);
@@ -99,12 +100,12 @@ test("решения по склейке: имена — коды ссылок; 
   assert.equal(
     changeDecision(decisions, "merge", ["abc1234", "n23x885"], true).changed,
     false,
-    "то же решение второй раз не пишется",
+    "the same decision is not written twice",
   );
-  assert.equal(changeDecision(decisions, "merge", ["abc1234"], true).changed, false, "одной копии мало");
+  assert.equal(changeDecision(decisions, "merge", ["abc1234"], true).changed, false, "one copy is not enough");
   assert.equal(changeDecision(decisions, "glue", ["abc1234", "n23x885"], true).changed, false);
   ({ decisions, changed } = changeDecision(decisions, "merge", ["n23x885", "abc1234"], false));
-  assert.ok(changed && decisions.merge.length === 0, "убрать — по тому же набору имён в любом порядке");
+  assert.ok(changed && decisions.merge.length === 0, "removal goes by the same set of names in any order");
   assert.deepEqual(cleanDecisions({ merge: [{ names: ["x"] }, ["abc1234", "n23x885"], "мусор"], split: null }), {
     merge: [{ names: ["abc1234", "n23x885"], at: null }],
     split: [],
@@ -125,7 +126,7 @@ test("решения по склейке: имена — коды ссылок; 
       ],
       split: [["abc1234", "zzz9999"]],
     },
-    "файл и сайт — одним списком, одинаковые решения один раз",
+    "file and site in one list, equal decisions once",
   );
   assert.deepEqual(
     decisionsFor(
@@ -140,7 +141,7 @@ test("решения по склейке: имена — коды ссылок; 
   );
 });
 
-test("склейка учитывает решения сайта так же, как файл: merge клеит разные названия, split разводит одинаковые", () => {
+test("merging takes the site's decisions like the file's: merge joins different titles, split separates equal ones", () => {
   const item = (id, net, text, published) => ({ id, net, text, tags: [], published, duration: 50 });
   const items = [
     item("aaa1111", "tiktok", "поттер как ты посмел", "2026-09-24T14:00:00Z"),
@@ -152,7 +153,7 @@ test("склейка учитывает решения сайта так же, �
   assert.ok(
     plain.some((g) => g.join() === "ccc3333,ddd4444") &&
       !plain.some((g) => g.includes("aaa1111") && g.includes("bbb2222")),
-    "без правок: одинаковые склеены, разные — нет",
+    "without overrides: equal titles merged, different ones not",
   );
   const fixed = clusterItems(
     items,
@@ -161,17 +162,17 @@ test("склейка учитывает решения сайта так же, �
   ).groups.map((g) => [...g.ids].sort());
   assert.ok(
     fixed.some((g) => g.join() === "aaa1111,bbb2222"),
-    "решение сайта «склеить» работает",
+    "the site's merge decision works",
   );
-  assert.ok(!fixed.some((g) => g.includes("ccc3333") && g.includes("ddd4444")), "решение сайта «разделить» работает");
+  assert.ok(!fixed.some((g) => g.includes("ccc3333") && g.includes("ddd4444")), "the site's split decision works");
   const src = fs.readFileSync(new URL("../src/lib/shorts.ts", import.meta.url), "utf8");
   assert.ok(
     src.includes("mergeOverrides(overridesJson, loadSiteOverrides())"),
-    "сборка складывает файл репозитория и решения сайта",
+    "the build combines the repository file and the site's decisions",
   );
   assert.ok(
     fs.readFileSync(new URL("../scripts/fetch-feeds.mjs", import.meta.url), "utf8").includes("/merge-overrides.json"),
-    "шаг сборки забирает решения с сайта",
+    "the build step fetches the decisions from the site",
   );
 });
 
@@ -183,9 +184,9 @@ const kvOf = (store = new Map()) => ({
   },
 });
 
-test("команда video_merge: только Тёма; пишет решение в хранилище сайта; открытый фид отдаёт его сборке", async () => {
+test("video_merge command: Tyoma only; writes the decision to the site's storage; the open feed gives it to the build", async () => {
   const c = COMMANDS.find((x) => x.name === "video_merge");
-  assert.ok(c && c.scope === "admin", "запись — только админке и владельцу");
+  assert.ok(c && c.scope === "admin", "writing: admin and owner only");
   const env = { DASHBOARD_PASSWORD: "x", ADMIN_KV: kvOf() },
     req = new Request("https://daetotyoma.com/admin/");
   const owner = context(env, req),
@@ -193,7 +194,7 @@ test("команда video_merge: только Тёма; пишет решени
   assert.equal(
     (await run("video_merge", agent, { action: "merge", names: ["abc1234", "n23x885"] })).ok,
     false,
-    "роль не правит склейку",
+    "a role does not edit merging",
   );
   const r = await run("video_merge", owner, { action: "merge", names: ["n23x885", "abc1234"] });
   assert.ok(r.ok && r.data.changed && /применится при следующей сборке/.test(r.summary));
@@ -201,7 +202,7 @@ test("команда video_merge: только Тёма; пишет решени
   assert.equal(
     (await run("video_merge", owner, { action: "merge", names: ["n23x885"] })).ok,
     false,
-    "одной копии мало",
+    "one copy is not enough",
   );
   assert.equal(
     (await run("video_merge", owner, { action: "split", names: ["abc1234", "zzz9999"] })).data.split.length,
@@ -211,7 +212,7 @@ test("команда video_merge: только Тёма; пишет решени
   assert.deepEqual(
     [feed.merge, feed.split, feed.storage],
     [[["abc1234", "n23x885"]], [["abc1234", "zzz9999"]], true],
-    "фид — в формате файла репозитория",
+    "the feed is in the repository file's format",
   );
   const gone = await run("video_merge", owner, { action: "remove", kind: "merge", names: ["abc1234", "n23x885"] });
   assert.ok(gone.ok && gone.data.changed && gone.data.merge.length === 0);
@@ -223,36 +224,40 @@ test("команда video_merge: только Тёма; пишет решени
       })
     ).ok,
     false,
-    "без хранилища — отказ словами",
+    "without storage: a refusal in words",
   );
-  assert.deepEqual((await (await mergeFeed({ env: {} })).json()).merge, [], "без хранилища фид пуст, а не падает");
+  assert.deepEqual(
+    (await (await mergeFeed({ env: {} })).json()).merge,
+    [],
+    "without storage the feed is empty and does not crash",
+  );
 });
 
-test("страница скетча: шапка, пять вкладок с состоянием в адресе, действия, склейка; чужой текст экранирован", () => {
+test("sketch page: header, five tabs with state in the address, actions, merging; foreign text is escaped", () => {
   assert.deepEqual(
     TABS.map(([, name]) => name),
-    ["Сети", "Ссылки", "Telegram", "Текст", "Очередь"],
+    [t("video.tabNets"), t("video.tabLinks"), t("video.tabTelegram"), t("video.tabText"), t("video.tabQueue")],
   );
   const nets = sketchBody({ v: V, yearMedian: 25400 });
   assert.ok(nets.includes("безопасность &lt;хогвартса&gt;") && !nets.includes("<хогвартса>"));
   assert.ok(
-    nets.includes("← Видео") &&
+    nets.includes(`← ${t("video.back")}`) &&
       nets.includes("08.06.2026") &&
       nets.includes("0:53") &&
-      nets.includes("рубрика «Хогвартс»") &&
+      nets.includes(t("video.series", { series: "Хогвартс" })) &&
       nets.includes("#хогвартс"),
   );
-  assert.ok(nets.includes("×19,6 медианы года"), "просмотры против медианы года");
+  assert.ok(nets.includes(t("video.timesMedian", { ratio: "19,6" })), "views against the year's median");
   assert.ok(
-    nets.includes(">Поставить в очередь</a>") &&
-      nets.includes(">Создать ссылку</a>") &&
-      nets.includes("Склеить с…") &&
-      nets.includes(">Разделить</summary>"),
+    nets.includes(`>${t("video.enqueue")}</a>`) &&
+      nets.includes(`>${t("video.createLink")}</a>`) &&
+      nets.includes(t("video.mergeWith")) &&
+      nets.includes(`>${t("video.splitAction")}</summary>`),
   );
   assert.ok(
     nets.includes('href="/admin/content/video/7649040867092696342/?tab=links"') &&
       /<a href="\/admin\/content\/video\/7649040867092696342\/" class="cur" aria-current="page">Сети</.test(nets),
-    "вкладка — в адресе",
+    "the tab is in the address",
   );
   assert.deepEqual(
     TABS.map(([id]) =>
@@ -261,23 +266,23 @@ test("страница скетча: шапка, пять вкладок с со
         : `href="/admin/content/video/7649040867092696342/?tab=${id}"`,
     ).filter((a) => !nets.includes(a)),
     [],
-    "адреса всех пяти вкладок — под /admin/content/video/<id>/",
+    "all five tab addresses are under /admin/content/video/<id>/",
   );
   assert.ok(
-    nets.includes('<a class="back" href="/admin/content/video/">← Видео</a>'),
-    "выход — в библиотеку на новом адресе",
+    nets.includes(`<a class="back" href="/admin/content/video/">← ${t("video.back")}</a>`),
+    "the way back leads to the library at the new address",
   );
   assert.ok(
-    nets.includes('<a class="btn" href="/admin/content/queue/#new">Поставить в очередь</a>') &&
+    nets.includes(`<a class="btn" href="/admin/content/queue/#new">${t("video.enqueue")}</a>`) &&
       nets.includes(
         '<a class="chip" href="/admin/content/video/?q=%23%D1%85%D0%BE%D0%B3%D0%B2%D0%B0%D1%80%D1%82%D1%81">#хогвартс</a>',
       ),
-    "действия и хештеги ведут на новые адреса",
+    "actions and hashtags lead to the new addresses",
   );
-  assert.ok(!/(href|action)="\/admin\/(video|publish|system)\//.test(nets), "прежних адресов в разметке нет");
+  assert.ok(!/(href|action)="\/admin\/(video|publish|system)\//.test(nets), "no old addresses in the markup");
   assert.ok(
-    nets.includes("оригинал") && nets.includes("копии нет"),
-    "по каждой сети: есть ли копия, цифры, ссылка на оригинал",
+    nets.includes(t("video.original")) && nets.includes(t("video.noCopy")),
+    "per network: whether there is a copy, numbers, a link to the original",
   );
   assert.ok(
     nets.includes('action="/admin/content/video/7649040867092696342/merge"') &&
@@ -286,13 +291,13 @@ test("страница скетча: шапка, пять вкладок с со
   );
   assert.ok(
     nets.includes('в <a href="/admin/settings/connections/sources/">Источниках данных</a>'),
-    "кнопка «Обновить» — в цепочках данных «Подключений»",
+    "the Refresh button lives in the data chains of Connections",
   );
   assert.ok(
-    nets.includes("из файла репозитория") &&
-      nets.includes("решено на сайте 01.12.2026") &&
-      nets.split("убрать решение").length - 1 === 1,
-    "решение файла видно, но убрать можно только решение сайта",
+    nets.includes(t("video.fromRepo")) &&
+      nets.includes(t("video.decidedAt", { date: "01.12.2026" })) &&
+      nets.split(t("video.unmerge")).length - 1 === 1,
+    "the file's decision is shown, but only the site's decision can be removed",
   );
   const links = sketchBody({
     v: V,
@@ -313,7 +318,7 @@ test("страница скетча: шапка, пять вкладок с со
     links.includes('href="/admin/analytics/links/tiktok/n23x885"') &&
       links.includes("<b>12</b>") &&
       links.includes("ещё не заведена"),
-    "живые переходы; ссылка, которой ещё нет в базе, так и названа",
+    "live clicks; a link not yet in the database is called so",
   );
   const tg = sketchBody({
     v: V,
@@ -323,22 +328,22 @@ test("страница скетча: шапка, пять вкладок с со
     ],
     drafts: { drafts: [{ id: "d1", title: "безопасность <хогвартса>", text: "t", status: "pending" }], decided: [] },
   });
-  assert.ok(tg.includes("Готовый пост для канала") && tg.includes("ждёт согласования"));
+  assert.ok(tg.includes(t("video.readyPost")) && tg.includes("ждёт согласования"));
   assert.ok(
-    tg.includes('<a href="/admin/content/queue/?status=approval">Открыть очередь</a>') &&
-      tg.includes('Все посты канала — <a href="/admin/content/video/posts/">Посты канала</a>.') &&
+    tg.includes(`<a href="/admin/content/queue/?status=approval">${t("video.openQueue")}</a>`) &&
+      tg.includes(t("video.allPostsHtml", { href: "/admin/content/video/posts/" })) &&
       !tg.includes("/admin/publish/"),
-    "согласование — в «Очереди», все посты — «Посты канала» (бывш. «Telegram»)",
+    "approval lives in Queue, all posts in Channel posts (formerly Telegram)",
   );
-  assert.ok(sketchBody({ v: V, tab: "telegram", posts: [] }).includes("Готового поста для канала пока нет"));
+  assert.ok(sketchBody({ v: V, tab: "telegram", posts: [] }).includes(t("video.noPost")));
   const text = sketchBody({ v: V, tab: "text" });
   assert.ok(
     text.includes("Дамблдор: &lt;script&gt;") &&
       !text.includes("<script>") &&
       text.includes(".vtt") &&
-      text.includes("118 слов"),
+      text.includes(t("video.words", { count: 118 })),
   );
-  assert.ok(sketchBody({ v: { ...V, transcript: null }, tab: "text" }).includes("Текста у ролика нет"));
+  assert.ok(sketchBody({ v: { ...V, transcript: null }, tab: "text" }).includes(t("video.noText")));
   const queue = sketchBody({
     v: V,
     tab: "queue",
@@ -357,19 +362,17 @@ test("страница скетча: шапка, пять вкладок с со
   });
   assert.ok(
     queue.includes("Безопасность хогвартса.mp4") && !queue.includes("другое.mp4"),
-    "в очереди — только публикации этого скетча",
+    "the queue holds only this sketch's publications",
   );
   assert.ok(
     queue.includes('<td class="mono">03.12.2026, 17:00</td>') &&
-      queue.includes('Вся очередь и неделя — <a href="/admin/content/queue/">Контент → Очередь</a>.'),
-    "время — ДД.ММ.ГГГГ, ЧЧ:ММ по Вене; вся очередь — на новом адресе",
+      queue.includes(t("video.wholeQueueHtml", { href: "/admin/content/queue/" })),
+    "time is DD.MM.YYYY, HH:MM Vienna time; the whole queue is at the new address",
   );
   const noQueue = sketchBody({ v: V, tab: "queue", autopost: { items: [] } });
-  assert.ok(
-    noQueue.includes("В очереди нет публикаций этого скетча") && noQueue.includes('href="/admin/content/queue/#new"'),
-  );
-  assert.ok(sketchBody({ v: V, tab: "<x>" }).includes("оригинал"), "незнакомая вкладка — «Сети»");
-  // медиана года — одно определение с «Сегодня» и библиотекой (shared/metrics.mjs): короткие ролики за 365 дней до момента сборки данных
+  assert.ok(noQueue.includes(t("video.noQueue")) && noQueue.includes('href="/admin/content/queue/#new"'));
+  assert.ok(sketchBody({ v: V, tab: "<x>" }).includes(t("video.original")), "an unknown tab means Networks");
+  // the year's median has one definition with Today and the library (shared/metrics.mjs): short videos over 365 days before the data build moment
   const year = [
     { kind: "short", published: "2026-11-01T00:00:00Z", views: 10 },
     { kind: "short", published: "2026-10-01T00:00:00Z", views: 30 },
@@ -378,12 +381,16 @@ test("страница скетча: шапка, пять вкладок с со
     { published: "2026-11-16T00:00:00Z", views: 7000 },
   ];
   const asOf = Date.parse("2026-12-01T00:00:00Z");
-  assert.equal(yearMedianOf(year, asOf), 20, "старый ролик, длинное видео и строка без вида в медиану не входят");
+  assert.equal(
+    yearMedianOf(year, asOf),
+    20,
+    "an old video, a long video and a row without a kind stay out of the median",
+  );
   assert.deepEqual(yearMedian(year, asOf), { median: 20, count: 2 });
   assert.equal(
     yearMedianOf(year, asOf),
     yearMedian(year, asOf).median,
-    "страница скетча берёт общее определение, своего нет",
+    "the sketch page takes the shared definition, it has none of its own",
   );
   assert.equal(
     yearMedianOf(
@@ -391,16 +398,16 @@ test("страница скетча: шапка, пять вкладок с со
       asOf,
     ),
     null,
-    "коротких за год нет — медианы нет",
+    "no shorts in the year, no median",
   );
   assert.deepEqual(
     [yearMedianOf(year, Date.parse("2027-10-15T00:00:00Z")), yearMedianOf(year, Date.parse("2028-01-01T00:00:00Z"))],
     [10, null],
-    "момент отсчёта — asOf: через год в окне остаётся один ролик (01.11.2026), ещё позже — ни одного",
+    "the reference point is asOf: a year later one video stays in the window (01.11.2026), later still none",
   );
 });
 
-test("действия склейки: «Склеить с…» находит другой скетч, «Разделить» разводит копию с каждой из остальных, ошибки — словами", async () => {
+test("merge actions: merge-with finds another sketch, split separates a copy from each of the others, errors in words", async () => {
   const other = { key: "другой", title: "Другой скетч", links: { tiktok: "tiktok/qqq1111" }, by: {} };
   const calls = [];
   const fakeRun = async (name, ctx, input) => {
@@ -461,24 +468,26 @@ test("действия склейки: «Склеить с…» находит �
   assert.deepEqual(calls.at(-1), ["video_merge", { action: "remove", kind: "merge", names: ["abc1234", "n23x885"] }]);
   assert.equal(
     await sketchAction({ id: "zzz", what: "merge", form: f({ other: "x" }), ctx: {}, run: fakeRun }),
-    "Такого скетча нет",
+    t("video.notFound"),
   );
 });
 
-test("маршруты: /admin/content/video/<id>/ — живая страница (нет такого — 404 с выходом в библиотеку), библиотека и её части — статика; запись — формой; прежние адреса — редиректом", async () => {
+test("routes: /admin/content/video/<id>/ is a live page (unknown id: 404 with a way to the library), the library and its parts are static; writing is by form; old addresses redirect", async () => {
   await withAdmin(async ({ hit }) => {
     const none = await hit("/admin/content/video/7649040867092696342/");
-    assert.equal(none.status, 404, "в подставной сборке скетчей нет");
+    assert.equal(none.status, 404, "the stub build has no sketches");
     const html = await none.text();
     assert.ok(
-      html.includes("Такого скетча нет") &&
+      html.includes(t("video.notFound")) &&
         html.includes('href="/admin/content/video/"') &&
         !html.includes('href="/admin/video/"'),
     );
     assert.ok(
-      html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>') &&
-        html.includes('<a href="/admin/content/video/" class="cur" aria-current="page">Видео</a>'),
-      "в меню — «Контент» → «Видео»",
+      html.includes(
+        `<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">${t("nav.content")}</a>`,
+      ) &&
+        html.includes(`<a href="/admin/content/video/" class="cur" aria-current="page">${t("nav.content.video")}</a>`),
+      "the menu shows Content → Video",
     );
     for (const path of [
       "/admin/content/video/",
@@ -490,11 +499,11 @@ test("маршруты: /admin/content/video/<id>/ — живая страниц
       const res = await hit(path);
       assert.deepEqual(
         [res.status, await res.text()],
-        [200, "// файл сборки"],
-        `${path} — статика сборки (под паролем)`,
+        [200, "// build file"],
+        `${path} is static from the build (behind the password)`,
       );
     }
-    assert.equal((await hit("/admin/more.js")).status, 200, "скрипт порций отдаётся");
+    assert.equal((await hit("/admin/more.js")).status, 200, "the chunk script is served");
     const merge = await hit("/admin/content/video/7649040867092696342/merge", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -512,7 +521,7 @@ test("маршруты: /admin/content/video/<id>/ — живая страниц
       ).status,
       403,
     );
-    // прежние адреса отвечают редиректом на новые (nav.mjs, moved()), запрос сохраняется
+    // old addresses answer with a redirect to the new ones (nav.mjs, moved()), the query is kept
     for (const [old, to] of [
       ["/admin/video/", "/admin/content/video/"],
       ["/admin/video/7649040867092696342/", "/admin/content/video/7649040867092696342/"],
@@ -530,10 +539,10 @@ test("маршруты: /admin/content/video/<id>/ — живая страниц
     moved("/video/7649040867092696342", new URLSearchParams("tab=links")),
     "/admin/content/video/7649040867092696342/?tab=links",
   );
-  assert.equal(moved("/content/video"), null, "новый адрес никуда не переезжает");
+  assert.equal(moved("/content/video"), null, "the new address does not move anywhere");
 });
 
-test("библиотека «Видео» и «Посты канала»: статические страницы на новых адресах, длинные таблицы — порциями по 50", async () => {
+test("Video library and Channel posts: static pages at new addresses, long tables in chunks of 50", async () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
   const lib = read("../src/pages/admin/content/video/index.astro"),
     part = read("../src/pages/admin/content/video/part/[part].astro");
@@ -545,19 +554,19 @@ test("библиотека «Видео» и «Посты канала»: ста
   const data = read("../src/lib/admin-video.ts"),
     more = read("../public/admin/more.js");
   for (const gone of ["../src/pages/admin/video/index.astro", "../src/pages/admin/publish/telegram.astro"])
-    assert.ok(!fs.existsSync(new URL(gone, import.meta.url)), `прежней страницы нет: ${gone}`);
-  // карта меню: «Видео» — пункт раздела «Контент», «Посты канала» — страница внутри него
+    assert.ok(!fs.existsSync(new URL(gone, import.meta.url)), `the old page is gone: ${gone}`);
+  // the menu map: Video is an item of the Content section, Channel posts is a page inside it
   assert.deepEqual(
     PAGES.filter((p) => p.section === "content").map((p) => [p.id, p.name, p.href]),
     [
-      ["content.plan", "Контент-план", "/admin/content/plan/"],
-      ["content.video", "Видео", "/admin/content/video/"],
-      ["content.queue", "Очередь", "/admin/content/queue/"],
+      ["content.plan", t("nav.content.plan"), "/admin/content/plan/"],
+      ["content.video", t("nav.content.video"), "/admin/content/video/"],
+      ["content.queue", t("nav.content.queue"), "/admin/content/queue/"],
     ],
   );
   assert.deepEqual(
     [SUBPAGES["content.video.posts"], SUBPAGE_NAMES["content.video.posts"], href("content.video.posts")],
-    ["/admin/content/video/posts/", "Посты канала", "/admin/content/video/posts/"],
+    ["/admin/content/video/posts/", t("nav.content.video.posts"), "/admin/content/video/posts/"],
   );
   assert.ok(
     lib.includes("header('content.video')") &&
@@ -571,39 +580,39 @@ test("библиотека «Видео» и «Посты канала»: ста
   );
   assert.ok(
     header("content.video.posts").includes(
-      '<nav class="sub" aria-label="Страницы раздела «Контент»"><a href="/admin/content/plan/">Контент-план</a><a href="/admin/content/video/" class="cur" aria-current="page">Видео</a><a href="/admin/content/queue/">Очередь</a></nav>',
+      `<nav class="sub" aria-label="${t("shell.sectionPages", { section: t("nav.content") })}"><a href="/admin/content/plan/">${t("nav.content.plan")}</a><a href="/admin/content/video/" class="cur" aria-current="page">${t("nav.content.video")}</a><a href="/admin/content/queue/">${t("nav.content.queue")}</a></nav>`,
     ),
-    "«Посты канала» — страница внутри «Видео»: своего пункта нет, в меню подсвечено «Видео»",
+    "Channel posts is a page inside Video: no menu item of its own, the menu highlights Video",
   );
-  // порции: размер — одна константа; страница отдаёт первую порцию, остальное — частями рядом
-  // сам модуль данных тянет фиды сборки, поэтому правило порций берём из его текста: три строки-определения без типов — как модуль
+  // portions: the size is one constant; the page serves the first portion, the rest — in parts next to it
+  // the data module itself pulls the build's feeds, so the portion rule is taken from its text: three definition lines without types — as a module
   const rule = data.split("\n").filter((l) => /^export const (STEP|partsOf|partRows) = /.test(l));
-  assert.equal(rule.length, 3, "STEP, partsOf и partRows объявлены по одному разу");
+  assert.equal(rule.length, 3, "STEP, partsOf and partRows are declared once each");
   const { STEP, partsOf, partRows } = await import(
     `data:text/javascript,${encodeURIComponent(stripTypeScriptTypes(rule.join("\n")))}`
   );
-  assert.equal(STEP, 50, "размер порции — 50, одна константа");
+  assert.equal(STEP, 50, "the chunk size is 50, one constant");
   assert.deepEqual(
     [partsOf(0), partsOf(1), partsOf(50), partsOf(51), partsOf(100), partsOf(188)],
     [1, 1, 1, 2, 2, 4],
-    "первая часть — сама страница; 188 скетчей — четыре части",
+    "the first part is the page itself; 188 sketches make four parts",
   );
   const list = Array.from({ length: 120 }, (_, i) => i);
   assert.deepEqual(
     [partRows(list, 1), partRows(list, 2), partRows(list, 3), partRows(list, 4)],
     [list.slice(0, 50), list.slice(50, 100), list.slice(100), []],
-    "части не пересекаются и вместе дают весь список",
+    "parts do not overlap and together give the whole list",
   );
   assert.ok(
     hasCode(data, "import { yearMedian } from '../../shared/metrics.mjs';") &&
       hasCode(data, "const year = yearMedian(rows, builtAt);") &&
       hasCode(data, "yearMedian: year.median ?? 0, yearCount: year.count"),
-    "медиана года библиотеки — то же определение, что у «Сегодня» и страницы скетча",
+    "the library's year median is the same definition as Today's and the sketch page's",
   );
   assert.ok(
     lib.includes("import { videoData, partsOf, partRows, STEP } from '../../../../lib/admin-video';") &&
       lib.includes("<VideoRows rows={partRows(rows, 1)} />"),
-    "на странице — первая порция строк",
+    "the page holds the first chunk of rows",
   );
   assert.ok(
     lib.includes(
@@ -615,24 +624,24 @@ test("библиотека «Видео» и «Посты канала»: ста
   assert.ok(
     lib.includes('<script src="/admin/more.js" defer></script>') &&
       posts.includes('<script src="/admin/more.js" defer></script>'),
-    "догрузка — внешним скриптом (CSP)",
+    "loading more is done by an external script (CSP)",
   );
   assert.ok(
     lib.includes('data-src="/admin/content/video/part/charts/"') &&
       lib.includes('data-src="/admin/content/video/part/pins/"'),
-    "графики и блок Pinterest приходят отдельными частями",
+    "charts and the Pinterest block come as separate parts",
   );
   assert.equal(
     Number(lib.match(/^\s*const STEP = (\d+);$/m)?.[1]),
     50,
-    "скрипт фильтров показывает по столько же, сколько отдаёт часть",
+    "the filter script shows as many rows as a part gives",
   );
   assert.ok(
     lib.includes("{formatViews(yearMedian, intl)}</b><span>{t('videos.kpiMedian')}</span>") &&
       lib.includes("{t('videos.kpiMedianOf', { n: yearCount })}"),
-    "медиана и число скетчей — из общего расчёта",
+    "the median and the sketch count come from the shared calculation",
   );
-  // части: rows-N и pins-N — строки без шапки; номера строк продолжаются
+  // parts: rows-N and pins-N — rows without a header; row numbers continue
   assert.ok(
     part.includes("export const partial = true;") &&
       part.includes(
@@ -669,7 +678,7 @@ test("библиотека «Видео» и «Посты канала»: ста
       ) &&
       postsPart.includes("<PostRows posts={partRows(posts, k)} />"),
   );
-  // строки: ссылка на страницу скетча — новый адрес; номер строки считается от начала списка
+  // rows: the link to the sketch page is the new address; the row number counts from the start of the list
   assert.ok(
     rows.includes("return id ? `/admin/content/video/${encodeURIComponent(id)}/` : '/admin/content/video/';") &&
       rows.includes('<td class="n">{from + i + 1}</td>') &&
@@ -683,14 +692,14 @@ test("библиотека «Видео» и «Посты канала»: ста
   for (const [name, src] of Object.entries({ lib, part, posts, postsPart, rows, pinRows, postRows })) {
     assert.ok(
       !/\/admin\/(video|publish|system)\//.test(src.replace(/\/admin\/content\/video\//g, "")),
-      `${name}: прежних адресов админки нет`,
+      `${name}: no old admin addresses`,
     );
     assert.ok(
       !src.includes("is:inline") && !/\son[a-z]+=["{]/.test(src),
-      `${name}: без встроенных скриптов и обработчиков в атрибутах`,
+      `${name}: no inline scripts and no handlers in attributes`,
     );
   }
-  // клиент порций: адрес части — data-more + номер; кнопка прячется, когда всё на странице; фильтрам — window.adminMore
+  // the portion client: a part's address — data-more + number; the button hides when everything is on the page; for filters — window.adminMore
   assert.ok(
     more.includes("html(`${tb.dataset.more}${k}/`)") &&
       more.includes("const partsOf = (tb) => Number(tb.dataset.parts) || 1;") &&
@@ -700,12 +709,12 @@ test("библиотека «Видео» и «Посты канала»: ста
     more.includes("window.adminMore = { next, all, done, left };") &&
       more.includes("btn.hidden = done(tb)") &&
       more.includes("if (busy.has(tb)) return busy.get(tb);"),
-    "два нажатия подряд не тянут одну часть дважды",
+    "two clicks in a row do not fetch one part twice",
   );
   assert.ok(more.includes('credentials: "same-origin"') && !/\beval\(|new Function\(/.test(more));
 });
 
-test("страница скетча собирается целиком, когда скетч найден: каждая вкладка отвечает 200 (08.12.2026 лишняя переменная в sketchPage роняла все страницы)", async () => {
+test("the sketch page renders fully when the sketch is found: every tab answers 200 (on 08.12.2026 a stray variable in sketchPage crashed all pages)", async () => {
   const run = async (name) =>
     name === "video"
       ? { ok: true, data: V }
@@ -722,14 +731,15 @@ test("страница скетча собирается целиком, ког�
       run,
       url: new URL(`https://daetotyoma.com/admin/content/video/7649040867092696342/?tab=${tab}`),
     });
-    assert.equal(res.status, 200, `вкладка ${tab}`);
+    assert.equal(res.status, 200, `tab ${tab}`);
     const text = await res.text();
-    assert.ok(text.includes("безопасность &lt;хогвартса&gt;"), `вкладка ${tab}: заголовок скетча на месте`);
+    assert.ok(text.includes("безопасность &lt;хогвартса&gt;"), `tab ${tab}: the sketch title is in place`);
     assert.ok(
       text.includes(
         `<a href="/admin/content/video/7649040867092696342/${tab === "nets" ? "" : `?tab=${tab}`}" class="cur" aria-current="page">`,
-      ) && text.includes('<a href="/admin/content/video/" class="cur" aria-current="page">Видео</a>'),
-      `вкладка ${tab}: открыта она, в меню — «Видео»`,
+      ) &&
+        text.includes(`<a href="/admin/content/video/" class="cur" aria-current="page">${t("nav.content.video")}</a>`),
+      `tab ${tab}: it is the open one, the menu shows Video`,
     );
   }
 });

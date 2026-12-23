@@ -1,7 +1,7 @@
-// Скиллы ролей в карточке роли, а не в коде (решения Тёмы 28.11.2026: «точно не в коде», «руководить скиллами — команда админа и CEO»):
-// колонка skills в team_roles воркера go, права mayAssignSkills (Тёма — любой роли, ceo — руководителям и работникам, себе и
-// независимой проверке — нет), POST /api/team/<id>/skills, перенос прежних назначений из реестра (TEAM_FIXUPS), команда team_skills
-// и что видит роль по MCP: skills/list, инструкция сервера, catchup. Запуск: npm test.
+// Role skills are in the role card, not in code (managing skills is a command for the admin and CEO):
+// the skills column in the go worker's team_roles, the mayAssignSkills rights (Tyoma — any role, ceo — bosses and workers, not itself
+// and not the independent controller), POST /api/team/<id>/skills, moving former assignments from the registry (TEAM_FIXUPS), the
+// team_skills command and what a role sees over MCP: skills/list, the server instruction, catchup. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -106,7 +106,7 @@ async function modern(method, params = {}, token) {
 }
 const listed = async (token) => (await modern("skills/list", {}, token)).skills.map((s) => s.frontmatter.name);
 
-test("права: Тёма — любой роли-агенту; ceo — руководителям и работникам; себе, проверке, людям и уволенным — нет", () => {
+test("rights: Tyoma to any agent role; ceo to leads and workers; not to itself, the check, people or the fired", () => {
   const owner = { id: "admin", kind: "owner", state: "active" },
     ceo = { id: "strateg", kind: "ceo", state: "active" };
   const t = (id, kind, state = "active") => ({ id, kind, state });
@@ -116,22 +116,22 @@ test("права: Тёма — любой роли-агенту; ceo — рук�
       mayAssignSkills(ceo, t("analyst", "worker")) &&
       mayAssignSkills(ceo, t("merch", "worker", "planned")),
   );
-  assert.ok(!mayAssignSkills(ceo, t("strateg", "ceo")), "себе ceo скиллы не назначает");
-  assert.ok(mayAssignSkills(ceo, t("architect", "controller")), "права ceo как у Тёмы: и независимой проверке");
-  assert.ok(!mayAssignSkills({ ...ceo, state: "paused" }, t("analyst", "worker")), "ceo на паузе");
+  assert.ok(!mayAssignSkills(ceo, t("strateg", "ceo")), "ceo does not assign skills to itself");
+  assert.ok(mayAssignSkills(ceo, t("architect", "controller")), "ceo has Tyoma's rights: the independent check too");
+  assert.ok(!mayAssignSkills({ ...ceo, state: "paused" }, t("analyst", "worker")), "ceo is paused");
   for (const actor of [t("site-lead", "lead"), t("analyst", "worker"), t("architect", "controller"), null])
     assert.ok(!mayAssignSkills(actor, t("analyst", "worker")));
   for (const target of [t("admin", "owner"), t("mail", "human"), t("old", "worker", "fired")])
     assert.ok(!mayAssignSkills(owner, target));
 });
 
-test("POST /api/team/<id>/skills: список целиком, кто и когда; чужим — 403; плохие имена и лишнее — 400", async () => {
+test("POST /api/team/<id>/skills: the whole list, who and when; others — 403; bad names and extras — 400", async () => {
   const r = await assign("site-lead", ["tinkov-management", "Tinkov-Management", " audience-hound "], "strateg");
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.role.skills, ["tinkov-management", "audience-hound"], "дубли и регистр — одно имя");
+  assert.deepEqual(r.body.role.skills, ["tinkov-management", "audience-hound"], "duplicates and case give one name");
   assert.equal(r.body.role.skills_by, "Стратег-CEO");
   assert.ok(r.body.role.skills_at);
-  assert.deepEqual((await assign("site-lead", [], "admin")).body.role.skills, [], "пустой список — снять все");
+  assert.deepEqual((await assign("site-lead", [], "admin")).body.role.skills, [], "an empty list removes all");
   assert.equal((await role("site-lead")).skills, "[]");
   for (const [id, actor] of [
     ["strateg", "strateg"],
@@ -139,7 +139,7 @@ test("POST /api/team/<id>/skills: список целиком, кто и ког�
     ["analyst", "analyst"],
     ["analyst", ""],
   ]) {
-    assert.equal((await assign(id, ["tinkov-management"], actor)).status, 403, `${actor || "без роли"} → ${id}`);
+    assert.equal((await assign(id, ["tinkov-management"], actor)).status, 403, `${actor || "no role"} → ${id}`);
   }
   assert.equal((await assign("analyst", ["../etc"], "admin")).status, 400);
   assert.equal(
@@ -155,7 +155,7 @@ test("POST /api/team/<id>/skills: список целиком, кто и ког�
   assert.equal((await assign("nobody", ["tinkov-management"], "admin")).status, 404);
 });
 
-test("перенос из реестра: прежние назначения — ролям, у которых skills ещё не задано; снятые не возвращаются", async () => {
+test("migration from the registry: the old assignments go to roles with no skills set yet; removed ones do not come back", async () => {
   await goEnv.DB.prepare("UPDATE team_roles SET skills = '[]' WHERE id = 'architect'").run();
   for (const sql of TEAM_FIXUPS) await goEnv.DB.prepare(sql).run();
   assert.deepEqual(skillsOf((await role("strateg")).skills), ["tinkov-management"]);
@@ -163,11 +163,11 @@ test("перенос из реестра: прежние назначения �
   assert.deepEqual(
     skillsOf((await role("architect")).skills),
     [],
-    "снятое Тёмой не возвращается при следующей миграции",
+    "what Tyoma removed does not come back at the next migration",
   );
-  assert.equal((await role("analyst")).skills, null, "кому в реестре ничего не было — ничего");
+  assert.equal((await role("analyst")).skills, null, "a role with nothing in the registry gets nothing");
   const moved = TEAM_FIXUPS.join(" ");
-  // перенос касается только скиллов, которые были назначены в реестре на 28.11.2026; добавленные позже назначает team_skills
+  // the move covers only skills assigned in the registry at the time of the move; later ones are assigned by team_skills
   const migrated = [
     "tinkov-management",
     "clean-code-martin",
@@ -177,12 +177,12 @@ test("перенос из реестра: прежние назначения �
     "call-saul-lawyer",
   ];
   for (const name of migrated) {
-    assert.ok(roleSkillPool().includes(name), `${name}: скилл остался в реестре`);
-    assert.ok(moved.includes(`"${name}"`), `${name}: назначение перенесено`);
+    assert.ok(roleSkillPool().includes(name), `${name}: the skill stayed in the registry`);
+    assert.ok(moved.includes(`"${name}"`), `${name}: the assignment was moved`);
   }
 });
 
-test("MCP: ceo назначает руководителю скилл командой team_skills — руководитель видит его в списке, в инструкции и в catchup", async () => {
+test("MCP: ceo assigns a skill to a lead with the team_skills command — the lead sees it in the list, in the instructions and in catchup", async () => {
   assert.ok(!(await listed("dt_site-lead")).includes("tinkov-management"));
   const call = await modern(
     "tools/call",
@@ -191,12 +191,12 @@ test("MCP: ceo назначает руководителю скилл коман
   );
   assert.ok(!call.isError, call.content?.[0]?.text);
   assert.match(call.content[0].text, /Тимлид сайта: скиллы — tinkov-management/);
-  forgetRoles(); // в бою — кэш роли до минуты
+  forgetRoles(); // in production — the role cache for up to a minute
   assert.ok((await listed("dt_site-lead")).includes("tinkov-management"));
   assert.match(
     (await modern("server/discover", {}, "dt_site-lead")).instructions,
     /Скилл твоей роли: tinkov-management\. Прочитай его до первого решения в запуске \(resources\/read skill:\/\/<имя>\/SKILL\.md\): его назначили тебе в карточке роли; список — skills в ответе catchup\./,
-    "назначение работает без правки промпта роли",
+    "the assignment works without editing the role prompt",
   );
   const unknown = await modern(
     "tools/call",
@@ -205,23 +205,23 @@ test("MCP: ceo назначает руководителю скилл коман
   );
   assert.ok(
     unknown.isError && /Нет таких скиллов роли: no-such\. Есть: .*tinkov-management/.test(unknown.content[0].text),
-    "в ответе — весь пул, порядок — как в папке skills/",
+    "the answer has the whole pool, in the order of the skills/ folder",
   );
   const worker = await modern(
     "tools/call",
     { name: "team_skills", arguments: { id: "site-lead", skills: [] } },
     "dt_analyst",
   );
-  assert.ok(worker.isError && /назначают Тёма и ceo/.test(worker.content[0].text), "работнику — 403 воркера");
+  assert.ok(worker.isError && /назначают Тёма и ceo/.test(worker.content[0].text), "a worker gets the worker's 403");
   const self = await modern(
     "tools/call",
     { name: "team_skills", arguments: { id: "strateg", skills: [] } },
     "dt_strateg",
   );
-  assert.ok(self.isError, "себе ceo не назначает");
+  assert.ok(self.isError, "ceo does not assign to itself");
 });
 
-test("команды: team отдаёт skill_pool и skills ролей; catchup роли — её скиллы", async () => {
+test("commands: team gives skill_pool and the roles' skills; a role's catchup gives its skills", async () => {
   const pool = roleSkillPool();
   assert.deepEqual(
     pool,
@@ -256,7 +256,7 @@ test("команды: team отдаёт skill_pool и skills ролей; catchup
   assert.deepEqual((await run("catchup", ctx, {})).data.skills, ["audience-hound"]);
 });
 
-test("«Штат»: в карточке роли — галочки скиллов из skill_pool, отмечены назначенные, кто и когда; у людей блока нет", async () => {
+test("Staff: the role card has skill checkboxes from skill_pool, the assigned ones ticked, who and when; people have no such block", async () => {
   const { roleBody } = await import("../functions/_lib/role.mjs");
   const rolePanel = (o) => roleBody({ tab: "all", tasks: [], ...o });
   const roles = [
@@ -291,11 +291,11 @@ test("«Штат»: в карточке роли — галочки скилло
   });
   assert.ok(
     about.includes("<small>Управленческий советник:</small>") || about.includes("Управленческий советник"),
-    "у скилла — одна фраза о том, что он даёт",
+    "a skill has one phrase on what it gives",
   );
   assert.match(html, /Назначил: перенос из реестра/);
   assert.ok(
     !rolePanel({ t, roles, base: "/admin/dashboard", id: "mail" }).includes('name="skill_'),
-    "людям скиллы не назначают",
+    "skills are not assigned to people",
   );
 });

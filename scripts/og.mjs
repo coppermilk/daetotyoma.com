@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Превью ссылки (OG-картинка) 1200×630 → public/og.jpg: логотип assets/logo.png и строка с главной.
- * Когда появится настоящая картинка — просто замените public/og.jpg.
+ * Link preview (OG image) 1200×630 → public/og.jpg: the logo assets/logo.png and a line from the home page.
+ * When a real image exists, just replace public/og.jpg.
  *
  *   npm run og
  */

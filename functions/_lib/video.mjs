@@ -1,10 +1,9 @@
-// Страница скетча (/admin/content/video/<id>/) — любой вопрос о ролике закрывается на одной странице (план рефакторинга, этап 5): раньше
-// ответ был разбросан по «Роликам», «Постам», «Ссылкам» и субтитрам. Скетч — центральная сущность: все списки ведут сюда.
-// Шапка — название, дата, длительность, рубрика, хештеги, просмотры против медианы года; вкладки (?tab=) — «Сети» (копии и цифры),
-// «Ссылки» (короткие ссылки ролика и переходы), «Telegram» (готовый пост и согласование), «Текст» (субтитры), «Очередь»
-// (запланированные публикации). Действия: «Поставить в очередь», «Создать ссылку», «Склеить с…», «Разделить». Данные — команды
-// video (скетч по всем сетям, имена ссылок, текст, ручные решения по склейке), links, post_drafts, autopost_queue и снимки сборки
-// /admin/videos.json и /admin/posts.json; записи склейки — команда video_merge (формы — в роутере).
+// Sketch page (/admin/content/video/<id>/) — any question about a video is answered on one page. The sketch is the central entity:
+// all lists lead here. Header — title, date, duration, rubric, hashtags, views against the year median; tabs (?tab=) — «Networks»
+// (copies and numbers), «Links» (the video's short links and clicks), «Telegram» (ready post and approval), «Text» (subtitles),
+// «Queue» (scheduled publications). Actions: «Queue it», «Create link», «Merge with…», «Split». Data — commands
+// video (the sketch across all networks, link names, text, merge overrides), links, post_drafts, autopost_queue and the build
+// snapshots /admin/videos.json and /admin/posts.json; merge writes — command video_merge (forms are in the router).
 import { esc, fmtN, fmtDur, when, page, ARROW } from "./html.mjs";
 import { href } from "./nav.mjs";
 import { pageHead, tabs, alertBox, empty, st, blockError } from "./components.mjs";
@@ -24,7 +23,7 @@ export const TABS = [
   tab("text", "video.tabText"),
   tab("queue", "video.tabQueue"),
 ];
-/** Сети, где у скетча бывает копия, — видеосети справочника с лентой. */
+/** Networks where a sketch can have a copy — video networks with a feed from the reference. */
 const VIDEO_NETS = NETWORKS.filter((n) => n.feed && n.kind === "video").map((n) => n.id);
 const dmy = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
 const fold = (s) =>
@@ -33,17 +32,17 @@ const fold = (s) =>
     .replace(/ё/g, "е")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-/** Адрес страницы скетча по строке videos.json; у строки без копий — библиотека. */
+/** The sketch page address by a videos.json row; a row without copies — the library. */
 export const sketchHref = (row) => {
   const id = sketchId(row);
   return id ? `${href("content.video")}${encodeURIComponent(id)}/` : href("content.video");
 };
-/** Код короткой ссылки копии: «tiktok/n23x885» → «n23x885». */
+/** A copy's short link code: «tiktok/n23x885» → «n23x885». */
 const codeOf = (link) => String(link || "").split("/")[1] || "";
 const post = (action, inner, cls = "") =>
   `<form method="post" action="${esc(action)}"${cls ? ` class="${cls}"` : ""}>${inner}</form>`;
 
-// ---------- вкладки ----------
+// ---------- tabs ----------
 
 function netsTab(v) {
   const row = (net) => {
@@ -116,7 +115,7 @@ function textTab(v) {
 function queueTab(v, { autopost = null, error = "" }) {
   if (error && !autopost) return blockError(t("video.queueBlock"), error);
   const key = fold(v.title);
-  // запись очереди — файл с Диска; к скетчу она привязана только названием: ищем его в имени файла и в подписи
+  // a queue record is a file from Drive; it is tied to the sketch only by title: look for it in the file name and in the caption
   const mine = publications({ autopost }).filter(
     (r) => r.channel === "video" && key && (fold(r.title).includes(key) || fold(r.caption).includes(key)),
   );
@@ -126,9 +125,9 @@ function queueTab(v, { autopost = null, error = "" }) {
   return `${list}<p class="muted">${t("video.wholeQueueHtml", { href: href("content.queue") })}</p>`;
 }
 
-// ---------- склейка ----------
+// ---------- merge ----------
 
-/** Блок «Склейка»: ручные решения, которые касаются скетча, и формы «Склеить с…» и «Разделить». others — названия для подсказки. */
+/** The «Merge» block: merge overrides that concern the sketch and the «Merge with…» and «Split» forms. others — titles for the hint. */
 function mergeBlock(v, { base, others = [] }) {
   const copies = VIDEO_NETS.filter((n) => v.by?.[n] && v.links?.[n]);
   const netOfCode = Object.fromEntries(copies.map((n) => [codeOf(v.links[n]), networkName(n)]));
@@ -151,7 +150,7 @@ function mergeBlock(v, { base, others = [] }) {
   return `<section class="card vd-merge" id="merge" aria-labelledby="h-merge"><h2 class="first" id="h-merge">${t("video.mergeTitle")}</h2><p class="muted">${t("video.mergeNoteHtml", { href: href("settings.connections.sources") })}</p>${manual ? `<ul class="vd-plain">${manual}</ul>` : ""}<div class="vd-acts">${mergeForm}${splitForm}</div></section>`;
 }
 
-// ---------- страница ----------
+// ---------- page ----------
 
 export function sketchBody({
   v,
@@ -218,8 +217,8 @@ const soft = (p, ms = 9_000) =>
   Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: t("video.timeout") }), ms))]).catch(
     (e) => ({ ok: false, error: String(e?.message || e) }),
   );
-/** Медиана просмотров скетчей, вышедших за последние 365 дней. */
-export const yearMedianOf = (videos, asOf = Date.now()) => yearMedian(videos, asOf).median; // одно определение с «Видео» и «Сегодня»: shared/metrics.mjs
+/** Median views of sketches published in the last 365 days. */
+export const yearMedianOf = (videos, asOf = Date.now()) => yearMedian(videos, asOf).median; // one definition with «Videos» and Today: shared/metrics.mjs
 
 export async function sketchPage({ id, ctx, run, url }) {
   const tab = url.searchParams.get("tab") || "nets",
@@ -232,7 +231,7 @@ export async function sketchPage({ id, ctx, run, url }) {
       { current: "content.video", status: 404 },
     );
   const v = r.data;
-  // нужное вкладке — отдельным запросом и только для неё: остальные вкладки не ждут
+  // what a tab needs — in a separate request and only for it: the other tabs do not wait
   const [links, drafts, posts, queue] = await Promise.all([
     tab === "links" ? soft(run("links", ctx)) : null,
     tab === "telegram" ? soft(run("post_drafts", ctx)) : null,
@@ -267,8 +266,8 @@ export async function sketchPage({ id, ctx, run, url }) {
 }
 
 /**
- * Запись склейки со страницы скетча: what — merge (поле other: название, код или id другого скетча), split (поле copy: сеть копии,
- * которая на самом деле другой ролик), unmerge (поля kind и names: убрать решение сайта). Возвращает фразу для сообщения.
+ * A merge write from the sketch page: what — merge (field other: title, code or id of another sketch), split (field copy: the network
+ * of a copy that is really another video), unmerge (fields kind and names: remove a site decision). Returns a phrase for the message.
  */
 export async function sketchAction({ id, what, form, ctx, run }) {
   const me = await run("video", ctx, { id });
@@ -306,7 +305,7 @@ export async function sketchAction({ id, what, form, ctx, run }) {
       .map(([, l]) => codeOf(l))
       .filter(Boolean);
     if (!code || !rest.length) return t("video.nothingToSplit");
-    // копию отделяем от каждой из остальных парой: остальные между собой остаются склеены
+    // the copy is separated from each of the others in pairs: the others stay merged with each other
     let done = 0,
       error = "";
     for (const c of rest) {

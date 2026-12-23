@@ -1,5 +1,5 @@
-// Рейтинг ролей в «Штате» (№346): формула и места (shared/org.mjs), плашка на узле графа и строка карточки. Подсчёт по доске —
-// tests/board-db.test.mjs («рейтинг ролей»); формула словами — docs/BOARD.md, «Рейтинг ролей».
+// Role rating in Staff: the formula and places (shared/org.mjs), the badge on a graph node and the card row. Counting by the
+// board — tests/board-db.test.mjs ("role rating"); the formula in words — docs/BOARD.md, «Рейтинг ролей».
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { ratingScore, rankRoles, rated, RATING_WEIGHTS, MOVED_RE } from "../shar
 import { roleNumbers } from "../functions/_lib/team.mjs";
 import { orgSection } from "../functions/_lib/org.mjs";
 import { ADMIN_CSS } from "./setup/admin-css.mjs";
-const ORG_CSS = ADMIN_CSS; // стили штата — в общем файле
+const ORG_CSS = ADMIN_CSS; // staff styles are in the shared file
 
 const R = (id, kind, stats = {}, extra = {}) => ({
   id,
@@ -21,7 +21,7 @@ const R = (id, kind, stats = {}, extra = {}) => ({
   ...extra,
 });
 
-test("балл: веса как в docs/BOARD.md", () => {
+test("score: weights as in docs/BOARD.md", () => {
   assert.deepEqual(RATING_WEIGHTS, { first_time: 3, metric_moved: 2, returned: -2, overdue: -1 });
   assert.equal(ratingScore({ first_time: 4, metric_moved: 1, returned: 2, overdue: 3 }), 12 + 2 - 4 - 3);
   assert.equal(ratingScore({}), 0);
@@ -29,11 +29,11 @@ test("балл: веса как в docs/BOARD.md", () => {
   assert.ok(
     doc.includes("## Рейтинг ролей") &&
       doc.includes("с первого раза × 3 + сдвиг метрики × 2 − возвраты × 2 − просрочки × 1"),
-    "формула записана в docs/BOARD.md",
+    "the formula is written in docs/BOARD.md",
   );
 });
 
-test("места: по баллу, при равенстве — больше с первого раза, меньше возвратов, id; люди, владелец и «в плане» — вне рейтинга", () => {
+test("places: by score, on a tie — more first-time, fewer returns, id; people, the owner and planned roles are outside the rating", () => {
   const roles = [
     R("admin", "owner"),
     R("mail", "human"),
@@ -51,10 +51,10 @@ test("места: по баллу, при равенстве — больше с
     ["b", "a", "c", "d", "e"],
   );
   const rank = rankRoles(roles);
-  // у a, b, c, d по 6: c (3 с первого раза) выше a и b (по 2, равны — по id), d (0) ниже
+  // a, b, c, d have 6 each: c (3 the first time) is above a and b (2 each, equal — by id), d (0) is below
   assert.deepEqual([...rank.keys()], ["c", "a", "b", "d", "e"]);
   assert.deepEqual(rank.get("a"), { score: 6, place: 2, of: 5 });
-  // при равных балле и «с первого раза» выше тот, у кого меньше возвратов
+  // with equal score and "first time", the one with fewer returns is higher
   assert.deepEqual(
     [
       ...rankRoles([
@@ -64,16 +64,16 @@ test("места: по баллу, при равенстве — больше с
     ],
     ["y", "x"],
   );
-  assert.equal(rank.get("e").place, 5, "на паузе — нанята, в рейтинге");
+  assert.equal(rank.get("e").place, 5, "paused — hired, in the rating");
 });
 
-test("число «до → после» в отчёте", () => {
+test("a «before → after» number in a report", () => {
   for (const t of ["переходы 19 → 40", "письма 3->6", "CTR 1,5% → 2,1%", "досмотр 40 % → 55 %"])
     assert.ok(MOVED_RE.test(t), t);
   for (const t of ["сделано", "см. №300 → PR", "было много → стало больше"]) assert.ok(!MOVED_RE.test(t), t);
 });
 
-test("«Штат»: место на узле графа и разложение балла в карточке", () => {
+test("Staff: the place on the graph node and the score breakdown in the card", () => {
   const lead = R(
     "lead",
     "lead",
@@ -88,12 +88,12 @@ test("«Штат»: место на узле графа и разложение 
     html.includes(
       '<span class="og-st og-rank top" title="рейтинг за 30 дней: 1-е место из 2, балл 4">место 1 из 2</span>',
     ),
-    "первое место — акцентом",
+    "first place is accented",
   );
   assert.ok(
     html.includes('<span class="og-st og-rank" title="рейтинг за 30 дней: 2-е место из 2, балл 0">место 2 из 2</span>'),
   );
-  assert.ok(ORG_CSS.includes(".og-rank"), "стиль плашки есть");
+  assert.ok(ORG_CSS.includes(".og-rank"), "the badge style exists");
   const nums = roleNumbers(lead, 30);
   assert.ok(
     nums.startsWith(
@@ -102,5 +102,5 @@ test("«Штат»: место на узле графа и разложение 
     nums,
   );
   assert.ok(nums.includes("принято 3 (с первого раза 2)") && nums.includes('<span class="down">просрочено 1</span>'));
-  assert.ok(!roleNumbers(R("x", "worker"), 30).includes("рейтинг:"), "нет места — нет строки рейтинга");
+  assert.ok(!roleNumbers(R("x", "worker"), 30).includes("рейтинг:"), "no place — no rating line");
 });

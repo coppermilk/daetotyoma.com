@@ -1,4 +1,4 @@
-// Вход Threads для автопостинга (№427): адрес входа, обмен кода на долгий токен, продление. Запуск: npm test.
+// Threads sign-in for autopost: the sign-in address, exchanging the code for a long-lived token, renewal. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,25 +13,25 @@ const ENV = { THREADS_APP_ID: "app-1", THREADS_APP_SECRET: "shh" };
 const REDIRECT = "https://social.example/callback/threads";
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 const DAY = 86_400_000;
-/** Поддельная сеть: routes — [[кусок адреса, ответ]], calls — что спросили. */
+/** A fake network: routes — [[address piece, answer]], calls — what was asked. */
 function net(routes) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     calls.push([String(url), init]);
     const hit = routes.find(([part]) => String(url).includes(part));
-    if (!hit) throw new Error(`нет ответа для ${url}`);
+    if (!hit) throw new Error(`no answer for ${url}`);
     return hit[1]();
   };
   return { fetchImpl, calls };
 }
 
-test("ключи приложения: вход начинается только с обоими", () => {
+test("app keys: sign-in starts only with both", () => {
   assert.equal(threadsConfigured(ENV), true);
   assert.equal(threadsConfigured({ THREADS_APP_ID: "app-1" }), false);
   assert.equal(threadsConfigured({}), false);
 });
 
-test("адрес входа: приложение, обратный адрес воркера, права чтения и публикации, состояние", () => {
+test("sign-in address: the app, the worker's redirect address, read and publish rights, state", () => {
   const url = new URL(threadsAuthorizeUrl(ENV, REDIRECT, "threads.abc"));
   assert.equal(url.origin + url.pathname, "https://threads.net/oauth/authorize");
   assert.deepEqual(Object.fromEntries(url.searchParams), {
@@ -42,10 +42,10 @@ test("адрес входа: приложение, обратный адрес �
     state: "threads.abc",
   });
   assert.ok(THREADS_SCOPES.includes("threads_content_publish"));
-  assert.ok(!url.href.includes("shh"), "секрет приложения в адрес входа не попадает");
+  assert.ok(!url.href.includes("shh"), "the app secret does not get into the sign-in address");
 });
 
-test("обмен кода: короткий токен → долгий на 60 дней, аккаунт — строкой из /me", async () => {
+test("code exchange: a short token → a long one for 60 days, the account as a string from /me", async () => {
   const { fetchImpl, calls } = net([
     ["/oauth/access_token", () => Response.json({ access_token: "SHORT", user_id: 17841400000000000 })],
     ["/access_token?", () => Response.json({ access_token: "LONG", token_type: "bearer", expires_in: 5_184_000 })],
@@ -66,10 +66,10 @@ test("обмен кода: короткий токен → долгий на 60 
     ["POST", "authorization_code", "CODE", REDIRECT, "shh"],
   );
   assert.ok(calls[1][0].includes("grant_type=th_exchange_token") && calls[1][0].includes("access_token=SHORT"));
-  assert.ok(calls[2][0].includes("access_token=LONG"), "аккаунт спрашиваем уже долгим токеном");
+  assert.ok(calls[2][0].includes("access_token=LONG"), "the account is asked with the long token");
 });
 
-test("обмен кода: отказ сети — ошибка её словами; без долгого токена входа нет", async () => {
+test("code exchange: a network refusal is an error in its words; no long token, no sign-in", async () => {
   const refused = net([
     [
       "/oauth/access_token",
@@ -90,7 +90,7 @@ test("обмен кода: отказ сети — ошибка её слова�
   });
 });
 
-test("продление: свежий токен не трогаем; осталось меньше 30 дней — ещё 60 и запись; моложе суток — рано", async () => {
+test("refresh: a fresh token is left alone; under 30 days left — 60 more and a save; younger than a day — too early", async () => {
   const token = (left, age) => ({
     access_token: "OLD",
     user_id: "1",
@@ -121,7 +121,7 @@ test("продление: свежий токен не трогаем; оста�
   assert.ok(calls[0][0].includes("grant_type=th_refresh_token") && calls[0][0].includes("access_token=OLD"));
 });
 
-test("продление: сбой сети не мешает работе, пока токен жив; истёкший — «войти заново»", async () => {
+test("refresh: a network failure does not stop work while the token lives; an expired one — «sign in again»", async () => {
   const down = net([["/refresh_access_token", () => Response.json({ error: { message: "boom" } }, { status: 500 })]]);
   const live = { access_token: "OLD", expires_at: NOW + 5 * DAY, obtained_at: NOW - 55 * DAY };
   assert.equal(await threadsRefreshIfNeeded(live, { fetchImpl: down.fetchImpl, now: NOW }), live);

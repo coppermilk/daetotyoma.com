@@ -1,5 +1,5 @@
-// Доска на настоящем SQLite (D1 — тоже SQLite): схема с поздними колонками, список, фильтр по тегу и архив
-// (workers/go/src/board.mjs). База — в памяти, через node:sqlite; если его нет в этой версии Node, тесты пропускаются. Запуск: npm test.
+// The board on real SQLite (D1 is SQLite too): the schema with late columns, the list, the tag filter and the archive
+// (workers/go/src/board.mjs). The database is in memory, through node:sqlite; without it in this Node version the tests are skipped. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -36,7 +36,7 @@ import {
   removeDept,
   getDept,
 } from "../workers/go/src/team.mjs";
-// Отделов и схемы команды в коде сайта нет (решение 24.11.2026: всё заводится в «Штате»): тестовый состав — свой, здесь
+// The site's code has no departments or team schema (everything is set up in Staff): the test staff is our own, here
 const DEPTS = [
   { id: "hq", name: "Штаб" },
   { id: "revenue", name: "Доход" },
@@ -63,9 +63,9 @@ const PLANNED = [
 ];
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
-/** D1 понарошку поверх node:sqlite: prepare().bind().first() | all() | run() и batch(). */
+/** A pretend D1 over node:sqlite: prepare().bind().first() | all() | run() and batch(). */
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
   const stmt = (sql, args = []) => ({
@@ -84,7 +84,7 @@ function d1() {
     },
   };
 }
-/** Та же последовательность, что ensureSchema воркера: таблицы, потом ALTER на каждую позднюю колонку (повтор молча пропускается). */
+/** The same sequence as the worker's ensureSchema: tables, then ALTER for each late column (a repeat is silently skipped). */
 async function freshEnv() {
   const env = { DB: d1() };
   await env.DB.batch([...BOARD_SCHEMA, ...TEAM_SCHEMA].map((s) => env.DB.prepare(s)));
@@ -97,7 +97,7 @@ async function freshEnv() {
     await env.DB.prepare(`ALTER TABLE team_roles ADD COLUMN ${col}`)
       .run()
       .catch(() => {});
-  await seedTeam(env); // только системные роли: Тёма и почта
+  await seedTeam(env); // system roles only: Tyoma and mail
   for (const d of DEPTS) {
     const r = await saveDept(env, d);
     if (r.status !== 201) throw new Error(`dept ${d.id}: ${r.body?.error}`);
@@ -109,12 +109,12 @@ async function freshEnv() {
     )
       .bind(r.id, r.name, r.kind, r.reports_to, at, r.dept, r.phase)
       .run();
-  // состав для тестов цепочки — четыре нанятые роли (как до схемы): ceo, тимлид сайта «директор», работник «маркетолог», контроль «безопасник»
+  // staff for chain tests — four hired roles: ceo, the site lead (director), the worker (marketer), the controller (security)
   for (const r of [
     { id: "ceo", name: "ceo", kind: "ceo", reports_to: "admin", mode: "agent" },
     { id: "director", name: "директор", kind: "lead", reports_to: "ceo", mode: "agent" },
     { id: "marketer", name: "маркетолог", kind: "worker", reports_to: "director", mode: "agent" },
-    { id: "security", name: "охрана", kind: "controller", reports_to: "ceo", mode: "agent" }, // «Безопасник» занят схемой: подписи сравниваются без учёта регистра; под ceo — Тёме подчиняется только ceo
+    { id: "security", name: "охрана", kind: "controller", reports_to: "ceo", mode: "agent" }, // the controller's usual label is taken by the schema: labels are compared case-insensitively; under ceo — only ceo reports to Tyoma
   ]) {
     const h = await hire(env, r, "тест");
     if (h.status !== 201) throw new Error(`hire ${r.id}: ${h.body?.error}`);
@@ -126,7 +126,7 @@ const FUTURE = day(5),
   FUTURE2 = day(12);
 const AGENT = { ip: "", ua: "", country: null, voter: "agent:маркетолог" };
 const DIRECTOR = { ip: "", ua: "", country: null, voter: "agent:директор" };
-// Пишет тимлид (роль director): задачи — работнику marketer, если не сказано иначе; заметки других видов — без исполнителя
+// The lead (role director) writes: tasks go to the worker marketer unless said otherwise; notes of other kinds — no assignee
 const post = async (env, fields) => {
   const r = await createNote(
     env,
@@ -148,7 +148,7 @@ const ids = async (env, params) =>
     .map((n) => n.id)
     .sort((a, b) => a - b);
 
-test("схема: поздние колонки архива добавляются к старой таблице, повторный ALTER не мешает", { skip }, async () => {
+test("schema: late archive columns are added to an old table, a repeated ALTER does no harm", { skip }, async () => {
   const env = await freshEnv();
   const cols = (await env.DB.prepare("PRAGMA table_info(board_notes)").all()).results.map((c) => c.name);
   for (const c of [
@@ -164,13 +164,13 @@ test("схема: поздние колонки архива добавляют�
     "returns",
   ])
     assert.ok(cols.includes(c), c);
-  assert.equal((await getRole(env, "director")).kind, "lead", "тестовый состав нанят");
+  assert.equal((await getRole(env, "director")).kind, "lead", "the test staff is hired");
   const planned = (await listRoles(env)).filter((r) => r.state === "planned");
-  assert.equal(planned.length, PLANNED.length, "тестовые роли «в плане»");
+  assert.equal(planned.length, PLANNED.length, "test roles are planned");
   assert.deepEqual([planned[0].has_token, planned.every((r) => r.dept && r.phase && r.mode)], [false, true]);
 });
 
-test("список: фильтр по целому тегу на настоящем SQL", { skip }, async () => {
+test("list: filter by a whole tag on real SQL", { skip }, async () => {
   const env = await freshEnv();
   const a = await post(env, { text: "ссылки в профиле", kind: "task", tags: "seo, рост" });
   const b = await post(env, { text: "другая задача", kind: "task", tags: "seo2" });
@@ -178,11 +178,11 @@ test("список: фильтр по целому тегу на настоящ�
   await post(env, { text: "похожий тег", kind: "task", tags: "дляхтёмы" });
   assert.deepEqual(await ids(env, { tag: "seo" }), [a.id]);
   assert.deepEqual(await ids(env, { tag: "SEO2" }), [b.id]);
-  assert.deepEqual(await ids(env, { tag: "для_тёмы" }), [c.id], "«_» в теге — буква, а не маска");
+  assert.deepEqual(await ids(env, { tag: "для_тёмы" }), [c.id], "«_» in a tag is a letter, not a wildcard");
 });
 
 test(
-  "задача ответом в треде: на доске, в очереди исполнителя и уходит в архив отдельно (#110 → #111)",
+  "a task as a thread reply: on the board, in the assignee's queue, archived on its own (#110 → #111)",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -204,24 +204,20 @@ test(
     assert.equal(root.status, 201, root.body.error);
     const sub = await post(env, { text: "раскладка на работника", kind: "task", parent: root.body.note.id });
     const note = await post(env, { text: "принял, в работе", kind: "report", parent: root.body.note.id });
-    assert.equal(sub.parent_id, root.body.note.id, "задача-ответ остаётся в треде");
+    assert.equal(sub.parent_id, root.body.note.id, "the reply task stays in the thread");
     assert.deepEqual(
       await ids(env, { kind: "task" }),
       [root.body.note.id, sub.id],
-      "задача-ответ — на доске рядом с корнем",
+      "the reply task is on the board next to the root",
     );
-    assert.deepEqual(await ids(env, { assignee: "marketer" }), [sub.id], "и в очереди исполнителя");
-    assert.deepEqual(
-      await ids(env, {}),
-      [root.body.note.id, sub.id],
-      "обычный ответ в список не выходит, задача — выходит",
-    );
+    assert.deepEqual(await ids(env, { assignee: "marketer" }), [sub.id], "and in the assignee's queue");
+    assert.deepEqual(await ids(env, {}), [root.body.note.id, sub.id], "a plain reply is not listed, a task is");
     assert.ok(!(await ids(env, {})).includes(note.id));
     const t = await thread(env, root.body.note.id, new URLSearchParams({ board: "admin" }));
     assert.deepEqual(
       t.replies.map((r) => r.id),
       [sub.id, note.id],
-      "в треде — по порядку, как раньше",
+      "in the thread, in order, as before",
     );
 
     const st = await setStatus(env, sub.id, { status: "doing", board: "admin", actor_id: "marketer" }, AGENT);
@@ -229,17 +225,17 @@ test(
     assert.equal(
       (await archive(env, note.id, { reason: "дубль", board: "admin", actor_id: "director" }, DIRECTOR)).status,
       400,
-      "обычный ответ отдельно не архивируется",
+      "a plain reply is not archived on its own",
     );
     const a = await archive(env, sub.id, { reason: "не нужна", board: "admin", actor_id: "director" }, DIRECTOR);
-    assert.deepEqual([a.status, a.body.note?.archived], [200, true], "задача-ответ архивируется сама");
+    assert.deepEqual([a.status, a.body.note?.archived], [200, true], "the reply task is archived by itself");
     assert.deepEqual(await ids(env, { kind: "task" }), [root.body.note.id]);
-    assert.deepEqual(await ids(env, { kind: "task", archived: "1" }), [sub.id], "и видна в архиве");
+    assert.deepEqual(await ids(env, { kind: "task", archived: "1" }), [sub.id], "and is seen in the archive");
   },
 );
 
 test(
-  "архив: убирает руководство — руководитель отдела, ceo и Тёма; работник и независимая проверка — нет (#107 → #113)",
+  "archive: management archives — department lead, ceo and Tyoma; a worker and the independent check do not (#107 → #113)",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -249,7 +245,7 @@ test(
       const r = await archive(env, t.id, { reason: "заменена → #9", board: "admin", actor_id: id }, as(id));
       assert.deepEqual([r.status, r.body.error], [403, "org.archive_denied"], id);
     }
-    // ceo убирает и задачи Тёме (решение 25.11.2026: «также ceo может убирать задачи Тёмы в архив»)
+    // ceo also archives Tyoma's tasks
     const forOwner = await post(env, {
       text: "задача Тёме, которую заменили",
       kind: "task",
@@ -268,19 +264,19 @@ test(
     assert.deepEqual(
       [byCeo.status, byCeo.body.note?.archived, byCeo.body.note?.archived_by],
       [200, true, "ceo"],
-      "задачу Тёме ceo убирает",
+      "ceo archives a task for Tyoma",
     );
     for (const id of ["ceo", "director", "admin"]) {
       const r = await archive(env, t.id, { reason: "заменена → #9", board: "admin", actor_id: id }, as(id));
-      assert.deepEqual([r.status, r.body.note?.archived], [200, true], `${id} убирает`);
+      assert.deepEqual([r.status, r.body.note?.archived], [200, true], `${id} archives`);
       const back = await archive(env, t.id, { archived: false, board: "admin", actor_id: id }, as(id));
-      assert.deepEqual([back.status, back.body.note?.archived], [200, false], `${id} возвращает`);
+      assert.deepEqual([back.status, back.body.note?.archived], [200, false], `${id} restores`);
     }
   },
 );
 
 test(
-  "задачи Тёмы двигает руководство: руководитель отдела и ceo — по колонкам, работник — нет (решение 25.11.2026)",
+  "Tyoma's tasks are moved by management: department lead and ceo across columns, a worker does not (decision 25.11.2026)",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -301,24 +297,24 @@ test(
     const id = r.body.note.id,
       move = (who, status) => setStatus(env, id, { status, board: "admin", actor_id: who }, as(who));
     const no = await move("marketer", "doing");
-    assert.equal(no.status, 403, "работник задачу Тёмы не двигает");
+    assert.equal(no.status, 403, "a worker does not move Tyoma's task");
     assert.deepEqual(
       [(await move("director", "doing")).status, (await move("director", "done")).status],
       [200, 200],
-      "руководитель отдела: в работу и на ревью",
+      "department lead: to doing and to review",
     );
     const ok = await move("ceo", "approved");
     assert.deepEqual(
       [ok.status, ok.body.note.status, ok.body.note.approved_by],
       [200, "approved", "ceo"],
-      "ceo принимает",
+      "ceo approves",
     );
-    assert.equal((await move("director", "open")).status, 200, "и возвращает в бэклог");
-    assert.equal((await move("security", "doing")).status, 403, "независимая проверка — нет");
+    assert.equal((await move("director", "open")).status, 200, "and returns it to the backlog");
+    assert.equal((await move("security", "doing")).status, 403, "the independent check does not");
   },
 );
 
-test("задачу Тёме работник ставит только через руководителя (слова Тёмы 01.12.2026, №382)", { skip }, async () => {
+test("a worker sets a task for Tyoma only through the boss (Tyoma's words 01.12.2026, №382)", { skip }, async () => {
   const env = await freshEnv();
   await env.DB.prepare(
     "INSERT INTO team_roles (id, name, kind, reports_to, state, created_at, updated_at, mode) VALUES ('solo', 'одиночка', 'worker', 'admin', 'active', ?1, ?1, 'agent')",
@@ -333,15 +329,15 @@ test("задачу Тёме работник ставит только чере�
       as(who),
     );
   const denied = await toOwner("marketer");
-  assert.equal(denied.status, 403, "работник под руководителем — нет");
+  assert.equal(denied.status, 403, "a worker under a boss may not");
   assert.deepEqual(
     denied.body,
     { error: "team.owner_task_via_boss", params: { boss: "director" } },
-    "подсказка называет начальника",
+    "the hint names the boss",
   );
   for (const who of ["solo", "director", "ceo", "security"])
-    assert.equal((await toOwner(who)).status, 201, `${who} ставит задачу Тёме`);
-  // переназначить задачу на Тёму руководитель может, как раньше
+    assert.equal((await toOwner(who)).status, 201, `${who} sets a task for Tyoma`);
+  // a boss may reassign a task to Tyoma, as before
   const mine = await createNote(
     env,
     {
@@ -358,10 +354,10 @@ test("задачу Тёме работник ставит только чере�
     as("director"),
   );
   const moved = await setPlan(env, mine.body.note.id, { assignee: "admin", board: "admin", actor_id: "director" });
-  assert.equal(moved.status, 200, "руководитель переназначает на Тёму");
+  assert.equal(moved.status, 200, "the boss reassigns to Tyoma");
 });
 
-test("архив: с причиной уходит из списка, тред открыт, обратно возвращается", { skip }, async () => {
+test("archive: with a reason it leaves the list, the thread stays open, it comes back", { skip }, async () => {
   const env = await freshEnv();
   const old = await post(env, { text: "старая формулировка задачи", kind: "task" });
   const fresh = await post(env, { text: "новая формулировка задачи", kind: "task" });
@@ -371,17 +367,17 @@ test("архив: с причиной уходит из списка, тред �
   assert.equal(
     (await archive(env, old.id, { board: "admin", actor_id: "director" }, DIRECTOR)).status,
     400,
-    "без причины в архив нельзя",
+    "no archiving without a reason",
   );
   assert.equal(
     (await archive(env, reply.id, { reason: "дубль", board: "admin", actor_id: "director" }, DIRECTOR)).status,
     400,
-    "ответ отдельно не архивируется",
+    "a reply is not archived on its own",
   );
   assert.equal(
     (await archive(env, old.id, { reason: "сделано", board: "public", actor_id: "director" }, DIRECTOR)).status,
     404,
-    "с чужой доски заметку не тронуть",
+    "a note cannot be touched from another board",
   );
   assert.equal((await archive(env, 9999, { reason: "сделано", actor_id: "director" }, DIRECTOR)).status, 404);
 
@@ -398,16 +394,16 @@ test("архив: с причиной уходит из списка, тред �
   );
   assert.ok(done.body.note.archived_at);
 
-  assert.deepEqual(await ids(env, {}), [fresh.id], "по умолчанию архива в списке нет");
-  assert.deepEqual(await ids(env, { kind: "task", status: "open" }), [fresh.id], "и в списке открытых задач тоже");
-  assert.deepEqual(await ids(env, { archived: "1" }), [old.id], "archived=1 — только архив");
-  assert.deepEqual(await ids(env, { archived: "all" }), [old.id, fresh.id], "archived=all — всё вместе");
+  assert.deepEqual(await ids(env, {}), [fresh.id], "by default the archive is not listed");
+  assert.deepEqual(await ids(env, { kind: "task", status: "open" }), [fresh.id], "nor in the list of open tasks");
+  assert.deepEqual(await ids(env, { archived: "1" }), [old.id], "archived=1: only the archive");
+  assert.deepEqual(await ids(env, { archived: "all" }), [old.id, fresh.id], "archived=all: everything together");
   const t = await thread(env, old.id, new URLSearchParams({ board: "admin" }));
-  assert.deepEqual([t.note.archived, t.replies.length], [true, 1], "тред архивной заметки открывается с ответами");
+  assert.deepEqual([t.note.archived, t.replies.length], [true, 1], "an archived note's thread opens with its replies");
   assert.deepEqual(
     (await listNotes(env, new URLSearchParams({ board: "admin", parent: String(old.id) }))).notes.map((n) => n.id),
     [reply.id],
-    "ответы архивной заметки читаются",
+    "an archived note's replies are readable",
   );
 
   const back = await archive(env, old.id, { archived: false, board: "admin", actor_id: "director" }, DIRECTOR);
@@ -418,26 +414,27 @@ test("архив: с причиной уходит из списка, тред �
   assert.deepEqual(await ids(env, {}), [old.id, fresh.id]);
 });
 
-test("команда: цепочка — кто кому ставит задачи, кто переводит статусы, кто принимает", { skip }, async () => {
+test("team: the chain — who sets tasks for whom, who changes statuses, who approves", { skip }, async () => {
   const env = await freshEnv();
   const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
   const post = (actor, fields) => createNote(env, { board: "admin", actor_id: actor, ...fields }, by(actor));
-  // анонимов нет, публичной доски нет
+  // no anonymous users, no public board
   assert.equal((await createNote(env, { board: "admin", text: "без роли", author: "кто-то" }, by("x"))).status, 403);
   assert.equal(
     (await createNote(env, { board: "public", text: "публичная", actor_id: "admin" }, by("admin"))).status,
     410,
   );
-  // задача без исполнителя — нельзя; ceo работнику — можно (под ceo все отделы, 24.11.2026), контролёру — нельзя; ceo тимлиду — можно; работник Тёме — можно, уровень по умолчанию «на неделе»
+  // a task without an assignee — not allowed; ceo to a worker — allowed (all departments are under ceo), to a controller — not;
+  // ceo to a lead — allowed; a worker to Tyoma — allowed, the default level is `week`
   assert.equal((await post("ceo", { text: "ЧТО: задача", kind: "task" })).body.error, "board.assignee_required");
   const PLAN = { due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "2 прогона" };
   assert.equal((await post("ceo", { text: "ЧТО: задача", kind: "task", assignee: "marketer", ...PLAN })).status, 201);
   assert.equal(
     (await post("ceo", { text: "ЧТО: задача", kind: "task", assignee: "security", ...PLAN })).status,
     403,
-    "независимая проверка задач от ceo не берёт",
+    "the independent check takes no tasks from ceo",
   );
-  // без плана задача не создаётся: срок, «готово, когда», метрика; срок в прошлом или дальше 60 дней — тоже нет
+  // a task is not created without a plan: due, expect, metric; a due in the past or more than 60 days ahead — not either
   assert.equal(
     (await post("ceo", { text: "ЧТО: без плана", kind: "task", assignee: "director" })).body.error,
     "board.expect_required",
@@ -528,17 +525,17 @@ test("команда: цепочка — кто кому ставит задач
       level: "urgent",
     })
   ).body.note;
-  assert.equal(pri.level, "urgent", "приоритет хранится и у задачи работнику, не только Тёме");
+  assert.equal(pri.level, "urgent", "priority is stored for a worker's task too, not only Tyoma's");
   assert.equal(
     (await post("marketer", { text: "работник тимлиду", kind: "task", assignee: "director", ...PLAN, due: FUTURE }))
       .status,
     403,
   );
-  // подпись — по роли, а не из запроса; Тёма под паролем — human
+  // the label comes from the role, not from the request; Tyoma behind the password — human
   assert.equal((await post("marketer", { text: "подпись", author: "директор" })).body.note.author, "маркетолог");
   const human = (await post("admin", { text: "слово Тёмы" })).body.note;
   assert.deepEqual([human.author, human.human, human.role], ["админ", true, "admin"]);
-  // статусы: в работу — только исполнитель; принять — только тимлид; возврат считается
+  // statuses: only the assignee moves to doing; only the lead accepts; a return is counted
   const task = (
     await post("director", {
       text: "ЧТО: пост в канал",
@@ -552,7 +549,7 @@ test("команда: цепочка — кто кому ставит задач
   ).body.note;
   assert.equal((await setStatus(env, task.id, { status: "doing", actor_id: "director" }, by("director"))).status, 403);
   assert.equal((await setStatus(env, task.id, { status: "doing", actor_id: "marketer" }, by("marketer"))).status, 200);
-  // без замера в треде задача с метрикой не сдаётся
+  // a task with a metric is not handed in without a measurement in the thread
   assert.equal(
     (await setStatus(env, task.id, { status: "done", actor_id: "marketer" }, by("marketer"))).body.error,
     "board.measurement_required",
@@ -573,11 +570,11 @@ test("команда: цепочка — кто кому ставит задач
   assert.equal(
     (await setStatus(env, task.id, { status: "approved", actor_id: "ceo" }, by("ceo"))).status,
     403,
-    "ceo не принимает работу — это тимлид",
+    "ceo does not approve the work, the lead does",
   );
   const back = await setStatus(env, task.id, { status: "rejected", actor_id: "director" }, by("director"));
   assert.deepEqual([back.status, back.body.note.returns, back.body.note.approved_by], [200, 1, "директор"]);
-  // задачу тимлида принимает ceo
+  // ceo accepts the lead's task
   await post("director", {
     kind: "report",
     parent: lead.id,
@@ -589,7 +586,7 @@ test("команда: цепочка — кто кому ставит задач
     403,
   );
   assert.equal((await setStatus(env, lead.id, { status: "approved", actor_id: "ceo" }, by("ceo"))).status, 200);
-  // план: срок и ожидание меняет тимлид, работник — нет
+  // plan: the lead changes due and expect, the worker does not
   assert.equal((await setPlan(env, task.id, { due: "2026-11-30", actor_id: "marketer" })).status, 403);
   assert.equal(
     (await setPlan(env, task.id, { due: FUTURE2, expect: "пост вышел", actor_id: "director" })).body.note.due,
@@ -599,30 +596,30 @@ test("команда: цепочка — кто кому ставит задач
   assert.equal(
     (await setPlan(env, task.id, { due: "", actor_id: "director" })).body.error,
     "board.due_required",
-    "срок у задачи работнику не стереть",
+    "a worker's task due cannot be erased",
   );
   assert.equal((await setPlan(env, task.id, { metric: "", actor_id: "director" })).body.error, "board.metric_required");
   assert.equal((await setPlan(env, task.id, { estimate: "4 ч", actor_id: "director" })).body.note.estimate, "4 ч");
-  // числа штата
+  // staff numbers
   const st = await teamStats(env, 30);
   const m = st.roles.find((r) => r.id === "marketer").stats;
-  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 2, 0]); // в очереди — задача с приоритетом, поставленная выше, и задача от ceo; Тёме работник задач не ставит (№382)
+  assert.deepEqual([m.returned, m.queue, m.tasks_for_owner], [1, 2, 0]); // in the queue — a priority task set from above and a task from ceo; a worker does not set tasks for Tyoma
   const lq = st.roles.find((r) => r.id === "director").stats;
-  assert.deepEqual([lq.queue, lq.queue_runs], [0, 0], "задача тимлида принята — очередь пуста");
+  assert.deepEqual([lq.queue, lq.queue_runs], [0, 0], "the lead's task is approved, the queue is empty");
   assert.deepEqual(
     [estimateOf("2"), estimateOf("1.5 h"), estimateOf("45 мин"), estimateOf("x"), estimateOf("")],
     ["2 прогона", "1.5 ч", "45 мин", undefined, null],
   );
   assert.deepEqual([estimateParts("2 прогона"), estimateParts("30 мин")], [{ runs: 2 }, { hours: 0.5 }]);
   assert.ok(m.last_report);
-  // список: фильтр по исполнителю
+  // list: filter by assignee
   assert.deepEqual(
     (await listNotes(env, new URLSearchParams({ board: "admin", assignee: "admin" }))).notes.map((n) => n.id),
     [own.id],
   );
 });
 
-test("команда: найм выдаёт токен один раз, пауза запирает запись, увольнение гасит токен", { skip }, async () => {
+test("team: hiring gives the token once, pause locks writing, firing revokes the token", { skip }, async () => {
   const env = await freshEnv();
   const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
   const hired = await hire(
@@ -635,20 +632,20 @@ test("команда: найм выдаёт токен один раз, пауз
   assert.deepEqual(
     [hired.body.role.state, hired.body.role.has_token, "trial_until" in hired.body.role],
     ["active", true, false],
-    "нанятая роль сразу работает: испытательного срока нет",
+    "a hired role works at once: there is no trial period",
   );
   assert.equal((await whois(env, hired.body.token)).id, "seo");
-  assert.ok((await getRole(env, "seo")).last_seen_at, "удачный вход по токену отмечен в last_seen_at");
+  assert.ok((await getRole(env, "seo")).last_seen_at, "a successful token login is marked in last_seen_at");
   assert.equal(await whois(env, "dt_wrong"), null);
-  assert.equal((await hire(env, { id: "seo", name: "другой" })).status, 409, "id занят");
+  assert.equal((await hire(env, { id: "seo", name: "другой" })).status, 409, "id taken");
   assert.equal(
     (await hire(env, { id: "seo2", name: "Сеошник" })).status,
     409,
-    "подпись занята (и без учёта регистра кириллицы)",
+    "label taken (case-insensitive for Cyrillic too)",
   );
   assert.equal((await hire(env, { id: "X!", name: "плохой" })).body.error, "team.id_invalid");
   assert.equal((await hire(env, { id: "boss", name: "хозяин", kind: "owner" })).status, 400);
-  // правила паузы: Тёма и ceo — любой роли, кроме себя
+  // pause rules: Tyoma and ceo — any role except themselves
   const owner = await getRole(env, "admin"),
     ceo = await getRole(env, "ceo"),
     sec = await getRole(env, "security"),
@@ -664,18 +661,18 @@ test("команда: найм выдаёт токен один раз, пауз
     ],
     [true, true, true, true, false, false],
   );
-  assert.equal((await setState(env, "seo", "pause", { by: "ceo" })).status, 400, "пауза без причины");
+  assert.equal((await setState(env, "seo", "pause", { by: "ceo" })).status, 400, "pause without a reason");
   const paused = await setState(env, "seo", "pause", { by: "ceo", note: "два прогона подряд ничего не сдано" });
   assert.deepEqual([paused.body.role.state, paused.body.role.paused_by], ["paused", "ceo"]);
   const w = await createNote(env, { board: "admin", actor_id: "seo", text: "пишу на паузе" }, by("seo"));
   assert.deepEqual([w.status, w.body.error], [423, "board.role_paused_write_note"]);
-  assert.equal(w.body.params.note, "два прогона подряд ничего не сдано", "причина паузы — в отказе");
-  assert.equal((await setState(env, "seo", "resume")).body.role.state, "active", "снятая пауза — снова «работает»");
-  assert.equal((await setState(env, "seo", "confirm")).status, 400, "действия «испытание пройдено» больше нет");
+  assert.equal(w.body.params.note, "два прогона подряд ничего не сдано", "the pause reason is in the refusal");
+  assert.equal((await setState(env, "seo", "resume")).body.role.state, "active", "a lifted pause means active again");
+  assert.equal((await setState(env, "seo", "confirm")).status, 400, "the trial-passed action is gone");
   const rotated = await setState(env, "seo", "rotate");
   assert.notEqual(rotated.body.token, hired.body.token);
-  assert.equal(rotated.body.role.last_seen_at, null, "новый токен — входов по нему ещё не было");
-  assert.equal(await whois(env, hired.body.token), null, "старый токен погашен");
+  assert.equal(rotated.body.role.last_seen_at, null, "a new token has no logins yet");
+  assert.equal(await whois(env, hired.body.token), null, "the old token is revoked");
   assert.equal((await whois(env, rotated.body.token)).id, "seo");
   const fired = await setState(env, "seo", "fire", { note: "не тянет" });
   assert.deepEqual([fired.body.role.state, fired.body.role.has_token], ["fired", false]);
@@ -684,8 +681,8 @@ test("команда: найм выдаёт токен один раз, пауз
     (await createNote(env, { board: "admin", actor_id: "seo", text: "после увольнения" }, by("seo"))).status,
     401,
   );
-  assert.equal((await setState(env, "admin", "pause", { note: "x" })).status, 400, "владельца не трогаем");
-  // чистые правила цепочки
+  assert.equal((await setState(env, "admin", "pause", { note: "x" })).status, 400, "the owner is not touched");
+  // pure chain rules
   const lead = await getRole(env, "director"),
     worker = await getRole(env, "marketer");
   assert.deepEqual(
@@ -708,14 +705,14 @@ test("команда: найм выдаёт токен один раз, пауз
   assert.equal(
     mayTransition(worker, { assignee: "marketer", assignee_kind: "worker", status: "done" }, "approved")?.error,
     "team.own_task_review",
-    "исполнитель не принимает сам себя",
+    "the assignee does not approve their own work",
   );
   assert.equal(
     mayTransition(worker, { assignee: "seo", assignee_kind: "worker", status: "done" }, "approved")?.error,
     "team.review_lead_only",
-    "и чужую тоже — только тимлид",
+    "nor someone else's: only the lead",
   );
-  // сам себя никто не принимает: исполнитель — нет, задачи ceo — только Тёма, задачи тимлида — ceo
+  // no one accepts their own work: not the assignee, ceo's tasks — only Tyoma, a lead's tasks — ceo
   assert.equal(
     mayTransition(lead, { assignee: "director", assignee_kind: "lead", status: "done" }, "approved")?.error,
     "team.own_task_review",
@@ -725,30 +722,30 @@ test("команда: найм выдаёт токен один раз, пауз
     "team.ceo_task_review",
   );
   assert.equal(mayTransition(owner, { assignee: "ceo", assignee_kind: "ceo", status: "done" }, "approved"), null);
-  // №436: ceo принимает СВОЮ задачу, если её поставил Тёма (poster = admin); больше никто и ничего больше
+  // ceo accepts ITS OWN task if Tyoma set it (poster = admin); no one else and nothing else
   const ceoOwn = (poster, status = "done") => ({ assignee: "ceo", assignee_kind: "ceo", status, poster });
-  assert.equal(mayTransition(ceo, ceoOwn("admin"), "approved"), null, "ceo принимает свою задачу от Тёмы");
-  assert.equal(mayTransition(ceo, ceoOwn("admin"), "doing"), null, "и возвращает в работу");
+  assert.equal(mayTransition(ceo, ceoOwn("admin"), "approved"), null, "ceo approves its own task from Tyoma");
+  assert.equal(mayTransition(ceo, ceoOwn("admin"), "doing"), null, "and returns it to doing");
   assert.equal(
     mayTransition(ceo, ceoOwn("director"), "approved")?.error,
     "team.own_task_review",
-    "ceo задачу не от Тёмы — нет",
+    "ceo, a task not from Tyoma: no",
   );
   assert.equal(
     mayTransition(ceo, ceoOwn("admin"), "rejected")?.error,
     "team.own_task_review",
-    "отклонять свою — нет: возврат делает Тёма",
+    "rejecting its own: no, Tyoma returns it",
   );
   assert.equal(
     mayTransition(ceo, ceoOwn("admin", "doing"), "approved")?.error,
     "team.own_task_review",
-    "принимает только сданное",
+    "approves only what is done",
   );
   assert.equal(
     mayTransition(lead, { assignee: "director", assignee_kind: "lead", status: "done", poster: "admin" }, "approved")
       ?.error,
     "team.own_task_review",
-    "lead свою от Тёмы — 403",
+    "lead, its own from Tyoma: 403",
   );
   assert.equal(
     mayTransition(
@@ -757,19 +754,19 @@ test("команда: найм выдаёт токен один раз, пауз
       "approved",
     )?.error,
     "team.own_task_review",
-    "работник свою от Тёмы — 403",
+    "worker, its own from Tyoma: 403",
   );
   assert.equal(
     mayTransition(lead, ceoOwn("admin"), "approved")?.error,
     "team.ceo_task_review",
-    "чужую задачу ceo руководитель не принимает",
+    "a lead does not approve ceo's task",
   );
   assert.deepEqual(
     [mayAssign(lead, lead), mayAssign(ceo, ceo), mayAssign(worker, worker)],
     [false, false, false],
-    "сам себе задачу ставит только Тёма",
+    "only Tyoma sets a task for himself",
   );
-  // отделы ставят задачи друг другу через руководителей (решение Тёмы 24.11.2026): руководитель → руководителю другого отдела; принимает поставивший
+  // departments set tasks for each other through bosses: a boss → the boss of another department; the poster accepts
   const lead2 = { id: "growth", kind: "lead", name: "рост" };
   assert.deepEqual(
     [mayAssign(lead, lead2), mayAssign(lead2, lead), mayAssign(worker, lead2), mayAssign(sec, lead2)],
@@ -778,12 +775,12 @@ test("команда: найм выдаёт токен один раз, пауз
   assert.equal(
     mayTransition(lead, { assignee: "growth", assignee_kind: "lead", status: "done", poster: "director" }, "approved"),
     null,
-    "поставивший руководитель принимает",
+    "the lead who set it approves",
   );
   assert.equal(
     mayTransition(ceo, { assignee: "growth", assignee_kind: "lead", status: "done", poster: "director" }, "rejected"),
     null,
-    "ceo тоже",
+    "ceo too",
   );
   assert.equal(
     mayTransition(
@@ -792,15 +789,15 @@ test("команда: найм выдаёт токен один раз, пауз
       "approved",
     )?.error,
     "team.lead_task_review",
-    "третий руководитель — нет",
+    "a third lead does not",
   );
   assert.equal(
     mayTransition(lead2, { assignee: "growth", assignee_kind: "lead", status: "done", poster: "director" }, "approved")
       ?.error,
     "team.own_task_review",
-    "сам себя — нет",
+    "not oneself",
   );
-  // задачи Тёмы двигает руководство — ceo и руководители отделов, в любую колонку (решение 25.11.2026); работник и проверка — нет
+  // Tyoma's tasks are moved by management — ceo and department bosses, to any column; a worker and a controller — not
   const forOwner = (status) => ({ assignee: "admin", assignee_kind: "owner", status, poster: "marketer" });
   for (const [from, to] of [
     ["open", "doing"],
@@ -813,22 +810,23 @@ test("команда: найм выдаёт токен один раз, пауз
     for (const who of [lead, ceo])
       assert.equal(mayTransition(who, forOwner(from), to), null, `${who.kind}: ${from} → ${to}`);
     for (const who of [worker, sec])
-      assert.ok(mayTransition(who, forOwner(from), to), `${who.kind} не двигает задачу Тёмы: ${from} → ${to}`);
+      assert.ok(mayTransition(who, forOwner(from), to), `${who.kind} does not move Tyoma's task: ${from} → ${to}`);
   }
   assert.equal(await tokenHash("a"), await tokenHash("a"));
   assert.ok(newToken() !== newToken());
 });
 
 test(
-  "штат как граф: круг нельзя, владелец наверху, начальник живой и не человек, увольнение переносит подчинённых вверх",
+  "staff as a graph: no cycles, the owner on top, the boss is hired and not a human, firing moves reports up",
   { skip },
   async () => {
     const env = await freshEnv();
     const boss = async (id) => (await getRole(env, id)).reports_to;
-    // найм без начальника — под ceo (нанятый ceo важнее «Стратега» в плане); под человека и под расставшегося нельзя; под несуществующего — тоже
+    // hiring without a boss — under ceo (a hired ceo outranks a planned Strategist); not under a human or a departed role;
+    // not under a nonexistent one either
     const lone = await hire(env, { id: "lone", name: "одиночка", kind: "worker" });
-    assert.equal(lone.body.role.reports_to, "ceo", "по умолчанию — под ceo");
-    // правило 24.11.2026: Тёме подчиняется только ceo, руководитель отдела — только ceo
+    assert.equal(lone.body.role.reports_to, "ceo", "under ceo by default");
+    // only ceo reports to Tyoma, a department boss reports only to ceo
     assert.equal(
       (await hire(env, { id: "on-owner", name: "на Тёме", reports_to: "admin" })).body.error,
       "org.owner_over_ceo_only",
@@ -844,30 +842,30 @@ test(
       (await hire(env, { id: "ghost", name: "призрак", reports_to: "nobody" })).body.error,
       "org.boss_not_found",
     );
-    // перенос: маркетолог из-под директора — под ceo
+    // moving: the marketer from under the director — under ceo
     assert.equal((await updateRole(env, "marketer", { reports_to: "ceo" })).status, 200);
     assert.equal(await boss("marketer"), "ceo");
-    // круг: ceo под своего подчинённого (прямого и через цепочку), и под самого себя
+    // a loop: ceo under its own subordinate (direct and through the chain), and under itself
     assert.equal((await updateRole(env, "ceo", { reports_to: "marketer" })).body.error, "org.boss_cycle");
     assert.equal((await updateRole(env, "ceo", { reports_to: "director" })).body.error, "org.boss_cycle");
     assert.equal((await updateRole(env, "ceo", { reports_to: "ceo" })).body.error, "org.boss_self");
-    assert.equal(await boss("ceo"), "admin", "после отказов всё как было");
-    // у не-владельца начальник обязателен; владельцу начальника не назначить; человек — не начальник
+    assert.equal(await boss("ceo"), "admin", "after the refusals nothing changed");
+    // a non-owner must have a boss; the owner cannot get a boss; a human is not a boss
     assert.equal((await updateRole(env, "director", { reports_to: "" })).body.error, "org.boss_required");
     assert.equal((await updateRole(env, "admin", { reports_to: "ceo" })).body.error, "team.owner_has_no_boss");
     assert.equal((await updateRole(env, "director", { reports_to: "mail" })).body.error, "org.boss_human");
     assert.equal((await updateRole(env, "director", { reports_to: "nobody" })).body.error, "org.boss_not_found");
-    // тот же начальник — не ошибка проверки, а «нечего менять»; правка зоны без смены начальника проходит
+    // the same boss is not a check error but "nothing to change"; editing the zone without changing the boss passes
     assert.equal((await updateRole(env, "director", { reports_to: "ceo" })).body.error, "team.nothing_to_change");
     assert.equal((await updateRole(env, "director", { reports_to: "ceo", phase: 2 })).body.role.phase, 2);
     assert.equal(
       (await updateRole(env, "director", { zone: "новая зона" })).body.error,
       "team.nothing_to_change",
-      "зона на сайте не хранится: промпт — источник истины (24.11.2026)",
+      "the zone is not stored on the site: the prompt is the source of truth (24.11.2026)",
     );
-    // вид «человек» нельзя дать роли с подчинёнными
+    // the "human" kind cannot be given to a role with subordinates
     assert.equal((await updateRole(env, "ceo", { kind: "human" })).body.error, "team.human_with_reports");
-    // увольнение: подчинённые уходят к ближайшему живому начальнику, токен гаснет, история остаётся
+    // firing: subordinates go to the nearest active boss, the token dies, history stays
     await hire(env, { id: "junior", name: "младший", kind: "worker", reports_to: "director" });
     const fired = await setState(env, "director", "fire", { note: "реорганизация" });
     assert.deepEqual(
@@ -875,27 +873,27 @@ test(
       ["fired", ["junior"], "ceo"],
     );
     assert.equal(await boss("junior"), "ceo");
-    assert.equal(await boss("director"), "ceo", "у расставшегося запись начальника остаётся");
+    assert.equal(await boss("director"), "ceo", "the fired role keeps its boss record");
     assert.equal(
       (await updateRole(env, "junior", { reports_to: "director" })).body.error,
       "org.boss_fired",
-      "под расставшегося не вернуть",
+      "cannot report to a fired role",
     );
     assert.equal((await setState(env, "junior", "fire")).body.moved.length, 0);
-    // увольнение посреди цепочки: расставшийся начальник уводит подчинённых выше, даже если те уже висели на нём
+    // firing mid-chain: a departed boss passes its subordinates up, even if they already hung on it
     await hire(env, { id: "deep", name: "глубокий", kind: "worker", reports_to: "marketer" });
     await setState(env, "marketer", "fire");
     assert.equal(await boss("deep"), "ceo");
     assert.deepEqual(
       (await listRoles(env)).filter((r) => r.state !== "fired").every((r) => r.kind === "owner" || r.reports_to),
       true,
-      "у каждой живой роли есть начальник",
+      "every live role has a boss",
     );
   },
 );
 
 test(
-  "роли в плане: без токена, задачу им не поставить, начальником быть могут; «нанять» даёт токен; права галочками; подчинение по отделу",
+  "planned roles: no token, no tasks for them, may be a boss; hiring gives a token; rights by checkboxes; reporting by department",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -905,7 +903,7 @@ test(
       [analyst.state, analyst.dept, analyst.phase, analyst.mode, analyst.mentor, analyst.reports_to, analyst.has_token],
       ["planned", "audience", 1, "agent", undefined, "audience-head", false],
     );
-    // задача роли в плане — нет; подчинение роли в плане — да: структура — тоже план
+    // a task for a planned role — no; reporting to a planned role — yes: structure is a plan too
     const r = await createNote(
       env,
       {
@@ -926,7 +924,7 @@ test(
       (await updateRole(env, "marketer", { reports_to: "audience-head" })).body.role.reports_to,
       "audience-head",
     );
-    // нанять: человеку (нанятому вручную без токена) — работает без токена; агенту — токен, и сразу «работает»; повторно — 409
+    // hiring: a human (hired by hand without a token) — active without a token; an agent — a token, and active at once; again — 409
     await hire(env, { id: "courier", name: "Курьер", mode: "human", planned: "on", dept: "content" }, "админ");
     assert.deepEqual(
       [(await setState(env, "courier", "activate")).body.role.state, (await getRole(env, "courier")).has_token],
@@ -939,9 +937,9 @@ test(
     assert.equal(
       (await setState(env, "fincontrol", "rotate")).status,
       409,
-      "токен роли в плане не выдать иначе как наймом",
+      "a planned role gets a token only by hiring",
     );
-    // теперь ей можно ставить задачи (руководитель её отдела — тоже в плане, пусть ставит Тёма)
+    // now it can get tasks (the boss of its department is planned too, so Tyoma sets them)
     assert.equal(
       (
         await createNote(
@@ -962,7 +960,7 @@ test(
       ).status,
       201,
     );
-    // форма без слов про вид: кто делает + галочки → права
+    // a form without words about the kind: who does it + checkboxes → rights
     assert.deepEqual(
       (
         await hire(
@@ -980,7 +978,7 @@ test(
         )
       ).body,
       { error: "org.head_taken", params: { dept: "hq", head: "Стратег-CEO" } },
-      "руководитель у отдела один",
+      "a department has one lead",
     );
     assert.deepEqual(
       (
@@ -1004,7 +1002,7 @@ test(
         mentor: "Друкер",
       },
       "админ",
-    ); // mentor молча не принимается
+    ); // mentor is silently not accepted
     assert.deepEqual(
       [
         lead.body.role.kind,
@@ -1016,9 +1014,9 @@ test(
       ],
       ["lead", "planned", null, null, 2, "ceo"],
     );
-    // роль отдела — под его руководителя сама; под ceo мимо руководителя — нет; сменили отдел — начальник сменился сам
+    // a department role goes under its boss by itself; under ceo bypassing the boss — no; department changed — the boss changed by itself
     const pr = await hire(env, { id: "pr", name: "Пиарщик", mode: "agent", dept: "audience" }, "админ");
-    assert.equal(pr.body.role.reports_to, "audience-head", "в отделе с руководителем новая роль — под него");
+    assert.equal(pr.body.role.reports_to, "audience-head", "in a department with a lead a new role reports to it");
     const underHead = (await updateRole(env, "pr", { reports_to: "ceo" })).body;
     assert.equal(underHead.error, "org.dept_under_head");
     assert.equal(underHead.params.head, "Руководитель аудитории");
@@ -1026,10 +1024,10 @@ test(
       [(await updateRole(env, "pr", { dept: "revenue" })).body.role.reports_to, (await getRole(env, "pr")).dept],
       ["revenue-head", "revenue"],
     );
-    // перетащили на руководителя другого отдела — роль перешла в его отдел
+    // dragged onto another department's boss — the role moved to that department
     const moved = await updateRole(env, "pr", { reports_to: "site-lead" });
     assert.deepEqual([moved.body.role.reports_to, moved.body.role.dept], ["site-lead", "site"]);
-    // отдел без руководителя: роли — под ceo; роль без отдела — под ceo или под руководителя
+    // a department without a boss: roles under ceo; a role without a department — under ceo or a boss
     await saveDept(env, { id: "ops", name: "Операции" });
     assert.equal((await updateRole(env, "pr", { dept: "ops" })).body.role.reports_to, "ceo");
     assert.equal(
@@ -1043,7 +1041,7 @@ test(
     assert.equal(
       (await hire(env, { id: "helper", name: "Помощник", mode: "human", leads: "on" }, "админ")).body.role.kind,
       "human",
-      "человек без токена начальником не бывает, даже с галочкой",
+      "a human without a token is never a boss, even with the checkbox",
     );
     assert.equal(
       (await hire(env, { id: "x1", name: "Икс", dept: "nowhere" }, "админ")).body.error,
@@ -1053,11 +1051,11 @@ test(
 );
 
 test(
-  "отделы — только в базе: новая база без отделов, завести, переименовать, убрать только пустой; роль с неизвестным отделом — 400",
+  "departments live only in the database: a new database has none; create, rename, remove only an empty one; a role with an unknown department is 400",
   { skip },
   async () => {
     const env = await freshEnv();
-    // новая база — без отделов и без ролей, кроме системных: всё заводится в «Штате»
+    // a new database has no departments and no roles except system ones: everything is set up in Staff
     const bare = { DB: d1() };
     await bare.DB.batch(TEAM_SCHEMA.map((x) => bare.DB.prepare(x)));
     for (const col of TEAM_EXTRA)
@@ -1068,12 +1066,12 @@ test(
     assert.deepEqual(
       [(await listDepts(bare)).length, (await listRoles(bare)).map((r) => r.id).sort()],
       [0, ["admin", "mail"]],
-      "в коде нет ни отделов, ни схемы команды",
+      "the code has no departments and no team schema",
     );
     assert.deepEqual(
       (await listDepts(env)).map((d) => d.id),
       DEPTS.map((d) => d.id),
-      "заведённые отделы — по порядку",
+      "created departments, in order",
     );
     assert.equal((await teamStats(env)).departments.find((d) => d.id === "audience").planned, 2);
     const add = await saveDept(env, { id: "Sales", name: "Продажи", note: "сделки" });
@@ -1081,24 +1079,24 @@ test(
       [add.status, add.body.dept.id, add.body.dept.name, add.body.dept.sort > 50],
       [201, "sales", "Продажи", true],
     );
-    assert.equal((await saveDept(env, { id: "sales", name: "Ещё" })).status, 409, "id занят");
+    assert.equal((await saveDept(env, { id: "sales", name: "Ещё" })).status, 409, "id taken");
     assert.equal(
       (await saveDept(env, { id: "sales2", name: "продажи" })).status,
       409,
-      "название занято без учёта регистра",
+      "the name is taken, case-insensitive",
     );
     assert.equal((await saveDept(env, { id: "X!", name: "Плохой" })).body.error, "team.dept_id_invalid");
     const ren = await saveDept(env, { name: "Сделки", sort: 5 }, { existing: await getDept(env, "sales") });
     assert.deepEqual(
       [ren.body.dept.name, (await listDepts(env))[0].id],
       ["Сделки", "sales"],
-      "переименован и поднят порядком",
+      "renamed and moved up by sort",
     );
-    // роль в новом отделе; неизвестный отдел — 400
+    // a role in a new department; an unknown department — 400
     assert.equal((await updateRole(env, "marketer", { dept: "sales" })).body.role.dept, "sales");
     assert.equal((await updateRole(env, "marketer", { dept: "nowhere" })).body.error, "team.dept_unknown");
-    assert.equal((await getRole(env, "marketer")).dept_name, "Сделки", "у роли есть название отдела");
-    // убрать: с ролями нельзя, пустой — можно
+    assert.equal((await getRole(env, "marketer")).dept_name, "Сделки", "the role has the department name");
+    // removing: not with roles, empty — allowed
     assert.equal((await removeDept(env, "sales")).status, 409);
     await updateRole(env, "marketer", { dept: "" });
     assert.deepEqual((await removeDept(env, "sales")).body, { removed: "sales" });
@@ -1107,11 +1105,11 @@ test(
 );
 
 test(
-  "испытательного срока нет: старые роли «на испытании» ensureSchema переводит в «работает», повторный прогон ничего не ломает",
+  "no trial period: ensureSchema turns old trial roles into active, a repeated run breaks nothing",
   { skip },
   async () => {
     const env = await freshEnv();
-    await env.DB.prepare("UPDATE team_roles SET state = 'trial' WHERE id IN ('marketer', 'director')").run(); // как в базе до решения 24.11.2026
+    await env.DB.prepare("UPDATE team_roles SET state = 'trial' WHERE id IN ('marketer', 'director')").run(); // as in the database before departments moved to Staff
     for (let pass = 0; pass < 2; pass++) for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run();
     const states = Object.fromEntries(
       (await listRoles(env)).filter((r) => ["marketer", "director", "ceo"].includes(r.id)).map((r) => [r.id, r.state]),
@@ -1119,31 +1117,35 @@ test(
     assert.deepEqual(states, { ceo: "active", director: "active", marketer: "active" });
     assert.ok(
       !(await listRoles(env)).some((r) => r.state === "trial" || "trial_until" in r),
-      "ни состояния trial, ни поля trial_until наружу",
+      "neither the trial state nor the trial_until field goes out",
     );
   },
 );
 
 test(
-  "присутствие владельца: POST /api/team/presence отмечает last_seen_at только у роли owner, не чаще раза в минуту",
+  "owner presence: POST /api/team/presence marks last_seen_at only for the owner role, at most once a minute",
   { skip },
   async () => {
     const { touchOwner } = await import("../workers/go/src/team.mjs");
     const env = await freshEnv();
-    assert.equal((await getRole(env, "admin")).last_seen_at, null, "пока в админку не входили — отметки нет");
+    assert.equal((await getRole(env, "admin")).last_seen_at, null, "no mark until the admin is opened");
     const first = await touchOwner(env);
     assert.deepEqual([first.ok, first.id], [true, "admin"]);
     const saved = (await getRole(env, "admin")).last_seen_at;
-    assert.ok(saved && Math.abs(Date.now() - Date.parse(saved)) < 5000, "отметка — текущее время");
+    assert.ok(saved && Math.abs(Date.now() - Date.parse(saved)) < 5000, "the mark is the current time");
     await touchOwner(env);
-    assert.equal((await getRole(env, "admin")).last_seen_at, saved, "чаще раза в минуту запись не меняется");
+    assert.equal(
+      (await getRole(env, "admin")).last_seen_at,
+      saved,
+      "the record does not change more often than once a minute",
+    );
     await env.DB.prepare("UPDATE team_roles SET last_seen_at = ? WHERE id = 'admin'")
       .bind(new Date(Date.now() - 120_000).toISOString())
       .run();
     await touchOwner(env);
     assert.ok(
       Date.now() - Date.parse((await getRole(env, "admin")).last_seen_at) < 5000,
-      "через минуту отметка обновляется",
+      "a minute later the mark is updated",
     );
     const seo = await hire(
       env,
@@ -1155,22 +1157,22 @@ test(
     assert.equal(
       (await getRole(env, "seo")).last_seen_at,
       null,
-      "агентов отмечает только вход по токену (whois), не присутствие владельца",
+      "agents are marked only by token login (whois), not by owner presence",
     );
     await env.DB.prepare("UPDATE team_roles SET state = 'fired' WHERE id = 'admin'").run();
-    assert.equal((await touchOwner(env)).ok, false, "без действующего владельца отмечать некого");
+    assert.equal((await touchOwner(env)).ok, false, "without an active owner there is nobody to mark");
   },
 );
 
 test(
-  "начало работы (start): хранится у задачи, не позже срока и не дальше 60 дней, правка плана меняет и убирает его и говорит, что поменялось",
+  "start: stored with the task, not after the due and not beyond 60 days; a plan edit changes and clears it and says what changed",
   { skip },
   async () => {
     const env = await freshEnv();
     const t = await post(env, { text: "с началом через два дня", kind: "task", start: day(2) });
-    assert.equal(t.start, day(2), "start в ответе и в базе");
+    assert.equal(t.start, day(2), "start in the answer and in the database");
     const plain = await post(env, { text: "без начала", kind: "task" });
-    assert.equal(plain.start, null, "необязательное поле: без него — null");
+    assert.equal(plain.start, null, "optional field: null without it");
     const late = await createNote(
       env,
       {
@@ -1204,7 +1206,7 @@ test(
     assert.deepEqual(
       [far.status, far.body.error, far.body.params.days],
       [400, "board.start_too_far", 60],
-      "горизонт тот же, что у срока, и у задач Тёме без срока",
+      "the horizon is the same as the due's, also for Tyoma's tasks without a due",
     );
     const junk = await createNote(
       env,
@@ -1234,35 +1236,35 @@ test(
     assert.deepEqual(
       [moved.body.note.start, moved.body.changed],
       [day(0), ["start"]],
-      "форма шлёт весь план, а поменялось только начало",
+      "the form sends the whole plan, only the start changed",
     );
     const cleared = await setPlan(env, t.id, { board: "admin", actor_id: "director", start: "" });
     assert.deepEqual(
       [cleared.body.note.start, cleared.body.changed],
       [null, ["start"]],
-      "пустая строка убирает начало",
+      "an empty string clears the start",
     );
     assert.equal(
       (await setPlan(env, t.id, { board: "admin", actor_id: "director", start: FUTURE2 })).status,
       400,
-      "правка не может увести начало за срок",
+      "an edit cannot move the start past the due",
     );
     assert.deepEqual(
       (await setPlan(env, plain.id, { board: "admin", actor_id: "director", due: FUTURE })).body.changed,
       [],
-      "ничего не поменялось — пустой список",
+      "nothing changed: an empty list",
     );
   },
 );
 
 test(
-  "рейтинг ролей (№346): с первого раза, сдвиг метрики, возвраты, просрочки — по доске за 30 дней",
+  "role rating (№346): first-time approvals, metric shift, returns, overdue — from the board over 30 days",
   { skip },
   async () => {
     const env = await freshEnv();
     const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
     const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
-    // задачи без метрики в базе (как до правила замера): здесь считается рейтинг, а не замер
+    // tasks without a metric in the database (as before the measurement rule): the rating is counted here, not the measurement
     const task = async (assignee, text) => {
       const note = (
         await createNote(env, { board: "admin", actor_id: "director", assignee, text, ...PLAN }, by("director"))
@@ -1271,7 +1273,7 @@ test(
       return note;
     };
     const move = (id, actor, status) => setStatus(env, id, { status, actor_id: actor }, by(actor));
-    // маркетолог: две задачи приняты с первого раза, у одной — отчёт «до → после»; третья принята после возврата
+    // marketer: two tasks accepted the first time, one with a "before → after" report; the third accepted after a return
     const a = await task("marketer", "ЧТО: первая"),
       b = await task("marketer", "ЧТО: вторая"),
       c = await task("marketer", "ЧТО: третья");
@@ -1297,7 +1299,7 @@ test(
     await move(c.id, "director", "open");
     await move(c.id, "marketer", "done");
     for (const t of [a, b, c]) assert.equal((await move(t.id, "director", "approved")).status, 200);
-    // ceo (задачу ставит Тёма — в тесте ceo-у некому, кроме владельца): просрочка — открытая задача со сроком в прошлом
+    // ceo (Tyoma sets the task — in the test no one else can set one for ceo): overdue — an open task with a due in the past
     const late = (
       await createNote(
         env,
@@ -1312,10 +1314,10 @@ test(
     assert.deepEqual(
       [m.stats.first_time, m.stats.metric_moved, m.stats.returned, m.stats.overdue],
       [2, 1, 1, 0],
-      "сдвиг метрики — только отчёт самой роли с числом «до → после»",
+      "metric shift counts only the role's own report with a «до → после» number",
     );
     assert.deepEqual([d.stats.first_time, d.stats.overdue], [0, 1]);
-    assert.equal(m.rating.score, 2 * 3 + 1 * 2 - 1 * 2, "балл по формуле docs/BOARD.md");
+    assert.equal(m.rating.score, 2 * 3 + 1 * 2 - 1 * 2, "score by the formula in docs/BOARD.md");
     assert.deepEqual([m.rating.place, d.rating.score], [1, -1]);
     const rated = st.roles
       .filter((r) => r.rating)
@@ -1324,61 +1326,65 @@ test(
     assert.deepEqual(
       rated,
       ["ceo", "director", "marketer", "security"],
-      "в рейтинге — нанятые агенты: без Тёмы, почты и ролей «в плане»",
+      "the rating holds hired agents: no Tyoma, no mail, no planned roles",
     );
     assert.ok(st.roles.filter((r) => r.rating).every((r) => r.rating.of === 4));
   },
 );
 
-// ---------- тип задачи, родитель и «связана с» (№338) ----------
+// ---------- task type, parent and "related to" ----------
 
-test("тип и связи: эпик, подзадача по номеру родителя, связь симметрична, дерево в треде", { skip }, async () => {
-  const env = await freshEnv();
-  const epic = await post(env, { text: "эпик: ссылки в профиле", kind: "task", type: "epic" });
-  const a = await post(env, { text: "подзадача А", kind: "task", parent_no: `№${epic.task_no}` });
-  const bug = await post(env, {
-    text: "дефект Б",
-    kind: "task",
-    type: "defect",
-    parent_no: epic.task_no,
-    related: String(a.task_no),
-  });
-  assert.deepEqual(
-    [epic.type, a.type, a.parent_no, bug.type, bug.parent_no],
-    ["epic", null, epic.task_no, "defect", epic.task_no],
-  );
-  const t = await thread(env, epic.id, new URLSearchParams());
-  assert.deepEqual(
-    t.tree.children.map((c) => [c.task_no, c.type, c.status, c.title]),
-    [
-      [a.task_no, null, "open", "подзадача А"],
-      [bug.task_no, "defect", "open", "дефект Б"],
-    ],
-  );
-  assert.equal(t.tree.parent, null);
-  const ta = await thread(env, a.id, new URLSearchParams());
-  assert.deepEqual(
-    [ta.note.related, ta.tree.parent.task_no, ta.tree.related.map((r) => r.task_no)],
-    [[bug.task_no], epic.task_no, [bug.task_no]],
-    "связь видна с обеих сторон",
-  );
-  const list = await listNotes(env, new URLSearchParams(`board=admin&kind=task&parent_no=${epic.task_no}`));
-  assert.deepEqual(list.notes.map((n) => [n.task_no, n.related]).sort(), [
-    [a.task_no, [bug.task_no]],
-    [bug.task_no, [a.task_no]],
-  ]);
-  assert.deepEqual(
-    (await listNotes(env, new URLSearchParams("board=admin&type=defect"))).notes.map((n) => n.id),
-    [bug.id],
-  );
-  assert.deepEqual(
-    (await listNotes(env, new URLSearchParams("board=admin&type=task"))).notes.map((n) => n.id).sort(),
-    [a.id],
-    "без типа — «задача»",
-  );
-});
+test(
+  "type and links: epic, subtask by parent number, links are symmetric, a tree in the thread",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const epic = await post(env, { text: "эпик: ссылки в профиле", kind: "task", type: "epic" });
+    const a = await post(env, { text: "подзадача А", kind: "task", parent_no: `№${epic.task_no}` });
+    const bug = await post(env, {
+      text: "дефект Б",
+      kind: "task",
+      type: "defect",
+      parent_no: epic.task_no,
+      related: String(a.task_no),
+    });
+    assert.deepEqual(
+      [epic.type, a.type, a.parent_no, bug.type, bug.parent_no],
+      ["epic", null, epic.task_no, "defect", epic.task_no],
+    );
+    const t = await thread(env, epic.id, new URLSearchParams());
+    assert.deepEqual(
+      t.tree.children.map((c) => [c.task_no, c.type, c.status, c.title]),
+      [
+        [a.task_no, null, "open", "подзадача А"],
+        [bug.task_no, "defect", "open", "дефект Б"],
+      ],
+    );
+    assert.equal(t.tree.parent, null);
+    const ta = await thread(env, a.id, new URLSearchParams());
+    assert.deepEqual(
+      [ta.note.related, ta.tree.parent.task_no, ta.tree.related.map((r) => r.task_no)],
+      [[bug.task_no], epic.task_no, [bug.task_no]],
+      "the link is seen from both sides",
+    );
+    const list = await listNotes(env, new URLSearchParams(`board=admin&kind=task&parent_no=${epic.task_no}`));
+    assert.deepEqual(list.notes.map((n) => [n.task_no, n.related]).sort(), [
+      [a.task_no, [bug.task_no]],
+      [bug.task_no, [a.task_no]],
+    ]);
+    assert.deepEqual(
+      (await listNotes(env, new URLSearchParams("board=admin&type=defect"))).notes.map((n) => n.id),
+      [bug.id],
+    );
+    assert.deepEqual(
+      (await listNotes(env, new URLSearchParams("board=admin&type=task"))).notes.map((n) => n.id).sort(),
+      [a.id],
+      "no type means task",
+    );
+  },
+);
 
-test("тип и связи: мусор, чужой номер, связь с собой и круг родителей — 400", { skip }, async () => {
+test("type and links: garbage, a foreign number, a self link and a parent cycle are 400", { skip }, async () => {
   const env = await freshEnv();
   const base = {
     board: "admin",
@@ -1422,12 +1428,12 @@ test("тип и связи: мусор, чужой номер, связь с с�
   assert.equal(
     (await setPlan(env, one.id, { type: "epic", actor_id: "marketer" })).status,
     403,
-    "тип и связи меняет тот же, кто план",
+    "type and links are changed by whoever changes the plan",
   );
 });
 
 test(
-  "тип и связи: связь пишется с обеих сторон — у связанной задачи не больше 20 связей; уже связанная в счёт не идёт",
+  "type and links: a link is written on both sides; a linked task has at most 20 links; an existing link does not count",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -1462,25 +1468,25 @@ test(
         )
       ).status,
       400,
-      "и при создании",
+      "and on creation",
     );
     assert.equal(
       (await setPlan(env, first20[0].id, { related: String(hub.task_no), actor_id: "director" })).status,
       200,
-      "повтор той же связи — не новая",
+      "repeating the same link is not a new one",
     );
   },
 );
 
 test(
-  "тип и связи: board_plan меняет тип, родителя и связи у старой задачи с прошедшим сроком; пустое — очищает",
+  "type and links: board_plan changes the type, parent and links of an old overdue task; empty clears",
   { skip },
   async () => {
     const env = await freshEnv();
     const epic = await post(env, { text: "эпик", kind: "task", type: "epic" });
     const old = await post(env, { text: "старая задача", kind: "task" });
     const other = await post(env, { text: "соседняя", kind: "task" });
-    await env.DB.prepare("UPDATE board_notes SET due = ?, metric = NULL WHERE id = ?").bind("2026-01-01", old.id).run(); // поставлена до правил плана
+    await env.DB.prepare("UPDATE board_notes SET due = ?, metric = NULL WHERE id = ?").bind("2026-01-01", old.id).run(); // set before the plan rules
     const r = await setPlan(env, old.id, {
       type: "defect",
       parent_no: String(epic.task_no),
@@ -1498,13 +1504,13 @@ test(
     assert.deepEqual(
       (await thread(env, other.id, new URLSearchParams())).note.related,
       [],
-      "связь снята с обеих сторон",
+      "the link is removed on both sides",
     );
     assert.deepEqual((await thread(env, epic.id, new URLSearchParams())).tree.children, []);
   },
 );
 
-test("тип и связи: новые колонки добавляются к таблице с данными без потерь", { skip }, async () => {
+test("type and links: new columns are added to a table with data without loss", { skip }, async () => {
   const env = { DB: d1() };
   await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
   const before = BOARD_EXTRA.filter((c) => !/^(type|parent_no) /.test(c));
@@ -1521,7 +1527,7 @@ test("тип и связи: новые колонки добавляются к 
 });
 
 test(
-  "замер (решение 15.12): задача с метрикой не уходит в done и approved без отчёта «до» и «после»",
+  "measurement (decision 15.12): a task with a metric does not go to done or approved without a «до» and «после» report",
   { skip },
   async () => {
     const env = await freshEnv();
@@ -1539,32 +1545,32 @@ test(
     const report = (task, text, kind = "report") =>
       createNote(env, { board: "admin", actor_id: "marketer", parent: task.id, kind, text }, by("marketer"));
     const t = await make("ЧТО: первая");
-    // doing и open замера не требуют
+    // doing and open need no measurement
     assert.equal((await move(t.id, "marketer", "doing")).status, 200);
-    // отчёт без «до» и «после», только «до», обычная заметка с теми же словами — не замер
+    // a report without «до» and «после», only «до», a plain note with the same words — not a measurement
     await report(t, "сделано, переходов стало больше");
     await report(t, "до: 19 (links_stats, 7 дней)");
     await report(t, "до: 19 · после: 40", "note");
     const refused = await move(t.id, "marketer", "done");
     assert.deepEqual([refused.status, refused.body.error], [422, "board.measurement_required"]);
     assert.equal(refused.body.params.metric, "м · 1 · 2");
-    // «до» внутри слова («дождь», «подробно») и без числа в строке — не считается
+    // «до» inside a word («дождь», «подробно») and with no number in the line — does not count
     await report(t, "дождь 5\nподробно после этого 7");
     assert.equal((await move(t.id, "marketer", "done")).body.error, "board.measurement_required");
     await report(t, "до: 19 (links_stats, 7 дней)\nпосле: 40 (links_stats, 7 дней)");
     assert.equal((await move(t.id, "marketer", "done")).status, 200);
     assert.equal((await move(t.id, "director", "approved")).status, 200);
-    // задача, сделанная до правила, принимается только с замером: approved тоже проверяется
+    // a task done before the rule is accepted only with a measurement: approved is checked too
     const old = await make("ЧТО: старая");
     await move(old.id, "marketer", "doing");
     await env.DB.prepare("UPDATE board_notes SET metric = NULL WHERE id = ?").bind(old.id).run();
     await move(old.id, "marketer", "done");
     await env.DB.prepare("UPDATE board_notes SET metric = 'м · 1 · 2' WHERE id = ?").bind(old.id).run();
     assert.equal((await move(old.id, "director", "approved")).body.error, "board.measurement_required");
-    // отклонить и вернуть можно без замера
+    // rejecting and returning need no measurement
     assert.equal((await move(old.id, "director", "rejected")).status, 200);
     assert.equal((await move(old.id, "director", "open")).status, 200);
-    // задача Тёме и задача без метрики замера не требуют
+    // a task for Tyoma and a task without a metric need no measurement
     const owner = (
       await createNote(
         env,
@@ -1576,7 +1582,39 @@ test(
   },
 );
 
-test("схожие задачи за 30 дней: создание — вторым вызовом с dup_checked", { skip }, async () => {
+test(
+  "measurement: a reply task takes the report from the root thread if it holds its number «№N»",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
+    const root = (
+      await createNote(env, { board: "admin", actor_id: "director", kind: "note", text: "корень" }, by("director"))
+    ).body.note;
+    const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
+    const task = (
+      await createNote(
+        env,
+        { board: "admin", actor_id: "director", assignee: "marketer", parent: root.id, text: "ЧТО: ответ", ...PLAN },
+        by("director"),
+      )
+    ).body.note;
+    const move = (actor, status) => setStatus(env, task.id, { status, actor_id: actor }, by(actor));
+    const report = (text) =>
+      createNote(env, { board: "admin", actor_id: "marketer", parent: task.id, kind: "report", text }, by("marketer"));
+    await move("marketer", "doing");
+    // a report without the task number belongs to another task
+    await report("до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)");
+    assert.equal((await move("marketer", "done")).body.error, "board.measurement_required");
+    // another number (№N1 is not №N) — does not count either
+    await report(`\u2116${task.task_no}0 · до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)`);
+    assert.equal((await move("marketer", "done")).body.error, "board.measurement_required");
+    await report(`\u2116${task.task_no} · до: 1 (инструмент, 7 дней)\nпосле: 0 (инструмент, 7 дней)`);
+    assert.equal((await move("marketer", "done")).status, 200);
+  },
+);
+
+test("similar tasks over 30 days: creation takes a second call with dup_checked", { skip }, async () => {
   const env = await freshEnv();
   const by = (id) => ({ ip: "", ua: "", country: null, voter: `agent:${id}` });
   const PLAN = { kind: "task", due: FUTURE, expect: "готово", metric: "м · 1 · 2", estimate: "1" };
@@ -1588,9 +1626,9 @@ test("схожие задачи за 30 дней: создание — втор�
     );
   const first = await post("ЧТО: переписать описание профиля тикток\nЗАЧЕМ: переходы из профиля", { tags: "био" });
   assert.equal(first.status, 201);
-  // другая тема — проходит с первого вызова
+  // another topic — passes on the first call
   assert.equal((await post("ЧТО: снять ролик про каналы\nЗАЧЕМ: просмотры")).status, 201);
-  // схожий текст — отказ с номерами
+  // similar text — a refusal with numbers
   const again = await post("ЧТО: переписать описание профиля тикток ещё раз\nЗАЧЕМ: переходы из профиля");
   assert.deepEqual([again.status, again.body.error], [409, "board.similar_tasks"]);
   assert.deepEqual(
@@ -1598,16 +1636,16 @@ test("схожие задачи за 30 дней: создание — втор�
     [first.body.note.task_no],
   );
   assert.match(again.body.params.list, new RegExp(`№${first.body.note.task_no} \\(open\\)`));
-  // общий тег и два общих слова — тоже схожая
+  // a shared tag and two shared words — similar too
   const tagged = await post("ЧТО: описание профиля заменить", { tags: "био" });
   assert.equal(tagged.body.error, "board.similar_tasks");
-  // второй вызов с dup_checked проходит
+  // the second call with dup_checked passes
   assert.equal(
     (await post("ЧТО: переписать описание профиля тикток ещё раз\nЗАЧЕМ: переходы из профиля", { dup_checked: true }))
       .status,
     201,
   );
-  // заметки и ответы не проверяются; без dup_gate (внутренние вызовы воркера) проверки нет
+  // notes and replies are not checked; without dup_gate (the worker's internal calls) there is no check
   assert.equal(
     (
       await createNote(
@@ -1629,7 +1667,59 @@ test("схожие задачи за 30 дней: создание — втор�
       .status,
     201,
   );
-  // старше 30 дней — не в счёт
+  // older than 30 days — not counted
   await env.DB.prepare("UPDATE board_notes SET created_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'task'").run();
   assert.equal((await post("ЧТО: переписать описание профиля тикток снова\nЗАЧЕМ: переходы из профиля")).status, 201);
 });
+
+test(
+  "repeat_days: 1..60 or empty; closing a repeating task makes one open copy (start = closing day + N, same span, related), a second close makes none",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const asAdmin = { ip: "", ua: "", country: null, voter: "agent:admin" };
+    const make = (extra = {}) =>
+      createNote(
+        env,
+        { board: "admin", actor_id: "admin", kind: "task", assignee: "admin", expect: "done", ...extra },
+        asAdmin,
+      );
+    for (const bad of [0, 61, 1.5, "abc", -3]) {
+      const r = await make({ text: `repeat ${bad}`, repeat_days: bad });
+      assert.deepEqual([r.status, r.body.error], [400, "board.repeat_days_invalid"], `repeat_days=${bad}`);
+    }
+    const plain = (await make({ text: "no repeat" })).body.note;
+    assert.equal(plain.repeat_days, null);
+    const t = (await make({ text: "competitor check", repeat_days: 5, start: day(0), due: day(2) })).body.note;
+    assert.equal(t.repeat_days, 5);
+    // a plan edit changes and clears the field
+    const edit = await setPlan(env, t.id, { board: "admin", actor_id: "admin", repeat_days: 7 });
+    assert.equal(edit.body.note.repeat_days, 7);
+    assert.deepEqual(edit.body.changed, ["repeat_days"]);
+    await setPlan(env, t.id, { board: "admin", actor_id: "admin", repeat_days: 5 });
+    // closing a task without repeat makes nothing
+    const noRepeat = await setStatus(env, plain.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(noRepeat.body.next, undefined);
+    const done = await setStatus(env, t.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const copy = await env.DB.prepare("SELECT * FROM board_notes WHERE task_no = ? AND board = 'admin'")
+      .bind(done.body.next)
+      .first();
+    const link = await env.DB.prepare("SELECT a, b FROM board_links WHERE board = 'admin'").first();
+    assert.deepEqual([link.a, link.b], [t.task_no, copy.task_no], "the copy is related to the closed task");
+    assert.equal(copy.status, "open");
+    assert.equal(copy.assignee, "admin");
+    assert.equal(copy.text, t.text);
+    assert.equal(copy.repeat_days, 5);
+    assert.equal(copy.start, day(5), "start = closing day + repeat_days");
+    assert.equal(copy.due, day(7), "the span between start and due of the original (2 days) is kept");
+    // closing the same task again (done → open → done) does not make a second copy
+    await setStatus(env, t.id, { status: "open", board: "admin", actor_id: "admin" }, asAdmin).catch(() => {});
+    const again = await setStatus(env, t.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(again.body.next, undefined, "no second copy");
+    const copies = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE ref = ?")
+      .bind(`repeat:${t.task_no}`)
+      .first();
+    assert.equal(copies.n, 1);
+  },
+);

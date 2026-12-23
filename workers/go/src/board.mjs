@@ -1,11 +1,11 @@
-// Доска команды (решение Тёмы 20.11.2026, переработка 23.11.2026): рабочее место команды Тёмы — ceo, тимлида («директор»),
-// работников и контролёров — с цепочкой из team.mjs: задачи ставят вниз по цепочке и Тёме (с уровнем срочности), в работу и в
-// сделанные переводит исполнитель, принимает и отклоняет тимлид, возврат считается (returns). У задачи есть срок проверки (due),
-// ожидание «готово, когда» (expect) и метрика (metric) — из них админка строит таймлайн. Публичной доски больше нет (решение
-// 23.11.2026): board=public отвечает 410, старые записи остаются в базе. Люди и агенты изолированы: подпись ставит сервер по роли,
-// заметки людей (Тёма под паролем; старые письма роли «почта») помечены human=1, агент не напишет от имени человека или другой роли.
-// Вход один: /api/board* под паролем или токеном роли (их зовут функции Pages, передавая роль actor_id и IP/UA клиента заголовками);
-// письма на доску не принимаются (решение Тёмы 26.11.2026). Правила словами — docs/TEAM.md, устройство — docs/BOARD.md.
+// The team board: the workplace of Tyoma's team — ceo, team leads ("director"),
+// workers and controllers — with the chain from team.mjs: tasks go down the chain and to Tyoma (with an urgency level), the assignee moves
+// them into doing and done, a team lead accepts and rejects, returns are counted (returns). A task has a due date (due),
+// an expectation "done when" (expect) and a metric (metric) — the admin builds the timeline from them. There is no public board any more:
+// board=public answers 410, old records stay in the database. People and agents are isolated: the server signs by role,
+// people's notes (Tyoma under the password; old letters of the "mail" role) are marked human=1, an agent cannot write as a person or another role.
+// One way in: /api/board* under the password or a role token (Pages functions call it, passing the role as actor_id and the client's IP/UA in headers);
+// letters to the board are not accepted. The rules in words — docs/TEAM.md, the design — docs/BOARD.md.
 import { wakeAfter, wakeAfterRun } from "./wake.mjs";
 import { getRole, mayAssign, mayTransition, ownerTaskViaBoss, unreachableProblem, LEVELS } from "./team.mjs";
 import { mayArchive, isService, SERVICE_NOTE_KINDS, TASK_TYPES } from "../../../shared/org.mjs";
@@ -13,7 +13,7 @@ import { refuse } from "../../../shared/refusal.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { stopNow } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
-import { pluralForm } from "../../../shared/i18n.mjs";
+import { pluralForm, dayParts } from "../../../shared/i18n.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -23,27 +23,27 @@ export const BOARD_SCHEMA = [
     hidden INTEGER NOT NULL DEFAULT 0, country TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS board_notes_list ON board_notes (board, parent_id, hidden, created_at)",
   "CREATE INDEX IF NOT EXISTS board_notes_voter ON board_notes (voter, created_at)",
-  // Ответы треда (25.11.2026, #266): число ответов в списке — подзапрос на каждую строку, тред — выборка по parent_id. Без этого
-  // индекса каждый из них читал всю таблицу (план «SCAN r»), список из 100 заметок — 100 полных проходов, и чтение D1 кончилось.
+  // Thread replies: the reply count in the list is a subquery per row, a thread is a selection by parent_id. Without this
+  // index each of them read the whole table (plan "SCAN r"), a list of 100 notes was 100 full scans, and the D1 read quota ran out.
   "CREATE INDEX IF NOT EXISTS board_notes_parent ON board_notes (parent_id, hidden)",
-  // Задачи (#266): табель штата и будильник выбирают задачи доски по статусу — без индекса читали все заметки, теперь только задачи.
+  // Tasks: the staff timesheet and the wake select board tasks by status — without an index they read all notes, now only tasks.
   "CREATE INDEX IF NOT EXISTS board_notes_task ON board_notes (board, kind, status)",
   "CREATE UNIQUE INDEX IF NOT EXISTS board_notes_ref ON board_notes (ref) WHERE ref IS NOT NULL",
   `CREATE TABLE IF NOT EXISTS board_votes (note_id INTEGER NOT NULL, voter TEXT NOT NULL, dir INTEGER NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (note_id, voter))`,
   "CREATE INDEX IF NOT EXISTS board_votes_voter ON board_votes (voter, created_at)",
-  // «Связана с» (№338, слова Тёмы в №274): связь задач симметрична и их у задачи много — отдельная таблица по номерам задач,
-  // пара хранится один раз (a < b); обратный поиск — по board_links_b
+  // "Related to": the task link is symmetric and a task has many — a separate table by task numbers,
+  // a pair is stored once (a < b); the reverse lookup goes through board_links_b
   `CREATE TABLE IF NOT EXISTS board_links (board TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY (board, a, b))`,
   "CREATE INDEX IF NOT EXISTS board_links_b ON board_links (board, b)",
 ];
-// Колонки, добавленные позже первой версии, — ALTER по образцу CLICK_EXTRA. Архив (22.11.2026): когда, кто и почему убрал заметку
+// Columns added after the first version — ALTER following CLICK_EXTRA. Archive: when, who and why took a note off the board
 export const BOARD_EXTRA = [
   "archived_at TEXT",
   "archived_by TEXT",
   "archive_note TEXT",
-  // Команда (23.11.2026): роль автора, пометка человека, срок проверки, уровень для Тёмы, «готово, когда», метрика, число возвратов
+  // Team: author role, person flag, due date, level for Tyoma, "done when", metric, number of returns
   "role TEXT",
   "human INTEGER NOT NULL DEFAULT 0",
   "due TEXT",
@@ -51,30 +51,32 @@ export const BOARD_EXTRA = [
   "expect TEXT",
   "metric TEXT",
   "returns INTEGER NOT NULL DEFAULT 0",
-  "estimate TEXT", // оценка: «N прогонов» (агенту) или «N ч» / «N мин» (человеку), 23.11.2026
-  // Номер задачи (#384, решение Тёмы в #383): свой сквозной ряд №1, №2, … у задач доски, отдельный от id (id общий с ответами и
-  // заметками — между соседними задачами были «дыры»). Выдаётся при создании задачи как MAX+1 по доске, не меняется и не
-  // переиспользуется (задачи не удаляются — только архив); старые задачи нумерует backfillTaskNo по created_at, id.
+  "estimate TEXT", // estimate: «N прогонов» (for an agent) or «N ч» / «N мин» (for a person)
+  // Task number: a separate running series №1, №2, … for board tasks, apart from id (id is shared with replies and
+  // notes — there were "gaps" between neighbouring tasks). Issued at task creation as MAX+1 over the board, never changed and never
+  // reused (tasks are not deleted — only archived); old tasks are numbered by backfillTaskNo by created_at, id.
   "task_no INTEGER",
-  // Начало работы (решение Тёмы 26.11.2026): необязательная дата ГГГГ-ММ-ДД (день по Вене). До неё задача не будит исполнителя,
-  // в сам день её будит обход будильника (wake.mjs → sweep, событие task_started)
+  // Start of work: an optional date YYYY-MM-DD (day in Vienna). Before it the task does not wake its assignee,
+  // on the day itself the wake sweep wakes them (wake.mjs → sweep, event task_started)
   "start TEXT",
-  // Тип и родитель задачи (№338, слова Тёмы в №274 «epic, task, defect… parent task, related task»): тип — epic | task | defect
-  // (пусто = обычная задача), родитель — номер задачи №N. Тред (parent_id) — другое: где задача поставлена, а не чья она часть
+  // Task type and parent: type — epic | task | defect
+  // (empty = an ordinary task), parent — task number №N. The thread (parent_id) is something else: where the task was assigned, not what it is part of
   "type TEXT",
   "parent_no INTEGER",
+  // Repeat: a task with repeat_days (1..60) spawns its next copy when it is closed (spawnRepeat); empty — does not repeat
+  "repeat_days INTEGER",
 ];
-/** Индексы на поздних колонках доски (schema.mjs → LATE_INDEXES, после ALTER): номер задачи уникален на доске, по нему же — MAX+1 и поиск задачи по №. */
+/** Indexes on the board's late columns (schema.mjs → LATE_INDEXES, after ALTER): the task number is unique on the board; MAX+1 and lookup by № use it too. */
 export const BOARD_LATE_INDEXES = [
   "CREATE UNIQUE INDEX IF NOT EXISTS board_notes_task_no ON board_notes (board, task_no)",
-  // свои корневые заметки роли — треды, ответы в которых отдаёт catchup (catchup.mjs, №151)
+  // a role's own root notes — threads whose replies catchup returns (catchup.mjs)
   "CREATE INDEX IF NOT EXISTS board_notes_role ON board_notes (role, created_at)",
-  // подзадачи эпика или задачи (№338): дерево в треде родителя и фильтр parent_no
+  // subtasks of an epic or a task: the tree in the parent's thread and the parent_no filter
   "CREATE INDEX IF NOT EXISTS board_notes_parent_no ON board_notes (board, parent_no)",
 ];
-/** Бэкфилл номеров: задачи без task_no (до #384 — все, включая архив, скрытые и задачи-ответы) получают номера после MAX своей
- *  доски по порядку created_at, id — без дыр. Повторяемо: когда пронумеровано всё, первый запрос ничего не находит и UPDATE не идёт.
- *  Возвращает, сколько задач пронумеровано. */
+/** Number backfill: tasks without task_no (all of them before numbering, archived, hidden and reply tasks included) get numbers after their
+ *  board's MAX in order of created_at, id — without gaps. Repeatable: when everything is numbered the first query finds nothing and no UPDATE runs.
+ *  Returns how many tasks were numbered. */
 export async function backfillTaskNo(db) {
   const left = await db
     .prepare(
@@ -95,10 +97,10 @@ export async function backfillTaskNo(db) {
 
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
-/** Типы задачи (№338): эпик, задача, дефект — без лишних; пусто в базе = «задача». */
-const RELATED_MAX = 20; // связей «связана с» у одной задачи
-const PARENT_DEPTH = 50; // глубже дерево не проверяется на круг: доска столько уровней не строит
-/** Разрешённые переходы статуса задачи (задачи ставит ИИ, делает ИИ, принимает ИИ). */
+/** Task types: epic, task, defect — nothing more; empty in the database = "task". */
+const RELATED_MAX = 20; // "related to" links per task
+const PARENT_DEPTH = 50; // the tree is not checked for cycles deeper than this: the board does not build that many levels
+/** Allowed task status transitions (AI assigns, AI does, AI accepts). */
 export const TRANSITIONS = {
   open: ["doing", "done", "rejected"],
   doing: ["open", "done", "rejected"],
@@ -106,20 +108,20 @@ export const TRANSITIONS = {
   approved: ["open"],
   rejected: ["open"],
 };
-/** Лимиты: длина текста, автора, число тегов; частота — заметок в час и в сутки на голосующего, голосов в сутки, заметок на
- *  доску в сутки (стоп-кран при смене адресов). Агенты с ключом (agent:…) личных лимитов не имеют, потолок доски — для всех. */
+/** Limits: text length, author length, number of tags; rate — notes per hour and per day per voter, votes per day, notes per
+ *  board per day (an emergency brake when addresses change). Agents with a key (agent:…) have no personal limits; the board ceiling applies to all. */
 export const LIMITS = {
   public: { text: 1000, author: 60, tags: 5, perHour: 10, perDay: 30, votesPerDay: 100, boardPerDay: 300 },
   admin: { text: 4000, author: 60, tags: 8, perHour: 60, perDay: 300, votesPerDay: 500, boardPerDay: 3000 },
 };
-export const HIDE_BELOW = -3; // рейтинг, с которого заметка скрывается из списка по умолчанию
-const DUP_MINUTES = 10; // повтор того же текста от того же голосующего — та же запись, не дубль
+export const HIDE_BELOW = -3; // rating at which a note is hidden from the default list
+const DUP_MINUTES = 10; // a repeat of the same text from the same voter is the same record, not a duplicate
 const SOURCES = /^[a-z]{1,16}$/;
 const DUE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROLE_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 export const PLAN_LIMITS = { expect: 300, metric: 160 };
-/** Оценка задачи: число прогонов агента («2», «2 прогона», «3 runs») или время человека («3 ч», «30 мин», «1.5 h») →
- *  нормальная строка «2 прогона» / «3 ч» / «30 мин»; пусто — null; мусор — undefined. Разбор назад — estimateParts(). */
+/** Task estimate: an agent's number of runs («2», «2 прогона», «3 runs») or a person's time («3 ч», «30 мин», «1.5 h») →
+ *  a normal string «2 прогона» / «3 ч» / «30 мин»; empty — null; junk — undefined. Parsing back — estimateParts(). */
 export function estimateOf(v) {
   if (v == null || String(v).trim() === "") return null;
   const m = String(v)
@@ -156,7 +158,7 @@ export function estimateParts(s) {
         : {};
 }
 const plural = (k, one, few, many) => pluralForm(k, [one, few, many]);
-/** Срок проверки: дата YYYY-MM-DD (ISO-время обрезается до даты); пусто — null; мусор — undefined (ошибка). */
+/** Due date: YYYY-MM-DD (an ISO time is cut to the date); empty — null; junk — undefined (error). */
 export const dueOf = (v) => {
   if (v == null || v === "") return null;
   const s = String(v).trim().slice(0, 10);
@@ -177,10 +179,10 @@ const json = (data, status = 200, headers = {}) =>
   });
 /** A check that did not pass: a refusal (shared/refusal.mjs) with the status of the answer. */
 const bad = (code, params = {}, status = 400) => ({ ok: false, ...refuse(code, params), status });
-const chars = (s) => [...s].length; // длина в символах, а не в единицах UTF-16: эмодзи — один символ
+const chars = (s) => [...s].length; // length in characters, not UTF-16 units: an emoji is one character
 const cut = (s, n) => (chars(s) > n ? [...s].slice(0, n).join("") : s);
 
-/** Текст заметки: NFC, без управляющих символов (кроме перевода строки и табуляции), не больше двух пустых строк подряд. */
+/** Note text: NFC, no control characters (except newline and tab), at most two empty lines in a row. */
 export const cleanText = (s) =>
   String(s ?? "")
     .normalize("NFC")
@@ -189,7 +191,7 @@ export const cleanText = (s) =>
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-/** Однострочное поле (автор, тема): пробелы схлопнуты, не длиннее n символов. */
+/** A single-line field (author, topic): spaces collapsed, at most n characters. */
 export const cleanLine = (s, n) =>
   cut(
     String(s ?? "")
@@ -200,8 +202,8 @@ export const cleanLine = (s, n) =>
     n,
   );
 
-/** Чистка и проверка заметки по правилам доски: { ok, note } или { ok: false, error, status }. Те же правила проверяет заранее
- *  functions/_lib/board.mjs, чтобы не ходить к воркеру зря; воркер — источник правды. */
+/** Clean and check a note by the board rules: { ok, note } or { ok: false, error, status }. functions/_lib/board.mjs checks the same
+ *  rules in advance so as not to call the worker in vain; the worker is the source of truth. */
 export function validate(input, board = "public") {
   const lim = LIMITS[board] || LIMITS.public;
   const text = cleanText(input?.text);
@@ -226,7 +228,7 @@ export function validate(input, board = "public") {
   const parent = Number.isInteger(Number(input?.parent)) && Number(input?.parent) > 0 ? Number(input.parent) : null;
   const ref = cleanLine(input?.ref, 200) || null;
   const source = SOURCES.test(String(input?.source ?? "")) ? String(input.source) : "post";
-  // поля плана (только у задач): кому, срок проверки, уровень для Тёмы, «готово, когда», метрика
+  // plan fields (tasks only): to whom, due date, level for Tyoma, "done when", metric
   const plan = planFields(input);
   if (!plan.ok) return plan;
   const links = linkFields(input);
@@ -244,16 +246,26 @@ export function validate(input, board = "public") {
       source,
       ...(kind === "task"
         ? { ...plan.fields, ...links.fields }
-        : { assignee: null, due: null, start: null, level: null, expect: null, metric: null, estimate: null }),
+        : {
+            assignee: null,
+            due: null,
+            start: null,
+            level: null,
+            expect: null,
+            metric: null,
+            estimate: null,
+            repeat_days: null,
+          }),
     },
   };
 }
-/** Задача без срока, ожидания и метрики не создаётся (решение Тёмы 23.11.2026: доска должна толкать на продуктивность).
- *  Работнику: due не раньше сегодня и не дальше MAX_DUE_DAYS, expect и metric обязательны. Тёме: expect обязателен (level — уровень срочности). */
+/** A task without a due date, expectation and metric is not created (the board should push toward productivity).
+ *  For a worker: due not earlier than today and not later than MAX_DUE_DAYS, expect and metric required. For Tyoma: expect required (level — urgency). */
 export const MAX_DUE_DAYS = 60;
+export const MAX_REPEAT_DAYS = 60;
 export function planNeeds(note, targetKind, today = new Date().toISOString().slice(0, 10)) {
   if (!note.expect) return refuse("board.expect_required");
-  // начало работы необязательно, но не позже срока проверки и не дальше того же горизонта, что у срока
+  // the start of work is optional, but not later than the due date and not beyond the same horizon as the due date
   if (note.start && note.due && note.start > note.due)
     return refuse("board.start_after_due", { start: note.start, due: note.due });
   const horizon = new Date(Date.parse(today) + MAX_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
@@ -268,7 +280,7 @@ export function planNeeds(note, targetKind, today = new Date().toISOString().sli
   if (!note.estimate) return refuse("board.estimate_required");
   return null;
 }
-/** Поля плана задачи из входа: { ok, fields } или ошибка. Пустая строка — «очистить» (null), отсутствие поля — undefined (не трогать). */
+/** Task plan fields from input: { ok, fields } or an error. An empty string means "clear" (null), a missing field — undefined (do not touch). */
 export function planFields(input) {
   const f = {};
   if (input?.assignee !== undefined) {
@@ -287,6 +299,16 @@ export function planFields(input) {
     const d = dueOf(input.start);
     if (d === undefined) return bad("board.start_invalid");
     f.start = d;
+  }
+  if (input?.repeat_days !== undefined) {
+    const raw = input.repeat_days;
+    if (raw === null || raw === "") f.repeat_days = null;
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_REPEAT_DAYS)
+        return bad("board.repeat_days_invalid", { max: MAX_REPEAT_DAYS });
+      f.repeat_days = n;
+    }
   }
   if (input?.level !== undefined) {
     const l = String(input.level ?? "")
@@ -311,8 +333,8 @@ export function planFields(input) {
   return { ok: true, fields: f };
 }
 
-/** Тип и связи задачи из входа (№338): type — epic | task | defect, parent_no — номер задачи-родителя («№12», 12), related — номера
- *  связанных задач (массив или строка через запятую). Пустое — «очистить» (null, []), отсутствие поля — undefined (не трогать). */
+/** Task type and links from input: type — epic | task | defect, parent_no — the parent task number («№12», 12), related — numbers
+ *  of related tasks (an array or a comma-separated string). Empty means "clear" (null, []), a missing field — undefined (do not touch). */
 export function linkFields(input) {
   const f = {};
   const noOf = (v) => {
@@ -342,8 +364,8 @@ export function linkFields(input) {
   }
   return { ok: true, fields: f };
 }
-/** Проверка связей по базе: родитель и связанные — задачи той же доски, не сама задача, родитель без круга (родитель родителя …
- *  не эта задача). selfNo — номер задачи (у новой — null). Ошибка словами или null. */
+/** Check links against the database: the parent and related ones are tasks of the same board, not the task itself, the parent has no cycle (the parent's parent …
+ *  is not this task). selfNo — the task number (null for a new one). An error in words or null. */
 export async function linksProblem(env, board, selfNo, f) {
   if (f.parent_no) {
     if (f.parent_no === selfNo) return refuse("board.parent_self");
@@ -370,7 +392,7 @@ export async function linksProblem(env, board, selfNo, f) {
     );
     const missing = f.related.filter((n) => !found.has(n));
     if (missing.length) return refuse("board.related_not_found", { tasks: missing.map((n) => `№${n}`).join(", ") });
-    // связь пишется с обеих сторон: у связанной задачи не должно стать больше RELATED_MAX (её связь с этой задачей уже в счёте)
+    // a link is written on both sides: the related task must not get more than RELATED_MAX (its link to this task is already counted)
     const theirs = await relatedOf(env, board, f.related);
     const full = f.related.filter((n) => (theirs.get(n) || []).filter((m) => m !== selfNo).length >= RELATED_MAX);
     if (full.length)
@@ -378,7 +400,7 @@ export async function linksProblem(env, board, selfNo, f) {
   }
   return null;
 }
-/** Записать «связана с» задачи no целиком (заменяет прежний список): пара — один раз, меньший номер в a. */
+/** Write the "related to" list of task no whole (replaces the previous list): a pair once, the smaller number in a. */
 async function saveRelated(env, board, no, related, at) {
   const stmts = [env.DB.prepare("DELETE FROM board_links WHERE board = ?1 AND (a = ?2 OR b = ?2)").bind(board, no)];
   for (const r of related)
@@ -392,7 +414,7 @@ async function saveRelated(env, board, no, related, at) {
     );
   await env.DB.batch(stmts);
 }
-/** Связанные задачи для списка номеров: no → [номера по возрастанию]. Пустой список — без запроса. */
+/** Related tasks for a list of numbers: no → [numbers ascending]. An empty list — no query. */
 export async function relatedOf(env, board, nos) {
   const out = new Map();
   const list = [...new Set(nos.filter((n) => Number.isInteger(n)))];
@@ -420,8 +442,8 @@ export async function relatedOf(env, board, nos) {
   return out;
 }
 
-/** Код на сутки: хеш соли, дня (UTC), IP и User-Agent → 12 hex; тот же, что у переходов и маячка (index.mjs → visitorOf).
- *  Соль — только секрет VISITOR_SALT: без него кода нет (null), а не слабый хеш с публичной солью или паролем админки в роли ключа. */
+/** Day code: hash of salt, day (UTC), IP and User-Agent → 12 hex; the same as for clicks and the beacon (index.mjs → visitorOf).
+ *  The salt is only the VISITOR_SALT secret: without it there is no code (null), not a weak hash with a public salt or the admin password as a key. */
 export async function visitorCode(env, ip, ua) {
   if (!env.VISITOR_SALT) return null;
   const day = new Date().toISOString().slice(0, 10);
@@ -433,8 +455,8 @@ export async function visitorCode(env, ip, ua) {
   );
   return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
 }
-/** Клиент из запроса: IP и UA человека приходят от функций Pages заголовками (запрос уже под паролем), голосующий agent:<имя> —
- *  только явным полем voter от доверенного вызова (ключ команды, токен MCP, админка). */
+/** The client from the request: a person's IP and UA come from Pages functions in headers (the request is already under the password), the voter agent:<name> —
+ *  only through an explicit voter field from a trusted call (team key, MCP token, admin). */
 export function clientOf(request, body = {}) {
   const h = request.headers;
   const voter = typeof body.voter === "string" && AGENT_RE.test(body.voter) ? cleanLine(body.voter, 66) : null;
@@ -445,7 +467,7 @@ export function clientOf(request, body = {}) {
     country: h.get("x-client-country") || request.cf?.country || null,
   };
 }
-/** Голосующий: agent:<имя> от доверенного вызова, иначе код на сутки; без соли (null) — лимиты не посчитать, запись невозможна. */
+/** The voter: agent:<name> from a trusted call, otherwise the day code; without a salt (null) limits cannot be counted, writing is impossible. */
 const voterOf = async (env, client) => {
   if (client.voter) return client.voter;
   const code = await visitorCode(env, client.ip, client.ua);
@@ -453,10 +475,10 @@ const voterOf = async (env, client) => {
 };
 const NOT_CONFIGURED = { status: 503, body: refuse("board.not_configured") };
 const iso = (ms) => new Date(ms).toISOString();
-/** Доска, в которой заметку ищет вызывающий: заметка другой доски для него не существует (тред команды не открыть с публичного адреса). */
+/** The board in which the caller looks for a note: a note of another board does not exist for them (a team thread cannot be opened from a public address). */
 const boardMismatch = (note, want) => !!want && note.board !== boardOf(want);
 
-// ---------- чтение ----------
+// ---------- reading ----------
 
 const SELECT =
   "SELECT n.*, (SELECT COUNT(*) FROM board_notes r WHERE r.parent_id = n.id AND r.hidden = 0) AS replies FROM board_notes n";
@@ -493,6 +515,7 @@ const shape = (r) => ({
   estimate: r.estimate ?? null,
   type: r.type ?? null,
   parent_no: r.parent_no ?? null,
+  repeat_days: r.repeat_days ?? null,
   archived: !!r.archived_at,
   archived_at: r.archived_at ?? null,
   archived_by: r.archived_by ?? null,
@@ -502,8 +525,8 @@ export const getNote = async (env, id) => {
   const r = await env.DB.prepare(`${SELECT} WHERE n.id = ?`).bind(id).first();
   return r ? shape(r) : null;
 };
-const boardOf = (v) => (v === "public" ? "public" : "admin"); // без указания — доска команды; public осталась только в старых записях
-/** id задачи по её номеру №N на доске (#384); нет такой — null. */
+const boardOf = (v) => (v === "public" ? "public" : "admin"); // not given — the team board; public remains only in old records
+/** Task id by its number №N on the board; none — null. */
 export async function idOfTaskNo(env, no, board = "admin") {
   const n = Number(no);
   if (!Number.isInteger(n) || n <= 0) return null;
@@ -512,8 +535,8 @@ export async function idOfTaskNo(env, no, board = "admin") {
     .first();
   return r?.id ?? null;
 }
-/** Ссылки «#<id>» в текстах и причинах архива (старые записи, #384): id → { id, kind, parent_id, task_no } той же доски, чтобы админка
- *  показала «№N» у задачи и «ответ» у ответа, не переписывая текст в базе. Не больше REFS_MAX номеров на ответ — выборка по ключу. */
+/** "#<id>" references in texts and archive reasons (old records): id → { id, kind, parent_id, task_no } of the same board, so the admin
+ *  shows «№N» for a task and "reply" for a reply without rewriting the text in the database. At most REFS_MAX numbers per answer — selection by key. */
 const REFS_MAX = 300;
 const REF_RE = /(?<![\p{L}\p{N}_&#])#(\d{1,9})(?![\p{L}\p{N}_])/gu;
 export function refIds(notes) {
@@ -546,7 +569,7 @@ export async function refsOf(env, notes, board) {
   return out;
 }
 
-/** Условие списка «заметка с тегом». Теги лежат одной строкой через запятую, поэтому ищем «,тег,» в «,теги,»; знак «_» в теге для LIKE — буква, а не маска. */
+/** Condition for "a note with a tag". Tags are one comma-separated string, so we look for ",tag," in ",tags,"; "_" in a tag is a letter for LIKE, not a wildcard. */
 export function tagClause(raw) {
   const t = String(raw ?? "")
     .trim()
@@ -557,16 +580,16 @@ export function tagClause(raw) {
     : null;
 }
 
-/** Список заметок доски: корневые и все задачи (ответы — по parent), фильтры по виду, статусу и тегу, сортировка top | new | active, курсор before.
- *  Задача, поставленная ответом в треде (тимлид раскладывает задачу на работника), — такая же задача: она на доске-канбан и в очереди
- *  исполнителя (assignee=…), её тред — корень (parent_id). Без этого её видел только тред, а очередь роли была пуста (#111, 25.11.2026).
- *  Убранное в архив в список не попадает: archived=1 — только архив, archived=all — всё вместе; с поиском (q) без archived — всё вместе,
- *  archived=0 — поиск без архива. */
-/** Поиск по доске (решение Тёмы 25.11.2026): запрос → слова; заметка подходит, если в ней есть каждое слово — без учёта регистра, «ё» = «е».
- *  «#123» — номер заметки (или ссылка на него в тексте), «@id» — роль: автор, исполнитель или упомянутая в тексте. Ищется текст, «готово,
- *  когда», метрика, теги, подпись автора и исполнитель. SQLite без ICU не умеет регистр кириллицы, поэтому сравнение — здесь, в коде.
- *  Окончания: у слова от шести букв последние две не учитываются («автокомментарий» находит «автокомментария», «роликов» — «ролик»);
- *  короткие слова ищутся как есть, чтобы «ролик» не находил «роли». */
+/** Board note list: roots and all tasks (replies — by parent), filters by kind, status and tag, sort top | new | active, cursor before.
+ *  A task assigned as a reply in a thread (a team lead splits a task to a worker) is a task like any other: it is on the kanban board and in the
+ *  assignee's queue (assignee=…), its thread is the root (parent_id). Without this only the thread saw it, and the role's queue was empty.
+ *  Archived notes are not in the list: archived=1 — archive only, archived=all — everything; with a search (q) without archived — everything,
+ *  archived=0 — search without the archive. */
+/** Board search: query → words; a note matches if it contains every word — case-insensitive, «ё» = «е».
+ *  "#123" — a note number (or a reference to it in the text), "@id" — a role: author, assignee or mentioned in the text. Searched: text, "done
+ *  when", metric, tags, author signature and assignee. SQLite without ICU cannot fold Cyrillic case, so the comparison is here, in code.
+ *  Endings: for words of six letters or more the last two are ignored («автокомментарий» finds «автокомментария», «роликов» — «ролик»);
+ *  short words are searched as is, so that «ролик» does not find «роли». */
 const fold = (s) =>
   String(s ?? "")
     .toLowerCase()
@@ -597,7 +620,7 @@ export function matchesSearch(n, terms) {
     return hay.includes([...t].length >= 6 ? [...t].slice(0, -2).join("") : t);
   });
 }
-const SEARCH_SCAN = 5000; // сколько последних заметок просматривает поиск: доска растёт на десятки в день
+const SEARCH_SCAN = 5000; // how many latest notes the search looks through: the board grows by dozens a day
 
 export async function listNotes(env, params) {
   const board = boardOf(params.get("board"));
@@ -609,12 +632,12 @@ export async function listNotes(env, params) {
   if (!all) where.push(`(n.ups - n.downs) > ${HIDE_BELOW}`);
   const parent = Number(params.get("parent")) || 0,
     terms = searchTerms(params.get("q"));
-  // поиск идёт и по ответам: нашлось в треде — значит, нашлось
+  // the search covers replies too: found in a thread means found
   if (parent) {
     where.push("n.parent_id = ?");
     args.push(parent);
   } else if (!terms.length) where.push("(n.parent_id IS NULL OR n.kind = 'task')");
-  // поиск без указания архива ищет во всём (решение Тёмы #267, 25.11.2026): находка из архива приходит с archived=true и archive_note
+  // a search without an archive flag searches everything: a find from the archive comes with archived=true and archive_note
   const archived = params.get("archived") ?? (terms.length ? "all" : null);
   if (!parent && archived !== "all")
     where.push(archived === "1" ? "n.archived_at IS NOT NULL" : "n.archived_at IS NULL");
@@ -628,7 +651,7 @@ export async function listNotes(env, params) {
     where.push("n.status = ?");
     args.push(status);
   }
-  // тип и родитель (№338): type=task — и задачи без типа (пусто = «задача»); parent_no — подзадачи задачи №N
+  // type and parent: type=task also covers tasks without a type (empty = "task"); parent_no — subtasks of task №N
   const type = params.get("type"),
     parentNo = Number(params.get("parent_no")) || 0;
   if (type && TASK_TYPES.includes(type)) {
@@ -665,7 +688,7 @@ export async function listNotes(env, params) {
     args.push(new Date(before).toISOString());
   }
   const sort = params.get("sort");
-  // второй ключ — id: заметки одной миллисекунды (задача и ответ из одного прогона) идут в стабильном порядке (#252)
+  // the second key is id: notes of one millisecond (a task and a reply from one run) come in a stable order
   const order =
     sort === "top"
       ? "(n.ups - n.downs) DESC, n.created_at DESC, n.id DESC"
@@ -710,7 +733,7 @@ export async function listNotes(env, params) {
   };
 }
 
-/** У задач списка — related: номера связанных задач (№338); у остальных заметок поля нет. */
+/** List tasks get related: numbers of related tasks; other notes have no such field. */
 async function withRelated(env, board, notes) {
   const tasks = notes.filter((n) => n.task_no);
   if (!tasks.length) return notes;
@@ -722,8 +745,8 @@ async function withRelated(env, board, notes) {
   for (const n of tasks) n.related = rel.get(n.task_no) || [];
   return notes;
 }
-/** Дерево задачи (№338): родитель, подзадачи и связанные — коротко (номер, id, тип, статус, исполнитель, заголовок), для ссылок и
- *  статусов в треде. Скрытые не показываются; архивные — с пометкой. */
+/** A task's tree: parent, subtasks and related — briefly (number, id, type, status, assignee, title), for links and
+ *  statuses in the thread. Hidden ones are not shown; archived ones are marked. */
 const TITLE_MAX = 120;
 const brief = (r) => ({
   id: r.id,
@@ -772,7 +795,7 @@ async function treeOf(env, note) {
   };
 }
 
-/** Тред: заметка и её ответы по порядку; у задачи — её дерево (tree: родитель, подзадачи, связанные). */
+/** Thread: the note and its replies in order; for a task — its tree (tree: parent, subtasks, related). */
 export async function thread(env, id, params) {
   const moderation = params.get("moderation") === "1";
   const note = await getNote(env, id);
@@ -801,23 +824,33 @@ export async function thread(env, id, params) {
   };
 }
 
-// ---------- запись ----------
+// ---------- writing ----------
 
-/** Новая заметка: проверка, защита от повторов (ref вебхука или письма; тот же текст от того же голосующего за 10 минут),
- *  лимиты частоты, ответ — в корень треда той же доски. Возвращает { status, body }. */
+/** New note: check, protection against repeats (ref of a webhook or letter; the same text from the same voter within 10 minutes),
+ *  rate limits, a reply goes to the thread root of the same board. Returns { status, body }. */
 /** Measurement in a report (Tyoma, 15.12): a line with the word for "before" and a digit, and one with the word for "after" and a digit.
  *  The words are written as escapes so that the catalog-only rule for Russian text in workers stays honest. */
 const BEFORE_RE = /(?<![\p{L}\d])\u0434\u043e(?![\p{L}\d])[^\n]*\d/iu;
 const AFTER_RE = /(?<![\p{L}\d])\u043f\u043e\u0441\u043b\u0435(?![\p{L}\d])[^\n]*\d/iu;
 export const hasBeforeAfter = (text) => BEFORE_RE.test(text) && AFTER_RE.test(text);
-/** Whether the task thread holds a report (kind=report) with a before/after measurement. */
-async function hasMeasurement(env, taskId) {
+/** Whether the task thread holds a report (kind=report) with a before/after measurement.
+ *  A task that is itself a reply lives in its parent's thread: replies to it are filed under the root (thread()), so its
+ *  reports are the newer reports of that thread that name the task number (the number sign is written as an escape). */
+async function hasMeasurement(env, task) {
   const { results } = await env.DB.prepare(
     "SELECT text FROM board_notes WHERE parent_id = ? AND kind = 'report' AND hidden = 0",
   )
-    .bind(taskId)
+    .bind(task.id)
     .all();
-  return (results || []).some((r) => hasBeforeAfter(r.text));
+  if ((results || []).some((r) => hasBeforeAfter(r.text))) return true;
+  if (!task.parent_id || !task.task_no) return false;
+  const mark = `\u2116${task.task_no}`;
+  const sibs = await env.DB.prepare(
+    "SELECT text FROM board_notes WHERE parent_id = ? AND id > ? AND kind = 'report' AND hidden = 0",
+  )
+    .bind(task.parent_id, task.id)
+    .all();
+  return (sibs.results || []).some((r) => new RegExp(`${mark}(?!\\d)`).test(r.text) && hasBeforeAfter(r.text));
 }
 
 const SIMILAR_DAYS = 30;
@@ -867,8 +900,8 @@ export async function createNote(env, input, client) {
   const note = v.note,
     lim = LIMITS[board],
     now = Date.now();
-  // Роль автора: actor_id от доверенного вызова (Pages: пароль админки → admin, токен роли → её id, старый именованный токен → по имени).
-  // Подпись ставит сервер: агент не напишет от имени человека или другой роли. Без роли — 403: на доске команды анонимов нет.
+  // Author role: actor_id from a trusted call (Pages: admin password → admin, role token → its id, old named token → by name).
+  // The server signs: an agent cannot write as a person or another role. Without a role — 403: the team board has no anonymous users.
   const actor = await actorOf(env, input);
   if (!actor) return { status: 403, body: refuse("board.role_required") };
   if (actor.state === "paused")
@@ -890,7 +923,7 @@ export async function createNote(env, input, client) {
   note.author = actor.kind === "owner" ? cleanLine(input?.author, 60) || actor.name : actor.name;
   const human = actor.kind === "owner" || actor.kind === "human" ? 1 : 0;
   if (note.kind === "task") {
-    // задача всегда кому-то: вниз по цепочке или Тёме (тогда с уровнем срочности)
+    // a task is always for someone: down the chain or to Tyoma (then with an urgency level)
     if (!note.assignee) return { status: 400, body: refuse("board.assignee_required") };
     const target = await getRole(env, note.assignee);
     if (!target || target.state === "fired")
@@ -905,7 +938,7 @@ export async function createNote(env, input, client) {
         status: 403,
         body: refuse("board.assign_denied_chain", { actor: actor.name, target: target.name }),
       };
-    if (target.kind === "owner" && !note.level) note.level = "week"; // задача Тёме без приоритета — «на неделе»; остальным приоритет не обязателен
+    if (target.kind === "owner" && !note.level) note.level = "week"; // a task for Tyoma without priority — "this week"; for others priority is optional
     const need = planNeeds(note, target.kind);
     if (need) return { status: 400, body: need };
     const allowedStatus = mayTransition(
@@ -919,7 +952,7 @@ export async function createNote(env, input, client) {
   }
   const voter = await voterOf(env, client);
   if (!voter) return NOT_CONFIGURED;
-  // ref памятки занят под памятку роли (catchup.mjs): обычной заметкой её не занять и не перехватить
+  // the memo ref is reserved for the role memo (catchup.mjs): an ordinary note cannot take it or intercept it
   if (note.ref && note.ref.startsWith("memo:")) return { status: 400, body: refuse("board.memo_ref_reserved") };
   if (note.ref) {
     const same = await env.DB.prepare("SELECT id FROM board_notes WHERE ref = ?").bind(note.ref).first();
@@ -975,10 +1008,10 @@ export async function createNote(env, input, client) {
       .bind(note.parent)
       .first();
     if (!p || p.board !== board || p.hidden) return { status: 400, body: refuse("board.parent_note_not_found") };
-    parent = p.parent_id || p.id; // ответы — в один уровень, в корень треда
+    parent = p.parent_id || p.id; // replies are one level deep, to the thread root
   }
   const at = iso(now);
-  // номер задачи — MAX+1 по доске в том же INSERT (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет
+  // task number — MAX+1 over the board in the same INSERT (one query — one D1 write, no race between two tasks); notes and replies have no number
   const row = await env.DB.prepare(`${insertSql("INSERT")} RETURNING id, task_no`)
     .bind(
       board,
@@ -1004,6 +1037,7 @@ export async function createNote(env, input, client) {
       note.start ?? null,
       note.type ?? null,
       note.parent_no ?? null,
+      note.repeat_days ?? null,
     )
     .first();
   const id = row.id;
@@ -1012,18 +1046,18 @@ export async function createNote(env, input, client) {
   return { status: 201, body: { note: await getNote(env, id) } };
 }
 
-// Единственная запись в board_notes (кроме памятки роли, catchup.mjs): номер задачи — MAX+1 по доске в том же запросе
-// (один запрос — одна запись D1, гонки двух задач нет); у заметок и ответов номера нет. Порядок значений — как колонки ниже.
+// The only write to board_notes (except the role memo, catchup.mjs): the task number is MAX+1 over the board in the same query
+// (one query — one D1 write, no race between two tasks); notes and replies have no number. Order of values — as the columns below.
 const NOTE_COLUMNS =
-  "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, task_no";
+  "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, repeat_days, task_no";
 const NOTE_VALUES =
-  "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
+  "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
 const insertSql = (verb) => `${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`;
 
 /**
- * Заметка или задача от системы (крон воркера go), а не от роли: без проверок цепочки, лимитов и подписи по токену — их задаёт вызывающий.
- * Только с ref: повтор гасит уникальный индекс board_notes_ref (INSERT OR IGNORE). Доска — admin, источник — auto, human = 0, без роли.
- * Возвращает id новой записи или null, если запись с таким ref уже есть.
+ * A note or task from the system (go worker cron), not from a role: no chain checks, limits or token signature — the caller sets them.
+ * Only with a ref: a repeat is stopped by the unique index board_notes_ref (INSERT OR IGNORE). Board — admin, source — auto, human = 0, no role.
+ * Returns the id of the new record or null if a record with this ref already exists.
  */
 export async function insertSystemNote(
   env,
@@ -1068,12 +1102,13 @@ export async function insertSystemNote(
       null,
       null,
       null,
+      null,
     )
     .run();
   return r.meta?.changes ? r.meta.last_row_id : null;
 }
 
-/** Голос: dir up | down | none (1 | -1 | 0); один на заметку от голосующего, повторный заменяет, none снимает. */
+/** Vote: dir up | down | none (1 | -1 | 0); one per note per voter, a repeat replaces it, none removes it. */
 export async function vote(env, id, body, client) {
   const d = body?.dir;
   const dir = d === "up" || d === 1 || d === "1" ? 1 : d === "down" || d === -1 || d === "-1" ? -1 : 0;
@@ -1108,10 +1143,10 @@ export async function vote(env, id, body, client) {
   return { status: 200, body: { note: await getNote(env, id), vote: dir } };
 }
 
-/** Статус задачи по машине переходов; кто перевёл — в assignee / done_by / approved_by. */
+/** Task status by the transition machine; who moved it goes into assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
   const cur = await env.DB.prepare(
-    "SELECT id, board, kind, status, hidden, assignee, role, metric FROM board_notes WHERE id = ?",
+    "SELECT id, board, kind, status, hidden, assignee, role, metric, parent_id, task_no, repeat_days, text, tags, expect, estimate, level, due, start, author FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
@@ -1144,7 +1179,7 @@ export async function setStatus(env, id, body, client) {
     (to === "done" || to === "approved") &&
     cur.metric &&
     target?.kind !== "owner" &&
-    !(await hasMeasurement(env, id))
+    !(await hasMeasurement(env, cur))
   )
     return { status: 422, body: refuse("board.measurement_required", { metric: cur.metric }) };
   const by = actor.name;
@@ -1158,14 +1193,68 @@ export async function setStatus(env, id, body, client) {
     sets.push("approved_by = ?");
     args.push(by);
   }
-  if (to === "rejected") sets.push("returns = returns + 1"); // возврат считается: дважды возвращённое — сигнал регламента
+  if (to === "rejected") sets.push("returns = returns + 1"); // returns are counted: returned twice is a signal under the team rules
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...args, id)
     .run();
-  return { status: 200, body: { note: await getNote(env, id), from } };
+  const next = to === "done" && cur.repeat_days ? await spawnRepeat(env, cur, args[1]) : null;
+  return { status: 200, body: { note: await getNote(env, id), from, ...(next ? { next } : {}) } };
 }
 
-/** План задачи: исполнитель, срок проверки, начало работы, уровень, «готово, когда», метрика, оценка; тип, родитель и «связана с» (№338). Меняют владелец, тимлид, ceo и автор задачи. */
+/** Day YYYY-MM-DD plus n days (calendar arithmetic in UTC, so it does not depend on the machine zone). */
+const addDays = (day, n) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The next copy of a repeating task, made when the task is closed: the same assignee, text, expectation, metric, estimate and level,
+ * open, start = closing day + repeat_days, due = start + the original due-start span (or + repeat_days), related to the closed one.
+ * The ref "repeat:<№>" is unique, so closing the same task again does not make a second copy.
+ * Returns the number of the new task, or null if the copy already exists.
+ */
+async function spawnRepeat(env, cur, closedAt) {
+  const day = viennaDay(closedAt);
+  const start = addDays(day, cur.repeat_days);
+  const span = cur.due && cur.start && cur.due >= cur.start ? daysBetween(cur.start, cur.due) : null;
+  const due = addDays(start, span ?? cur.repeat_days);
+  const ref = `repeat:${cur.task_no}`;
+  const r = await env.DB.prepare(`${insertSql("INSERT OR IGNORE")} RETURNING task_no`)
+    .bind(
+      cur.board,
+      null,
+      "task",
+      "open",
+      cur.author,
+      cur.text,
+      cur.tags ?? "",
+      "auto",
+      `repeat:${cur.task_no}`,
+      ref,
+      null,
+      closedAt,
+      cur.role,
+      0,
+      cur.assignee,
+      due,
+      cur.level,
+      cur.expect,
+      cur.metric,
+      cur.estimate,
+      start,
+      null,
+      cur.parent_no ?? null,
+      cur.repeat_days,
+    )
+    .first();
+  if (!r?.task_no) return null;
+  await saveRelated(env, cur.board, r.task_no, [cur.task_no], closedAt);
+  return r.task_no;
+}
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+const viennaDay = (isoTime) => {
+  const { year, month, day } = dayParts(new Date(isoTime));
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
+/** Task plan: assignee, due date, start, level, "done when", metric, estimate; type, parent and "related to". Changed by the owner, a team lead, ceo and the task author. */
 export async function setPlan(env, id, body) {
   const cur = await env.DB.prepare("SELECT id, board, kind, hidden, role, assignee FROM board_notes WHERE id = ?")
     .bind(id)
@@ -1202,15 +1291,15 @@ export async function setPlan(env, id, body) {
       };
     if (target.kind === "owner" && f.level === undefined) f.level = "week";
   }
-  // итоговый план после правки не должен потерять срок, ожидание и метрику
+  // the resulting plan after an edit must not lose the due date, expectation and metric
   const full = await env.DB.prepare(
-    "SELECT assignee, due, start, level, expect, metric, estimate, type, parent_no, task_no FROM board_notes WHERE id = ?",
+    "SELECT assignee, due, start, level, expect, metric, estimate, repeat_days, type, parent_no, task_no FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
   const merged = { ...full, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) };
   const targetKind = merged.assignee ? (await getRole(env, merged.assignee))?.kind : null;
-  // только тип и связи — план не проверяется: старую задачу с прошедшим сроком можно привязать к эпику
+  // only type and links — the plan is not checked: an old task with a past due date can be attached to an epic
   const planTouched = Object.values(f).some((v) => v !== undefined);
   if (targetKind && planTouched) {
     const need = planNeeds(merged, targetKind);
@@ -1220,7 +1309,7 @@ export async function setPlan(env, id, body) {
   if (linkErr) return { status: 400, body: linkErr };
   const sets = [],
     args = [];
-  for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate"])
+  for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate", "repeat_days"])
     if (f[k] !== undefined) {
       sets.push(`${k} = ?`);
       args.push(f[k]);
@@ -1238,7 +1327,7 @@ export async function setPlan(env, id, body) {
     .bind(...args, id)
     .run();
   if (links.related !== undefined) await saveRelated(env, cur.board, full.task_no, links.related, at);
-  // какие поля правка на самом деле поменяла (форма шлёт весь план): будильнику — чтобы перенос начала работы будил один раз
+  // which fields the edit actually changed (the form sends the whole plan): for the wake — so that moving the start wakes once
   const changed = [
     ...Object.keys(f).filter((k) => f[k] !== undefined && (f[k] ?? null) !== (full?.[k] ?? null)),
     ...["type", "parent_no"].filter((k) => links[k] !== undefined && (links[k] ?? null) !== (full?.[k] ?? null)),
@@ -1246,14 +1335,14 @@ export async function setPlan(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id), changed } };
 }
 
-/** Роль вызывающего: actor_id (id роли). Входа по подписи (старые именованные токены MCP) больше нет. */
+/** The caller's role: actor_id (role id). Sign-in by signature (old named MCP tokens) no longer exists. */
 async function actorOf(env, body) {
   const id = String(body?.actor_id ?? "")
     .trim()
     .toLowerCase();
   return id ? getRole(env, id) : null;
 }
-/** Проверка роли для записи: нет роли — 403, пауза — 423, уволена — 401. */
+/** Role check for a write: no role — 403, paused — 423, fired — 401. */
 export async function roleGate(env, body) {
   const actor = await actorOf(env, body);
   if (!actor) return { error: { status: 403, body: refuse("board.role_required") } };
@@ -1271,7 +1360,7 @@ export async function roleGate(env, body) {
 }
 const GONE = { status: 410, body: refuse("board.public_gone") };
 
-/** Скрыть или вернуть заметку (модерация админки). */
+/** Hide or restore a note (admin moderation). */
 export async function hide(env, id, body) {
   const cur = await env.DB.prepare("SELECT id FROM board_notes WHERE id = ?").bind(id).first();
   if (!cur) return { status: 404, body: { error: "not found" } };
@@ -1282,8 +1371,8 @@ export async function hide(env, id, body) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-/** В архив с причиной или обратно. Уходит заметка целиком (корень треда) или задача — она на доске, даже если поставлена ответом в треде;
- *  ничего не удаляется, тред по номеру открывается как раньше. */
+/** To the archive with a reason, or back. The whole note goes (the thread root) or a task — it is on the board even if assigned as a reply in a thread;
+ *  nothing is deleted, the thread still opens by number. */
 export async function archive(env, id, body, client) {
   const cur = await env.DB.prepare(
     "SELECT id, board, parent_id, kind, hidden, archived_at, task_no FROM board_notes WHERE id = ?",
@@ -1296,8 +1385,8 @@ export async function archive(env, id, body, client) {
   const gate = await roleGate(env, body);
   if (gate.error) return gate.error;
   if (!mayArchive(gate.actor.kind)) return { status: 403, body: refuse("org.archive_denied") };
-  // Убрать из архива насовсем (план упрощения админки 08.12.2026, шаг 7): только Тёма и только то, что уже в архиве. Строка в базе
-  // остаётся скрытой (hidden) — из списков, поиска и по номеру она больше не открывается; вернуть можно только руками в D1.
+  // Remove from the archive for good: only Tyoma and only what is already archived. The database row
+  // stays hidden (hidden) — it no longer opens from lists, search or by number; it can be restored only by hand in D1.
   if (body?.remove === true || body?.remove === "1" || body?.remove === 1) {
     if (gate.actor.kind !== "owner") return { status: 403, body: refuse("board.remove_owner_only") };
     if (!cur.archived_at) return { status: 400, body: refuse("board.remove_archived_only") };
@@ -1328,17 +1417,17 @@ export async function archive(env, id, body, client) {
   return { status: 200, body: { note: await getNote(env, id) } };
 }
 
-// ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide|archive (под паролем, см. api() в index.mjs) ----------
+// ---------- HTTP: /api/board, /api/board/<id>, /api/board/<id>/vote|status|hide|archive (under the password, see api() in index.mjs) ----------
 
 export async function handleBoard(request, env, url, parts, ctx = null) {
-  // задача по номеру (#384): /api/board/task/<№>[/<действие>] — то же, что /api/board/<id>[/<действие>]
+  // task by number: /api/board/task/<№>[/<action>] — the same as /api/board/<id>[/<action>]
   if (parts[2] === "task") {
     if (parts.length < 4 || parts.length > 5) return json({ error: "not found" }, 404);
     const tid = await idOfTaskNo(env, parts[3], url.searchParams.get("board"));
     if (!tid) return json(refuse("board.task_not_found"), 404);
     parts = [parts[0], parts[1], String(tid), ...parts.slice(4)];
   }
-  // памятка и «что изменилось с прошлого запуска» (№151): POST /api/board/memo, GET /api/board/catchup?role=<id>[&mark=1]
+  // memo and "what changed since the last run": POST /api/board/memo, GET /api/board/catchup?role=<id>[&mark=1]
   if (parts[2] === "memo" && parts.length === 3) {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     const body = (await request.json().catch(() => null)) || {};
@@ -1348,18 +1437,18 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
     if (r.status < 300) {
       await markRead(env, gate.actor.id);
       wakeAfterRun(ctx, env, gate.actor.id);
-    } // памятка — конец запуска: есть делаемая задача — будим снова (№357)
+    } // the memo ends a run: if there is a workable task — wake again
     return json(r.body, r.status);
   }
-  // вопрос на лету (ask.mjs): POST /api/board/ask, GET /api/board/ask/<id>, GET /api/board/ask/pending?role=<id>
+  // ask (ask.mjs): POST /api/board/ask, GET /api/board/ask/<id>, GET /api/board/ask/pending?role=<id>
   if (parts[2] === "ask") return handleAsk(request, env, url, parts, (body) => clientOf(request, body));
   if (parts[2] === "catchup" && parts.length === 3) {
     if (request.method !== "GET") return json({ error: "method" }, 405);
     const role = String(url.searchParams.get("role") || "")
       .trim()
       .toLowerCase();
-    // стоп запусков (limit.mjs): роль, пришедшая сама (mark=1 — её первый вызов запуска), получает короткий отказ и заканчивает,
-    // не тратя ходов; Тёма смотрит catchup любой роли и во время стопа
+    // run stop (limit.mjs): a role that came by itself (mark=1 — the first call of its run) gets a short refusal and ends
+    // without spending turns; Tyoma can view any role's catchup during a stop too
     if (url.searchParams.get("mark") === "1" && (await stopNow(env)))
       return json({ ...refuse("limit.stopped"), stopped: true }, 423);
     const r = role ? await catchup(env, role, { mark: url.searchParams.get("mark") === "1" }) : null;
@@ -1382,7 +1471,7 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
           .trim()
           .toLowerCase(),
       );
-    wakeAfter(ctx, env, { action: "create", body, result: r }); // доска будит того, кому теперь ходить (wake.mjs); ответ не ждёт
+    wakeAfter(ctx, env, { action: "create", body, result: r }); // the board wakes whoever moves next (wake.mjs); the answer does not wait
     return json(r.body, r.status);
   }
   if (!Number.isInteger(id) || id <= 0 || parts.length > 4) return json({ error: "not found" }, 404);
@@ -1412,9 +1501,9 @@ export async function handleBoard(request, env, url, parts, ctx = null) {
       String(body.actor_id ?? "")
         .trim()
         .toLowerCase(),
-    ); // первое действие после catchup — «прочитано до»
+    ); // the first action after catchup sets read_until
   if (r && (action === "status" || action === "plan")) wakeAfter(ctx, env, { action, body, result: r });
   return r ? json(r.body, r.status) : json({ error: "not found" }, 404);
 }
 
-// Письма на доску больше не принимаются (решение Тёмы 26.11.2026, #609): email() в index.mjs отклоняет их сразу, без разбора и записи.
+// Letters to the board are no longer accepted: email() in index.mjs rejects them at once, without parsing or writing.

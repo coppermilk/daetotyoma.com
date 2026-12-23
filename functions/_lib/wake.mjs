@@ -1,9 +1,10 @@
-// «Подключение» роли к будильнику — вкладка «Запуск и доступ» страницы роли (/admin/team/staff/<id>/, role.mjs) и команда реестра wake.
-// Для роли: ссылка прямо на её запланированную задачу в Claude Code, имя окружения, имя секрета Cloudflare и четыре признака
-// подключения (адрес запуска · токен запуска · последний настоящий запуск · вход роли на сайт по её токену) с одной фразой
-// «что делать дальше» и шагами подключения. Токенов здесь нет вообще: ни ввода, ни хранения, ни в ответе команды (правило 9:
-// секреты только в Cloudflare). Адреса задач — shared/wake.mjs, токены и журнал запусков — воркер go (GET /api/wake), роли — команда team.
-// Чистые функции без сети (wakeRows, nextStep, steps) — для тестов; запросы к воркеру делает команда в commands.mjs.
+// A role's connection to the wake — the «Launch and access» tab of the role page (/admin/team/staff/<id>/, role.mjs) and the registry
+// command wake. For a role: a link straight to its scheduled task in Claude Code, the environment name, the Cloudflare secret name
+// and four connection signs (launch address · launch token · last real run · the role's site sign-in by its token) with one
+// «what to do next» phrase and the connection steps. There are no tokens here at all: no input, no storage, not in the command answer
+// (rule 9: secrets only in Cloudflare). Task addresses — shared/wake.mjs, tokens and the run log — the go worker (GET /api/wake),
+// roles — the team command. Pure functions without network (wakeRows, nextStep, steps) are for tests; the command in commands.mjs
+// makes the worker requests.
 import { esc, ARROW } from "./html.mjs";
 import { agentActions } from "../../shared/agent-registry.mjs";
 import { routineFor, routinePage, envName, TOKENS_VAR, FIRE_TOKEN_PREFIX } from "../../shared/wake.mjs";
@@ -12,14 +13,14 @@ import { t } from "../../shared/phrases/admin.mjs";
 const isAgent = (r) => r.kind !== "human" && r.kind !== "owner" && r.mode !== "human";
 const isHired = (r) => r.state === "active";
 
-/** Одна фраза «что делать дальше» по состоянию роли и признакам. */
+/** One «what to do next» phrase by the role's state and signs. */
 export function nextStep(row) {
   const { state, lamps: l } = row;
   if (state === "planned") return t("wake.planned");
   if (state === "paused") return t("wake.paused");
   if (!row.has_token) return t("wake.noKey");
   if (row.via === "actions") {
-    // агент Actions: будится запуском workflow `agent` по токену GitHub воркера go, рутины и адреса у него нет
+    // an Actions agent: woken by running the `agent` workflow with the go worker's GitHub token, it has no routine or address
     if (l.token === "unknown") return t("wake.actionsUnknown");
     if (l.token === "none") return t("wake.actionsNoToken");
     if (l.fire === "bad") return t("wake.actionsRefused", { http: row.fire?.http ?? "—" });
@@ -44,19 +45,19 @@ export function nextStep(row) {
   return t("wake.ready");
 }
 
-/** Строки страницы и команды wake. roles — из команды team; wake — ответ воркера GET /api/wake (null — не ответил). */
+/** Rows of the page and of the wake command. roles — from the team command; wake — the worker's GET /api/wake answer (null — no answer). */
 export function wakeRows({ roles = [], wake = null }) {
-  const tokens = wake?.tokens || null; // воркер не ответил или старый, без поля tokens, — признаки токена и пуска «неизвестно»
+  const tokens = wake?.tokens || null; // the worker did not answer or is old, without the tokens field — token and launch signs are «unknown»
   const last = wake?.last_fire || {};
-  const fileError = wake?.file?.error || null; // файл токенов не разобрался: у всех ролей токен «ошибка», а не «нет»
+  const fileError = wake?.file?.error || null; // the tokens file did not parse: every role's token is «error», not «none»
   return roles
     .filter((r) => r.state !== "fired" && isAgent(r))
     .map((r) => {
       const rf = routineFor(r),
         trig = rf.trig,
         tk = tokens?.[r.id] || null,
-        lf = last[r.id] || null; // адрес: из карточки (база), иначе стартовый
-      const agent = !!agentActions(r); // роль-агент с выбранной моделью: вместо рутины — workflow `agent` и токен GitHub (GITHUB_TOKEN воркера go); `default` — рутина, подписка
+        lf = last[r.id] || null; // address: from the card (database), otherwise the starting one
+      const agent = !!agentActions(r); // an agent role with a chosen model: instead of a routine — the `agent` workflow and a GitHub token (the go worker's GITHUB_TOKEN); `default` — routine, subscription
       const lamps = {
         address: agent || trig ? "ok" : "none",
         token: !tokens
@@ -106,9 +107,9 @@ export function wakeRows({ roles = [], wake = null }) {
     });
 }
 
-// ---------- шаги подключения ----------
+// ---------- connection steps ----------
 
-/** Пять шагов подключения роли к будильнику — для «Технических деталей» страницы роли (role.mjs). */
+/** Five steps of connecting a role to the wake — for the «Technical details» of the role page (role.mjs). */
 export function steps(row) {
   if (row.via === "actions")
     return `<ol>

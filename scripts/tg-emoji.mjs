@@ -1,5 +1,6 @@
-// Справочник премиум-эмодзи: карточки и указатель «намерение → номера» в docs/TG-EMOJI.md собираются из
-// data/tg-emoji/core.json (между метками tg-emoji:start/end). Запуск: npm run emoji; --check — только сверка (её же делает npm test).
+// Premium emoji reference: the cards and the "intent → numbers" index in docs/TG-EMOJI.md are built from
+// data/tg-emoji/core.json (between the tg-emoji:start/end markers). Run: npm run emoji; --check only compares (npm test
+// does the same).
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,7 @@ export const GEN = new URL("shared/tg-emoji.gen.mjs", root);
 const START = "<!-- tg-emoji:start -->";
 const END = "<!-- tg-emoji:end -->";
 
-/** Намерение → номера эмодзи, по алфавиту намерений; номера по возрастанию. */
+/** Intent → emoji numbers, intents in alphabetical order; numbers ascending. */
 export function intentIndex(core) {
   const map = new Map();
   for (const e of core.emoji) for (const i of e.intents) map.set(i, [...(map.get(i) || []), e.n]);
@@ -50,7 +51,7 @@ export function renderBlock(core) {
   return out.join("\n");
 }
 
-/** shared/tg-emoji.gen.mjs: id набора для проверки текста поста (воркер go и Pages Functions не читают JSON напрямую). */
+/** shared/tg-emoji.gen.mjs: set ids for checking a post's text (the go worker and Pages Functions do not read JSON directly). */
 export function renderGen(core) {
   const ids = core.emoji.map((e) => e.id);
   const down = core.emoji.filter((e) => e.intents.includes("pointing_down")).map((e) => e.id);

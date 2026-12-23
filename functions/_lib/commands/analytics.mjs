@@ -1,4 +1,4 @@
-// Команды реестра — аналитика: рост, аудитория, сайт, ролики, ссылки, посещаемость, сети. Реестр и правила — ../commands.mjs.
+// Registry commands — analytics: growth, audience, site, videos, links, traffic, networks. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { sketchId, decisionsFor } from "../../../shared/sketch.mjs";
 import { workerProblem, SOCIAL_NAME } from "../html.mjs";
@@ -11,6 +11,7 @@ import {
   SHORT_ADDRESS_RE,
   ok,
   lastDrafts,
+  draftFileIds,
   fromGo,
   fromSocial,
   TG_COMMENTS,
@@ -27,19 +28,23 @@ import {
   NET_NAMES,
   GROWTH_DAYS,
 } from "./core.mjs";
-import { problem, workerFailed } from "./errors.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
+import { isFull } from "../../../shared/org.mjs";
 import { namedBehavior, namedLink } from "../labels.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
 /** A successful answer with the worker's keys named for people (labels.mjs); a refusal passes as it is. */
 const named = (name) => (r) => (r.ok ? { ...r, data: name(r.data) } : r);
 
+/** Roles besides Tyoma and the ceo that give the autocomment its own text (the rights matrix may narrow this further). */
+const AUTOCOMMENT_WRITERS = ["audience-head", "smm"];
+
 export const commands = [
   {
     name: "growth",
     scope: "read",
     ui: { page: "analytics.growth" },
-    app: "growth", // окно в чате (MCP Apps): src/mcp-apps/growth.mjs, functions/_lib/mcp-server.mjs
+    app: "growth", // MCP app window (MCP Apps): src/mcp-apps/growth.mjs, functions/_lib/mcp-server.mjs
     schema: z.object({
       days: z.int().describe(t("fields.growth.days")).default(90),
     }),
@@ -61,7 +66,7 @@ export const commands = [
           GROWTH_DAYS.map((d) => [d, { followers: growthOf(n.history, d), views: growthOf(n.history, d, "v") }]),
         ),
       }));
-      // Итоги — из единого источника истины сборки (data.truth): то же число, что на главной сайта; приросты — по истории воркера
+      // Totals come from the build's single source of truth (data.truth): the same number as on the site's home page; growth — by the worker history
       const truth = data.truth || null;
       const totals = {
         followers: truth?.followers?.total ?? null,
@@ -126,7 +131,7 @@ export const commands = [
           : yt.status === 404
             ? t("registry.audience.youtubeOff")
             : workerProblem(yt, SOCIAL_NAME),
-        // подписчики — из единого источника истины сборки (как на сайте), а не живым числом из фида в другой момент времени
+        // followers from the build's single source of truth (as on the site), not a live feed number taken at another moment
         instagram: acc
           ? {
               since: acc.since,
@@ -162,7 +167,7 @@ export const commands = [
         ctx.callGo(`/api/inbox/${MAIL_KIND}?limit=500`).then(fromGo),
       ]);
       if (!b.ok && !t.ok) return { ...b, data: null };
-      const acc = ig.ok ? ig.data?.account : null; // клики по ссылке в био Instagram — верх воронки «площадки → сайт»
+      const acc = ig.ok ? ig.data?.account : null; // clicks on the Instagram bio link — the top of the «platforms → site» funnel
       return ok({
         days,
         behavior: b.ok ? namedBehavior(b.data) : null,
@@ -182,7 +187,7 @@ export const commands = [
       });
     },
   },
-  // ---------- чтение ----------
+  // ---------- reading ----------
   {
     name: "overview",
     scope: "read",
@@ -237,13 +242,13 @@ export const commands = [
       const j = await ctx.assets("/admin/videos.json");
       if (!j) return problem("build_file_missing", { path: "/admin/videos.json" });
       const key = lower(id);
-      // имена коротких ссылок ролика по сетям — чистая функция от сети и id, базы не нужно (как videoSlug в воркере go)
+      // short link names of a video by network — a pure function of the network and id, no database needed (like videoSlug in the go worker)
       const withLinks = async (r, extra = {}) => {
         const links = {};
         for (const [platform, b] of Object.entries(r.by || {}))
           if (b) links[platform] = `${platform}/${await linkCode(sourceOf(platform, b))}`;
         const transcript = await transcriptOf(ctx, r);
-        // ручные решения по склейке, которые касаются копий этого скетча: из файла репозитория (в сборке) и со страницы скетча (KV сайта)
+        // merge overrides concerning the copies of this sketch: from the repository file (in the build) and from the sketch page (site KV)
         const site = await readMerge(ctx.env);
         const manual = decisionsFor(
           Object.values(links).map((l) => l.split("/")[1]),
@@ -261,7 +266,7 @@ export const commands = [
             return withLinks(r, { link_code: key, link_platform: platform });
         }
       }
-      // id или адрес пина Pinterest, который не подклеен к скетчу (by.pinterest есть только у подклеенных): пин и почему не подклеен
+      // id or address of a Pinterest pin not attached to the sketch (by.pinterest exists only for attached ones): the pin and why it is not attached
       const pin = (j.pins || []).find((p) => lower(p.id) === key || (key.length > 6 && lower(p.url).includes(key)));
       if (pin) {
         const row =
@@ -337,7 +342,7 @@ export const commands = [
           ];
         }
         if (!full) return base;
-        // текст целиком: основная дорожка и остальные (если у ролика есть и NAS, и YouTube)
+        // the whole text: the main track and the others (if the video has both NAS and YouTube)
         return {
           ...base,
           text: e.text,
@@ -404,7 +409,7 @@ export const commands = [
     name: "link",
     scope: "read",
     ui: { page: "analytics.links" },
-    app: "link", // окно в чате (MCP Apps): src/mcp-apps/link.mjs, functions/_lib/mcp-server.mjs
+    app: "link", // MCP app window (MCP Apps): src/mcp-apps/link.mjs, functions/_lib/mcp-server.mjs
     schema: z.object({
       name: z.string().describe(t("fields.link.name")),
     }),
@@ -413,7 +418,7 @@ export const commands = [
       const summary = (slug) => ctx.callGo(`/api/links/${slug}`).then(fromGo).then(named(namedLink));
       if (NAME_RE.test(n)) return summary(n);
       if (!SHORT_ADDRESS_RE.test(n)) return problem("link_name_or_address");
-      const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // имя по адресу знает только воркер: правило то же, что у редиректа
+      const found = await ctx.callGo(`/api/links?url=${encodeURIComponent(n)}`); // only the worker knows the name by address: the rule is the same as for the redirect
       return found.ok && found.data?.slug ? summary(found.data.slug) : fromGo(found);
     },
   },
@@ -525,6 +530,38 @@ export const commands = [
         .join("; ") || t("registry.autocomment.noNetworks"),
   },
   {
+    name: "autocomment_text",
+    scope: "write",
+    ui: { page: "content.queue" },
+    schema: z.object({
+      network: z.enum(["youtube", "instagram"]).describe(t("fields.autocomment_text.network")),
+      text: z.string().describe(t("fields.autocomment_text.text")),
+      video_id: z.string().describe(t("fields.autocomment_text.video_id")).optional(),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      if (!isFull(ctx.role) && !AUTOCOMMENT_WRITERS.includes(ctx.role.id)) return problem("autocomment_text_denied");
+      const r = await ctx.callSocial("/autocomment/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          network: input.network,
+          text: input.text,
+          ...(input.video_id ? { video_id: input.video_id } : {}),
+        }),
+      });
+      return r.ok && r.data?.ok ? ok(r.data) : workerError("social", r);
+    },
+    summary: (d) =>
+      d.where === "video"
+        ? t("registry.autocomment_text.video", { network: NET_NAMES[d.network] || d.network, video: d.video_id })
+        : t("registry.autocomment_text.queue", {
+            network: NET_NAMES[d.network] || d.network,
+            queued: d.queued,
+            max: d.max,
+          }),
+  },
+  {
     name: "telegram",
     scope: "read",
     schema: z.object({
@@ -600,11 +637,22 @@ export const commands = [
     run: async (ctx) => {
       const last = await lastDrafts(ctx);
       if (last.failed) return last.failed;
-      const model = (await ctx.callGo("/api/tg-posts")).data;
+      const [posts, files] = await Promise.all([ctx.callGo("/api/tg-posts"), draftFileIds(ctx)]);
+      const model = posts.data;
+      // a post with a text-only draft carries no draft field in the feed: its id is in picks, so the model gives it as draft_msg_id too
       const used = new Set(
-        [...(model?.drafts || []), ...(model?.decided || [])].map((p) => p.draft?.msg_id).filter(Boolean),
+        [...(model?.drafts || []), ...(model?.decided || [])]
+          .map((p) => p.draft?.msg_id ?? p.draft_msg_id)
+          .filter(Boolean),
       );
-      const messages = last.messages.map((m) => ({ ...m, used: used.has(m.msg_id) }));
+      const skipped = new Map((model?.skipped_drafts || []).map((k) => [k.msg_id, k.reason]));
+      // file_id — the picture or file of the message in the file storage: file_get opens it by a short link
+      const messages = last.messages.map((m) => ({
+        ...m,
+        ...(files.has(m.msg_id) ? { file_id: files.get(m.msg_id) } : {}),
+        used: used.has(m.msg_id) || skipped.has(m.msg_id),
+        ...(skipped.has(m.msg_id) ? { skipped: skipped.get(m.msg_id) } : {}),
+      }));
       return ok({ generated_at: last.generated_at, received_at: last.received_at, total: messages.length, messages });
     },
     summary: (d) =>

@@ -20,13 +20,16 @@ binding = "CF_VERSION_METADATA"
 # 10 000 подзапросов на запуск; раньше сети были разнесены по трём запускам 03:00, 03:10, 03:20 из-за 50 подзапросов бесплатного плана);
 # */5 15-20 пн/чт — свежие ролики в окне публикаций (по Вене 17:00–18:00 + 3 часа, UTC с запасом на смену времени); 0 * — раз в час.
 # Аккаунт на платном плане Workers: до 1000 кронов на аккаунт (на бесплатном было 5); новый cron — строкой и в docs/DEPLOY.md.
-crons = ["0 3 * * *", "*/5 15-20 * * 1,4", "0 * * * *"]
+crons = ["0 3 * * *", "*/5 15-20 * * MON,THU", "0 * * * *"]
 
 [vars]
 # Окна публикаций Тёмы для опроса свежих роликов (freshCheck): дни и время по FRESH_TZ, после окна ещё FRESH_WATCH_HOURS часов
 FRESH_SLOTS = "mon,thu 17:00-18:00"
 FRESH_TZ = "Europe/Vienna"
 FRESH_WATCH_HOURS = "3"
+# Trust boundaries, step 5 (docs/DEPLOY.md): the worker no longer accepts the password from outside; the site calls through
+# the binding, the build reads with BUILD_KEY. Rollback: delete this line and deploy.
+API_PASSWORD = "off"
 # Адрес сайта и воркера, домен коротких ссылок и канал Telegram — не здесь: их единственный источник shared/site.mjs (из data/links.json).
 # Канал Telegram воркер читает с публичной веб-версии t.me/s/<канал> без входа и ключей: подписчики и просмотры ночью и по кнопке «Обновить».
 # Сколько страниц канала (по ~20 постов) читать назад: маркетологу нужны все живые ссылки постов, не только свежие
@@ -56,7 +59,7 @@ binding = "AUTOPOST"
 bucket_name = "daetotyoma-autopost"
 
 # Логи запросов (Cloudflare → воркер → Observability), как у воркера go: по ним видно, входит ли кто-то снаружи по паролю
-# (строка «auth: password», docs/DEPLOY.md, «Границы доверия») — без этого выключатель API_PASSWORD=off включать не на чем;
+# (строка «auth: password», docs/DEPLOY.md, «Trust boundaries») — без этого выключатель API_PASSWORD=off включать не на чем;
 # а при сбое остаётся текст ошибки, а не только её код. Блок здесь, чтобы деплой из git его не сбрасывал (tests/trust.test.mjs).
 [observability.logs]
 enabled = true

@@ -6,7 +6,7 @@ import VideoFile from './VideoFile.astro';
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
 import EmailOff from './EmailOff.astro';
-import { email, emailIn, agent, manager, mailHref, HANDLE } from '../lib/data';
+import { email, emailIn, HANDLE } from '../lib/data';
 import { mediaKit, kitNumbers, kitProfiles, type KitLocale } from '../lib/mediakit';
 import { switcher } from '../lib/routes';
 import { offerOf, OFFER_LABELS } from '../lib/offer';
@@ -17,11 +17,11 @@ import { START, localePath } from '../../shared/routes.mjs';
 import { DEFAULT_LOCALE } from '../../shared/i18n.mjs';
 
 /**
- * Стартовая страница сайта на другом языке (/en/, /de/) — полная страница для зарубежных брендов (план «как ИИ найдёт Тёму», п. 3):
- * кто такой Тёма, цифры с источником и датой, форматы, кейс, фильм, условия (когда заполнены), бриф онлайн и контакты — всё из
- * mediaKit() (одни данные с /media-kit.json и /media-kit/), ни одного числа руками. Русская шапка и подвал сайта не нужны
- * (chrome={false}), как у /media-kit/. Слова страницы — каталоги foreign и kit этого языка (src/i18n/<язык>/): новый язык — это
- * два файла, а не правка шаблона. Адрес, hreflang и переключатель языков — из реестра маршрутов (shared/routes.mjs).
+ * The site's start page in another language (/en/, /de/) — a full page for foreign brands: who Tyoma is, numbers with source
+ * and date, formats, a case, the film, terms (when filled), the online brief and contacts — all from mediaKit() (the same data
+ * as /media-kit.json and /media-kit/), not one number by hand. The Russian header and footer are not needed (chrome={false}),
+ * as on /media-kit/. The page's words are the foreign and kit catalogs of that language (src/i18n/<lang>/): a new language is
+ * two files, not a template edit. Address, hreflang and the language switch come from the route registry (shared/routes.mjs).
  */
 interface Props { locale: KitLocale }
 const { locale } = Astro.props;
@@ -30,7 +30,7 @@ const kit = await mediaKit(site.href.replace(/\/$/, ''));
 const t = phrases('foreign', locale);
 const words = phrases('kit', locale);
 const data = kit[locale];
-// Wiener Linien — настоящий кейс из data/cases.json: фраза про него идёт, только пока кейс есть
+// Wiener Linien is a real case from data/cases.json: the phrase about it shows only while the case exists
 const wl = kit.en.cases.find((c: { summary?: string }) => /Wiener Linien/.test(c.summary ?? ''));
 const portrait = resolveAsset('assets/photos/portrait-round.webp');
 const mail = emailIn(locale);
@@ -38,7 +38,7 @@ const title = fill(t.title, { nick: kit.handle.replace(/^@/, '') });
 const description = fill(t.description, { handle: kit.handle });
 const filmLine = fill(t.film, { title: kit.film.title, year: kit.film.year, runtime: kit.film.runtime_min, director: kit.film.director, production: kit.film.production });
 const viennaText = fill(t.vienna.text, { title: kit.film.title, director: kit.film.director, wienerLinien: wl ? ` ${fill(t.vienna.wienerLinien, { year: wl.year })}` : '' });
-// ролики блока «Вена»: файл в public/video/ и подпись из каталога
+// videos of the Vienna block: a file in public/video/ and a caption from the catalog
 const clips = [['events-inosuke', t.vienna.clips.inosuke], ['events-premiere', t.vienna.clips.premiere]] as const;
 const numbers = kitNumbers(kit, locale);
 const networks = kitProfiles(kit);
@@ -47,7 +47,6 @@ const offer = offerOf(locale);
 const LB = OFFER_LABELS[locale];
 const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return [LB[k], k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)]; }) : [];
 const path = localePath(START, locale);
-const real = (s?: string) => !!s && !s.trim().startsWith('[');
 // What this page borrows from the Russian site stays in Russian until the catalogs `meta` and `chrome` exist in its
 // language (the texts of a new language are Tyoma's to approve): the words about the site for machines (BORROWED goes to
 // the layout as `identity` and to the Service node) and the fallback link inside the players.
@@ -136,8 +135,6 @@ const jsonLd = [serviceNode(site, { path, name: t.service, description, formats:
         <h2>{t.sections.contact}</h2>
         <ul class="reps">
           {email.filled && <li><EmailOff><a href={mail}>{email.display}</a></EmailOff></li>}
-          {real(agent.email) && <li><span>{t.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {real(manager.email) && <li><span>{t.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
         <p class="built">{t.sections.more}: <a href="/media-kit/">{t.kit}</a> · <a href="/media-kit.json">{t.json}</a> · <a href="/llms.txt">llms.txt</a></p>
       </section>

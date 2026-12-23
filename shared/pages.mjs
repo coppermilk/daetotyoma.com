@@ -1,18 +1,19 @@
-// Страницы сайта в меню и переключатель «показывать страницу» (задача №323, слова Тёмы в №276) — один список для меню сайта
-// (src/lib/nav.ts), функций Pages (functions/_middleware.js, команды site_pages / site_page в реестре) и тестов.
-// Скрытые страницы — список путей в KV ADMIN_KV под ключом HIDDEN_KEY; пишет его только команда site_page (Тёма), читает middleware:
-// скрытая страница отдаёт 404, её пункт меню (атрибут data-page) вырезается из HTML, а адрес — из sitemap. Сборка не нужна.
+// Site pages in the menu and the "show page" switch — one list for the site menu (src/lib/nav.ts), Pages functions
+// (functions/_middleware.js, the site_pages / site_page registry commands) and tests.
+// Hidden pages are a list of paths in KV ADMIN_KV under HIDDEN_KEY; only the site_page command (Tyoma) writes it, the
+// middleware reads it: a hidden page returns 404, its menu item (data-page attribute) is cut from the HTML and its address
+// from the sitemap. No build is needed.
 import { LINKS_URL, DONATE_URL } from "./site.mjs";
 import { splitLocale } from "./routes.mjs";
 
 export const DONATE_PATH = "/donate/";
-/** Ключ списка скрытых страниц в KV ADMIN_KV (JSON-массив путей вида "/events/"). */
+/** Key of the hidden page list in KV ADMIN_KV (a JSON array of paths like "/events/"). */
 export const HIDDEN_KEY = "site:hidden-pages";
 
-/** Все страницы, которые знает переключатель «показывать страницу» (админка, команды site_pages / site_page), в порядке разделов;
- *  fixed — страницы, которые не скрываются (главная; «Ссылки» живут на своём поддомене). Это не меню сайта: меню — MENU ниже.
- *  «Контакты» — последняя, «Поддержать» перед ней (слова Тёмы 07.12.2026). «Поддержать» — только когда в data/links.json есть ссылка Revolut
- *  (donate.revolut): нет ссылки — нет страницы и пункта. */
+/** Every page the "show page" switch knows (admin, the site_pages / site_page commands), in section order; fixed — pages that
+ *  cannot be hidden (home; «Ссылки» lives on its own subdomain). This is not the site menu: the menu is MENU below.
+ *  «Контакты» is last, «Поддержать» right before it. «Поддержать» exists only when data/links.json has a Revolut link
+ *  (donate.revolut): no link — no page and no item. */
 export const PAGES = Object.freeze([
   { href: "/", label: "Главная", fixed: true },
   { href: "/content/", label: "Скетчи" },
@@ -27,8 +28,9 @@ export const PAGES = Object.freeze([
   { href: "/contact/", label: "Контакты" },
 ]);
 
-/** Меню сайта — пять пунктов (аудит 09.12.2026: десять пунктов в два ряда прятали главное). Пункт подсвечен на любой странице своего
- *  раздела (section: путь страницы и всё под ним). «Ссылки» и «Поддержать» — в подвале, язык — переключатель RU · EN · DE в шапке. */
+/** Site menu — five items (ten items in two rows hid what matters). An item is highlighted on any page of its section (section:
+ *  the page's path and everything below it). «Ссылки» and «Поддержать» are not linked from the site: they are for viewers
+ *  (VIEWER_TEMPLATES below). The language is the RU · EN · DE switcher in the header. */
 export const MENU = Object.freeze([
   { href: "/content/", label: "Скетчи", section: ["/content/", "/series/"] },
   { href: "/collabs/", label: "Брендам", section: ["/collabs/"] },
@@ -37,7 +39,7 @@ export const MENU = Object.freeze([
   { href: "/contact/", label: "Контакты", section: ["/contact/"] },
 ]);
 
-/** Страницы внутри раздела меню: ряд вкладок над заголовком (ключ — href пункта MENU). Страницы остались на своих адресах. */
+/** Pages inside a menu section: a row of tabs above the heading (key — the MENU item's href). The pages keep their addresses. */
 export const TABS = Object.freeze({
   "/acting/": Object.freeze([
     { href: "/acting/", label: "Актёрство" },
@@ -50,10 +52,24 @@ export const TABS = Object.freeze({
   ]),
 });
 
-/** Пути, которые можно скрыть из админки. */
+/** Templates of the viewer pages: the Links page (link.<domain>) is for viewers — networks, Telegram, support, events — and so is
+ *  Support (/donate/): one Revolut button, no link to it from the site, viewers come by its address. Every other
+ *  template of the site (pages, components, the layout) is for brands, studios and casting: its one target action is the letter.
+ *  This list is the single place that tells the two apart; tests/brand-funnel.test.mjs counts the calls to action that lead
+ *  anywhere else on the brand side. A new entry here is Tyoma's decision, not a way to pass the test. */
+export const VIEWER_TEMPLATES = Object.freeze([
+  "src/pages/links.astro",
+  "src/components/LinkButton.astro",
+  "src/pages/[donate].astro",
+]);
+
+/** Whether a site template is a brand-side one (counted by the brand funnel lock): not a viewer template. */
+export const isBrandTemplate = (file) => !VIEWER_TEMPLATES.includes(String(file).replace(/\\/g, "/"));
+
+/** Paths that can be hidden from the admin. */
 export const HIDEABLE = Object.freeze(PAGES.filter((p) => !p.fixed).map((p) => p.href));
 
-/** Путь страницы как в меню: "/events", "/events/index.html" → "/events/". */
+/** A page path as in the menu: "/events", "/events/index.html" → "/events/". */
 export function pagePath(pathname) {
   const p = String(pathname || "/")
     .replace(/\/index\.html?$/i, "/")
@@ -61,19 +77,19 @@ export function pagePath(pathname) {
   return `${p}/`.toLowerCase();
 }
 
-/** Список из KV → только известные скрываемые пути, без повторов, в порядке меню. */
+/** The list from KV → only known hideable paths, no duplicates, in menu order. */
 export function cleanHidden(list) {
   const set = new Set((Array.isArray(list) ? list : []).map(pagePath));
   return HIDEABLE.filter((h) => set.has(h));
 }
 
-/** Скрыта ли страница по этому адресу (сама страница и всё под ней) — на любом языке: /en/events/ скрыта вместе с /events/. */
+/** Whether the page at this address is hidden (the page and everything below it) — in any language: /en/events/ is hidden with /events/. */
 export function isHidden(pathname, hidden) {
   const p = pagePath(splitLocale(pathname).path);
   return hidden.some((h) => p === h || p.startsWith(h));
 }
 
-/** sitemap без скрытых страниц: убирает блоки <url> с их адресами. */
+/** The sitemap without hidden pages: removes the <url> blocks with their addresses. */
 export function stripSitemap(xml, hidden, origin) {
   if (!hidden.length) return xml;
   return String(xml).replace(/<url>[\s\S]*?<\/url>/g, (block) => {
@@ -88,7 +104,7 @@ export function stripSitemap(xml, hidden, origin) {
   });
 }
 
-/** Скрытые страницы из KV (кэш KV на краю — 60 с: переключатель доходит до всех за минуту). Нет KV или ошибка — ничего не скрыто. */
+/** Hidden pages from KV (KV edge cache is 60 s: the switch reaches everyone within a minute). No KV or an error — nothing is hidden. */
 export async function readHidden(env) {
   if (!env?.ADMIN_KV) return [];
   try {

@@ -1,5 +1,5 @@
-// Воркер social: честные insights Instagram и журнал синхронизаций (просьба Тёмы 23.11.2026: ошибки не глотать, а показывать).
-// Чистые функции из workers/social/src/lib.mjs. Запуск: npm test.
+// The social worker: honest Instagram insights and the sync log (errors are shown, not swallowed).
+// Pure functions from workers/social/src/lib.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -35,7 +35,7 @@ const errBody = JSON.stringify({
   error: { message: "(#4) Application request limit reached", type: "OAuthException", code: 4 },
 });
 
-test("insights: удачные ответы пакета → метрики по id, ошибки схлопываются со счётчиком", () => {
+test("insights: successful batch answers → metrics by id, errors collapse with a counter", () => {
   const { out, errors } = parseInsightsBatch(media, [
     { code: 200, body: okBody(100) },
     { code: 400, body: errBody },
@@ -45,7 +45,7 @@ test("insights: удачные ответы пакета → метрики по
   assert.deepEqual(errors, ["400 (#4) Application request limit reached ×2"]);
 });
 
-test("insights: пакет без ответа не плодит ошибок по роликам, кривой JSON — тоже", () => {
+test("insights: a batch without an answer does not multiply per-video errors, neither does broken JSON", () => {
   assert.deepEqual(parseInsightsBatch(media, []), { out: {}, errors: [] });
   assert.deepEqual(parseInsightsBatch(media, null), { out: {}, errors: [] });
   const { out, errors } = parseInsightsBatch(media, [
@@ -64,7 +64,7 @@ test("insights: пакет без ответа не плодит ошибок п
   assert.equal(phraseOf(twice[0]), "500 ошибка insights ×2");
 });
 
-test("приговор: просмотров нет ни у одного, а раньше были → fatal (фид не перезаписывать)", () => {
+test("verdict: no views on any video while there were before → fatal (do not overwrite the feed)", () => {
   const prev = { items: [{ id: "a", views: 10 }] };
   const v = insightsVerdict(
     { insights: { asked: 100, got: 0, errors: ["400 (#4) Application request limit reached ×100"] } },
@@ -78,11 +78,11 @@ test("приговор: просмотров нет ни у одного, а р�
   assert.deepEqual(
     insightsVerdict({ insights: { asked: 100, got: 0, errors: [] } }, prev).error,
     { error: "social.insights_none", params: { asked: 100 } },
-    "без ошибок — без хвоста",
+    "no errors — no tail",
   );
 });
 
-test("приговор: первая синхронизация без просмотров — не fatal, но warning; часть без просмотров — warning; всё есть — ничего", () => {
+test("verdict: a first sync without views is not fatal but a warning; some without views is a warning; all present — nothing", () => {
   const first = insightsVerdict({ insights: { asked: 50, got: 0, errors: [] } }, null);
   assert.equal(first.fatal, false);
   assert.deepEqual(first.warning, { error: "social.insights_none", params: { asked: 50 } });
@@ -117,11 +117,11 @@ test("приговор: первая синхронизация без прос�
   assert.deepEqual(
     insightsVerdict({}, null),
     { fatal: false, error: null, warning: null },
-    "фид без блока insights (старый воркер) — без приговора",
+    "a feed without the insights block (old worker) — no verdict",
   );
 });
 
-test("журнал: кольцо на LOG_MAX записей, выборка по дням и сети, новые сверху", () => {
+test("log: a ring of LOG_MAX entries, selection by days and network, newest first", () => {
   let log = [];
   for (let i = 0; i < LOG_MAX + 20; i++)
     log = appendLog(log, {
@@ -129,24 +129,24 @@ test("журнал: кольцо на LOG_MAX записей, выборка п�
       platform: i % 2 ? "tiktok" : "instagram",
       ok: i % 7 !== 0,
     });
-  assert.equal(log.length, LOG_MAX, "старые записи вытесняются");
+  assert.equal(log.length, LOG_MAX, "old entries are pushed out");
   assert.equal(log[0].at, new Date(Date.UTC(2026, 10, 1, 0, 20)).toISOString());
   const now = Date.UTC(2026, 10, 1, 12, 0);
   const all = filterLog(log, { days: 1, limit: 300, now });
   assert.equal(all.length, LOG_MAX);
-  assert.ok(all[0].at > all[1].at, "новые сверху");
+  assert.ok(all[0].at > all[1].at, "newest first");
   const ig = filterLog(log, { days: 1, platform: "instagram", limit: 5, now });
   assert.equal(ig.length, 5);
   assert.ok(ig.every((e) => e.platform === "instagram"));
   assert.equal(
     filterLog(log, { days: 1, limit: 300, now: now + 3 * 86_400_000 }).length,
     0,
-    "старше окна — не попадает",
+    "older than the window — left out",
   );
   assert.deepEqual(filterLog(null, {}), []);
 });
 
-test("Pinterest: разбор аналитики пина — итоги, дневная сумма, пусто", () => {
+test("Pinterest: parsing pin analytics — totals, the daily sum, empty", () => {
   assert.deepEqual(
     pinStats({
       all: { lifetime_metrics: { IMPRESSION: 1200, SAVE: 15, PIN_CLICK: 40, OUTBOUND_CLICK: 3, VIDEO_MRC_VIEW: 800 } },
@@ -159,8 +159,8 @@ test("Pinterest: разбор аналитики пина — итоги, дне
   );
   assert.equal(pinStats({ all: {} }), null);
   assert.equal(pinStats(null), null);
-  // Схема PinAnalyticsResponse: цифры периода — summary_metrics; lifetime_metrics — только комментарии и реакции (или пуст)
-  // и раньше заслонял итоги: так 25.11 вышло «asked 25 · got 0 · errors []»
+  // The PinAnalyticsResponse schema: period numbers are summary_metrics; lifetime_metrics holds only comments and reactions (or is
+  // empty) and used to shadow the totals, which produced «asked 25 · got 0 · errors []»
   assert.deepEqual(
     pinStats({
       all: {
@@ -189,7 +189,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
       },
     }),
     { impressions: 7, saves: null, clicks: null, outbound_clicks: null, video_views: 3 },
-    "без summary — сумма дневных, lifetime не заслоняет",
+    "no summary — the sum of daily values, lifetime does not override it",
   );
   assert.equal(
     pinStats({
@@ -200,7 +200,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
       },
     }),
     null,
-    "пусто — null",
+    "empty gives null",
   );
   // an answer without numbers is coded words of the worker (its shape in the parameters); the line reads as before
   const shape = pinEmptyReason({
@@ -234,7 +234,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
     phraseOf(pinEmptyReason({ items: [] }, 2)),
     "/v5/pins/…/analytics: 200 без чисел: ключи ответа items ×2",
   );
-  // pin_metrics списка пинов (boards/{id}/pins?pin_metrics=true) — запасной источник за 90 дней
+  // pin_metrics of the pin list (boards/{id}/pins?pin_metrics=true) — a fallback source for 90 days
   assert.deepEqual(
     pinMetrics90d({ "90d": { pin_click: 7, impression: 2, clickthrough: 3 }, lifetime_metrics: { impression: 9 } }),
     { impressions: 2, saves: null, clicks: 7, outbound_clicks: 3, video_views: null },
@@ -270,7 +270,7 @@ test("Pinterest: разбор аналитики пина — итоги, дне
       period: "90d",
       as_of: "2026-11-20",
     },
-    "кэш аналитики — с датой замера",
+    "the analytics cache carries the measurement date",
   );
   assert.equal(pin.lifetime, null);
   const fromList = normalizePinterest(
@@ -301,21 +301,21 @@ test("Pinterest: разбор аналитики пина — итоги, дне
       period: "90d",
       as_of: "2026-11-26",
     },
-    "без analytics — pin_metrics списка",
+    "no analytics — the list's pin_metrics",
   );
 });
 
-// Полный фид Pinterest (просьба Тёмы 26.11, №156/№164): все страницы списка по bookmark, lifetime из pin_metrics, очередь аналитики
+// The full Pinterest feed: all pages of the list by bookmark, lifetime from pin_metrics, the analytics queue
 const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/pinterest-pages.json", import.meta.url), "utf8"));
 
-test("Pinterest: пагинация по bookmark — все три страницы, параметры повторяются, bookmark передаётся", async () => {
+test("Pinterest: pagination by bookmark — all three pages, parameters repeat, bookmark is passed", async () => {
   const calls = [];
   const get = async (path, params) => {
     calls.push({ path, params });
     return fixture.pages[calls.length - 1];
   };
   const r = await pinPages(get, "boards/b/pins", { page_size: String(PIN_PAGE_SIZE), pin_metrics: "true" });
-  assert.equal(r.items.length, 5, "до: первая страница — 2 пина; после: все 5");
+  assert.equal(r.items.length, 5, "before: the first page has 2 pins; after: all 5");
   assert.equal(r.pages, 3);
   assert.equal(r.more, false);
   assert.deepEqual(
@@ -325,14 +325,14 @@ test("Pinterest: пагинация по bookmark — все три страни
   assert.ok(calls.every((c) => c.params.page_size === "250" && c.params.pin_metrics === "true"));
   assert.ok(
     r.items.some((p) => p.id === "1010354497667136634"),
-    "пин «Бедный дракончик» с третьей страницы в фиде",
+    "the pin from the third page is in the feed",
   );
-  // предел страниц: дальше не идём, more = true
+  // the page limit: no further, more = true
   const capped = await pinPages(async () => ({ items: [{ id: "x" }], bookmark: "again" }), "boards", {}, 4);
   assert.deepEqual([capped.items.length, capped.pages, capped.more], [4, 4, true]);
 });
 
-test("Pinterest: нормализованный фид — у всех пинов stats за 90 дней, lifetime где Pinterest отдал", async () => {
+test("Pinterest: the normalized feed — every pin has 90-day stats, lifetime where Pinterest gave it", async () => {
   let i = 0;
   const { items } = await pinPages(async () => fixture.pages[i++], "boards/b/pins");
   const feed = normalizePinterest(
@@ -357,12 +357,12 @@ test("Pinterest: нормализованный фид — у всех пино�
   assert.equal(
     pins.find((p) => p.id === "1010354497667136634").lifetime,
     null,
-    "без lifetime_metrics — null, а не нули",
+    "no lifetime_metrics — null, not zeros",
   );
   assert.equal(pinLifetime({ lifetime_metrics: {} }), null);
 });
 
-test("Pinterest: очередь аналитики — сначала без цифр (свежие первыми), потом свежие со вчерашними цифрами, потом самые старые", () => {
+test("Pinterest: the analytics queue — first those without numbers (newest first), then fresh ones with yesterday's numbers, then the oldest", () => {
   const now = Date.parse("2026-11-26T03:10:00Z");
   const pins = [
     { id: "old-cached", created_at: "2025-01-01" },
@@ -385,9 +385,9 @@ test("Pinterest: очередь аналитики — сначала без ц�
   assert.deepEqual(
     pinAnalyticsQueue(pins, cache, 2, now).map((p) => p.id),
     ["never-new", "never-old"],
-    "не больше limit за прогон",
+    "at most limit per run",
   );
-  // 181 пин, по 25 за ночь: за 8 ночей цифры у всех
+  // 181 pins, 25 a night: after 8 nights all have numbers
   const many = Array.from({ length: 181 }, (_, k) => ({
     id: String(k),
     created_at: new Date(now - k * 86_400_000).toISOString(),
@@ -402,18 +402,22 @@ test("Pinterest: очередь аналитики — сначала без ц�
   assert.equal(nights, 8);
 });
 
-test("Pinterest: видео-просмотры входят в просмотры (решение Тёмы 26.11, №196), показы — никогда", () => {
-  assert.equal(PINTEREST_VIEWS, true, "DECISIONS 26.11.2026: аналитика Pinterest входит в общую аналитику сайта");
+test("Pinterest: video views count as views (Tyoma's decision 26.11, №196), impressions never", () => {
+  assert.equal(
+    PINTEREST_VIEWS,
+    true,
+    "DECISIONS 26.11.2026: Pinterest analytics is part of the site's overall analytics",
+  );
   const pin = {
     id: "1",
     stats: { impressions: 900, saves: 7, clicks: 30, outbound_clicks: 2, video_views: 40, as_of: "2026-11-26" },
   };
   assert.equal(pinViews(pin), 40);
-  assert.equal(pinViews(pin, false), null, "выключенный флаг убирает просмотры пинов");
+  assert.equal(pinViews(pin, false), null, "the flag off removes pin views");
   assert.equal(
     pinViews({ stats: { impressions: 900, video_views: null } }),
     null,
-    "показы не подставляются вместо видео-просмотров",
+    "impressions do not replace video views",
   );
   const quiet = {
     id: "2",
@@ -431,9 +435,9 @@ test("Pinterest: видео-просмотры входят в просмотр�
     [40, null, null],
   );
   const s = summarize({ pinterest: feed });
-  assert.equal(s.views.by.pinterest, 40, "в истине у Pinterest только видео-просмотры, не показы");
+  assert.equal(s.views.by.pinterest, 40, "in the truth Pinterest has only video views, not impressions");
   assert.equal(s.views.all_time, 40);
-  assert.deepEqual(s.pinterest, pinterestStats(feed), "охват Pinterest — отдельным полем сводки");
+  assert.deepEqual(s.pinterest, pinterestStats(feed), "Pinterest reach is a separate summary field");
   assert.deepEqual(s.pinterest.d90, {
     period: "90d",
     days: 90,
@@ -457,11 +461,11 @@ test("Pinterest: видео-просмотры входят в просмотр�
     comments: 1,
   });
   assert.equal(s.pinterest.total_pins, 3);
-  assert.equal(pinterestStats({ boards: [{ pins: [bare] }] }), null, "нет цифр ни у одного пина — null");
+  assert.equal(pinterestStats({ boards: [{ pins: [bare] }] }), null, "no numbers on any pin — null");
   assert.equal(pinterestStats(null), null);
 });
 
-test("замок «Обновить»: те же сети за минуту — заняты, другая сеть или через минуту — нет (№184)", async () => {
+test("the refresh lock: the same networks within a minute are busy, another network or a minute later are not (№184)", async () => {
   const { refreshBusy } = await import("../workers/social/src/lib.mjs");
   const now = Date.parse("2026-11-26T16:21:00Z");
   const last = { at: "2026-11-26T16:20:30Z", targets: ["youtube"] };
@@ -469,7 +473,7 @@ test("замок «Обновить»: те же сети за минуту — 
   assert.equal(
     refreshBusy(last, ["instagram"], now),
     false,
-    "Instagram через 30 с после YouTube не ждёт ежечасной проверки",
+    "Instagram 30 s after YouTube does not wait for the hourly check",
   );
   assert.equal(refreshBusy(last, ["youtube", "instagram"], now), false);
   assert.equal(
@@ -479,25 +483,39 @@ test("замок «Обновить»: те же сети за минуту — 
       now,
     ),
     true,
-    "«все» держит и одну сеть",
+    "«all» holds a single network too",
   );
   assert.equal(refreshBusy(last, ["youtube"], now + 60_000), false);
   assert.equal(refreshBusy(null, ["youtube"], now), false);
 });
 
-test("ночь social — один запуск: крон в wrangler.toml тот же, что NIGHTLY_CRON в коде, и в нём все сети", async () => {
+test("the social night is one run: the cron in wrangler.toml equals NIGHTLY_CRON in the code and covers all networks", async () => {
   const { readFileSync } = await import("node:fs");
   const code = readFileSync(new URL("../workers/social/src/index.mjs", import.meta.url), "utf8");
   const toml = readFileSync(new URL("../workers/social/wrangler.toml", import.meta.url), "utf8");
   const nightly = /const NIGHTLY_CRON = "([^"]+)"/.exec(code)?.[1];
   assert.equal(nightly, "0 3 * * *");
   const crons = JSON.parse(/^crons = (\[.*\])$/m.exec(toml)[1]);
-  assert.ok(crons.includes(nightly), "иначе ночной запуск пойдёт по запасной ветке (без Telegram)");
+  assert.ok(crons.includes(nightly), "otherwise the night run takes the fallback branch (without Telegram)");
   const nets = JSON.parse(/const NIGHTLY = (\[[^\]]+\])/.exec(code)[1]);
   assert.deepEqual([...nets].sort(), ["instagram", "pinterest", "telegram", "tiktok", "youtube"]);
 });
 
-test("аналитика пинов: прогон останавливается на лимите API Pinterest или подзапросов, но не на ошибке отдельного пина (ночь 29.11.2026)", () => {
+test("the five-minute fresh check runs on Monday and Thursday: weekdays by name, as Cloudflare counts 1 = Sunday", async () => {
+  const { readFileSync } = await import("node:fs");
+  const code = readFileSync(new URL("../workers/social/src/index.mjs", import.meta.url), "utf8");
+  const toml = readFileSync(new URL("../workers/social/wrangler.toml", import.meta.url), "utf8");
+  const fresh = /const FRESH_CRON = "([^"]+)"/.exec(code)?.[1];
+  const crons = JSON.parse(/^crons = (\[.*\])$/m.exec(toml)[1]);
+  assert.ok(crons.includes(fresh), "the cron in wrangler.toml is the one the code waits for");
+  const weekdays = fresh.split(" ")[4];
+  assert.equal(weekdays, "MON,THU", "the publishing slots are FRESH_SLOTS mon,thu");
+  assert.ok(!/\d/.test(weekdays), "a number here means another day on Cloudflare (1 = Sunday)");
+  const slots = /^FRESH_SLOTS = "([^"]+)"/m.exec(toml)?.[1] ?? "";
+  assert.ok(slots.startsWith("mon,thu "), `FRESH_SLOTS is ${slots}`);
+});
+
+test("pin analytics: a run stops at the Pinterest API or subrequest limit, but not at a single pin's error (night of 29.11.2026)", () => {
   for (const m of [
     "/v5/pins/1/analytics: You have exceeded your rate limit. Try again later.",
     "HTTP 429 Too Many Requests",
@@ -513,8 +531,8 @@ test("аналитика пинов: прогон останавливается
     assert.ok(!pinAnalyticsStop(m), String(m));
 });
 
-test("YouTube: до 180 с — Shorts, длиннее и без длительности — нет", () => {
-  assert.equal(ytIsShort(45), true, "45 с — короткий, даже если он в плейлисте UULF");
+test("YouTube: up to 180 s is Shorts, longer or without a duration is not", () => {
+  assert.equal(ytIsShort(45), true, "45 s is short even in the UULF playlist");
   assert.equal(ytIsShort(180), true);
   assert.equal(ytIsShort(181), false);
   assert.equal(ytIsShort(380), false);

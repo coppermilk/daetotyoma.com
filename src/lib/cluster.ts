@@ -1,40 +1,40 @@
 /**
- * Склейка роликов из разных сетей в один скетч — общий модуль для «Постов», «Контента» и «Видео» (правило целиком —
- * docs/ANNOUNCE.md, раздел «Как ролики склеиваются в один скетч»). Чистая функция без данных сайта: на входе ролики, конфиг
- * (data/platforms.json → merge) и ручные правки (data/merge_overrides.json), на выходе группы и отчёт о спорных местах.
- * Проверяется `npm test` (tests/cluster.test.mjs) на снимке фидов с ожидаемыми группами.
+ * Merging videos from different networks into one sketch — the shared module for «Посты», «Контент» and «Видео» (the full
+ * rule is in docs/ANNOUNCE.md, section «Как ролики склеиваются в один скетч»). A pure function without site data: videos,
+ * config (data/platforms.json → merge) and manual overrides (data/merge_overrides.json) in; groups and a report of doubtful
+ * spots out. Checked by `npm test` (tests/cluster.test.mjs) on a feed snapshot with expected groups.
  *
- * Коротко: ролики из разных сетей — один скетч, если сети не пересекаются, даты расходятся не больше чем на `days`,
- * длительность — не больше чем на `duration_sec` (если известна у обоих), числа в подписи совпадают, а текст похож после
- * нормализации (вхождение слов короткой подписи в длинную ≥ contain, Жаккар по словам ≥ jaccard или посимвольная похожесть
- * ≥ chars). Длинное окно до `long_days` — для одинаковых подписей с длительностью ±long_duration_sec. Слабая склейка, когда
- * текст не похож или одна подпись пустая: тот же день (±weak_days), длительность ±weak_duration_sec, единственный кандидат,
- * и общий значимый хештег или пустая подпись. Повтор в одной сети: та же подпись, ±repeat_days, длительность ±duration_sec —
- * в группе остаётся как повтор (ссылка у более раннего). Два кандидата на одно место — не клеить, в отчёт. Ручные правки
- * главнее любых эвристик.
+ * In short: videos from different networks are one sketch if the networks do not overlap, the dates differ by at most `days`,
+ * the duration by at most `duration_sec` (if both know it), the numbers in the caption match, and the text is similar after
+ * normalization (share of the short caption's words in the long one ≥ contain, word Jaccard ≥ jaccard or character
+ * similarity ≥ chars). A long window up to `long_days` — for identical captions with duration ±long_duration_sec. Weak merging
+ * when the text is not similar or one caption is empty: the same day (±weak_days), duration ±weak_duration_sec, a single
+ * candidate, and a shared significant hashtag or an empty caption. A repeat on one network: the same caption, ±repeat_days,
+ * duration ±duration_sec — stays in the group as a repeat (the link goes to the earlier one). Two candidates for one place —
+ * do not merge, report it. Manual overrides beat any heuristic.
  */
 
 export interface ClusterItem {
-  id: string; // имя ссылки без папки (n7su53s): так же пишутся ручные правки и отчёт
+  id: string; // link name without the folder (n7su53s): manual overrides and the report use the same form
   net: string; // tiktok | youtube | instagram | …
-  text: string; // подпись как есть: с хештегами, никами, ссылками, эмодзи
-  tags: string[]; // хештеги без «#», в нижнем регистре
+  text: string; // the caption as is: with hashtags, handles, links, emoji
+  tags: string[]; // hashtags without "#", lowercase
   published: string | null; // ISO 8601
-  duration: number | null; // секунды, если сеть их отдаёт
+  duration: number | null; // seconds, if the network returns them
 }
 
 export interface MergeConfig {
-  days: number; // окно дат для склейки по тексту (календарных дней)
-  duration_sec: number; // допуск длительности для склейки по тексту и для повтора
-  contain: number; // доля слов короткой подписи, входящих в длинную
-  jaccard: number; // коэффициент Жаккара по словам
-  chars: number; // посимвольная похожесть (1 − расстояние Левенштейна / длина)
-  long_days: number; // длинное окно: одинаковые подписи
-  long_duration_sec: number; // …и длительность не дальше чем на столько
-  weak_days: number; // слабая склейка: тот же день (±столько)
-  weak_duration_sec: number; // …и длительность не дальше чем на столько
-  repeat_days: number; // повтор в одной сети: та же подпись не дальше чем на столько дней
-  insignificant_tags: string[]; // хештеги, которые ничего не значат для слабой склейки
+  days: number; // date window for merging by text (calendar days)
+  duration_sec: number; // duration tolerance for merging by text and for repeats
+  contain: number; // share of the short caption's words found in the long one
+  jaccard: number; // word Jaccard coefficient
+  chars: number; // character similarity (1 − Levenshtein distance / length)
+  long_days: number; // long window: identical captions
+  long_duration_sec: number; // …and duration no further apart than this
+  weak_days: number; // weak merging: the same day (± this)
+  weak_duration_sec: number; // …and duration no further apart than this
+  repeat_days: number; // a repeat on one network: the same caption no more than this many days apart
+  insignificant_tags: string[]; // hashtags that mean nothing for weak merging
 }
 
 export interface Overrides {
@@ -43,14 +43,14 @@ export interface Overrides {
 }
 
 export interface ClusterGroup {
-  ids: string[]; // все участники в порядке даты публикации
-  repeats: string[]; // повторы в той же сети (ссылка в посте — у более раннего участника)
+  ids: string[]; // all members in upload date order
+  repeats: string[]; // repeats on the same network (the post link goes to the earlier member)
 }
 
 export interface ClusterReport {
-  ambiguous: { net: string; ids: string[]; title: string }[]; // два кандидата на одно место: не склеено
-  cuts: { ids: string[]; title: string }[]; // та же подпись в той же сети, но другая нарезка: не склеено
-  merged: { ids: string[]; title: string; how: string }[]; // что склеилось не по тексту (длинное окно, слабая склейка, правка)
+  ambiguous: { net: string; ids: string[]; title: string }[]; // two candidates for one place: not merged
+  cuts: { ids: string[]; title: string }[]; // the same caption on the same network but a different cut: not merged
+  merged: { ids: string[]; title: string; how: string }[]; // what merged not by text (long window, weak merging, override)
 }
 
 export interface ClusterResult {
@@ -72,17 +72,52 @@ export const DEFAULT_MERGE: MergeConfig = {
   insignificant_tags: ["комедия", "скетч", "смешноевидео", "юмор", "топ", "тикток", "рекомендации"],
 };
 
-// ---------- нормализация подписи ----------
+// ---------- caption normalization ----------
 
 const URL_RE = /(https?:\/\/|www\.)\S+/gi;
 const DOMAIN_RE = /\b[\w-]+\.(?:com|ru|ua|org|net|me|de|at|io|tv|app|co|be)(?:\/\S*)?/gi;
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
-const MENTION_RE = /@\S+/g; // @ник, @it's, @тгк:
-const NICK_WORD_RE = /\b(?=[a-z0-9_]*[a-z])(?=[a-z0-9_]*[0-9_])[a-z0-9_]+\b/g; // латиница с цифрой или подчёркиванием: user797…, da_eto_tyoma
+const MENTION_RE = /@\S+/g; // @handle, @it's, @тгк:
+const NICK_WORD_RE = /\b(?=[a-z0-9_]*[a-z])(?=[a-z0-9_]*[0-9_])[a-z0-9_]+\b/g; // Latin with a digit or underscore: user797…, da_eto_tyoma
 
-/** Подпись для сравнения: нижний регистр, ё = е, без ссылок, хештегов, ников, эмодзи, смайлов и знаков. */
+const MAX_MENTION_WORDS = 3; // plain words in a row that may sit inside a multi-word TikTok mention
+const isHandle = (w: string) => w.startsWith("@");
+const isPlainWord = (w: string) => /^[\p{L}\p{N}_]+$/u.test(w);
+
+/**
+ * TikTok lets a mention span several words ("@Corgi at Hogwarts @DANBEK"), so at the end of a caption the handles
+ * are cut together with the words between them. Only a tail made of handles, hashtags and up to three plain words in a row
+ * that ends with a handle is cut: "@ann and @bob funny sketch" keeps its text. Leading handles are left to MENTION_RE.
+ */
+export function stripMentionTail(text: string): string {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  let start = 0;
+  while (start < tokens.length && isHandle(tokens[start]!)) start++;
+  for (let i = start; i < tokens.length; i++) {
+    if (!isHandle(tokens[i]!)) continue;
+    let plainRun = 0;
+    let lastHandle = i;
+    let ok = true;
+    for (let j = i + 1; j < tokens.length && ok; j++) {
+      const w = tokens[j]!;
+      if (isHandle(w)) {
+        lastHandle = j;
+        plainRun = 0;
+      } else if (w.startsWith("#")) continue;
+      else if (isPlainWord(w) && ++plainRun <= MAX_MENTION_WORDS) continue;
+      else ok = false;
+    }
+    if (!ok) continue;
+    const trailingTags = tokens.slice(lastHandle + 1);
+    if (trailingTags.some((w) => !w.startsWith("#"))) continue;
+    return [...tokens.slice(0, i), ...trailingTags].join(" ");
+  }
+  return tokens.join(" ");
+}
+
+/** A caption for comparison: lowercase, ё = е, without links, hashtags, handles, emoji, emoticons and punctuation. */
 export function normText(text: string | null | undefined): string {
-  return (text || "")
+  return stripMentionTail(text || "")
     .toLowerCase()
     .replace(/ё/g, "е")
     .replace(URL_RE, " ")
@@ -96,9 +131,9 @@ export function normText(text: string | null | undefined): string {
 }
 
 const MIN_TEXT = 3;
-const isEmpty = (t: string) => t.length < MIN_TEXT; // пустая подпись или только ссылка/хештеги
+const isEmpty = (t: string) => t.length < MIN_TEXT; // an empty caption or only a link/hashtags
 
-/** Числа подписи («1 часть», «часть 2», «2)») — обязаны совпадать у копий. */
+/** Numbers in a caption («1 часть», «часть 2», «2)») — must match between copies. */
 export const numbersOf = (t: string) =>
   (t.match(/\d+/g) || [])
     .map(Number)
@@ -108,7 +143,7 @@ export const numbersOf = (t: string) =>
 const wordSet = (t: string) => new Set(t ? t.split(" ") : []);
 const intersection = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
-/** 1 − расстояние Левенштейна / длина более длинной строки. */
+/** 1 − Levenshtein distance / length of the longer string. */
 export function charSimilarity(a: string, b: string): number {
   if (a === b) return 1;
   if (!a.length || !b.length) return 0;
@@ -124,7 +159,7 @@ export function charSimilarity(a: string, b: string): number {
   return 1 - prev[m]! / Math.max(n, m);
 }
 
-/** Похожи ли две нормализованные подписи (хотя бы по одному признаку). */
+/** Whether two normalized captions are similar (by at least one measure). */
 export function similar(a: string, b: string, cfg: MergeConfig): boolean {
   if (isEmpty(a) || isEmpty(b)) return false;
   if (a === b) return true;
@@ -137,7 +172,7 @@ export function similar(a: string, b: string, cfg: MergeConfig): boolean {
   return charSimilarity(a, b) >= cfg.chars;
 }
 
-/** Одна подпись целиком входит в другую (по словам) или они одинаковы. */
+/** One caption is fully contained in the other (by words), or they are identical. */
 const contained = (a: string, b: string) => {
   if (a === b) return true;
   const A = wordSet(a),
@@ -146,7 +181,7 @@ const contained = (a: string, b: string) => {
   return small.size > 0 && [...small].every((w) => big.has(w));
 };
 
-// ---------- внутреннее представление ----------
+// ---------- internal representation ----------
 
 interface Node {
   id: string;
@@ -157,7 +192,7 @@ interface Node {
   empty: boolean;
   tags: Set<string>;
   allTags: string;
-  day: number | null; // календарный день (UTC) в днях от эпохи
+  day: number | null; // calendar day (UTC) in days since the epoch
   duration: number | null;
 }
 
@@ -179,12 +214,12 @@ const bothDurOk = (a: Node, b: Node, tol: number) => {
   return d != null && d <= tol;
 };
 const title = (n: Node) => (n.raw.text || "").replace(/\s+/g, " ").trim().slice(0, 60) || n.id;
-/** Когда длительность сравнить нельзя (у Instagram её нет), выпуски одной рубрики с одинаковой подписью различаются
- * только хештегами: если они есть у обоих, наборы должны совпасть целиком. */
+/** When durations cannot be compared (Instagram has none), episodes of one series with identical captions differ only by
+ * hashtags: if both have them, the sets must match entirely. */
 const tagsCompatible = (a: Node, b: Node) =>
   durDiff(a, b) != null || !a.allTags || !b.allTags || a.allTags === b.allTags;
 
-// ---------- основная функция ----------
+// ---------- main function ----------
 
 export function clusterItems(
   items: ClusterItem[],
@@ -213,13 +248,13 @@ export function clusterItems(
   const index = new Map(nodes.map((n, i) => [n.id, i]));
   const report: ClusterReport = { ambiguous: [], cuts: [], merged: [] };
 
-  // ручные правки: пары, которые нельзя клеить, и группы, которые надо
+  // manual overrides: pairs that must not merge and groups that must
   const splitPairs = new Set<string>();
   for (const list of overrides.split ?? [])
     for (const a of list) for (const b of list) if (a !== b) splitPairs.add(`${a}|${b}`);
   const forbidden = (a: Node, b: Node) => splitPairs.has(`${a.id}|${b.id}`);
   const forced = new Set<string>();
-  const forcedIds = new Set<string>(); // ролик из ручной правки в своей сети может быть «повтором» без проверок
+  const forcedIds = new Set<string>(); // a video from a manual override may be a "repeat" on its own network without checks
   for (const list of overrides.merge ?? [])
     for (const a of list) {
       forcedIds.add(a);
@@ -227,13 +262,13 @@ export function clusterItems(
     }
   const isForced = (a: Node, b: Node) => forced.has(`${a.id}|${b.id}`);
 
-  // ---- фаза 1: рёбра по тексту (разные сети), повторы (та же сеть), ручные правки; компоненты связности
+  // ---- phase 1: text edges (different networks), repeats (same network), manual overrides; connected components
   const parent = nodes.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const union = (i: number, j: number) => {
     parent[find(i)] = find(j);
   };
-  const repost = new Set<string>(); // пары id, которые являются повторами друг друга
+  const repost = new Set<string>(); // id pairs that are repeats of each other
   const pairKey = (a: Node, b: Node) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
   const strongTextPair = (a: Node, b: Node) => a.numbers === b.numbers && similar(a.text, b.text, cfg);
   for (let i = 0; i < nodes.length; i++) {
@@ -251,7 +286,7 @@ export function clusterItems(
       if (a.net === b.net) {
         if (a.empty || a.text !== b.text || dd > cfg.repeat_days) continue;
         const sameTags = !a.allTags || !b.allTags || a.allTags === b.allTags;
-        if (!sameTags) continue; // та же подпись, но другие хештеги: другой выпуск рубрики, не повтор и не нарезка
+        if (!sameTags) continue; // the same caption but different hashtags: another episode of the series, neither a repeat nor a cut
         if (durOk(a, b, cfg.duration_sec)) {
           union(i, j);
           repost.add(pairKey(a, b));
@@ -269,8 +304,8 @@ export function clusterItems(
     comps.set(r, [...(comps.get(r) ?? []), nodes[i]!]);
   }
 
-  // Одно место на сеть: несколько роликов одной сети в компоненте допустимы, только если это повторы друг друга,
-  // иначе оба кандидата выходят из группы и попадают в отчёт. Разведённые правкой пары тоже не остаются вместе.
+  // One place per network: several videos of one network in a component are allowed only if they are repeats of each other,
+  // otherwise both candidates leave the group and go to the report. Pairs split by an override do not stay together either.
   let groups: Node[][] = [];
   for (const members of comps.values()) {
     let keep = members;
@@ -278,7 +313,7 @@ export function clusterItems(
     for (const n of keep) byNet.set(n.net, [...(byNet.get(n.net) ?? []), n]);
     for (const [net, list] of byNet) {
       if (list.length < 2) continue;
-      // сначала вон те, чья длительность противоречит остальным участникам (другая нарезка, попавшая через Instagram без длительности)
+      // first out go those whose duration contradicts the other members (a different cut that got in through Instagram without a duration)
       const others = keep.filter((n) => n.net !== net && n.duration != null);
       const fits = list.filter(
         (n) => forcedIds.has(n.id) || n.duration == null || others.every((m) => bothDurOk(m, n, cfg.duration_sec)),
@@ -308,7 +343,7 @@ export function clusterItems(
     if (keep.length) groups.push(keep);
   }
 
-  // ---- фазы 2 и 3: группе, где нет сети, добавляется ОДИНОЧНЫЙ ролик этой сети, если кандидат единственный с обеих сторон
+  // ---- phases 2 and 3: a group missing a network gets a SINGLE video of that network if the candidate is unique on both sides
   const anchorDay = (g: Node[]) => Math.min(...g.map((n) => n.day ?? Infinity));
   const closestDays = (g: Node[], n: Node) => Math.min(...g.map((m) => dayDiff(m, n)));
   const durationsOk = (g: Node[], n: Node, tol: number, both: boolean) =>
@@ -321,8 +356,8 @@ export function clusterItems(
   const phase = (how: string, fits: (g: Node[], n: Node) => boolean) => {
     groups.sort((a, b) => anchorDay(a) - anchorDay(b));
     const singles = groups.map((g, i) => [g, i] as const).filter(([g]) => g.length === 1);
-    const perSlot = new Map<string, number[]>(); // «группа|сеть» → кандидаты (индексы одиночек)
-    const perSingle = new Map<number, string[]>(); // одиночка → слоты
+    const perSlot = new Map<string, number[]>(); // "group|network" → candidates (indexes of singles)
+    const perSingle = new Map<number, string[]>(); // single → slots
     for (const [gi, g] of groups.entries()) {
       if (g.length === 1) continue;
       const nets = new Set(g.map((n) => n.net));
@@ -334,7 +369,7 @@ export function clusterItems(
         perSingle.set(si, [...(perSingle.get(si) ?? []), slot]);
       }
     }
-    // одиночка с одиночкой: пара без групп — тоже группа из одного и кандидат
+    // single with single: a pair without groups — also a one-member group and a candidate
     for (const [s, si] of singles)
       for (const [t, ti] of singles) {
         if (si >= ti) continue;
@@ -369,7 +404,7 @@ export function clusterItems(
     groups = groups.filter((g) => g.length);
   };
 
-  // фаза 2, длинное окно: одинаковая подпись или одна входит в другую, длительность ±long_duration_sec, до long_days
+  // phase 2, long window: an identical caption or one contained in the other, duration ±long_duration_sec, up to long_days
   phase(
     "длинное окно",
     (g, n) =>
@@ -379,7 +414,7 @@ export function clusterItems(
       !n.empty &&
       g.some((m) => !m.empty && contained(m.text, n.text)),
   );
-  // фаза 3, слабая склейка: текст не похож или пустой; тот же день, длительность ±weak_duration_sec, общий значимый хештег или пустая подпись
+  // phase 3, weak merging: text not similar or empty; the same day, duration ±weak_duration_sec, a shared significant hashtag or an empty caption
   phase(
     "слабая склейка",
     (g, n) =>
@@ -390,7 +425,7 @@ export function clusterItems(
       (n.empty || g.some((m) => m.empty) || commonTag(g, n)),
   );
 
-  // ---- итог: участники по дате, повторы — все, кроме самого раннего в своей сети
+  // ---- result: members by date, repeats — all but the earliest on their network
   const out: ClusterGroup[] = groups.map((g) => {
     const members = [...g].sort((a, b) => timeOf(a) - timeOf(b) || a.id.localeCompare(b.id));
     const seen = new Set<string>();

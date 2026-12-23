@@ -3,7 +3,7 @@ import Landing from '../../components/Landing.astro';
 import { faqFor, recapVideos } from '../../lib/landing';
 import { phrases, localeOf } from '../../i18n';
 
-// Посадочная «Пересказ фильма к премьере»: ролики — «Пересказы фильмов» из data/videos.json (id и адреса, без цифр).
+// The «Movie recap for a premiere» landing page: videos are «Movie recaps» from data/videos.json (ids and addresses, no numbers).
 const videos = recapVideos().map((v) => ({ src: `${v.embed}?rel=0`, title: v.title }));
 const locale = localeOf(Astro.currentLocale);
 const faq = await faqFor('recaps', locale);

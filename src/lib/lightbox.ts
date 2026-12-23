@@ -1,7 +1,7 @@
 /**
- * Общий лайтбокс сайта: один <dialog> на страницу для всех кнопок [data-zoom] (компонент Zoom.astro).
- * Закрытие: Esc (родное у <dialog>), крестик, тап мимо фото, свайп вверх или вниз. В группе (data-zoom-group) —
- * листание стрелками, клавишами ← → и свайпом вбок. Фокус после закрытия возвращается на кнопку, с которой открыли.
+ * The site's shared lightbox: one <dialog> per page for all [data-zoom] buttons (the Zoom.astro component).
+ * Closing: Esc (native to <dialog>), the cross, a tap outside the photo, a swipe up or down. In a group (data-zoom-group) —
+ * paging with the arrows, the ← → keys and a sideways swipe. After closing, focus returns to the button that opened it.
  */
 
 import type labels from "../i18n/ru/lightbox.json";
@@ -9,7 +9,7 @@ import type labels from "../i18n/ru/lightbox.json";
 /** Labels of the lightbox controls: the phrases of the `lightbox` area in the language of the page (lightbox-labels.ts). */
 export type ZoomLabels = typeof labels;
 
-const SWIPE = 60; // px: короче — это не свайп, а тап
+const SWIPE = 60; // px: shorter is a tap, not a swipe
 
 const ICONS = {
   close:
@@ -18,7 +18,7 @@ const ICONS = {
   next: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 4l8 8-8 8"/></svg>',
 };
 
-/** Куда ведёт свайп: close — вертикальный, prev/next — горизонтальный, null — слишком короткий. */
+/** Where a swipe leads: close — vertical, prev/next — horizontal, null — too short. */
 export function swipeAction(dx: number, dy: number, min = SWIPE): "close" | "prev" | "next" | null {
   if (Math.abs(dy) >= min && Math.abs(dy) > Math.abs(dx)) return "close";
   if (Math.abs(dx) >= min) return dx > 0 ? "prev" : "next";
@@ -100,7 +100,6 @@ export function initZoom(labels: ZoomLabels): void {
   close.addEventListener("click", () => dialog.close());
   prev.addEventListener("click", () => show(index - 1));
   next.addEventListener("click", () => show(index + 1));
-  // Тап мимо фото (по фону) закрывает
   stage.addEventListener("click", (e) => {
     if (e.target === stage) dialog.close();
   });
@@ -110,7 +109,7 @@ export function initZoom(labels: ZoomLabels): void {
     if (e.key === "ArrowRight") show(index + 1);
   });
 
-  // Жесты: фото едет за пальцем; отпустил — закрыть, листать или вернуть на место
+  // Gestures: the photo follows the finger; on release — close, page, or snap back
   let start: { x: number; y: number; id: number } | null = null;
   stage.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") return;

@@ -1,6 +1,6 @@
-// Поиск по доске и «@id» в тексте (решение Тёмы 25.11.2026): разбор упоминаний (shared/wake.mjs), будильник по упоминанию
-// (workers/go/src/wake.mjs), поиск воркера на настоящем SQLite (workers/go/src/board.mjs), строка поиска и «ещё нашлось» на канбане,
-// упоминание ссылкой на карточку роли. Запуск: npm test.
+// Board search and "@id" in text: parsing mentions (shared/wake.mjs), the wake on a mention
+// (workers/go/src/wake.mjs), the worker's search on real SQLite (workers/go/src/board.mjs), the search line and "more found" on
+// the kanban, a mention as a link to the role card. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mentionsOf, MENTION_MAX, EVENT_NAMES, RANK } from "../shared/wake.mjs";
@@ -18,15 +18,16 @@ import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from "../workers/go/src/team.
 import { linkify } from "../functions/_lib/board.mjs";
 import { kanban, kanbanInner } from "../functions/_lib/kanban.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
 
-test("@id в тексте: роли по порядку, без повторов, не больше пяти; почта, адреса и «@@» — не упоминания", () => {
+test("@id in text: roles in order, no repeats, at most five; email, addresses and @@ are not mentions", () => {
   assert.deepEqual(mentionsOf("@astro-dev посмотри, и @Site-Lead тоже. @astro-dev"), ["astro-dev", "site-lead"]);
   assert.deepEqual(mentionsOf("пиши на board@daetotyoma.com, профиль https://x.com/@user, @@x, @a, @ab-"), []);
   assert.deepEqual(mentionsOf("(@strateg) «@analyst»"), ["strateg", "analyst"]);
   assert.equal(mentionsOf("@a1 @a2 @a3 @a4 @a5 @a6 @a7").length, MENTION_MAX);
   assert.ok(
     EVENT_NAMES.mention && RANK.indexOf("mention") === RANK.indexOf("request") + 1,
-    "в сигнале упоминание — сразу после обращения тегом",
+    "in the signal a mention ranks right after a tag request",
   );
 });
 
@@ -56,7 +57,7 @@ const evs = (ev) =>
     .map((e) => `${e.role}:${e.event}:${e.note}`)
     .sort();
 
-test("будильник: упомянутую роль будят; в ответе — сигналом на тред; автор, Тёма и роль на паузе — нет", () => {
+test("wake: a mentioned role is woken; in a reply the signal points to the thread; the author, Tyoma and a paused role are not", () => {
   const note = {
     id: 50,
     kind: "note",
@@ -80,7 +81,7 @@ test("будильник: упомянутую роль будят; в отве�
   assert.deepEqual(
     evs({ action: "create", note: reply, root, actor: "site-lead" }),
     ["astro-dev:mention:110", "ceo:reply:110"],
-    "сигнал ведёт в тред; себя не будят",
+    "the signal leads to the thread; no self-wake",
   );
   assert.deepEqual(
     evs({
@@ -90,11 +91,11 @@ test("будильник: упомянутую роль будят; в отве�
       prev: "doing",
     }).filter((e) => e.includes("mention")),
     [],
-    "смена статуса упоминаний не рассылает",
+    "a status change sends no mentions",
   );
 });
 
-test("упоминание на странице — ссылка на карточку роли; адреса, номера и почта — как раньше", () => {
+test("a mention on the page links to the role card; addresses, numbers and email as before", () => {
   const html = linkify("@astro-dev глянь #111 и https://x.com/@user; почта board@daetotyoma.com", "/admin/dashboard");
   assert.ok(
     html.startsWith(
@@ -111,7 +112,7 @@ test("упоминание на странице — ссылка на карт�
   );
 });
 
-test("поиск: все слова без учёта регистра, «ё» = «е», #номер целиком, @роль — автор, исполнитель или упомянутая", () => {
+test("search: all words, case-insensitive, yo equals ye, #number whole, @role is the author, assignee or mentioned", () => {
   const n = {
     id: 111,
     text: "Разработчику сайта · раскладка #110\nЧТО: автокомментарий, ещё @site-lead",
@@ -133,14 +134,18 @@ test("поиск: все слова без учёта регистра, «ё» =
   assert.deepEqual(
     ["автокомментариям", "раскладки", "разработчик"].map(hit),
     [true, true, true],
-    "окончания длинных слов не мешают",
+    "endings of long words do not get in the way",
   );
-  assert.equal(matchesSearch({ id: 1, text: "роли штата" }, searchTerms("ролик")), false, "короткое слово — как есть");
+  assert.equal(
+    matchesSearch({ id: 1, text: "роли штата" }, searchTerms("ролик")),
+    false,
+    "a short word is taken as is",
+  );
   assert.deepEqual(searchTerms("  а  б а "), ["а", "б"]);
 });
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
   const stmt = (sql, args = []) => ({
@@ -161,7 +166,7 @@ function d1() {
 }
 
 test(
-  "воркер: поиск идёт и по ответам, с фильтрами, found — сколько всего; без q список как раньше",
+  "worker: search covers replies too, with filters, found is the total; without q the list is as before",
   { skip },
   async () => {
     const env = { DB: d1() };
@@ -204,14 +209,19 @@ test(
     await post("lead", { text: "Отчёт недели без поиска", kind: "report" });
     const ids = async (p) =>
       (await listNotes(env, new URLSearchParams({ board: "admin", ...p }))).notes.map((n) => n.id);
-    assert.deepEqual(await ids({ q: "ЕЛКИ банк" }), [reply.id], "ответ находится, хоть в списке ответов нет");
-    assert.deepEqual(await ids({ q: "@ceo" }), [reply.id, task.id], "роль: упомянута в ответе и автор задачи");
-    assert.deepEqual(await ids({ q: "@ceo", kind: "task" }), [task.id], "фильтры работают и с поиском");
+    assert.deepEqual(await ids({ q: "ЕЛКИ банк" }), [reply.id], "a reply is found although the list has no replies");
+    assert.deepEqual(
+      await ids({ q: "@ceo" }),
+      [reply.id, task.id],
+      "role: mentioned in a reply and author of the task",
+    );
+    assert.deepEqual(await ids({ q: "@ceo", kind: "task" }), [task.id], "filters work with search too");
     assert.deepEqual(await ids({ q: `#${task.id}` }), [task.id]);
     const r = await listNotes(env, new URLSearchParams({ board: "admin", q: "отчёт", limit: "1" }));
     assert.deepEqual([r.q, r.found, r.notes.length], ["отчет", 1, 1]);
-    assert.ok(!(await ids({})).includes(reply.id), "без поиска ответы по-прежнему только в треде");
-    // архив (#267, #286): поиск без archived ищет и в архиве и помечает находку; без поиска архива в списке нет; archived=0 — поиск без архива
+    assert.ok(!(await ids({})).includes(reply.id), "without search replies are still only in the thread");
+    // archive: search without archived also searches the archive and marks the hit; without search the archive is not listed;
+    // archived=0 — search without the archive
     const old = await post("ceo", { text: "Старая заметка про кассу", kind: "note" });
     const a = await archive(env, old.id, { board: "admin", actor_id: "ceo", reason: "дубль #1" }, null);
     assert.equal(a.status, 200, a.body.error);
@@ -219,39 +229,43 @@ test(
     assert.deepEqual(
       hit.map((n) => [n.id, n.archived, n.archive_note]),
       [[old.id, true, "дубль #1"]],
-      "находка из архива — с пометкой и причиной",
+      "a hit from the archive carries the mark and the reason",
     );
-    assert.ok(!(await ids({})).includes(old.id), "без поиска архивной в списке нет");
-    assert.deepEqual(await ids({ q: "кассу", archived: "0" }), [], "archived=0 — поиск без архива");
-    assert.deepEqual(await ids({ q: "кассу", archived: "1" }), [old.id], "archived=1 — только архив");
+    assert.ok(!(await ids({})).includes(old.id), "without search an archived note is not listed");
+    assert.deepEqual(await ids({ q: "кассу", archived: "0" }), [], "archived=0 searches without the archive");
+    assert.deepEqual(await ids({ q: "кассу", archived: "1" }), [old.id], "archived=1 searches only the archive");
   },
 );
 
-test("воркер: заметки одной миллисекунды идут в стабильном порядке — второй ключ id (#252)", { skip }, async () => {
-  const env = { DB: d1() };
-  await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
-  for (const col of BOARD_EXTRA)
-    await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`)
-      .run()
-      .catch(() => {});
-  const at = "2026-11-25T10:00:00.000Z";
-  for (const id of [3, 1, 4, 2])
-    await env.DB.prepare(
-      "INSERT INTO board_notes (id, board, kind, text, created_at, updated_at, voter, parent_id) VALUES (?, 'admin', 'note', ?, ?, ?, 'agent:t', ?)",
-    )
-      .bind(id, `одна миллисекунда ${id}`, at, at, id === 1 ? null : 1)
-      .run();
-  const list = async (p) =>
-    (await listNotes(env, new URLSearchParams({ board: "admin", ...p }))).notes.map((n) => n.id);
-  assert.deepEqual(
-    await list({ q: "миллисекунда" }),
-    [4, 3, 2, 1],
-    "новые сверху: при равном времени — больший id выше",
-  );
-  assert.deepEqual(await list({ q: "миллисекунда", sort: "active" }), [4, 3, 2, 1]);
-  assert.deepEqual(await list({ q: "миллисекунда", sort: "top" }), [4, 3, 2, 1]);
-  assert.deepEqual(await list({ parent: "1" }), [2, 3, 4], "ответы в треде — по порядку записи");
-});
+test(
+  "worker: notes of the same millisecond come in a stable order, id as the second key (#252)",
+  { skip },
+  async () => {
+    const env = { DB: d1() };
+    await env.DB.batch(BOARD_SCHEMA.map((s) => env.DB.prepare(s)));
+    for (const col of BOARD_EXTRA)
+      await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${col}`)
+        .run()
+        .catch(() => {});
+    const at = "2026-11-25T10:00:00.000Z";
+    for (const id of [3, 1, 4, 2])
+      await env.DB.prepare(
+        "INSERT INTO board_notes (id, board, kind, text, created_at, updated_at, voter, parent_id) VALUES (?, 'admin', 'note', ?, ?, ?, 'agent:t', ?)",
+      )
+        .bind(id, `одна миллисекунда ${id}`, at, at, id === 1 ? null : 1)
+        .run();
+    const list = async (p) =>
+      (await listNotes(env, new URLSearchParams({ board: "admin", ...p }))).notes.map((n) => n.id);
+    assert.deepEqual(
+      await list({ q: "миллисекунда" }),
+      [4, 3, 2, 1],
+      "newest first: at equal time the larger id is higher",
+    );
+    assert.deepEqual(await list({ q: "миллисекунда", sort: "active" }), [4, 3, 2, 1]);
+    assert.deepEqual(await list({ q: "миллисекунда", sort: "top" }), [4, 3, 2, 1]);
+    assert.deepEqual(await list({ parent: "1" }), [2, 3, 4], "replies in a thread go in write order");
+  },
+);
 
 const ROLES = [
   { id: "admin", name: "Тёма", kind: "owner", state: "active" },
@@ -280,7 +294,7 @@ const card = (o) => ({
   ...o,
 });
 
-test("канбан: строка поиска сохраняет фильтры, «сбросить», «ничего не нашлось», ещё нашлось — со ссылкой прямо на ответ", () => {
+test("kanban: the search line keeps filters, reset, nothing found, more found with a link straight to the reply", () => {
   const also = [
     {
       id: 120,
@@ -319,16 +333,16 @@ test("канбан: строка поиска сохраняет фильтры,
   );
   assert.ok(
     html.includes('<a class="kb-f" href="/admin/team/board/?who=lead">✕ сбросить</a>'),
-    "сбросить — только поиск, исполнитель остаётся",
+    "reset clears only the search, the assignee stays",
   );
   assert.ok(
     html.includes('href="/admin/team/board/?scope=all&amp;q=%D0%B1%D0%B0%D0%BD%D0%BA"'),
-    "чипы исполнителей не теряют поиск (снять роль — это «Все» с тем же поиском)",
+    "assignee chips keep the search (clearing the role is All with the same search)",
   );
   assert.ok(html.includes('по «банк»: на доске 1 задача, ещё 3 — <a href="#kb-also">'));
   assert.ok(
     html.includes('<span class="arch">в архиве: дубль &lt;#90&gt;</span>'),
-    "причина архива видна и экранирована",
+    "the archive reason is shown and escaped",
   );
   assert.ok(
     html.includes('<a class="kb-num" href="/admin/dashboard/110#r120">ответ</a>') &&
@@ -338,14 +352,14 @@ test("канбан: строка поиска сохраняет фильтры,
   );
   assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html));
   const none = kanbanInner({ k: kanban([], { roles: ROLES, q: "нет такого" }), roles: ROLES });
-  assert.ok(none.includes("Ничего не нашлось.") && !none.includes("kb-also"));
+  assert.ok(none.includes(phrase("kanban.nothingFound")) && !none.includes("kb-also"));
   assert.ok(
     !kanbanInner({ k: kanban([], { roles: ROLES }), roles: ROLES }).includes("kb-found"),
-    "без поиска строки «нашлось» нет",
+    "without search there is no found line",
   );
 });
 
-test("страница доски с ?q= просит у воркера найденные задачи и всё остальное найденное", async () => {
+test("the board page with ?q= asks the worker for found tasks and everything else found", async () => {
   const asked = [],
     real = globalThis.fetch;
   globalThis.fetch = async (u) => {
@@ -378,7 +392,7 @@ test("страница доски с ?q= просит у воркера найд
         { headers: { "content-type": "application/json" } },
       );
     }
-    return new Response(JSON.stringify({ error: "нет" }), { status: 404 });
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
   try {
     const url = new URL("https://daetotyoma.com/admin/dashboard?q=%D0%B1%D0%B0%D0%BD%D0%BA");
@@ -392,16 +406,16 @@ test("страница доски с ?q= просит у воркера найд
     ).text();
     assert.ok(
       asked.some((a) => a.includes("kind=task") && a.includes("q=%D0%B1%D0%B0%D0%BD%D0%BA")),
-      "задачи доски — с поиском",
+      "board tasks with the search",
     );
     assert.ok(
       asked.some((a) => !a.includes("kind=") && a.includes("archived=all") && a.includes("q=")),
-      "и всё остальное найденное — с архивом",
+      "and everything else found, with the archive",
     );
     assert.ok(
       html.includes("по «банк»: на доске 1 задача, ещё 1") &&
         html.includes('href="/admin/dashboard/110#r120">ответ</a>'),
-      "задача на доске не дублируется внизу",
+      "a task on the board is not repeated below",
     );
   } finally {
     globalThis.fetch = real;

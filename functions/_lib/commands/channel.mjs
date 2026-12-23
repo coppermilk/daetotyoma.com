@@ -1,4 +1,4 @@
-// Команды реестра — канал Telegram: черновики и согласование постов, опросы, правки канала. Реестр и правила — ../commands.mjs.
+// Registry commands — the Telegram channel: drafts and post approval, polls, channel edits. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
 import {
@@ -32,6 +32,18 @@ const SCHEDULING = {
     return t("channel.publishAtHelp");
   },
 };
+
+/** comment_draft_msg_id (task 732): the picture of the first comment is a message WITH media of the latest @draft_tg file; 0 (post_text) removes it.
+ *  → { body } to merge into the worker request, or { failed }. */
+async function commentDraftOf(ctx, input) {
+  if (input.comment_draft_msg_id == null) return { body: {} };
+  const id = Math.round(Number(input.comment_draft_msg_id));
+  if (id) {
+    const found = await findDraftMessage(ctx, id);
+    if (found.failed) return found;
+  }
+  return { body: { comment_draft_msg_id: id } };
+}
 
 export const commands = [
   {
@@ -120,12 +132,26 @@ export const commands = [
     schema: z.object({
       id: z.string().describe(t("fields.postId")),
       rev: z.string().describe(t("fields.post_text.rev")),
-      text: z.string().describe(t("fields.post_text.text", { lb: "{", rb: "}" })),
-      basis: z.string().describe(t("fields.post_text.basis")),
+      text: z
+        .string()
+        .describe(t("fields.post_text.text", { lb: "{", rb: "}" }))
+        .optional(),
+      basis: z.string().describe(t("fields.post_text.basis")).optional(),
+      draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
+      comment: z.string().describe(t("fields.comment")).optional(),
+      comment_draft_msg_id: z.int().min(0).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
+      const commentDraft = await commentDraftOf(ctx, input);
+      if (commentDraft.failed) return commentDraft.failed;
+      // the photo of the post: the same check as in post_own (a message with media of the latest @draft_tg file); 0 removes the photo
+      const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
+      if (draftMsg) {
+        const found = await findDraftMessage(ctx, draftMsg);
+        if (found.failed) return found.failed;
+      }
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -134,13 +160,21 @@ export const commands = [
           rev: text(input.rev),
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
+          ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+          ...(input.comment == null ? {} : { comment: String(input.comment) }),
+          ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
       });
       return r.data?.draft ? ok(r.data) : workerError("go", r);
     },
-    summary: (d) => t("registry.post_text.summary", { id: d.draft.id, rev: d.draft.rev }),
+    summary: (d) =>
+      t(d.reopened ? "registry.post_text.reopened" : "registry.post_text.summary", {
+        id: d.draft.id,
+        rev: d.draft.rev,
+        changed: (d.changed || ["text"]).join(", "),
+      }),
   },
   {
     name: "post_archive",
@@ -212,14 +246,20 @@ export const commands = [
       text: z.string().describe(t("fields.post_own.text", { lb: "{", rb: "}" })),
       basis: z.string().describe(t("fields.post_own.basis")),
       draft_msg_id: z.int().min(1).describe(t("fields.post_own.draft_msg_id")).optional(),
+      comment: z.string().describe(t("fields.comment")).optional(),
+      comment_draft_msg_id: z.int().min(1).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
+      const commentDraft = await commentDraftOf(ctx, input);
+      if (commentDraft.failed) return commentDraft.failed;
       const draftMsg = input.draft_msg_id == null ? null : Math.round(Number(input.draft_msg_id));
+      let textOnly = false;
       if (draftMsg !== null) {
-        const found = await findDraftMessage(ctx, draftMsg);
+        const found = await findDraftMessage(ctx, draftMsg, { textOk: true });
         if (found.failed) return found.failed;
+        textOnly = !found.message.media;
       }
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
@@ -229,6 +269,9 @@ export const commands = [
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
+          ...(textOnly ? { draft_media: false } : {}),
+          ...(input.comment == null ? {} : { comment: String(input.comment) }),
+          ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
           ...actorBody(ctx),
         }),
@@ -241,6 +284,29 @@ export const commands = [
         rev: d.draft.rev,
         at: d.draft.publish_at ? `; ${t("registry.post_own.at", { at: d.draft.publish_at })}` : "",
       }),
+  },
+  {
+    name: "tg_draft_skip",
+    scope: "write",
+    schema: z.object({
+      msg_id: z.int().min(1).describe(t("fields.tg_draft_skip.msg_id")),
+      reason: z.string().describe(t("fields.tg_draft_skip.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          skip_draft: true,
+          msg_id: Math.round(Number(input.msg_id)),
+          reason: input.reason == null ? "" : String(input.reason),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.skipped ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_draft_skip.summary", { id: d.skipped.msg_id, reason: d.skipped.reason }),
   },
   {
     name: "tgedit",
@@ -256,15 +322,15 @@ export const commands = [
         ctx.callGo("/api/tg-edits"),
       ]);
       if (!built) return problem("tgedit_feed_missing");
-      // правки audience-head (№499) лежат в базе воркера, не в сборке: к пакетам сборки их добавляем, ломаный или с чужим id — отбрасываем.
-      // Сбой воркера не должен ронять фид: пакеты сборки отдаются как есть
+      // audience-head edits live in the worker database, not in the build: they are added to the build packages, a broken one or one with a
+      // foreign id is dropped. A worker failure must not bring down the feed: the build packages are returned as is
       const taken = new Set(built.packages.map((p) => p.id));
       const added = (own.ok ? own.data?.packages || [] : []).filter(
         (p) => p && !taken.has(p.id) && !checkPackage(p).length,
       );
       const feed = added.length ? { ...built, packages: [...built.packages, ...added] } : built;
       if (!r.ok) return workerFailed("go", r, { feed });
-      // входящие — пока дополнительный источник (№170): сбой /api/inbox не должен возвращать в фид выполненные пакеты
+      // the inbox is still an additional source: a /api/inbox failure must not bring done packages back into the feed
       const inbox = m.ok ? m.data?.history || [] : [];
       return ok(splitFeed(feed, readReports(mergeReportHistory(r.data?.history || [], inbox))));
     },
@@ -294,7 +360,7 @@ export const commands = [
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
-      // пакеты сборки уже могли заменить строку поста в канале (№528): воркер их не видит, текст поста для old сверяется с ними (built)
+      // build packages may already have replaced a post line in the channel: the worker does not see them, the post text for old is checked against them (built)
       const built =
         (await ctx.assets("/tgedit.json"))?.packages?.flatMap((p) => (Array.isArray(p?.edits) ? p.edits : [])) || [];
       const r = await ctx.callGo("/api/tg-edits", {
@@ -340,6 +406,32 @@ export const commands = [
       return r.data?.edit ? ok(r.data) : workerError("go", r);
     },
     summary: (d) => t("registry.tg_pin.summary", { id: d.edit.id, post: d.edit.post, state: d.edit.new }),
+  },
+  {
+    name: "tg_dm",
+    scope: "write",
+    grant: "tg.dm",
+    schema: z.object({
+      to: z.string().describe(t("fields.tg_dm.to")),
+      text: z.string().describe(t("fields.tg_dm.text")),
+      basis: z.string().describe(t("fields.tg_dm.basis")),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "dm",
+          to: input.to == null ? "" : String(input.to),
+          text: input.text == null ? "" : String(input.text),
+          basis: input.basis == null ? "" : String(input.basis),
+          ...actorBody(ctx),
+        }),
+      });
+      return r.data?.edit ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.tg_dm.summary", { id: d.edit.id, to: d.edit.old }),
   },
   {
     name: "tg_about",

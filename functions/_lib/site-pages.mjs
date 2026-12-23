@@ -1,5 +1,5 @@
-// «Версии» → «Страницы сайта» (/admin/settings/site-pages/): переключатель «показывать страницу» — представление команд site_pages и site_page
-// реестра (commands.mjs, задача №323). Скрытая страница отдаёт 404 и пропадает из меню и sitemap (functions/_middleware.js).
+// Site pages (/admin/settings/site-pages/): the «show page» switch — a view of the registry commands site_pages and
+// site_page (commands.mjs). A hidden page answers 404 and disappears from the menu and the sitemap (functions/_middleware.js).
 import { esc, page } from "./html.mjs";
 import { navName } from "./nav.mjs";
 import { t } from "../../shared/phrases/admin.mjs";

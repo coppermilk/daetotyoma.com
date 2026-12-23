@@ -1,5 +1,5 @@
-// Раздел «Версии» (просьба Тёмы 23.11.2026): разбор отчёта скрипта деплоя (воркер go) и оценка проектов (функции Pages).
-// Запуск: npm test.
+// The Versions section: parsing the deploy script's report (the go worker) and project assessment (Pages functions).
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ const NOW = Date.parse("2026-11-23T12:00:00Z");
 const nas = PROJECTS.find((p) => p.id === "minion2-nas");
 const site = PROJECTS.find((p) => p.id === "daetotyoma-site");
 
-test("отчёт: project из пути, sha в нижнем регистре, event по умолчанию heartbeat, ok по событию, details → строка JSON", () => {
+test("report: project from the path, sha lowercased, event heartbeat by default, ok by event, details → a JSON string", () => {
   const v = validateReport(
     { commit: "2209F142FBFA021B8A8A9FF4924AC7786736CD10", message: "ок", details: { unhealthy: ["props"] } },
     "Minion2-NAS",
@@ -22,7 +22,7 @@ test("отчёт: project из пути, sha в нижнем регистре, e
   assert.equal(v.report.ok, true);
   assert.equal(v.report.commit, "2209f142fbfa021b8a8a9ff4924ac7786736cd10");
   assert.equal(v.report.details, '{"unhealthy":["props"]}');
-  assert.equal(validateReport({ event: "rollback" }, "x").report.ok, false, "откат без ok — не удался");
+  assert.equal(validateReport({ event: "rollback" }, "x").report.ok, false, "a rollback without ok failed");
   assert.equal(validateReport({ event: "deploy", ok: "0" }, "x").report.ok, false);
   assert.equal(
     validateReport({ event: "deploy", ok: "true", started_at: "2026-11-22T09:40:01+01:00" }, "x").report.started_at,
@@ -30,7 +30,7 @@ test("отчёт: project из пути, sha в нижнем регистре, e
   );
 });
 
-test("отчёт: кривые project и event отклоняются, длинные поля режутся", () => {
+test("report: malformed project and event are rejected, long fields are cut", () => {
   // a refusal is a code and parameters (shared/refusal.mjs); the site puts the phrase together
   assert.equal(validateReport({}, "плохой проект").error, "versions.project_invalid");
   const bad = validateReport({ event: "reboot" }, "ok");
@@ -39,7 +39,7 @@ test("отчёт: кривые project и event отклоняются, длин
   assert.equal(validateReport({ message: "x".repeat(2000) }, "p").report.message.length, 500);
 });
 
-test("оценка: откат — failed, молчание дольше heartbeat_hours — stale, свежий heartbeat — ok", () => {
+test("assessment: a rollback is failed, silence longer than heartbeat_hours is stale, a fresh heartbeat is ok", () => {
   const rollback = {
     project: "minion2-nas",
     event: "heartbeat",
@@ -74,7 +74,7 @@ test("оценка: откат — failed, молчание дольше heartbe
   assert.equal(assess(nas, null, null, NOW).state, "unset");
 });
 
-test("оценка: живой опрос — ok, расхождение с отчётом — mismatch, нет ответа — unknown", () => {
+test("assessment: a live poll is ok, a difference from the report is mismatch, no answer is unknown", () => {
   assert.equal(assess(site, null, { commit: "b9b06b5", built_at: "2026-11-23T08:53:00Z" }, NOW).state, "ok");
   assert.equal(
     assess(site, { commit: "aaaaaaa", reported_at: "2026-11-23T08:00:00Z" }, { commit: "b9b06b5" }, NOW).state,
@@ -83,7 +83,7 @@ test("оценка: живой опрос — ok, расхождение с от
   assert.equal(assess(site, null, null, NOW).state, "unknown");
 });
 
-test("сводка: все проекты из списка плюс неизвестные из отчётов; проблемы — списком (их показывает «Сегодня»)", () => {
+test("summary: all listed projects plus unknown ones from reports; problems as a list (shown on Today)", () => {
   const v = summarize(
     PROJECTS,
     [
@@ -111,7 +111,7 @@ test("сводка: все проекты из списка плюс неизв�
   assert.deepEqual([allOk.total, allOk.ok, allOk.problems.length], [1, 1, 0]);
 });
 
-test("оценка: отставание от main на GitHub — behind, тот же коммит коротким sha — ok", () => {
+test("assessment: lagging behind main on GitHub is behind, the same commit as a short sha is ok", () => {
   const up = { sha: "b73724a0000000000000000000000000000000000", date: "2026-11-23T13:00:00Z" };
   assert.equal(assess(site, null, { commit: "c5445ae" }, NOW, up).state, "behind");
   assert.equal(assess(site, null, { commit: "b73724a" }, NOW, up).state, "ok");
@@ -131,9 +131,9 @@ test("оценка: отставание от main на GitHub — behind, то�
   assert.equal(v.projects.find((p) => p.id === "daetotyoma-site").state, "behind");
 });
 
-test("ретранслятор (relay: true) не деплоится — вершина main ему не указ: не behind, и карточка не пугает непрочитанным main", async () => {
+test("a relay (relay: true) is not deployed, so the tip of main does not apply: not behind, and the card does not warn about an unread main", async () => {
   const tgedit = PROJECTS.find((p) => p.id === "minion2-tgedit");
-  assert.equal(tgedit.relay, true, "minion2-tgedit в data/projects.json — ретранслятор");
+  assert.equal(tgedit.relay, true, "minion2-tgedit in data/projects.json is a relay");
   const up = { sha: "16584b70000000000000000000000000000000000", date: "2026-11-27T11:00:00Z" };
   const report = {
     project: "minion2-tgedit",
@@ -148,32 +148,36 @@ test("ретранслятор (relay: true) не деплоится — вер�
   assert.equal(row.state, "ok");
   assert.equal(row.upstream, null);
   assert.ok(!v.problems.some((p) => p.id === "minion2-tgedit"));
-  assert.equal(v.projects.find((p) => p.id === "minion2-nas").upstream, up, "тот же repo без relay сверяется с main");
+  assert.equal(
+    v.projects.find((p) => p.id === "minion2-nas").upstream,
+    up,
+    "the same repo without relay is checked against main",
+  );
   const html = await versionsPage({ v }).text();
   const card = html.slice(html.indexOf(row.name), html.indexOf("История", html.indexOf(row.name)));
   assert.doesNotMatch(card, /main на GitHub не прочитан/);
   assert.match(card, /не деплоится — с main не сверяется/);
 });
 
-test("ключ отчётов: без VERSIONS_KEY страница и «Обзор» говорят об этом, с ключом молчат", () => {
+test("report key: without VERSIONS_KEY the page and Overview say so, with the key they are silent", () => {
   const v = summarize(PROJECTS, [], {}, NOW);
   assert.equal(keyNote({ ...v, report_key: true }), "");
-  assert.equal(keyNote(v), ""); // старые сводки без поля — без пометки
+  assert.equal(keyNote(v), ""); // old summaries without the field — no mark
   assert.match(keyNote({ ...v, report_key: false }), /VERSIONS_KEY в Pages не задан/);
 });
 
-test("связь сайта с сервисами: поле transport — строкой в «Для разработчика», без поля строки нет", async () => {
+test("site-to-service link: the transport field is a line in the developer block, no field means no line", async () => {
   const v = summarize(PROJECTS, [], {}, NOW);
-  assert.equal(transportNote(v), ""); // старые сводки без поля — без строки
+  assert.equal(transportNote(v), ""); // old summaries without the field — no row
   const note = transportNote({ ...v, transport: { go: "binding", social: "http" } });
   assert.match(note, /go — по привязке сервиса, без пароля; social — по адресу с паролем/);
   const html = await versionsPage({ v: { ...v, transport: { go: "binding", social: "http" } } }).text();
   const dev = [...html.matchAll(/<details class="dev">[\s\S]*?<\/details>/g)].map((m) => m[0]).join("");
-  assert.match(dev, /Связь сайта с сервисами: go — по привязке сервиса/, "строка стоит в свёрнутом блоке");
-  assert.equal(html.split("Связь сайта с сервисами").length, 2, "и только в нём");
+  assert.match(dev, /Связь сайта с сервисами: go — по привязке сервиса/, "the line is in the collapsed block");
+  assert.equal(html.split("Связь сайта с сервисами").length, 2, "and only there");
 });
 
-test("отчёт о версии снаружи: ключ только в заголовке, отказ не называет секретов и настроек сайта", async () => {
+test("version report from outside: the key only in a header, the refusal names no secrets or site settings", async () => {
   const { onRequest } = await import("../functions/admin/[[path]].js");
   const kv = () => {
     const m = new Map();
@@ -205,20 +209,20 @@ test("отчёт о версии снаружи: ключ только в заг
     assert.equal(res.status, 401);
     assert.doesNotMatch(await res.text(), /VERSIONS_KEY|BOARD_KEY|DASHBOARD_PASSWORD|Cloudflare|Settings|Variables/);
   }
-  // тот же ключ в заголовке проходит проверку (дальше — воркер go, которого в тесте нет)
+  // the same key in the header passes the check (next is the go worker, which the test does not have)
   assert.notEqual(
     (await put("https://daetotyoma.com/admin/versions/minion2-nas", { "X-Board-Key": env.VERSIONS_KEY })).status,
     401,
   );
 });
 
-test("оценка: heartbeat_hours 0 — отчёты только по событию, молчание не stale", () => {
+test("assessment: heartbeat_hours 0 means reports only on events, silence is not stale", () => {
   const last = { project: "ev", event: "heartbeat", ok: true, reported_at: "2026-01-01T00:00:00Z" };
   assert.equal(assess({ id: "ev", heartbeat_hours: 0 }, last, null, Date.parse("2026-11-26T00:00:00Z")).state, "ok");
   assert.equal(assess({ id: "ev" }, last, null, Date.parse("2026-11-26T00:00:00Z")).state, "stale");
 });
 
-test("upstream: воркер go читает последний коммит main по своему токену GitHub; закрытое и кривое — sha null или 400", async () => {
+test("upstream: the go worker reads the last main commit with its GitHub token; private and malformed give sha null or 400", async () => {
   const { upstreamCommit, handleUpstream } = await import("../workers/go/src/versions.mjs");
   const calls = [];
   const ok = async (url, init) => {
@@ -240,9 +244,9 @@ test("upstream: воркер go читает последний коммит mai
   assert.equal(calls[0].url, "https://api.github.com/repos/coppermilk/daetotyoma.com/commits/main");
   assert.equal(calls[0].init.headers.Authorization, "Bearer " + GH);
   await upstreamCommit({}, "coppermilk/minion2", "main", ok);
-  assert.equal(calls[1].init.headers.Authorization, undefined, "без токена — публичное чтение");
+  assert.equal(calls[1].init.headers.Authorization, undefined, "without a token: public read");
   assert.equal(await upstreamCommit({}, "coppermilk/x", "main", async () => ({ ok: false, status: 404 })), null);
-  assert.equal(await upstreamCommit({}, "../etc", "main", ok), null, "repo только owner/name");
+  assert.equal(await upstreamCommit({}, "../etc", "main", ok), null, "repo only as owner/name");
   const q = (s) => new URL("https://go.test/api/upstream" + s);
   assert.equal((await handleUpstream(new Request(q("?repo=a/b")), {}, q("?repo=a/b"), ok)).status, 200);
   assert.equal((await handleUpstream(new Request(q("?repo=bad")), {}, q("?repo=bad"), ok)).status, 400);

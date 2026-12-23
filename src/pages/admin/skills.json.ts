@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { SKILLS } from "../../../functions/_lib/commands.mjs";
 
-/** Скиллы ролей для MCP (functions/_lib/skills.mjs → skills/list, resources/read): файлы skills/<имя>/SKILL.md по списку SKILLS реестра
- *  как есть, JSON сборки под паролем админки (доступ по ролям проверяет сервер MCP, а не этот файл). */
+/** Role skills for MCP (functions/_lib/skills.mjs → skills/list, resources/read): skills/<name>/SKILL.md files by the registry's
+ *  SKILLS list as is, build JSON behind the admin password (the MCP server checks per-role access, not this file). */
 export const GET: APIRoute = async () => {
   const skills: Record<string, { file: string; text: string }> = {};
   for (const s of SKILLS as Array<{ name: string; file?: string }>) {

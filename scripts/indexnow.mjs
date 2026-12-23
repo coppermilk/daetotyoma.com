@@ -1,20 +1,21 @@
-// IndexNow (№377): после деплоя main сообщает поисковикам протокола IndexNow (Bing, Yandex, Seznam, Naver…) все адреса из карты
-// сайта. Запускает .github/workflows/indexnow.yml после пуша в main: сначала ждёт, пока /version.json живого сайта покажет этот
-// коммит (Cloudflare Pages собрал и выложил), потом один POST на api.indexnow.org. Код ответа — в лог job. Ключ не секрет: по
-// протоколу он лежит открытым файлом public/<ключ>.txt. Описание — docs/DEPLOY.md, «Поиск: Search Console и Вебмастер».
-// Запуск руками: node scripts/indexnow.mjs [--commit <sha>] [--dry-run]
+// IndexNow: after a deploy of main, tells the IndexNow search engines (Bing, Yandex, Seznam, Naver…) every address from
+// the sitemap. .github/workflows/indexnow.yml runs it after a push to main: first it waits until the live site's
+// /version.json shows this commit (Cloudflare Pages built and published it), then one POST to api.indexnow.org. The
+// response code goes to the job log. The key is not a secret: by the protocol it lies open as public/<key>.txt.
+// Description — docs/DEPLOY.md, «Search: Search Console and Webmaster».
+// Manual run: node scripts/indexnow.mjs [--commit <sha>] [--dry-run]
 import { SITE_URL } from "../shared/site.mjs";
 
 export const INDEXNOW_KEY = "d1d577effe3419c010c877028dfd56ad";
 export const INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow";
-const LIMIT = 10000; // предел адресов в одном запросе по протоколу
+const LIMIT = 10000; // the protocol's limit of addresses per request
 
-/** Адреса <loc> из XML карты сайта (и индекса карт, и самой карты). */
+/** <loc> addresses from sitemap XML (both a sitemap index and a sitemap itself). */
 export function sitemapLocs(xml) {
   return [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 }
 
-/** Тело запроса IndexNow: только адреса своего хоста, без повторов. */
+/** IndexNow request body: only addresses of our own host, without repeats. */
 export function indexNowBody(site, urls, key = INDEXNOW_KEY) {
   const base = new URL(site);
   const list = [...new Set(urls)].filter((u) => {
@@ -27,7 +28,7 @@ export function indexNowBody(site, urls, key = INDEXNOW_KEY) {
   return { host: base.host, key, keyLocation: new URL(`/${key}.txt`, base).href, urlList: list.slice(0, LIMIT) };
 }
 
-/** Все страницы из карты сайта живого сайта: /sitemap.xml → <loc> (если там индекс карт — ещё и его части). */
+/** Every page from the live site's sitemap: /sitemap.xml → <loc> (if it is a sitemap index, its parts too). */
 export async function liveUrls(site = SITE_URL, fetchFn = fetch) {
   const xml = await (await fetchFn(new URL("/sitemap.xml", site))).text();
   if (!/<sitemapindex/.test(xml)) return sitemapLocs(xml);
@@ -36,7 +37,7 @@ export async function liveUrls(site = SITE_URL, fetchFn = fetch) {
   return pages;
 }
 
-/** Ждёт, пока /version.json покажет коммит (до timeoutMs); true — дождались. */
+/** Waits until /version.json shows the commit (up to timeoutMs); true — it did. */
 export async function waitForCommit(
   sha,
   {
@@ -86,7 +87,7 @@ async function main() {
     body: JSON.stringify(body),
   });
   console.log(`IndexNow: ответ ${res.status} ${res.statusText} ${(await res.text()).slice(0, 300)}`);
-  // 200 — принято, 202 — принято, ключ ещё проверяется; остальное — ошибка job
+  // 200 — accepted, 202 — accepted, the key is still being checked; anything else fails the job
   if (res.status !== 200 && res.status !== 202) process.exit(1);
 }
 

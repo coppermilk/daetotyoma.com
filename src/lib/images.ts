@@ -1,9 +1,9 @@
 import type { ImageMetadata } from "astro";
 
 /**
- * Все картинки из папки assets/ (и её подпапок) в одном месте.
- * PhotoSlot получает путь строкой — «assets/photos/file.jpg» — и находит картинку здесь,
- * поэтому фото подставляется одним полем, а Astro оптимизирует его (webp, размеры под экран).
+ * Every image in assets/ (and its subfolders) in one place.
+ * PhotoSlot gets a path as a string — "assets/photos/file.jpg" — and finds the image here,
+ * so a photo is set with one field and Astro optimizes it (webp, sizes for the screen).
  */
 const files = import.meta.glob<ImageMetadata>("/assets/**/*.{jpg,jpeg,png,webp,avif}", {
   eager: true,

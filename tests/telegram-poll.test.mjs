@@ -1,7 +1,7 @@
-// Опрос в постах Telegram (parseTgPoll в workers/social/src/lib.mjs, эпик №501, задача №520).
-// ВНИМАНИЕ: tests/fixtures/telegram-poll.html собран по образцу разметки t.me/s (tgme_widget_message_poll*), а не снят с живого опроса:
-// в канале опросов ещё не было. После первого опроса заменить фикстуру снимком страницы и сверить доли и «voters».
-// Запуск: npm test.
+// Polls in Telegram posts (parseTgPoll in workers/social/src/lib.mjs).
+// NOTE: tests/fixtures/telegram-poll.html is built after the t.me/s markup (tgme_widget_message_poll*), not captured from a live poll:
+// the channel had no polls yet. After the first poll, replace the fixture with a page capture and check the shares and "voters".
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ const read = (f) => fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url),
 const page = parseTelegramPage(read("telegram-poll.html"), "da_eto_tyoma");
 const post = (id) => page.posts.find((p) => p.id === id);
 
-test("опрос: вопрос, варианты, доли и число проголосовавших", () => {
+test("poll: question, options, shares and the number of voters", () => {
   assert.deepEqual(post(9001).poll, {
     question: "Какой скетч снимать & монтировать первым?",
     options: [
@@ -24,7 +24,7 @@ test("опрос: вопрос, варианты, доли и число про�
   assert.equal(post(9001).views, "1.8K");
 });
 
-test("доли не видны — варианты без percent, голосов нет — null, а не ноль", () => {
+test("shares not visible — options without percent, no votes — null, not zero", () => {
   assert.deepEqual(post(9002).poll, {
     question: "Опрос без итога",
     options: [{ text: "Да" }, { text: "Нет" }],
@@ -32,13 +32,13 @@ test("доли не видны — варианты без percent, голосо
   });
 });
 
-test("«<1%» не превращается в число; голоса по вариантам не выводятся из долей", () => {
+test('"<1%" does not turn into a number; votes per option are not derived from shares', () => {
   const o = post(9001).poll.options;
   assert.ok(!("percent" in o[2]));
   assert.ok(o.every((x) => !("votes" in x)));
 });
 
-test("пост без опроса — без поля poll", () => {
+test("a post without a poll — no poll field", () => {
   assert.ok(!("poll" in post(9003)));
   assert.equal(post(9003).text, "Обычный пост без опроса");
   assert.equal(parseTgPoll(""), null);
@@ -46,7 +46,7 @@ test("пост без опроса — без поля poll", () => {
   assert.equal(parseTgPoll('<div class="tgme_widget_message_poll"></div>'), null);
 });
 
-test("снимок настоящей страницы: опросов нет, поле poll не появляется", () => {
+test("snapshot of the real page: no polls, the poll field does not appear", () => {
   const real = parseTelegramPage(read("telegram.html"), "da_eto_tyoma");
   assert.ok(real.posts.length > 0 && real.posts.every((p) => !("poll" in p)));
 });

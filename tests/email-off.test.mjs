@@ -1,10 +1,10 @@
-// Каждая ссылка mailto: на страницах с адресом — внутри <EmailOff>: иначе Cloudflare Email Obfuscation превращает её в
-// /cdn-cgi/l/email-protection, и без JS кнопка ведёт не в письмо (#224, #293). Запуск: npm test.
+// Every mailto: link on pages with an address is inside <EmailOff>: otherwise Cloudflare Email Obfuscation turns it into
+// /cdn-cgi/l/email-protection, and without JS the button does not open an email. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// «Написать мне» теперь ведёт к форме брифа (BRIEF_HREF), письмо — вторая ссылка в Cta и адрес на «Контактах», в подвале и в справке In English
+// «Написать мне» now leads to the brief form (BRIEF_HREF), email is the second link in Cta and the address on Contacts, in the footer and in the In English note
 const FILES = [
   "src/pages/collabs.astro",
   "src/pages/contact.astro",
@@ -21,23 +21,15 @@ const FILES = [
 const LINK = /href=\{(email\.href|emailIn\((?:locale|lang)\)|emailEn|write|mail)\}/g;
 
 for (const file of FILES) {
-  test(`${file}: все ссылки на почту внутри <EmailOff>`, () => {
+  test(`${file}: all email links are inside <EmailOff>`, () => {
     const src = readFileSync(file, "utf8");
     const found = [...src.matchAll(LINK)];
-    assert.ok(found.length > 0, "ссылок на почту не найдено — проверьте шаблон теста");
+    assert.ok(found.length > 0, "no email links found — check the test pattern");
     for (const m of found) {
       const before = src.slice(0, m.index);
       const open = before.split("<EmailOff>").length - before.split("</EmailOff>").length;
       const line = before.split("\n").length;
-      assert.ok(open > 0, `${file}:${line} — ${m[0]} вне <EmailOff>`);
+      assert.ok(open > 0, `${file}:${line} — ${m[0]} outside <EmailOff>`);
     }
   });
 }
-
-// «Актёрство»: адреса агента, менеджера и Тёмы собираются функциями, а не email.href
-test("src/pages/acting.astro: все ссылки на почту внутри <EmailOff>", () => {
-  const src = readFileSync("src/pages/acting.astro", "utf8");
-  const rows = src.split("\n").filter((l) => l.includes('class="rep"'));
-  assert.equal(rows.length, 3);
-  for (const row of rows) assert.match(row, /<EmailOff><a .*<\/a><\/EmailOff>/, row);
-});

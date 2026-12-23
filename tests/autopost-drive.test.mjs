@@ -1,5 +1,5 @@
-// Автопостинг, подхват с Диска (№426, эталон — описание Тёмы в №409): правило слотов, настройки, опрос папки и блок админки.
-// Запуск: npm test.
+// Autopost, pickup from Drive: the slot rule, settings, polling the folder and the admin block.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SCHEDULE, parseSchedule, upcomingSlots, nextSlotStart, planSlots, zonedMs } from "../shared/slots.mjs";
@@ -30,10 +30,10 @@ import { refuse, Refused } from "../shared/refusal.mjs";
 import { refusalPhrase, spoken } from "../shared/phrases/refusals.mjs";
 
 const iso = (ms) => new Date(ms).toISOString();
-const SUN = Date.parse("2026-11-22T21:00:00Z"); // воскресенье 22.11, 22:00 по Вене — как в примере Тёмы (№409)
+const SUN = Date.parse("2026-11-22T21:00:00Z"); // Sunday 22.11, 22:00 Vienna time — as in Tyoma's example
 const FOLDER = "1FolderIdOfVideoLibrary";
 
-test("слоты: пн и чт 17:00–19:00 по Вене; идущий слот — первый, законченный — нет; летом смещение другое", () => {
+test("slots: Mon and Thu 17:00–19:00 Vienna time; a running slot comes first, a finished one does not; the summer offset differs", () => {
   assert.deepEqual(DEFAULT_SCHEDULE, { days: [1, 4], from: "17:00", to: "19:00" });
   assert.deepEqual(
     upcomingSlots(DEFAULT_SCHEDULE, SUN, 3).map((s) => [iso(s.from), iso(s.to)]),
@@ -46,26 +46,26 @@ test("слоты: пн и чт 17:00–19:00 по Вене; идущий сло�
   assert.equal(
     iso(upcomingSlots(DEFAULT_SCHEDULE, Date.parse("2026-11-23T17:30:00Z"), 1)[0].from),
     "2026-11-23T16:00:00.000Z",
-    "понедельник 18:30 — слот ещё идёт",
+    "Monday 18:30 — the slot is still running",
   );
   assert.equal(
     iso(upcomingSlots(DEFAULT_SCHEDULE, Date.parse("2026-11-23T18:00:00Z"), 1)[0].from),
     "2026-11-26T16:00:00.000Z",
-    "ровно 19:00 — слот закончился",
+    "exactly 19:00 — the slot is over",
   );
   assert.equal(
     iso(upcomingSlots(DEFAULT_SCHEDULE, Date.parse("2026-07-01T00:00:00Z"), 1)[0].from),
     "2026-07-02T15:00:00.000Z",
-    "лето: UTC+2",
+    "summer: UTC+2",
   );
   assert.equal(
     iso(zonedMs("Europe/Vienna", 2026, 3, 29, 12)),
     "2026-03-29T10:00:00.000Z",
-    "день перехода на летнее время",
+    "the day of the change to summer time",
   );
 });
 
-test("расписание из формы: дни без повторов по порядку, время ЧЧ:ММ, конец позже начала", () => {
+test("the schedule from the form: days without repeats in order, time HH:MM, the end after the start", () => {
   assert.deepEqual(parseSchedule({ days: ["4", "1", 4], from: "9:05", to: "19:00" }), {
     ok: true,
     value: { days: [1, 4], from: "09:05", to: "19:00" },
@@ -91,13 +91,13 @@ const item = (id, file_at, extra = {}) => ({
   ...extra,
 });
 
-test("planSlots: один ролик на слот, новый файл — в ближайший (пример Тёмы: 21:27 вышел в пн, 20:11 ждал чт)", () => {
+test("planSlots: one video per slot, a new file goes to the nearest (Tyoma's example: 21:27 went out on Mon, 20:11 waited for Thu)", () => {
   const queue = [item("jacket", "2026-11-22T19:11:00Z"), item("beauty", "2026-11-22T20:27:00Z")];
   const at = Object.fromEntries(planSlots(queue, DEFAULT_SCHEDULE, SUN).map((x) => [x.id, x.at]));
   assert.deepEqual(at, { beauty: "2026-11-23T16:00:00.000Z", jacket: "2026-11-26T16:00:00.000Z" });
 });
 
-test("planSlots: слот с роликом, поставленным вручную, занят; закрытые и ручные записи не двигаются", () => {
+test("planSlots: a slot with a manually queued video is taken; closed and manual entries do not move", () => {
   const manual = { id: "m", status: "ready", at: "2026-11-23T16:30:00.000Z" };
   const cancelled = item("c", "2026-11-22T22:00:00Z", { status: "cancelled" });
   const failed = item("e", "2026-11-22T22:00:00Z", { status: "error" });
@@ -116,24 +116,32 @@ test("planSlots: слот с роликом, поставленным вручн
       ["b", "2026-11-26T16:00:00.000Z"],
     ],
   );
-  assert.deepEqual(planSlots([manual], DEFAULT_SCHEDULE, SUN), [manual], "без роликов с Диска очередь не меняется");
+  assert.deepEqual(
+    planSlots([manual], DEFAULT_SCHEDULE, SUN),
+    [manual],
+    "without videos from Drive the queue does not change",
+  );
 });
 
-test("planSlots: другое расписание — другие слоты", () => {
+test("planSlots: another schedule — other slots", () => {
   const out = planSlots([item("a", "2026-11-22T10:00:00Z")], { days: [3], from: "10:00", to: "11:00" }, SUN);
-  assert.equal(out[0].at, "2026-11-25T09:00:00.000Z", "среда 10:00 по Вене");
+  assert.equal(out[0].at, "2026-11-25T09:00:00.000Z", "Wednesday 10:00 Vienna time");
 });
 
-test("подпись — имя файла как есть, с хештегами; убирается только расширение видео", () => {
+test("the caption is the file name as is, with hashtags; only the video extension is removed", () => {
   assert.equal(
     captionFromName("Продаю чёрный пиджак. Почти не ношенный #новости #скетч #комедия.mp4"),
     "Продаю чёрный пиджак. Почти не ношенный #новости #скетч #комедия",
   );
   assert.equal(captionFromName("Ролик v1.2 #тег.MOV"), "Ролик v1.2 #тег");
-  assert.equal(captionFromName("Без расширения. Совсем"), "Без расширения. Совсем", "точка в названии — не расширение");
+  assert.equal(
+    captionFromName("Без расширения. Совсем"),
+    "Без расширения. Совсем",
+    "a dot in the title is not an extension",
+  );
 });
 
-test("настройки: папка ссылкой или id; новая папка — новая точка отсчёта, та же — прежняя; TikTok по умолчанию выключен", () => {
+test("settings: a folder as a link or an id; a new folder is a new starting point, the same one keeps it; TikTok is off by default", () => {
   assert.deepEqual(parseFolder(`https://drive.google.com/drive/folders/${FOLDER}?usp=sharing`), {
     ok: true,
     id: FOLDER,
@@ -141,7 +149,7 @@ test("настройки: папка ссылкой или id; новая пап
   assert.deepEqual(parseFolder(`https://drive.google.com/drive/u/0/folders/${FOLDER}`), { ok: true, id: FOLDER });
   assert.deepEqual(parseFolder(FOLDER), { ok: true, id: FOLDER });
   assert.deepEqual(parseFolder("  "), { ok: true, id: null });
-  assert.equal(parseFolder("x' or name contains '").ok, false, "в запрос к Диску попадает только id");
+  assert.equal(parseFolder("x' or name contains '").ok, false, "only the id gets into the Drive query");
   const def = withDefaults();
   assert.deepEqual([def.folder_id, def.days, def.from, def.to], [null, [1, 4], "17:00", "19:00"]);
   assert.ok(!DEFAULT_AUTO_NETWORKS.includes("tiktok") && def.networks.length === 7);
@@ -161,7 +169,7 @@ test("настройки: папка ссылкой или id; новая пап
   assert.equal(
     parseSettings({ ...input, to: "20:00" }, first.value, SUN + 5000).value.since,
     iso(SUN),
-    "смена слота точку отсчёта не двигает",
+    "changing the slot does not move the starting point",
   );
   assert.equal(
     parseSettings({ ...input, folder: "1AnotherFolderId0000" }, first.value, SUN + 5000).value.since,
@@ -172,7 +180,7 @@ test("настройки: папка ссылкой или id; новая пап
     assert.equal(parseSettings({ ...input, ...bad }, def, SUN).ok, false, JSON.stringify(bad));
 });
 
-test("pickNew: только файлы, которых нет в очереди и в памяти опроса; новые первыми, не больше предела", () => {
+test("pickNew: only files not in the queue and not in the poll memory; newest first, no more than the limit", () => {
   const files = Array.from({ length: 8 }, (_, i) => ({
     id: `file-id-00000${i}`,
     createdTime: `2026-11-2${i}T10:00:00Z`,
@@ -234,7 +242,7 @@ const FILES = [
     createdTime: "2026-11-22T20:27:00.000Z",
   },
 ];
-/** Диск: список папки и файлы по id; calls — все запросы. */
+/** Drive: the folder list and files by id; calls — every request. */
 function fakeDrive(files, calls = []) {
   return async (url, init) => {
     calls.push([url, init.headers.Authorization]);
@@ -246,10 +254,10 @@ function fakeDrive(files, calls = []) {
   };
 }
 
-test("checkDrive: новые файлы папки сами встают в очередь на пн и чт с подписью = имени файла; повторная проверка ничего не добавляет", async () => {
+test("checkDrive: new files of the folder queue themselves for Mon and Thu with the caption = the file name; a repeated check adds nothing", async () => {
   const { env, kv, r2 } = fakeEnv();
   const idle = await checkDrive(env, { google, now: SUN, fetchImpl: fakeDrive(FILES) });
-  assert.ok(idle.idle && !idle.ok && !kv.has(DRIVE_KEY), "папка не задана — проверки нет и записи нет");
+  assert.ok(idle.idle && !idle.ok && !kv.has(DRIVE_KEY), "no folder set — no check and no record");
   const saved = await handleAutopost(
     env,
     post({ folder: FOLDER, days: [1, 4], from: "17:00", to: "19:00", networks: ["youtube", "instagram"] }),
@@ -284,17 +292,17 @@ test("checkDrive: новые файлы папки сами встают в оч
     ["ready", "drive", ["youtube", "instagram"]],
   );
   assert.equal(r2.size, 2);
-  assert.equal([...r2.values()][0].body, "VIDEO", "файл копируется как есть");
+  assert.equal([...r2.values()][0].body, "VIDEO", "the file is copied as is");
   assert.ok(
     !kv.get(AUTOPOST_KEY).includes("ya29") && !kv.get(DRIVE_KEY).includes("ya29"),
-    "токен Google никуда не пишется",
+    "the Google token is written nowhere",
   );
   const again = await checkDrive(env, { google, now: SUN + 3_600_000, fetchImpl: fakeDrive(FILES) });
   assert.deepEqual([again.ok, again.found, again.added], [true, 0, []]);
   assert.equal(JSON.parse(kv.get(AUTOPOST_KEY)).length, 2);
 });
 
-test("checkDrive: отменённый ролик второй раз не приходит, а следующий встаёт на его слот", async () => {
+test("checkDrive: a cancelled video does not come a second time, and the next one takes its slot", async () => {
   const { env, kv } = fakeEnv();
   await handleAutopost(
     env,
@@ -306,7 +314,7 @@ test("checkDrive: отменённый ролик второй раз не пр�
   await checkDrive(env, { google, now: SUN, fetchImpl: fakeDrive(FILES) });
   const beauty = JSON.parse(kv.get(AUTOPOST_KEY)).find((x) => x.drive_id === "file-beauty-0002");
   const realNow = Date.now;
-  Date.now = () => SUN; // отмена пересчитывает слоты от «сейчас»
+  Date.now = () => SUN; // cancelling recounts slots from "now"
   try {
     assert.equal((await handleAutopost(env, post({ id: beauty.id }), "cancel", null, json)).status, 200);
   } finally {
@@ -318,7 +326,7 @@ test("checkDrive: отменённый ролик второй раз не пр�
   assert.equal(again.found, 0);
 });
 
-test("checkDrive: сбои видны словами — нет входа Google, нет права на Диск, Google отказал, файл не скопировался", async () => {
+test("checkDrive: failures are visible in words — no Google sign-in, no Drive right, Google refused, the file was not copied", async () => {
   const { env, kv } = fakeEnv();
   await handleAutopost(
     env,
@@ -353,15 +361,15 @@ test("checkDrive: сбои видны словами — нет входа Googl
       }),
     ),
     refuse("social.youtube_access_revoked"),
-    "отказ входа кодом — так и записан",
+    "a sign-in refusal as a code is written as is",
   );
   assert.deepEqual(
     refusal(await run({ google, fetchImpl: async () => new Response("", { status: 403 }) })),
     refuse("autopost.drive_answered", { status: 403 }),
-    "тело пустое — код как есть",
+    "an empty body — the code as is",
   );
   assert.equal(JSON.parse(kv.get(DRIVE_KEY)).last.ok, false);
-  assert.equal(kv.has(AUTOPOST_KEY), false, "при сбое очередь не тронута");
+  assert.equal(kv.has(AUTOPOST_KEY), false, "on a failure the queue is untouched");
   assert.equal(
     (await checkDrive({ ...env, AUTOPOST: undefined }, { google, now: SUN, fetchImpl: fakeDrive(FILES) })).error,
     "autopost.storage_missing",
@@ -370,19 +378,19 @@ test("checkDrive: сбои видны словами — нет входа Googl
     url.includes("alt=media") ? new Response("", { status: 500 }) : fakeDrive(FILES)(url, init);
   const last = await run({ google, fetchImpl: broken });
   assert.equal(last.ok, false);
-  assert.match(last.error, /Скачать с Диска не вышло: 500/, "сводку по файлам воркер пишет словами");
+  assert.match(last.error, /Скачать с Диска не вышло: 500/, "the worker writes the per-file summary in words");
   assert.deepEqual(
     last.failed.map(refusal),
     last.failed.map(() => refuse("autopost.download_failed", { status: 500 })),
-    "те же причины — кодом",
+    "the same reasons as codes",
   );
   assert.ok(
     JSON.parse(kv.get(AUTOPOST_KEY)).every((x) => x.status === "error"),
-    "ролик с ошибкой виден в очереди",
+    "a video with an error is visible in the queue",
   );
 });
 
-test("воркер: /autopost/check и queue.json — итог проверки, расписание и доступ к Диску; плохие настройки — 400", async () => {
+test("worker: /autopost/check and queue.json — the check result, the schedule and Drive access; bad settings — 400", async () => {
   const { env } = fakeEnv();
   const logged = [];
   const deps = {
@@ -395,7 +403,7 @@ test("воркер: /autopost/check и queue.json — итог проверки,
   assert.equal(
     (await handleAutopost(env, post({}), "check", null, json, fakeDrive(FILES), deps)).status,
     409,
-    "папка не задана",
+    "no folder set",
   );
   assert.equal(
     (
@@ -420,7 +428,7 @@ test("воркер: /autopost/check и queue.json — итог проверки,
   const out = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual([out.check.ok, out.check.found, out.check.reason], [true, 0, "manual"]);
-  assert.equal(logged.length, 1, "ручная проверка уходит в журнал через log");
+  assert.equal(logged.length, 1, "a manual check goes to the log through log");
   const q = await (
     await handleAutopost(env, new Request("https://s/autopost/queue.json"), "queue.json", null, json, fetch, deps)
   ).json();
@@ -434,7 +442,7 @@ test("воркер: /autopost/check и queue.json — итог проверки,
   assert.equal(noScope.drive.access, false);
 });
 
-test("админка: блок «Подхват с Диска» в «Подключениях» — состояние, «Проверить сейчас», настройки; неделя и форма «Очереди» берут расписание очереди", async () => {
+test("admin: the «Drive pickup» block in «Connections» — state, «Check now», settings; the week and the form of «Queue» take the queue schedule", async () => {
   const NOW = Date.parse("2026-12-01T12:00:00Z");
   const base = {
     storage: true,
@@ -465,12 +473,12 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     access: true,
     last: { at: "2026-12-01T11:00:00Z", ok: true, found: 1, added: ["<b>новый</b>.mp4"] },
   });
-  // блок живёт в «Подключениях»: название — один раз, в строке блока; у карточки внутри заголовка нет, только подпись для читалок
+  // the block lives in Connections: the title once, in the block's row; the card inside has no heading, only a screen-reader label
   assert.ok(
     html.includes(
       '<details class="blk" id="drive"><summary><h2>Подхват с Диска</h2></summary><div class="blk-b"><section class="card pb-new" aria-label="Подхват с Диска">',
     ),
-    "папка задана, проверка удалась — блок свёрнут",
+    "folder set, check succeeded — the block is collapsed",
   );
   assert.deepEqual(
     [
@@ -480,7 +488,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       /<h[23][^>]*>/.test(section(html)),
     ],
     [1, 1, false, false],
-    "заголовок блока не повторяется внутри карточки",
+    "the block heading is not repeated inside the card",
   );
   assert.ok(
     section(html).includes('action="/admin/autopost/check"') &&
@@ -488,7 +496,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
   );
   assert.ok(
     html.includes("&lt;b&gt;новый&lt;/b&gt;.mp4") && !html.includes("<b>новый</b>"),
-    "имя файла — экранировано",
+    "the file name is escaped",
   );
   assert.ok(
     html.includes(`name="folder" value="${FOLDER}"`) &&
@@ -502,7 +510,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       /name="networks" value="youtube" checked/.test(section(html)) &&
       /name="networks" value="tiktok">/.test(section(html)),
   );
-  // неделя и форма «Поставить публикацию» остались на «Очереди» и берут то же расписание; самого блока там больше нет
+  // the week and the "schedule a publication" form stayed on Queue and use the same schedule; the block itself is gone from there
   const queue = queueView({
     q: {
       ...base,
@@ -519,11 +527,11 @@ test("админка: блок «Подхват с Диска» в «Подкл�
   });
   assert.ok(
     queue.includes("слот 10:00–12:30") && queue.includes("вт, пт, 10:00–12:30") && !queue.includes("17:00–18:00"),
-    "неделя — по расписанию очереди",
+    "the week follows the queue schedule",
   );
   assert.ok(
     queue.includes('name="slot_iso" value="2026-12-04T09:00:00.000Z"'),
-    "ближайший слот формы — пятница 10:00 по Вене",
+    "the form's nearest slot is Friday 10:00 Vienna time",
   );
   assert.ok(
     !queue.includes('aria-label="Подхват с Диска"') &&
@@ -531,13 +539,13 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       !queue.includes('action="/admin/autopost/check"') &&
       !queue.includes('action="/admin/autopost/settings"') &&
       !queue.includes('name="folder"'),
-    "на «Очереди» блока подхвата нет",
+    "«Queue» has no pickup block",
   );
   assert.ok(
     queue.includes(
       'Подхват роликов с Диска и права публикации в сети — в <a href="/admin/settings/connections/#drive">Подключениях</a>',
     ),
-    "«Очередь» говорит, где он теперь",
+    "«Queue» says where it is now",
   );
   const noAccess = view({ folder_id: FOLDER, networks: [], access: false, last: null });
   assert.ok(
@@ -546,7 +554,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
   );
   assert.ok(
     noAccess.includes("Войти в Google для Диска") && noAccess.includes("Просмотр файлов на Google Диске"),
-    "access=false: кнопка и подсказка про галочку",
+    "access=false: a button and a hint about the checkbox",
   );
   const f403 = view({
     folder_id: FOLDER,
@@ -558,9 +566,9 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     f403.includes("Последняя проверка Диска не удалась") &&
       f403.includes('href="https://social.example/login/youtube?drive=1"') &&
       f403.includes("Войти в Google для Диска"),
-    "нет права: красная плашка с кнопкой входа",
+    "no right: a red alert with a sign-in button",
   );
-  assert.ok(f403.includes('<details class="blk" id="drive" open>'), "проверка не удалась — блок раскрыт");
+  assert.ok(f403.includes('<details class="blk" id="drive" open>'), "the check failed — the block is open");
   const apiOff = view({
     folder_id: FOLDER,
     networks: [],
@@ -571,18 +579,18 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     apiOff.includes("Последняя проверка Диска не удалась") &&
       apiOff.includes("Drive API выключен") &&
       !apiOff.includes("Войти в Google для Диска"),
-    "API выключен: повторный вход не поможет — большой кнопки входа нет",
+    "API disabled: signing in again will not help — no big sign-in button",
   );
   const noConn = view({ folder_id: FOLDER, networks: [], access: false, last: null }, null);
   assert.ok(
     noConn.includes("/login/youtube?drive=1&") === false &&
       noConn.includes(`href="${loginUrl("youtube")}?drive=1"`) &&
       /^https:\/\/[^/]+\/admin\/settings\/connections\/login\/youtube$/.test(loginUrl("youtube")),
-    "без ответа «Подключений» адрес входа — единый адрес входа в админке (shared/connections.mjs)",
+    "without an answer from «Connections» the sign-in address is the single admin sign-in address (shared/connections.mjs)",
   );
   assert.ok(
     noConn.includes("Состояние сетей не получено") && noConn.includes('aria-label="Подхват с Диска"'),
-    "сети не ответили — блок подхвата всё равно на месте",
+    "the networks did not answer — the pickup block is still there",
   );
   const okHtml = view({
     folder_id: FOLDER,
@@ -592,9 +600,9 @@ test("админка: блок «Подхват с Диска» в «Подкл�
   });
   assert.ok(
     !section(okHtml).includes("Войти заново") && !okHtml.includes("Войти в Google для Диска"),
-    "доступ есть — кнопки входа в блоке нет: она в строке «Google Диск» таблицы сетей",
+    "access granted — no sign-in button in the block: it is in the «Google Drive» row of the networks table",
   );
-  // право на Диск — в таблице сетей, строкой «Google Диск»: состояние, кнопка входа, последняя проверка папки и её ошибка
+  // the Drive right is in the networks table, the «Google Drive» row: state, sign-in button, last folder check and its error
   const withDrive = { rows: [...conn.rows, { id: "gdrive", name: "Google Диск", state: "planned" }] };
   const driveCells = (drive, c = withDrive) => view(drive, c).split('<tr id="net-gdrive">')[1].split("</tr>")[0];
   const rowOk = driveCells({
@@ -610,7 +618,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       rowOk.includes('<a href="#drive">папка задана</a>') &&
       !rowOk.includes("не подключено") &&
       !rowOk.includes("сервис не публикует"),
-    "право есть: строка Диска живая, вход — «Войти заново»",
+    "the right is granted: the Drive row is live, sign-in is «sign in again»",
   );
   const rowNo = driveCells({ folder_id: null, networks: [], access: false, last: null });
   assert.ok(
@@ -620,7 +628,7 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       ) &&
       rowNo.includes("папка не задана") &&
       rowNo.includes("ещё не проверялся"),
-    "права нет: главная кнопка входа — в строке сети",
+    "no right: the main sign-in button is in the network row",
   );
   const rowErr = driveCells({
     folder_id: FOLDER,
@@ -632,24 +640,24 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     rowErr.includes("нет права на Диск") &&
       rowErr.includes("Войти в Google для Диска") &&
       rowErr.includes('class="m-hide wrap down">У входа нет права читать Диск'),
-    "проверка упёрлась в право — то же в строке, с причиной",
+    "the check hit the right — the same in the row, with the reason",
   );
   assert.ok(
     driveCells({ folder_id: FOLDER, networks: [], access: null, last: null }).includes(
       '<span class="st off">не проверено</span>',
     ),
-    "право не проверено — так и сказано",
+    "the right is not checked — and it says so",
   );
   assert.ok(
     connectionsBody({ c: withDrive, q: null })
       .split('<tr id="net-gdrive">')[1]
       .split("</tr>")[0]
       .includes("не подключено"),
-    "очередь не ответила — строка как у остальных, без выдуманного состояния",
+    "the queue did not answer — the row is like the others, without an invented state",
   );
   const off = view({ folder_id: null, networks: [], access: null, last: null }, null);
   assert.ok(off.includes("Папка Диска не задана") && off.includes(" disabled>Проверить сейчас"));
-  assert.ok(off.includes('<details class="blk" id="drive" open>'), "папка не задана — блок раскрыт");
+  assert.ok(off.includes('<details class="blk" id="drive" open>'), "no folder set — the block is open");
   const failed = view(
     {
       folder_id: FOLDER,
@@ -670,14 +678,14 @@ test("админка: блок «Подхват с Диска» в «Подкл�
     !noQueue.includes('id="drive"') &&
       !noQueue.includes('aria-label="Подхват с Диска"') &&
       !noQueue.includes('action="/admin/autopost/settings"'),
-    "очередь не ответила — блока нет",
+    "the queue did not answer — no block",
   );
   assert.ok(
     !connectionsBody({ c: conn, q: base }).includes('aria-label="Подхват с Диска"'),
-    "старый воркер без поля drive — карточки нет",
+    "an old worker without the drive field — no card",
   );
-  assert.ok(!/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), "скрипты только внешними файлами");
-  // страница и формы: «Проверить сейчас» и настройки возвращают в «Подключения», к блоку (#drive после запроса)
+  assert.ok(!/<script>(?!<)/.test(html) && !/\son[a-z]+="/.test(html), "scripts only as external files");
+  // page and forms: "check now" and settings return to Connections, to the block (#drive after the request)
   await withAdmin(async ({ hit, calls }) => {
     const page = await hit("/admin/settings/connections/");
     assert.equal(page.status, 200);
@@ -707,13 +715,13 @@ test("админка: блок «Подхват с Диска» в «Подкл�
       );
       assert.ok(
         calls.some((c) => c.method === "POST" && c.path === api),
-        `${path} → воркер social ${api}`,
+        `${path} → social worker ${api}`,
       );
     }
   });
 });
 
-test("реестр: проверить Диск и настройки — только Тёма (scope admin)", async () => {
+test("registry: checking Drive and the settings — Tyoma only (scope admin)", async () => {
   const by = Object.fromEntries(COMMANDS.map((c) => [c.name, c]));
   for (const name of ["autopost_check", "autopost_settings"]) {
     assert.equal(by[name].scope, "admin");
@@ -747,7 +755,7 @@ test("реестр: проверить Диск и настройки — тол
   ]);
 });
 
-test("nextSlotStart: идущий слот — ближайший (то же правило у подхвата с Диска и у формы); слот кончился — следующий", () => {
+test("nextSlotStart: a running slot is the nearest (the same rule for the Drive pickup and the form); a finished slot — the next one", () => {
   const inSlot = Date.parse("2026-11-23T17:30:00Z");
   assert.equal(nextSlotStart(DEFAULT_SCHEDULE, inSlot), "2026-11-23T16:00:00.000Z");
   assert.equal(
@@ -757,12 +765,12 @@ test("nextSlotStart: идущий слот — ближайший (то же п�
       inSlot,
     )[0].at,
     nextSlotStart(DEFAULT_SCHEDULE, inSlot),
-    "подхват берёт тот же слот",
+    "the pickup takes the same slot",
   );
   assert.equal(nextSlotStart(DEFAULT_SCHEDULE, Date.parse("2026-11-23T18:00:00Z")), "2026-11-26T16:00:00.000Z");
 });
 
-test("expireCopying: «копируется» дольше срока — «ошибка» словами, помечена для повторной подборки; свежие и готовые не трогаются", () => {
+test("expireCopying: «copying» past the deadline becomes «error» in words, marked for another pickup; fresh and ready ones are left alone", () => {
   const now = SUN,
     old = iso(now - COPY_TIMEOUT_MS - 1000),
     fresh = iso(now - COPY_TIMEOUT_MS + 1000);
@@ -789,19 +797,23 @@ test("expireCopying: «копируется» дольше срока — «ош
   assert.deepEqual(
     [items[0].error, items[0].params],
     ["autopost.copy_timed_out", { minutes: 15 }],
-    "причина кодом, срок — параметром",
+    "the reason as a code, the deadline as a parameter",
   );
   assert.match(spoken(items[0]).error, /15 минут.*подхватится/);
   assert.equal(items[0].stale, true);
   assert.equal(
     pickNew([{ id: "drive-file-a00", createdTime: old }], items, []).length,
     1,
-    "файл упавшей копии снова новый",
+    "the file of a failed copy is new again",
   );
-  assert.equal(pickNew([{ id: "drive-file-b00", createdTime: old }], items, []).length, 0, "идущая копия файл держит");
+  assert.equal(
+    pickNew([{ id: "drive-file-b00", createdTime: old }], items, []).length,
+    0,
+    "a running copy holds the file",
+  );
 });
 
-test("checkDrive: оборванная копия становится ошибкой, слот освобождается, файл подхватывается этой же проверкой", async () => {
+test("checkDrive: a broken copy becomes an error, the slot is freed, the file is picked up by the same check", async () => {
   const { env, kv } = fakeEnv();
   await handleAutopost(
     env,
@@ -825,10 +837,10 @@ test("checkDrive: оборванная копия становится ошиб�
   assert.equal(after.filter((x) => x.status === "ready").length, 2);
 });
 
-/** Ответ Drive с ошибкой: тело как у Google. */
+/** A Drive error response: the body as Google sends it. */
 const driveFails = (status, error) => async () => Response.json({ error }, { status });
 
-test("причина отказа Диска словами (№479): API выключен, нет права, 401, папка не открыта, прочее — по телу ответа Google", async () => {
+test("the Drive refusal reason in words (№479): API disabled, no right, 401, folder not shared, the rest by the Google answer body", async () => {
   const { env } = fakeEnv();
   await handleAutopost(
     env,
@@ -850,7 +862,7 @@ test("причина отказа Диска словами (№479): API вык
   });
   assert.deepEqual(off, refuse("autopost.drive_api_disabled"));
   assert.match(phrase(off), /Drive API выключен в проекте Google Cloud/);
-  assert.doesNotMatch(phrase(off), /войдите/i, "вход тут не поможет");
+  assert.doesNotMatch(phrase(off), /войдите/i, "signing in will not help here");
   assert.deepEqual(
     await err(403, {
       code: 403,
@@ -858,7 +870,7 @@ test("причина отказа Диска словами (№479): API вык
       details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED" }],
     }),
     refuse("autopost.drive_api_disabled"),
-    "SERVICE_DISABLED в details",
+    "SERVICE_DISABLED in details",
   );
   const scope = await err(403, {
     code: 403,
@@ -898,10 +910,10 @@ test("причина отказа Диска словами (№479): API вык
   assert.equal(other.error, "autopost.drive_answered_reason_message");
   assert.deepEqual([other.params.status, other.params.reason], [403, "userRateLimitExceeded"]);
   assert.match(phrase(other), /^Google Диск ответил 403 \(userRateLimitExceeded\): User rate limit exceeded\./);
-  assert.doesNotMatch(JSON.stringify(other), /SECRET|ya29/, "токен в текст не попадает");
+  assert.doesNotMatch(JSON.stringify(other), /SECRET|ya29/, "the token does not get into the text");
   const long = await err(500, { code: 500, message: "x".repeat(500) });
   assert.equal(long.error, "autopost.drive_answered_message");
-  assert.equal(long.params.message.length, 200, "сообщение Google — до 200 знаков");
+  assert.equal(long.params.message.length, 200, "the Google message is up to 200 characters");
   assert.deepEqual(
     await (async () => {
       const out = await checkDrive(env, {
@@ -912,15 +924,15 @@ test("причина отказа Диска словами (№479): API вык
       return { error: out.error, params: out.params };
     })(),
     refuse("autopost.drive_answered", { status: 502 }),
-    "не JSON — только код",
+    "not JSON — only the code",
   );
 });
 
-test("причина отказа при копии файла (метаданные): API выключен, нет права, файл не открыт", async () => {
+test("the refusal reason when copying a file (metadata): API disabled, no right, file not shared", async () => {
   const meta = (status, error) => async (url, init) =>
     new URL(url).pathname.split("/files/")[1] ? Response.json({ error }, { status }) : Response.json({ files: FILES });
   const copy = async (status, error) => {
-    // свежая очередь на каждый случай: файлы прошлой проверки уже «виденные»
+    // a fresh queue for each case: files of the previous check are already "seen"
     const { env } = fakeEnv();
     await handleAutopost(
       env,
@@ -945,7 +957,7 @@ test("причина отказа при копии файла (метаданн
   );
 });
 
-test("итог входа ?drive=1: «Право на Диск» — есть или нет по scope из ответа Google", () => {
+test("the ?drive=1 sign-in result: «Drive right» — yes or no by the scope in the Google answer", () => {
   assert.match(driveLine(`https://www.googleapis.com/auth/youtube.readonly ${DRIVE_SCOPE}`), /^Право на Диск: есть\.$/);
   assert.match(
     driveLine("https://www.googleapis.com/auth/youtube.readonly"),

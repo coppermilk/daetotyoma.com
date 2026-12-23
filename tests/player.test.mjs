@@ -1,6 +1,6 @@
-// Плееры только нативные (решение Тёмы #537 по №116: «Никаких кнопок на плееры, плееры только нативные»; docs/DECISIONS.md):
-// Player.astro отдаёт оригинальный iframe сети с готовым src и loading="lazy" — без нашей обложки и кнопки play поверх.
-// Проверка dist — после сборки.
+// Players are native only (docs/DECISIONS.md): Player.astro serves the network's original iframe with a ready src and
+// loading="lazy" — without our own cover and play button on top.
+// The dist check runs after the build.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,15 +10,15 @@ const read = (p) => fs.readFileSync(p, "utf8");
 const HOSTS =
   /^https:\/\/(www\.(tiktok\.com\/player\/v1|youtube-nocookie\.com\/embed|instagram\.com\/(reels?|p|tv))\/|assets\.pinterest\.com\/ext\/embed\.html\?id=\d+$)/;
 
-test("Player.astro — нативный iframe сети, без обложки, кнопки play и скрипта «плеер по нажатию»", () => {
+test("Player.astro is the network's native iframe, without a poster, a play button or the click-to-play script", () => {
   const player = read("src/components/Player.astro")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/.*$/gm, "");
   assert.match(player, /<iframe src=\{frameSrc\}[^>]*loading="lazy"/);
-  assert.ok(!/class="play"|data-src=/.test(player), "поверх плеера ничего нашего");
-  assert.ok(!fs.existsSync("public/player.js"), "скрипт «плеер по нажатию» удалён");
+  assert.ok(!/class="play"|data-src=/.test(player), "nothing of ours over the player");
+  assert.ok(!fs.existsSync("public/player.js"), "the click-to-play script is deleted");
   assert.ok(!/player\.js/.test(read("src/layouts/BaseLayout.astro")));
-  assert.ok(!/class="play"/.test(read("src/components/PinCard.astro")), "и на карточке пина нет кнопки play");
+  assert.ok(!/class="play"/.test(read("src/components/PinCard.astro")), "and the pin card has no play button");
 });
 
 const dist = path.resolve("dist");
@@ -34,37 +34,37 @@ const walk = (d) =>
           ? [path.join(d, e.name)]
           : [],
     );
-const pages = fs.existsSync(dist) ? walk(dist) : []; // все страницы сайта, кроме админки
+const pages = fs.existsSync(dist) ? walk(dist) : []; // every site page except the admin
 
 test(
-  'в собранных страницах: iframe = число плееров, все нативные и ленивые, class="play" нет (только после npm run build)',
-  { skip: pages.length ? false : "нет dist — сначала npm run build" },
+  'built pages: iframes = number of players, all native and lazy, no class="play" (only after npm run build)',
+  { skip: pages.length ? false : "no dist — run npm run build first" },
   () => {
     const count = {};
     for (const f of pages) {
       const html = read(f);
       const rel = path.relative(dist, f);
-      assert.ok(!/class="play"/.test(html), `${rel}: кнопка play поверх плеера`);
+      assert.ok(!/class="play"/.test(html), `${rel}: a play button over the player`);
       const frames = html.match(/<iframe\b[^>]*>/g) || [];
       const players = (html.match(/<div[^>]*class="player\b/g) || []).length;
-      assert.equal(frames.length, players, `${rel}: iframe ${frames.length}, плееров ${players}`);
+      assert.equal(frames.length, players, `${rel}: ${frames.length} iframes, ${players} players`);
       for (const fr of frames) {
         const src = (fr.match(/\ssrc="([^"]+)"/) || [])[1] || "";
-        assert.match(src, HOSTS, `${rel}: iframe не сети или без src: ${src}`);
-        assert.match(fr, /\sloading="lazy"/, `${rel}: iframe без loading="lazy"`);
+        assert.match(src, HOSTS, `${rel}: an iframe not from a network or without src: ${src}`);
+        assert.match(fr, /\sloading="lazy"/, `${rel}: an iframe without loading="lazy"`);
       }
       count[rel] = frames.length;
     }
-    // «События» — свои видеофайлы (VideoFile, решение Тёмы 06.12), iframe-плееров там нет
+    // Events use our own video files (VideoFile), there are no iframe players there
     for (const p of ["content/index.html", "collabs/index.html"]) {
-      assert.ok(count[p] > 0, `${p}: нет ни одного плеера`);
+      assert.ok(count[p] > 0, `${p}: no player at all`);
     }
   },
 );
 
-// Видео Pinterest (решение Тёмы 26.11, №157): официальный виджет пина только iframe'ом — в CSP один новый домен в frame-src,
-// script-src не расширен (без pinit.js), scrolling="no" — без полос прокрутки.
-test("Player.astro рисует виджет пина Pinterest; в CSP assets.pinterest.com только в frame-src, ровно один раз", () => {
+// Pinterest videos: the official pin widget only as an iframe — one new domain in frame-src in the CSP,
+// script-src not widened (no pinit.js), scrolling="no" — no scrollbars.
+test("Player.astro draws the Pinterest pin widget; in the CSP assets.pinterest.com is only in frame-src, exactly once", () => {
   const player = read("src/components/Player.astro");
   assert.match(player, /assets\\\.pinterest\\\.com\\\/ext\\\/embed\\\.html/);
   assert.match(player, /scrolling=\{pin \? 'no'/);
@@ -85,10 +85,10 @@ test("Player.astro рисует виджет пина Pinterest; в CSP assets.p
     "https://www.instagram.com",
     "https://assets.pinterest.com",
   ]);
-  assert.equal((csp.match(/pinterest/g) || []).length, 1, "Pinterest в CSP — один раз, только frame-src");
+  assert.equal((csp.match(/pinterest/g) || []).length, 1, "Pinterest appears once in the CSP, only frame-src");
   assert.ok(
     !/pinit\.js/.test(read("src/pages/content.astro")) && !dirs["script-src"].some((h) => /pinterest/.test(h)),
-    "без pinit.js",
+    "no pinit.js",
   );
 });
 
@@ -101,69 +101,69 @@ const distStale = (() => {
   }
 })();
 test(
-  "на собранном «Контенте» пин-видео — виджет Pinterest (только после npm run build)",
+  "on the built Content page a pin video is a Pinterest widget (only after npm run build)",
   {
     skip: !fs.existsSync(path.join(dist, "content/index.html"))
-      ? "нет dist"
+      ? "no dist"
       : distStale
-        ? "сборка без фидов (stale)"
+        ? "build without feeds (stale)"
         : false,
   },
   () => {
     const html = read(path.join(dist, "content/index.html"));
     const pins =
       html.match(/<iframe\b[^>]*src="https:\/\/assets\.pinterest\.com\/ext\/embed\.html\?id=\d+"[^>]*>/g) || [];
-    // пин подклеен к скетчу из топа (top.ts) — тогда он ссылкой под плеером скетча, а не вторым видео того же скетча
+    // the pin is attached to a sketch from the top (top.ts) — then it is a link under the sketch's player, not a second video of the same sketch
     const hosted = /<figcaption><a href="[^"]*pinterest[^"]*"/.test(html);
-    assert.ok(pins.length >= 1 || hosted, "нет ни виджета пина Pinterest, ни ссылки на пин под скетчем");
+    assert.ok(pins.length >= 1 || hosted, "neither a Pinterest pin widget nor a pin link under a sketch");
     for (const fr of pins) assert.match(fr, /scrolling="no"/);
   },
 );
 
-// Пин в сетке «Контента» — тот же прямоугольник, что соседние плееры (№244): кадр 9:16 шириной width, как у всех, а виджет
-// родного размера PIN_W × PIN_H уменьшен до высоты кадра; литерал в atan2 обязан совпадать с PIN_H.
-test("Player.astro: кадр пина 9:16 той же ширины, виджет уменьшен по высоте кадра на PIN_H", () => {
+// A pin in the Content grid is the same rectangle as the neighbouring players: a 9:16 frame of width width, like all, and the widget
+// of native size PIN_W × PIN_H is scaled down to the frame height; the literal in atan2 must match PIN_H.
+test("Player.astro: the pin frame is 9:16 of the same width, the widget is scaled to the frame height by PIN_H", () => {
   const player = read("src/components/Player.astro");
   const pinH = (player.match(/const PIN_H = (\d+);/) || [])[1];
-  assert.ok(pinH, "PIN_H объявлен");
-  assert.match(player, new RegExp(`scale\\(tan\\(atan2\\(100cqh, ${pinH}px\\)\\)\\)`), "scale = высота кадра / PIN_H");
+  assert.ok(pinH, "PIN_H is declared");
+  assert.match(player, new RegExp(`scale\\(tan\\(atan2\\(100cqh, ${pinH}px\\)\\)\\)`), "scale = frame height / PIN_H");
   assert.match(player, /\.player\.pinterest \{ container-type: size;/);
-  // свой размер кадра — только у карточки Instagram (ниже тест на неё), у пина и остальных плееров его нет
+  // only the Instagram card has its own frame size (a test for it below), the pin and the other players do not
   const withoutInstagram = player
     .split("\n")
     .filter((l) => !/\.player\.instagram/.test(l))
     .join("\n");
-  assert.ok(!/aspect-ratio: auto|height: var\(--h\)/.test(withoutInstagram), "у пина нет своего размера кадра");
+  assert.ok(!/aspect-ratio: auto|height: var\(--h\)/.test(withoutInstagram), "the pin has no frame size of its own");
   assert.match(
     player,
     /style=\{`--w: \$\{width\}px; --ratio: \$\{ratio\}/,
-    "ширина и пропорция кадра — общие для всех плееров",
+    "frame width and ratio are shared by all players",
   );
   assert.match(
     read("src/pages/content.astro"),
     /<Player src=\{pinEmbedUrl\(s\.id\)\}[^>]*width=\{367\}/,
-    "пин той же ширины 367, что соседние плееры",
+    "the pin has the same width 367 as the neighbouring players",
   );
 });
 
-// Карточка Instagram выше кадра 9:16 (шапка 54px + кадр 4:5 + подвал ≈150px): в кадре 9:16 у неё появлялась своя полоса прокрутки
-// (аудит №580, №603). Кадр растёт под содержимое, соседи в ряду «Скетчей» растягиваются до той же высоты.
-test("Player.astro: у Instagram высота кадра по содержимому, у соседей в ряду — растяжение", () => {
+// The Instagram card is taller than a 9:16 frame (54px header + 4:5 frame + ≈150px footer): in a 9:16 frame it got its own
+// scrollbar. The frame grows to the content, neighbours in the Sketches row stretch to the same height.
+test("Player.astro: Instagram's frame height follows its content, its row neighbours stretch", () => {
   const player = read("src/components/Player.astro");
-  assert.match(player, /instagram: !!ig/, "класс instagram ставится по адресу встраивания");
+  assert.match(player, /instagram: !!ig/, "the instagram class is set by the embed address");
   assert.match(
     player,
     /\.player\.instagram \{[^}]*container-type: inline-size;[^}]*aspect-ratio: auto;/,
-    "кадр Instagram без пропорции 9:16",
+    "the Instagram frame has no 9:16 ratio",
   );
   assert.match(
     player,
     /\.player\.instagram iframe \{[^}]*position: static;[^}]*height: calc\(100cqw \* 1\.25 \+ \d+px\)/,
-    "высота iframe — 1,25 ширины плюс шапка и подвал карточки",
+    "the iframe height is 1.25 of the width plus the card header and footer",
   );
   assert.match(
     read("src/pages/content.astro"),
     /\.shorts > :global\(\.player\) \{ align-self: stretch; \}/,
-    "ряд выравнивается по самому высокому плееру",
+    "the row aligns to the tallest player",
   );
 });

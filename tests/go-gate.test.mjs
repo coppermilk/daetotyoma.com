@@ -1,5 +1,5 @@
-// Замок перебора воркера go (workers/go/src/gate.mjs) на настоящем SQLite: ключ счётчика — IP у людей и зона сайта
-// у его подзапросов (CF-Worker), чтобы чужие воркеры с общего адреса Cloudflare не запирали админку и MCP (#188, #189).
+// The go worker's brute-force lock (workers/go/src/gate.mjs) on real SQLite: the counter key is the IP for people and the site's
+// zone for its subrequests (CF-Worker), so other workers on a shared Cloudflare address do not lock the admin and MCP.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gate, failKey, isCloudflareIp, FAIL_LIMIT, LOCK_SECONDS, AUTH_FAIL_SCHEMA } from "../workers/go/src/gate.mjs";
@@ -23,7 +23,7 @@ async function freshEnv() {
   return env;
 }
 
-const POOL_IP = "172.70.1.1"; // общий исходящий адрес Cloudflare (пример, 172.64.0.0/13)
+const POOL_IP = "172.70.1.1"; // a shared Cloudflare egress address (example, 172.64.0.0/13)
 const GOOD = "Basic " + btoa("admin:right"),
   BAD = "Basic " + btoa("admin:wrong");
 const req = (auth, worker, ip = POOL_IP) =>
@@ -37,7 +37,7 @@ const req = (auth, worker, ip = POOL_IP) =>
 const check = (_env, r) => r.headers.get("authorization") === GOOD;
 const NOW = 1_800_000_000_000;
 
-test("ключ: IP у людей, w:<зона> у подзапросов сайта, чужая зона в CF-Worker ключ не меняет", () => {
+test("key: IP for people, w:<zone> for the site's subrequests, a foreign zone in CF-Worker does not change the key", () => {
   assert.equal(failKey(req(BAD)), POOL_IP);
   assert.equal(failKey(req(BAD, LINK_DOMAIN)), `w:${LINK_DOMAIN}`);
   assert.equal(failKey(req(BAD, LINK_DOMAIN.toUpperCase())), `w:${LINK_DOMAIN}`);
@@ -46,44 +46,56 @@ test("ключ: IP у людей, w:<зона> у подзапросов сай�
 });
 
 test(
-  "вызов сайт→воркер не блокируется: 10 неверных с того же IP без CF-Worker → запрос сайта с верным паролем = ok",
+  "a site→worker call is not blocked: 10 wrong ones from the same IP without CF-Worker → a site request with the right password = ok",
   { skip },
   async () => {
     const env = await freshEnv();
     for (let i = 0; i < FAIL_LIMIT; i++) await gate(env, req(BAD), check, { now: NOW });
-    assert.deepEqual(await gate(env, req(BAD), check, { now: NOW + 1 }), { locked: true }, "адрес пула заперт");
-    assert.deepEqual(await gate(env, req(GOOD, LINK_DOMAIN), check, { now: NOW + 2 }), { ok: true }, "сайт проходит");
-    // чужой воркер с того же адреса (своя зона в CF-Worker) — по-прежнему под замком IP
+    assert.deepEqual(
+      await gate(env, req(BAD), check, { now: NOW + 1 }),
+      { locked: true },
+      "the pool address is locked",
+    );
+    assert.deepEqual(
+      await gate(env, req(GOOD, LINK_DOMAIN), check, { now: NOW + 2 }),
+      { ok: true },
+      "the site goes through",
+    );
+    // another worker from the same address (its own zone in CF-Worker) — still under the IP lock
     assert.deepEqual(await gate(env, req(GOOD, "someone-else.dev"), check, { now: NOW + 3 }), { locked: true });
   },
 );
 
 test(
-  "10 неверных с CF-Worker сайта → 429 этому же ключу, IP и люди не задеты; через час замок снят",
+  "10 wrong ones with the site's CF-Worker → 429 for that key, IP and people unaffected; after an hour the lock is lifted",
   { skip },
   async () => {
     const env = await freshEnv();
     const results = [];
     for (let i = 0; i < FAIL_LIMIT; i++) results.push(await gate(env, req(BAD, LINK_DOMAIN), check, { now: NOW }));
-    assert.deepEqual(results.at(-1), { locked: true }, "десятая неверная запирает");
+    assert.deepEqual(results.at(-1), { locked: true }, "the tenth wrong one locks");
     assert.deepEqual(
       results.slice(0, -1).filter((r) => r.locked),
       [],
-      "первые девять — просто 401",
+      "the first nine are just 401",
     );
     assert.deepEqual(
       await gate(env, req(GOOD, LINK_DOMAIN), check, { now: NOW + 1 }),
       { locked: true },
-      "даже верный пароль ждёт",
+      "even the right password waits",
     );
-    assert.deepEqual(await gate(env, req(GOOD), check, { now: NOW + 1 }), { ok: true }, "IP без CF-Worker не заперт");
+    assert.deepEqual(
+      await gate(env, req(GOOD), check, { now: NOW + 1 }),
+      { ok: true },
+      "an IP without CF-Worker is not locked",
+    );
     assert.deepEqual(await gate(env, req(GOOD, LINK_DOMAIN), check, { now: NOW + LOCK_SECONDS * 1000 + 1 }), {
       ok: true,
     });
   },
 );
 
-test("без Authorization попытка не считается; лимиты не ослаблены", { skip }, async () => {
+test("without Authorization an attempt does not count; limits not loosened", { skip }, async () => {
   const env = await freshEnv();
   for (let i = 0; i < FAIL_LIMIT * 2; i++)
     assert.deepEqual(await gate(env, req(null), check, { now: NOW }), { ok: false });
@@ -91,26 +103,26 @@ test("без Authorization попытка не считается; лимиты 
   assert.equal(LOCK_SECONDS, 3600);
 });
 
-test("CF-Worker сайта с адреса не из Cloudflare → ключ = IP (подставной заголовок не запирает сайт)", () => {
+test("the site's CF-Worker from an address outside Cloudflare → key = IP (a forged header does not lock the site)", () => {
   assert.equal(failKey(req(BAD, LINK_DOMAIN, "203.0.113.5")), "203.0.113.5");
   assert.equal(failKey(req(BAD, LINK_DOMAIN, "2001:db8::1")), "2001:db8::1");
   assert.equal(failKey(req(BAD, LINK_DOMAIN, "not-an-ip")), "not-an-ip");
   assert.equal(failKey(new Request("https://go.example/", { headers: { "cf-worker": LINK_DOMAIN } })), "unknown");
 });
 
-test("CF-Worker сайта + 2a06:98c0:3600::103 (подзапрос воркера) → w:<зона>", () => {
+test("the site's CF-Worker + 2a06:98c0:3600::103 (a worker subrequest) → w:<zone>", () => {
   assert.equal(failKey(req(BAD, LINK_DOMAIN, "2a06:98c0:3600::103")), `w:${LINK_DOMAIN}`);
-  assert.equal(isCloudflareIp("2a06:98c7:ffff:ffff:ffff:ffff:ffff:ffff"), true, "конец /29");
-  assert.equal(isCloudflareIp("2a06:98c8::"), false, "за /29");
+  assert.equal(isCloudflareIp("2a06:98c7:ffff:ffff:ffff:ffff:ffff:ffff"), true, "end of /29");
+  assert.equal(isCloudflareIp("2a06:98c8::"), false, "past /29");
   assert.equal(isCloudflareIp("2606:4700::6810:84e5"), true);
 });
 
-test("IPv4 на границах диапазонов", () => {
+test("IPv4 at the range edges", () => {
   // 104.16.0.0/13 = 104.16.0.0–104.23.255.255
   assert.equal(isCloudflareIp("104.16.0.0"), true);
   assert.equal(isCloudflareIp("104.23.255.255"), true);
   assert.equal(isCloudflareIp("104.15.255.255"), false);
-  // 104.24.0.0/14 = 104.24.0.0–104.27.255.255 (WARP 104.28.x — уже за ним, в 104.28 не входит ни один диапазон)
+  // 104.24.0.0/14 = 104.24.0.0–104.27.255.255 (WARP 104.28.x is beyond it; no range covers 104.28)
   assert.equal(isCloudflareIp("104.27.255.255"), true);
   assert.equal(isCloudflareIp("104.28.0.1"), false);
   // 162.158.0.0/15 = 162.158.0.0–162.159.255.255

@@ -1,11 +1,11 @@
 /**
- * Подмешивание субтитров YouTube к индексу текста с NAS (docs/SUBTITLES.md) — чистая функция без зависимостей (её проверяет npm test).
+ * Mixing YouTube subtitles into the NAS text index (docs/SUBTITLES.md) — a pure dependency-free function (npm test checks it).
  *
- * Оба источника законные и отдаются оба (решение Тёмы): у записи список дорожек `tracks` — текст с NAS (субтитры из монтажа или
- * Whisper) и субтитры YouTube (свои или автоматические), если они есть. Основная дорожка — поля `subtitles`, `source`, `cues`, `words`
- * записи — самая точная из имеющихся: NAS, иначе YouTube. Запись с NAS без текста получает основной дорожкой YouTube, а ролик канала,
- * которого на NAS нет совсем, — свою запись `yt-<id>`. Так текст есть у каждого ролика, даже если на компьютере Тёмы синхронизация
- * не запускалась.
+ * Both sources are legitimate and both are served: an entry has a list of `tracks` — the NAS text (subtitles from the edit or
+ * Whisper) and YouTube subtitles (own or automatic), if there are any. The main track — the entry's `subtitles`, `source`,
+ * `cues`, `words` fields — is the most accurate one available: NAS, otherwise YouTube. A NAS entry without text gets YouTube as
+ * its main track, and a channel video missing from the NAS entirely gets its own `yt-<id>` entry. So every video has text,
+ * even if the sync was never run on Tyoma's computer.
  */
 export interface CaptionItem {
   source: "youtube" | "youtube-asr";
@@ -26,7 +26,7 @@ export interface FeedVideo {
   url?: string;
 }
 
-/** Одна дорожка текста ролика: откуда, какого качества и имена её файлов (в data/subtitles/ или в памяти сборки). */
+/** One text track of a video: where it comes from, its quality and its file names (in data/subtitles/ or in build memory). */
 export interface Track {
   source: string | null;
   quality: string;
@@ -68,7 +68,7 @@ export interface MergeableEntry {
 const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 const stripTags = (s: string) => s.replace(TAG_RE, "").replace(/\s+/g, " ").trim();
 
-/** Имена файлов дорожки YouTube: основная — <id>.ru.vtt, дополнительная к тексту с NAS — <id>.youtube.ru.vtt. */
+/** File names of a YouTube track: as the main track — <id>.ru.vtt, as an extra to the NAS text — <id>.youtube.ru.vtt. */
 const ytFiles = (id: string, primary: boolean) =>
   primary ? { vtt: `${id}.ru.vtt`, srt: `${id}.ru.srt` } : { vtt: `${id}.youtube.ru.vtt`, srt: `${id}.youtube.ru.srt` };
 
@@ -77,7 +77,7 @@ export function mergeYoutubeCaptions<E extends MergeableEntry>(
   captions: Record<string, CaptionItem>,
   videos: FeedVideo[] = [],
 ): { entries: E[]; inline: Map<string, string>; filled: number; added: number; alongside: number } {
-  /** имя файла → текст: файлы дорожек YouTube, которых нет в data/subtitles/ */
+  /** file name → text: YouTube track files that are not in data/subtitles/ */
   const inline = new Map<string, string>();
   const usable = (c: CaptionItem | undefined): c is CaptionItem => !!c && c.cues.length > 0;
   const ytTrack = (c: CaptionItem, id: string, primary: boolean): Track => {
@@ -137,7 +137,7 @@ export function mergeYoutubeCaptions<E extends MergeableEntry>(
   for (const [ytId, c] of Object.entries(captions)) {
     if (known.has(ytId) || !usable(c)) continue;
     const v = feed.get(ytId);
-    if (!v) continue; // ролика нет в публичном фиде — не показываем
+    if (!v) continue; // the video is not in the public feed — not shown
     const id = `yt-${ytId}`;
     if (ids.has(id)) continue;
     ids.add(id);

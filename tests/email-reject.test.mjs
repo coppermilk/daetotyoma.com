@@ -1,5 +1,5 @@
-// Почта на доску выключена (решение Тёмы 26.11.2026, #609, задача #613): воркер go отклоняет любое письмо сразу —
-// без разбора и без записи в D1; заметки, пришедшие письмами раньше, остаются. Запуск: npm test.
+// Mail to the board is off: the go worker rejects any email at once —
+// without parsing and without writing to D1; notes that came by email earlier stay. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { migratedEnv } from "./setup/d1.mjs";
 import worker from "../workers/go/src/index.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 
 const mail = (to) => {
   const seen = { rejected: null, raw: 0 };
@@ -26,14 +26,14 @@ const mail = (to) => {
         seen.rejected = reason;
       },
       forward() {
-        throw new Error("forward не ждём");
+        throw new Error("forward is not expected");
       },
     },
   };
 };
 
 test(
-  'письмо на board@ → setReject("mailbox closed"), письмо не читается, в board_notes 0 новых строк',
+  'mail to board@ → setReject("mailbox closed"), the mail is not read, 0 new rows in board_notes',
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -43,13 +43,13 @@ test(
       const { message, seen } = mail(to);
       await worker.email(message, env, { waitUntil() {} });
       assert.equal(seen.rejected, "mailbox closed", to);
-      assert.equal(seen.raw, 0, `${to}: тело письма не разбирается`);
+      assert.equal(seen.raw, 0, `${to}: the mail body is not parsed`);
     }
     assert.equal(count(), before);
   },
 );
 
-test("разбора писем в воркере нет: ни handleEmail, ни postal-mime", () => {
+test("the worker parses no mail: neither handleEmail nor postal-mime", () => {
   const board = readFileSync(new URL("../workers/go/src/board.mjs", import.meta.url), "utf8");
   const index = readFileSync(new URL("../workers/go/src/index.mjs", import.meta.url), "utf8");
   const pkg = JSON.parse(readFileSync(new URL("../workers/go/package.json", import.meta.url), "utf8"));

@@ -1,10 +1,12 @@
 /**
- * Метаданные картинок без зависимостей: что в файле есть (GPS, камера, XMP, IPTC) и как это убрать без перекодирования.
- * JPEG: сегменты до начала скана (SOS) читаются по очереди; APP1 Exif разбирается как TIFF (IFD0 и ссылки на Exif/GPS),
- * APP1 XMP, APP13 (Photoshop/IPTC) и комментарии COM считаются метаданными. strip() оставляет сжатые данные как есть
- * (без потери качества), цветовой профиль ICC (APP2) и APP0/APP14, а из Exif — только поворот (Orientation), если он не 1:
- * иначе sharp развернул бы фото на сайте по-другому. PNG и WebP: проверяется чанк eXIf / EXIF и XMP.
- * Используют scripts/photos-clean.mjs (npm run photos:clean) и tests/photos.test.mjs.
+ * Image metadata without dependencies: what the file holds (GPS, camera, XMP, IPTC) and how to remove it without
+ * re-encoding.
+ * JPEG: the segments before the start of scan (SOS) are read one by one; APP1 Exif is parsed as TIFF (IFD0 and the
+ * Exif/GPS pointers), APP1 XMP, APP13 (Photoshop/IPTC) and COM comments count as metadata. strip() keeps the compressed
+ * data as is (no quality loss), the ICC color profile (APP2) and APP0/APP14, and from Exif only the rotation
+ * (Orientation) if it is not 1: otherwise sharp would turn the photo differently on the site. PNG and WebP: the
+ * eXIf / EXIF chunk and XMP are checked.
+ * Used by scripts/photos-clean.mjs (npm run photos:clean) and tests/photos.test.mjs.
  */
 
 const TAG_ORIENTATION = 0x0112;
@@ -27,7 +29,7 @@ const isJpeg = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
 const isPng = (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47;
 const isWebp = (b) => b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP";
 
-/** Сегменты JPEG до SOS: [{ marker, start, end, data }] (data — без маркера и длины), rest — смещение SOS. */
+/** JPEG segments before SOS: [{ marker, start, end, data }] (data without the marker and length), rest — the SOS offset. */
 function jpegSegments(b) {
   const segs = [];
   let i = 2;
@@ -37,7 +39,7 @@ function jpegSegments(b) {
     if (marker === 0xff) {
       i++;
       continue;
-    } // заполнитель
+    } // placeholder
     if (marker === 0xda) return { segs, rest: i };
     if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       segs.push({ marker, start: i, end: i + 2, data: Buffer.alloc(0) });
@@ -51,7 +53,7 @@ function jpegSegments(b) {
   return { segs, rest: b.length };
 }
 
-/** TIFF из APP1 Exif → { orientation, gps, camera: [имена тегов] }. */
+/** TIFF from APP1 Exif → { orientation, gps, camera: [tag names] }. */
 function readTiff(t) {
   const le = t.toString("latin1", 0, 2) === "II";
   const u16 = (o) => (le ? t.readUInt16LE(o) : t.readUInt16BE(o));
@@ -82,7 +84,7 @@ function readTiff(t) {
 const EXIF_HEAD = Buffer.from("Exif\0\0", "latin1");
 const XMP_HEAD = Buffer.from("http://ns.adobe.com/xap/1.0/", "latin1");
 
-/** Что в картинке есть из личного: { format, gps, camera: [...], xmp, iptc, comment, orientation }. */
+/** What personal data the image holds: { format, gps, camera: [...], xmp, iptc, comment, orientation }. */
 export function imageMeta(b) {
   const out = { format: "other", gps: false, camera: [], xmp: false, iptc: false, comment: false, orientation: null };
   if (isJpeg(b)) {
@@ -133,10 +135,10 @@ export function imageMeta(b) {
   return out;
 }
 
-/** Есть ли в картинке то, что не должно попасть в репозиторий: GPS, камера, XMP, IPTC, комментарий. */
+/** Whether the image holds what must not get into the repository: GPS, camera, XMP, IPTC, a comment. */
 export const hasPrivateMeta = (m) => m.gps || m.camera.length > 0 || m.xmp || m.iptc || m.comment;
 
-/** Минимальный APP1 Exif только с поворотом (big-endian TIFF, один тег). */
+/** A minimal APP1 Exif with only the rotation (big-endian TIFF, one tag). */
 function orientationApp1(value) {
   const tiff = Buffer.alloc(8 + 2 + 12 + 4);
   tiff.write("MM", 0, "latin1");
@@ -154,7 +156,7 @@ function orientationApp1(value) {
   return Buffer.concat([head, body]);
 }
 
-/** JPEG без метаданных: сжатые данные, ICC и APP0/APP14 те же, из Exif — только поворот 2…8. Не JPEG → null. */
+/** JPEG without metadata: compressed data, ICC and APP0/APP14 the same, from Exif only rotation 2…8. Not JPEG → null. */
 export function stripJpeg(b) {
   if (!isJpeg(b)) return null;
   const { segs, rest } = jpegSegments(b);

@@ -1,8 +1,8 @@
-// Версии проектов (просьба Тёмы 23.11.2026): «какая версия где стоит и прошёл ли деплой». Облако не достаёт до NAS и Windows,
-// поэтому они сами присылают отчёты (deploy/report-version.sh и report-version.ps1 в minion2), а сайт и воркеры опрашиваются
-// живьём (/version.json). Здесь — хранилище в D1: последняя запись на проект и история (HISTORY_PER_PROJECT), маршруты
-// GET /api/versions (последние по всем проектам), GET /api/versions/<project> (история), PUT|POST /api/versions/<project> (отчёт).
-// Вход снаружи — через функцию сайта /admin/versions/<project> по ключу VERSIONS_KEY (реестр, команда version_report).
+// Project versions: which version is deployed where and whether the deploy went through. The cloud cannot reach the NAS and Windows,
+// so they send reports themselves (deploy/report-version.sh and report-version.ps1 in minion2), while the site and workers are polled
+// live (/version.json). Here is the D1 storage: the latest record per project and history (HISTORY_PER_PROJECT), routes
+// GET /api/versions (latest for all projects), GET /api/versions/<project> (history), PUT|POST /api/versions/<project> (report).
+// The way in from outside is the site function /admin/versions/<project> with the VERSIONS_KEY key (registry, the version_report command).
 
 import { refuse } from "../../../shared/refusal.mjs";
 
@@ -12,7 +12,7 @@ export const VERSIONS_SCHEMA = [
     started_at TEXT, finished_at TEXT, reported_at TEXT NOT NULL, client_ip TEXT)`,
   "CREATE INDEX IF NOT EXISTS versions_project ON versions (project, id)",
 ];
-export const EVENTS = ["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"]; // heal — контейнеры упали и подняты заново
+export const EVENTS = ["deploy", "rollback", "heartbeat", "start", "stop", "error", "heal"]; // heal — containers crashed and were brought up again
 export const HISTORY_PER_PROJECT = 50;
 export const LIMITS = {
   project: 40,
@@ -45,7 +45,7 @@ const isoOrNull = (v) => {
 const truthy = (v) => v === true || v === 1 || v === "1" || v === "true" || v === "yes" || v === "ok";
 
 // { ok: false, error, params } is a refusal with a code (shared/refusal.mjs): the edge puts the phrase in.
-/** Разбор отчёта из любого входа (JSON или форма): { ok: true, report } или { ok: false, error }. project — из пути или тела. */
+/** Parse a report from any input (JSON or form): { ok: true, report } or { ok: false, error }. project — from the path or the body. */
 export function validateReport(input, projectFromPath = null) {
   const src = input && typeof input === "object" ? input : {};
   const project = line(projectFromPath || src.project, LIMITS.project)?.toLowerCase();
@@ -106,7 +106,7 @@ const safeJson = (s) => {
   }
 };
 
-/** Запись отчёта: вставка и обрезка истории проекта до HISTORY_PER_PROJECT. */
+/** Write a report: insert and trim the project history to HISTORY_PER_PROJECT. */
 export async function recordVersion(env, report, clientIp = null) {
   const reported_at = new Date().toISOString();
   const r = await env.DB.prepare(
@@ -139,7 +139,7 @@ export async function recordVersion(env, report, clientIp = null) {
   return row(r);
 }
 
-/** Последняя запись по каждому проекту плюс последний деплой/откат (чтобы видеть, чем кончился последний деплой, даже если потом были heartbeat). */
+/** The latest record per project plus the latest deploy/rollback (to see how the last deploy ended even if heartbeats came after it). */
 export async function latestVersions(env) {
   const last = (
     await env.DB.prepare(
@@ -162,7 +162,7 @@ export async function versionHistory(env, project, limit = 20) {
   ).results.map(row);
 }
 
-/** Маршруты /api/versions*: parts = ["api", "versions", project?]. Доступ проверил вызывающий (api() воркера). */
+/** Routes /api/versions*: parts = ["api", "versions", project?]. Access was checked by the caller (the worker's api()). */
 export async function handleVersions(request, env, url, parts) {
   const project = parts[2] ? String(parts[2]).toLowerCase() : null;
   if (parts.length > 3) return json({ error: "not found" }, 404);
@@ -179,12 +179,12 @@ export async function handleVersions(request, env, url, parts) {
   return json({ ok: true, report: saved }, 201);
 }
 
-// ---------- последний коммит main на GitHub ----------
+// ---------- latest main commit on GitHub ----------
 
 const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9._-]{1,100}$/;
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,79}$/;
-/** Последний коммит ветки на GitHub → { sha, date, message } или null (репозиторий закрыт для токена, лимит запросов, сеть). Токен — секрет GITHUB_TOKEN
- *  воркера (тот же, что запускает агентов; для чтения нужно право Contents: Read); без токена читаются только публичные репозитории. */
+/** The latest commit of a branch on GitHub → { sha, date, message } or null (the repository is closed to the token, rate limit, network). The token is the worker's GITHUB_TOKEN
+ *  secret (the same that runs agents; reading needs Contents: Read); without a token only public repositories are read. */
 export async function upstreamCommit(env, repo, branch = "main", fetchFn = fetch) {
   if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch)) return null;
   const token = String(env?.GITHUB_TOKEN ?? "").trim();
@@ -213,7 +213,7 @@ export async function upstreamCommit(env, repo, branch = "main", fetchFn = fetch
   }
 }
 
-/** GET /api/upstream?repo=owner/name&branch=main → { sha, date, message } (в ответе sha: null — прочитать не удалось). Читает команда versions сайта. */
+/** GET /api/upstream?repo=owner/name&branch=main → { sha, date, message } (sha: null in the answer — could not read). Read by the site's versions command. */
 export async function handleUpstream(request, env, url, fetchFn = fetch) {
   if (request.method !== "GET") return json({ error: "method" }, 405);
   const repo = String(url.searchParams.get("repo") || ""),

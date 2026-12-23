@@ -1,11 +1,10 @@
-// Карточка роли — страница /admin/team/staff/<id>/ (план рефакторинга, 6б). Раньше это была панель поверх «Штата» без своего
-// адреса: один свиток на пять экранов, девять кнопок сохранения, настройки и опасные действия в конце. Теперь: адрес, который можно
-// отправить в тред; сверху — что с ролью сейчас (статус одним словом и полоса цифр); четыре вкладки с состоянием в адресе (?tab=):
-// «Сейчас» (очередь и запуски по дням), «Инструкции» (бриф, памятка роли, скиллы), «Запуск и доступ» (чек-лист подключения,
-// расписание словами, токен), «Отдел и права»; одна панель сохранения на вкладку; «Пауза» и «Расстаться…» — в меню «⋯», второе с
-// обязательной причиной. Слова cron, trig_ и WAKE_TOKENS — только в «Технических деталях». Данные — команды team, wake, catchup,
-// runs, role_brief, oauth_grants, board (очередь роли) и снимок сборки /admin/skills.json; записи — прежние команды team_update,
-// team_brief, team_skills, team_wake, team_state (маршруты — board-http.mjs).
+// Role card — the page /admin/team/staff/<id>/: an address that can be sent into a thread; on top — what is going on with the role
+// now (status in one word and a strip of numbers); four tabs with the state in the address (?tab=): «Now» (queue and runs by day),
+// «Instructions» (brief, role memo, skills), «Launch and access» (connection checklist, schedule in words, token), «Department and rights»; one
+// save panel per tab; «Pause» and «Part ways…» are in the «⋯» menu, the latter with a required reason. The words cron, trig_ and
+// WAKE_TOKENS appear only in «Technical details». Data — commands team, wake, catchup, runs, role_brief, oauth_grants, board (the
+// role's queue) and the build snapshot /admin/skills.json; writes — the existing commands team_update, team_brief, team_skills,
+// team_wake, team_state (routes — board-http.mjs).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { href, viewHref, roleHref, taskPage, navName } from "./nav.mjs";
 import { pageHead, tabs, alertBox, empty, st, devNote } from "./components.mjs";
@@ -29,7 +28,7 @@ const MODEL_WORDS = {
 import { eventName, routineFor, routinePage, envName, TOKENS_VAR } from "../../shared/wake.mjs";
 import { t, adminLocale } from "../../shared/phrases/admin.mjs";
 
-// «Права» и «Отдел и права» — одна вкладка (шаг 8 плана упрощения админки): прежний адрес ?tab=rights открывает её же
+// «Rights» and «Department and rights» are one tab: the former address ?tab=rights opens it too
 // [id, name]: the name is read in the language of the request each time it is asked for
 const tabOf = (id, name) => Object.defineProperty([id], 1, { get: name, enumerable: true });
 export const ROLE_TABS = [
@@ -39,14 +38,14 @@ export const ROLE_TABS = [
   tabOf("org", () => t("role.tabOrg")),
 ];
 const HM = { hour: "2-digit", minute: "2-digit" },
-  DMHM = { day: "2-digit", month: "2-digit", year: "numeric", ...HM }; // один формат даты: html.mjs
+  DMHM = { day: "2-digit", month: "2-digit", year: "numeric", ...HM }; // one date format: html.mjs
 const isHuman = (r) => r.kind === "human" || r.kind === "owner";
 const isAgent = (r) => !isHuman(r) && r.kind !== "service";
 const post = (action, inner, attrs = "") => `<form method="post" action="${esc(action)}"${attrs}>${inner}</form>`;
 const saveBar = (label = t("role.save")) =>
   `<div class="savebar" hidden><span class="what" role="status">${t("role.unsaved")}</span><button type="reset" class="ghost">${t("role.cancel")}</button><button type="submit">${label}</button></div><noscript><button type="submit">${label}</button></noscript>`;
 
-// ---------- расписание словами ----------
+// ---------- schedule in words ----------
 /** Short names of the weekdays from Sunday, in the language of the request. */
 const wd = () => [
   t("role.sun"),
@@ -57,7 +56,7 @@ const wd = () => [
   t("role.fri"),
   t("role.sat"),
 ];
-/** Список чисел поля cron: «9,15», «9-17», «*» → [числа] (в пределах min…max); не разобралось — null. */
+/** The list of numbers of a cron field: «9,15», «9-17», «*» → [numbers] (within min…max); not parsed — null. */
 function cronList(field, min, max) {
   if (field === "*") return Array.from({ length: max - min + 1 }, (_, i) => min + i);
   const out = new Set();
@@ -71,7 +70,7 @@ function cronList(field, min, max) {
   }
   return [...out].sort((x, y) => x - y);
 }
-/** Разбор расписания роли «минута час * * дни» (так его принимает команда team_wake): { minute, hours, days } или null. */
+/** Parsing a role schedule «minute hour * * days» (as the team_wake command accepts it): { minute, hours, days } or null. */
 export function parseCron(cron) {
   const p = String(cron ?? "")
     .trim()
@@ -81,7 +80,7 @@ export function parseCron(cron) {
     days = cronList(p[4].replace(/7/g, "0"), 0, 6);
   return hours && days && +p[0] < 60 ? { minute: +p[0], hours, days } : null;
 }
-/** Дни недели словами: «пн–пт», «пн, ср, пт», «каждый день». */
+/** Weekdays in words: «пн–пт», «пн, ср, пт», «каждый день». */
 function daysWords(days) {
   if (days.length === 7) return t("role.everyDay");
   const order = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d));
@@ -90,7 +89,7 @@ function daysWords(days) {
   const WD = wd();
   return run ? `${WD[order[0]]}–${WD[order[order.length - 1]]}` : order.map((d) => WD[d]).join(", ");
 }
-/** «0 9,15 * * 1-5» → «пн–пт в 09:00 и 15:00 по Вене»; пусто — «только по событиям доски»; не разобралось — null. */
+/** «0 9,15 * * 1-5» → «пн–пт в 09:00 и 15:00 по Вене»; empty — «только по событиям доски»; not parsed — null. */
 export function cronWords(cron) {
   if (!String(cron ?? "").trim()) return t("role.onlyEvents");
   const c = parseCron(cron);
@@ -108,7 +107,7 @@ export function cronWords(cron) {
     ? t("role.scheduleHourly", { days: daysWords(c.days), times: list })
     : t("role.schedule", { days: daysWords(c.days), times: list });
 }
-/** Ближайшие n запусков по расписанию после now (ISO); расписания нет или оно не разобралось — []. */
+/** The next n runs by the schedule after now (ISO); no schedule or not parsed — []. */
 export function nextRuns(cron, now = Date.now(), n = 3) {
   const c = parseCron(cron);
   if (!c) return [];
@@ -125,8 +124,8 @@ export function nextRuns(cron, now = Date.now(), n = 3) {
   return out;
 }
 
-// ---------- запуски по дням ----------
-/** Запуски роли, собранные по дням Вены: [{ day, runs, empty, doubles, actions, items }] — новые дни сверху. */
+// ---------- runs by day ----------
+/** A role's runs grouped by Vienna day: [{ day, runs, empty, doubles, actions, items }] — newest days first. */
 export function runsByDay(runs = []) {
   const days = new Map();
   for (const x of runs) {
@@ -148,9 +147,9 @@ const evRef = (e, base) =>
       ? `<a class="chip" href="${base}/${e.id}">#${e.id}</a>`
       : "";
 
-// ---------- вкладки ----------
+// ---------- tabs ----------
 
-/** Расход токенов роли за период: строка этой роли из команды tokens (actors). usage: undefined — не показывать, null — не получен. */
+/** A role's token usage over the period: this role's row from the tokens command (actors). usage: undefined — do not show, null — not received. */
 function usageSection(r, usage) {
   if (usage === undefined) return "";
   const link = `<a href="${href("team.spend")}">${t("role.allRoles")}${ARROW}</a>`;
@@ -298,11 +297,14 @@ function launchTab({ r, wake, oauth, base, now }) {
     words = cronWords(cron),
     next = nextRuns(cron, now);
   const model = r.model || row?.model || "";
-  // Агент в GitHub Actions: модель выбирается в списке и применяется сразу (раннер читает её из карточки); роль рутины Claude Code — прежний текст
+  // An agent in GitHub Actions: the model is picked in a list and applies at once (the runner reads it from the card); a Claude Code routine role keeps the old text
   const agent = agentForRole(r.id);
+  const why = r.model_reason
+    ? `<p class="muted">${t("role.modelLastChange", { by: esc(r.model_by || "—"), at: r.model_at ? `, ${when(r.model_at, DMHM)}` : "", reason: esc(r.model_reason) })}</p>`
+    : "";
   const modelSection = agent
-    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model, MODEL_WORDS), model), t("role.agentModelNote"))}</section>`
-    : `<section><h2>${t("role.model")}</h2><p>${model ? `${t("role.modelSetHtml", { model: esc(model) })} ` : ""}${t("role.modelInRoutine")}</p></section>`;
+    ? `<section><h2>${t("role.model")}</h2>${fld(t("role.agentModel"), select("model", modelOptions(agent, model, MODEL_WORDS), model), t("role.agentModelNote"))}${why}</section>`
+    : `<section><h2>${t("role.model")}</h2><p>${model ? `${t("role.modelSetHtml", { model: esc(model) })} ` : ""}${t("role.modelInRoutine")}</p>${why}</section>`;
   const waits =
     !agent && row?.model_waits
       ? `${alertBox("warn", t("role.waitsModel", { model }), t("role.waitsModelText"), `${openRoutine}${post(`${base}/wake/${esc(r.id)}/plan`, `<input type="hidden" name="model_ok" value="1"><button type="submit">${t("role.modelDone")}</button>`)}`)}`
@@ -349,9 +351,9 @@ ${roleFields(r, { editing: true, departments })}${saveBar()}`,
 ${RIGHTS[r.kind] ? `<section><h2>${t("role.rightsTitle")}</h2><p>${esc(RIGHTS[r.kind])}</p><p class="muted">${t("role.byCommands", { link: `<a href="${href("team.commands.access")}">${t("role.rightsMatrix")}</a>` })}</p></section>` : ""}${add}`;
 }
 
-// ---------- страница ----------
+// ---------- page ----------
 
-/** Одно слово о состоянии роли и тон чипа. */
+/** One word about the role's state and the chip tone. */
 export const roleStatus = (r) =>
   r.state === "planned"
     ? [t("role.statePlanned"), "off"]
@@ -361,7 +363,7 @@ export const roleStatus = (r) =>
         ? [t("role.stateFired"), "off"]
         : [t("role.stateActive"), "ok"];
 
-/** Полоса цифр под шапкой: очередь, ждёт приёмки, запуски и пустые за 7 дней, последний пуск, вход на сайт. */
+/** The strip of numbers under the header: queue, awaiting acceptance, runs and empty ones over 7 days, last run, site sign-in. */
 function strip({ r, work, tasks }) {
   const w = work?.runs?.week,
     review = tasks ? tasks.filter((n) => n.kind === "task" && !n.archived && n.status === "done").length : null;
@@ -370,7 +372,7 @@ function strip({ r, work, tasks }) {
   const s = r.stats || {};
   return `<div class="rp-strip" role="group" aria-label="${t("role.stripAria")}">${cell(fmtN(s.queue ?? 0), t("role.inQueue"))}${cell(review == null ? "—" : fmtN(review), t("role.inReview"))}${cell(w ? fmtN(w.runs) : "—", t("role.runsWeek"))}${cell(w ? fmtN(w.empty) : "—", t("role.emptyWeek"), w?.empty ? "warn" : "")}${cell(work?.runs?.last_run_at ? esc(when(work.runs.last_run_at, DMHM)) : "—", t("role.lastRun"))}${cell(r.last_seen_at ? esc(when(r.last_seen_at, DMHM)) : "—", t("role.lastSeen"))}</div>`;
 }
-/** Итоги роли за окно — словами вместо «места X из N»: сдано, принято, возвраты, ждёт приёмки. Место — только там, где работу принимает не один Тёма. */
+/** A role's results over the window — in words instead of «place X of N»: handed in, accepted, returns, awaiting acceptance. The place only where more than Tyoma accepts the work. */
 function results({ r, boss, days, tasks }) {
   const s = r.stats || {},
     review = tasks ? tasks.filter((n) => n.kind === "task" && !n.archived && n.status === "done").length : null;
@@ -384,9 +386,9 @@ function results({ r, boss, days, tasks }) {
 }
 
 /**
- * Тело страницы роли. tab — now · instructions · launch · rights · org; all — все вкладки подряд (печать и проверка одной страницей).
- * wake — { row, dry } команды wake; work — { catchup, runs, brief, errors }; oauth — подключения OAuth роли (undefined — не показывать,
- * null — не получены); tasks — задачи роли с доски (null — не получены); skills — тексты скиллов из сборки.
+ * The role page body. tab — now · instructions · launch · rights · org; all — all tabs in a row (printing and checking on one page).
+ * wake — { row, dry } of the wake command; work — { catchup, runs, brief, errors }; oauth — the role's OAuth connections (undefined —
+ * do not show, null — not received); tasks — the role's board tasks (null — not received); skills — skill texts from the build.
  */
 export function roleBody({
   t: team,
@@ -428,7 +430,7 @@ export function roleBody({
   ]
     .filter(Boolean)
     .join(" · ");
-  // меню «⋯»: пауза и расставание — не рядом с обычными кнопками; расставание — с подтверждением и обязательной причиной
+  // the «⋯» menu: pause and firing are not next to ordinary buttons; firing needs confirmation and a required reason
   const canPause = r.state === "active" && r.kind !== "human" && r.kind !== "owner";
   const menu =
     r.kind === "owner" || r.state === "fired"
@@ -477,7 +479,7 @@ ${r.state === "paused" ? post(`${base}/team/${esc(r.id)}/resume`, `<button type=
   return `${head}${agent ? `${strip({ r, work, tasks })}${results({ r, boss, days: team?.days ?? 30, tasks })}` : ""}${hire}${human}${nav}${body}${active === "all" ? "" : `<p class="muted rp-foot"><a href="${roleHref(r.id, { tab: "all" })}">${t("role.allOnOne")}</a></p>`}${devNote(t("role.devHtml"))}`;
 }
 
-/** Сохранение вкладки одной кнопкой: меняется только то, что изменилось. Возвращает фразу для сообщения. */
+/** Saving a tab with one button: only what changed is changed. Returns a phrase for the message. */
 export async function saveRoleTab({ id, tab, f, ctx, run }) {
   const done = [],
     failed = [];

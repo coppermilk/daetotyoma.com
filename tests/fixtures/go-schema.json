@@ -34,5 +34,6 @@
  "link_check": ["id", "at", "result"],
  "competitors": ["id", "name", "tiktok", "telegram", "site", "strengths", "borrow", "example_url", "example_opened", "author", "author_name", "created_at", "updated_at"],
  "tg_posts": ["id", "title", "text", "links", "cover", "picks", "status", "reason", "by", "created_at", "decided_at", "published_at", "channel_posts", "stuck_at"],
- "tg_edits": ["id", "draft_id", "post", "old", "new", "basis", "by", "created_at"]
+ "tg_edits": ["id", "draft_id", "post", "old", "new", "basis", "by", "created_at"],
+ "tg_draft_skips": ["msg_id", "reason", "by", "created_at"]
 }

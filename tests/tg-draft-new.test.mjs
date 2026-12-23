@@ -1,5 +1,5 @@
-// Новый черновик Тёмы в @draft_tg (№645): событие tg_draft_new будит audience-head, start показывает «черновиков Тёмы: N, новых: M».
-// Запуск: npm test.
+// A new draft from Tyoma in @draft_tg: the tg_draft_new event wakes audience-head, start shows "Tyoma's drafts: N, new: M".
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newDraftEvents, handleInbox } from "../workers/go/src/inbox.mjs";
@@ -8,6 +8,7 @@ import { memoryStore } from "../workers/go/src/wake.mjs";
 import { EVENT_RULES } from "../shared/event-rules.mjs";
 import { TOKENS_VAR, wakeText } from "../shared/wake.mjs";
 import { command } from "../functions/_lib/commands.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
@@ -25,28 +26,28 @@ const M = (msg_id, o = {}) => ({
 });
 const file = (...messages) => ({ v: 1, generated_at: new Date(T0).toISOString(), messages });
 
-test("newDraftEvents: новые — только сообщения, которых не было в прежнем файле; альбом — одно событие", () => {
+test("newDraftEvents: new ones are only messages that were not in the previous file; an album is one event", () => {
   assert.deepEqual(
     newDraftEvents(file(M(1), M(2)), file(M(1), M(2), M(3), M(4)), "r").map((e) => e.msg_id),
     ["3", "4"],
   );
-  assert.deepEqual(newDraftEvents(file(M(1)), file(M(1)), "r"), [], "тот же файл — нового нет");
-  assert.deepEqual(newDraftEvents(file(M(1)), file(), "r"), [], "пустой канал — нового нет");
-  // альбом из трёх кадров: одно событие, msg_id — первого кадра
+  assert.deepEqual(newDraftEvents(file(M(1)), file(M(1)), "r"), [], "the same file — nothing new");
+  assert.deepEqual(newDraftEvents(file(M(1)), file(), "r"), [], "an empty channel — nothing new");
+  // an album of three frames: one event, msg_id — of the first frame
   const album = [M(11, { grouped_id: "5" }), M(12, { grouped_id: "5" }), M(13, { grouped_id: "5" })];
   assert.deepEqual(
     newDraftEvents(file(M(1)), file(M(1), ...album), "r").map((e) => e.msg_id),
     ["11"],
   );
-  // кадр альбома дошёл позже: альбом уже объявляли — не новый
+  // an album frame arrived later: the album was already announced — not new
   assert.deepEqual(newDraftEvents(file(M(11, { grouped_id: "5" })), file(...album), "r"), []);
-  // прежнего файла нет — новыми считаются все; без времени в сообщении — время получения файла
+  // no previous file — all count as new; no time in the message — the file's receive time
   assert.deepEqual(newDraftEvents(null, file(M(7, { at: null })), "2026-12-14T12:00:01.000Z"), [
     { msg_id: "7", at: "2026-12-14T12:00:01.000Z" },
   ]);
 });
 
-test("правило tg-draft-new: будит audience-head, не срочное, без контроля", () => {
+test("rule tg-draft-new: wakes audience-head, not urgent, no review", () => {
   const rule = EVENT_RULES.find((r) => r.id === "tg-draft-new");
   assert.equal(rule.event, "tg_draft_new");
   assert.deepEqual([rule.implemented, rule.wake, rule.urgent, rule.followup], [true, ["audience-head"], false, null]);
@@ -77,7 +78,7 @@ async function stack() {
 const rows = (env) => env.DB.raw.prepare("SELECT * FROM event_log ORDER BY id").all();
 
 test(
-  "tg_draft_new → сигнал audience-head с номером черновика; тот же черновик второй раз не будит",
+  "tg_draft_new → a signal to audience-head with the draft number; the same draft does not wake a second time",
   { skip },
   async () => {
     const s = await stack();
@@ -97,14 +98,18 @@ test(
   },
 );
 
-test("черновик старше суток не будит: первый файл после перерыва не поднимает роль по старому", { skip }, async () => {
-  const s = await stack();
-  const old = { msg_id: "5", at: new Date(T0 - 25 * 60 * MIN).toISOString() };
-  assert.equal((await s.emit(old)).results[0].state, "stale");
-  assert.equal(s.fires.length, 0);
-});
+test(
+  "a draft older than a day does not wake: the first file after a break does not raise the role over old ones",
+  { skip },
+  async () => {
+    const s = await stack();
+    const old = { msg_id: "5", at: new Date(T0 - 25 * 60 * MIN).toISOString() };
+    assert.equal((await s.emit(old)).results[0].state, "stale");
+    assert.equal(s.fires.length, 0);
+  },
+);
 
-test("потолок правила: больше 4 черновиков в час — capped, остальные не будят", { skip }, async () => {
+test("rule cap: more than 4 drafts an hour — capped, the rest do not wake", { skip }, async () => {
   const s = await stack();
   const states = [];
   for (let i = 1; i <= 6; i++)
@@ -112,12 +117,12 @@ test("потолок правила: больше 4 черновиков в ча
   assert.deepEqual(states, ["woken", "woken", "woken", "woken", "capped", "capped"]);
   assert.ok(
     s.fires.length >= 1 && s.fires.length <= 4,
-    "сверх потолка роль не будится; паузу между запусками несрочное событие уважает",
+    "over the cap the role is not woken; a non-urgent event respects the pause between runs",
   );
 });
 
 test(
-  "вход PUT /api/inbox/<проект>/tg-drafts: новый файл пишет строку в журнал событий, повтор того же файла — нет",
+  "the PUT /api/inbox/<project>/tg-drafts entry: a new file writes a line to the event log, a repeat of the same file does not",
   { skip },
   async () => {
     const env = { ...(await migratedEnv()) };
@@ -138,7 +143,7 @@ test(
       ["1"],
     );
     assert.equal((await put([fresh(1)])).status, 201);
-    assert.equal(rows(env).length, 1, "тот же файл — нового черновика нет");
+    assert.equal(rows(env).length, 1, "the same file — no new draft");
     assert.equal((await put([fresh(1), fresh(2)])).status, 201);
     assert.deepEqual(
       rows(env).map((r) => r.key),
@@ -151,7 +156,7 @@ const GO = (history, model) => ({
   callGo: async (path) => {
     if (path === "/api/inbox/tg-drafts?limit=1") return { ok: true, status: 200, data: { history } };
     if (path === "/api/tg-posts") return model;
-    throw new Error(`лишний вызов ${path}`);
+    throw new Error(`extra call ${path}`);
   },
   role: { id: "audience-head", name: "a", kind: "lead" },
 });
@@ -159,20 +164,20 @@ const stored = (...messages) => [{ body: file(...messages), received_at: "2026-1
 const OK = (data) => ({ ok: true, status: 200, data });
 const { draftsDigest } = await import("../functions/_lib/commands/core.mjs");
 
-test("start: «черновиков Тёмы: N, новых: M» — новые те, чей msg_id нет в постах (ждущих и решённых)", async () => {
+test('start: "Tyoma\'s drafts: N, new: M" — new ones are those whose msg_id is not in posts (waiting and decided)', async () => {
   const model = OK({ drafts: [{ draft: { msg_id: 1 } }], decided: [{ draft: { msg_id: 2 } }, { draft: null }] });
   const d = await draftsDigest(GO(stored(M(1), M(2), M(3), M(4)), model));
-  assert.equal(d.line, "черновиков Тёмы: 4, новых: 2");
+  assert.equal(d.line, t("start.draftsLine", { total: 4, fresh: 2 }));
   assert.deepEqual([d.total, d.new], [4, 2]);
   assert.equal(
     (await draftsDigest(GO(stored(), OK({ drafts: [], decided: [] })))).line,
-    "черновиков Тёмы: 0, новых: 0",
+    t("start.draftsLine", { total: 0, fresh: 0 }),
   );
 });
 
-test("start: файла с NAS ещё не было — «нет данных: файл не приходил», без чисел; воркер не ответил — тоже без чисел", async () => {
+test('start: no file from the NAS yet — "no data: the file did not come", no numbers; the worker did not answer — no numbers either', async () => {
   const none = await draftsDigest(GO([], OK({ drafts: [], decided: [] })));
-  assert.deepEqual([none.line, none.total, none.new], ["нет данных: файл не приходил", null, null]);
+  assert.deepEqual([none.line, none.total, none.new], [t("start.draftsNoFile"), null, null]);
   const down = await draftsDigest({
     callGo: async () => ({ ok: false, status: 502, data: null }),
     role: { id: "audience-head" },
@@ -183,7 +188,7 @@ test("start: файла с NAS ещё не было — «нет данных: �
   assert.match(noPosts.line, /^нет данных: /);
 });
 
-test("start: строка про черновики только у ролей, которых будит событие; в сводке — после тредов", async () => {
+test("start: the drafts line only for roles the event wakes; in the summary — after the threads", async () => {
   const start = command("start");
   const base = {
     since: "2026-12-14T12:00:00.000Z",

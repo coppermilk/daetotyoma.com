@@ -1,5 +1,5 @@
-// Автопостинг, этап 1 (№374, план #1546): разбор входа, очередь, копия с Диска в R2, страница админки и команды реестра.
-// Запуск: npm test.
+// Autopost, stage 1: parsing input, the queue, the copy from Drive to R2, the admin page and registry commands.
+// Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../workers/social/src/autopost.mjs";
 import { queueView, PUBLISH_CSP } from "../functions/_lib/publish.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const good = {
@@ -26,7 +27,7 @@ const good = {
   caption: "  подпись \r\n ",
 };
 
-test("parseAdd: id Диска, токен, сети без повторов в порядке плана, время ISO, подпись без пробелов по краям", () => {
+test("parseAdd: Drive id, token, networks without repeats in plan order, ISO time, caption without surrounding spaces", () => {
   const r = parseAdd(good, NOW);
   assert.ok(r.ok);
   assert.deepEqual(r.value, {
@@ -37,19 +38,22 @@ test("parseAdd: id Диска, токен, сети без повторов в �
     caption: "подпись",
     captions: {},
   });
-  // своя подпись для сети: только выбранным сетям, обрезается по пределу сети (справочник сетей), пустая — общая
+  // a network's own caption: only for the chosen networks, cut to the network's limit (the networks list), empty — the shared one
   const own = parseAdd(
     { ...good, networks: ["x", "youtube"], captions: { x: "я".repeat(400), youtube: "  ", tiktok: "не выбрана" } },
     NOW,
   ).value;
   assert.deepEqual(Object.keys(own.captions), ["x"]);
-  assert.equal([...own.captions.x].length, 280, "X — 280 знаков");
+  assert.equal([...own.captions.x].length, 280, "X — 280 characters");
   assert.deepEqual(
     parseAdd({ ...good, captions: "строка" }, NOW).value.captions,
     {},
-    "не объект — как без своих подписей",
+    "not an object — as without own captions",
   );
-  assert.ok(parseAdd({ ...good, networks: "tiktok, x" }, NOW).ok, "сети строкой через запятую — из формы");
+  assert.ok(
+    parseAdd({ ...good, networks: "tiktok, x" }, NOW).ok,
+    "networks as a comma-separated string — from the form",
+  );
   for (const [bad, why] of [
     [{ file_id: "../etc" }, "id"],
     [{ access_token: "" }, "токен"],
@@ -63,7 +67,7 @@ test("parseAdd: id Диска, токен, сети без повторов в �
   }
 });
 
-test("checkFile: только видео с размером и не больше 1 ГБ", () => {
+test("checkFile: only a video with a size and no larger than 1 GB", () => {
   assert.deepEqual(checkFile({ name: "скетч.mp4", mimeType: "video/mp4", size: "1048576" }), {
     ok: true,
     name: "скетч.mp4",
@@ -71,12 +75,12 @@ test("checkFile: только видео с размером и не больш�
     size: 1048576,
   });
   assert.equal(checkFile({ name: "a.jpg", mimeType: "image/jpeg", size: "10" }).ok, false);
-  assert.equal(checkFile({ name: "doc", mimeType: "video/mp4" }).ok, false, "без размера — не загруженный файл");
+  assert.equal(checkFile({ name: "doc", mimeType: "video/mp4" }).ok, false, "no size — not an uploaded file");
   assert.equal(checkFile({ name: "big", mimeType: "video/mp4", size: String(2 * 1024 ** 3) }).ok, false);
   assert.equal(objectKey("ab12", "мой ролик (1).mp4"), "autopost/ab12/_1_.mp4");
 });
 
-test("очередь: открытые по времени сверху, закрытые ниже; предел — выпадают старые закрытые", () => {
+test("queue: open ones by time on top, closed ones below; the limit drops old closed ones", () => {
   const it = (id, status, at, updated_at = at) => ({ id, status, at, updated_at });
   const items = [
     it("c", "cancelled", "2026-12-02T00:00:00Z"),
@@ -98,10 +102,10 @@ test("очередь: открытые по времени сверху, зак�
   const r = pushItem(full, it("new", "copying", "2026-12-20T00:00:00Z"));
   assert.ok(r.ok && r.items.length === MAX_QUEUE && r.items.some((x) => x.id === "new"));
   const busy = full.map((x) => ({ ...x, status: "ready" }));
-  assert.equal(pushItem(busy, it("new", "copying", "2026-12-20T00:00:00Z")).ok, false, "открытых уже 200 — отказ");
+  assert.equal(pushItem(busy, it("new", "copying", "2026-12-20T00:00:00Z")).ok, false, "already 200 open — refused");
 });
 
-test("pickerConfig: номер проекта из id клиента; без ключа — не настроено и что не так", () => {
+test("pickerConfig: the project number from the client id; no key — not configured and what is wrong", () => {
   assert.deepEqual(
     pickerConfig({ YOUTUBE_CLIENT_ID: "123456-abc.apps.googleusercontent.com", GOOGLE_PICKER_KEY: "k" }),
     {
@@ -153,7 +157,7 @@ const post = (body, headers = {}) =>
     body: JSON.stringify(body),
   });
 
-test("воркер: add копирует файл с Диска в R2 и ставит «готов», токен не сохраняет; cancel удаляет файл; чужой сайт — 403", async () => {
+test('worker: add copies the file from Drive to R2 and sets "ready", does not keep the token; cancel deletes the file; a foreign site — 403', async () => {
   const { env, kv, r2 } = fakeEnv();
   const calls = [];
   const drive = async (url, init) => {
@@ -169,7 +173,7 @@ test("воркер: add копирует файл с Диска в R2 и ста�
   assert.equal(out.item.status, "ready");
   assert.equal(r2.get(out.item.key).body, "VIDEO");
   assert.ok(calls.every(([, a]) => a === "Bearer ya29.token"));
-  assert.ok(!kv.get(AUTOPOST_KEY).includes("ya29"), "токен Google в очередь не пишется");
+  assert.ok(!kv.get(AUTOPOST_KEY).includes("ya29"), "the Google token is not written to the queue");
   const q = await (
     await handleAutopost(env, new Request("https://s/autopost/queue.json"), "queue.json", null, json)
   ).json();
@@ -194,7 +198,7 @@ test("воркер: add копирует файл с Диска в R2 и ста�
   assert.equal(noR2.status, 503);
 });
 
-test("страница очереди: форма с полями для скрипта, очередь экранирована, Google разрешён только CSP этой страницы", () => {
+test("queue page: a form with fields for the script, the queue escaped, Google allowed only by this page's CSP", () => {
   const html = queueView({
     q: {
       storage: true,
@@ -227,51 +231,51 @@ test("страница очереди: форма с полями для скр�
     html.includes('<script src="/admin/autopost.js" defer></script>') &&
       !/<script>(?!<)/.test(html) &&
       !/\son[a-z]+="/.test(html),
-    "скрипт только внешним файлом, без обработчиков в атрибутах",
+    "the script only as an external file, no handlers in attributes",
   );
   assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;.mp4") && html.includes('action="/admin/autopost/cancel"'));
   assert.ok(
     html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>') &&
       html.includes('<a href="/admin/content/queue/" class="cur" aria-current="page">Очередь</a>'),
-    "страница — «Очередь» раздела «Контент», адрес /admin/content/queue/",
+    'the page is "Queue" of the "Content" section, address /admin/content/queue/',
   );
   assert.ok(
     !html.includes("/admin/publish/") && !html.includes(">Публикации</a>"),
-    "прежнего раздела «Публикации» и его адресов в разметке нет",
+    'the old "Publications" section and its addresses are not in the markup',
   );
   assert.ok(
     !html.includes('type="datetime-local"') &&
       html.includes('placeholder="ДД.ММ.ГГГГ ЧЧ:ММ"') &&
-      html.includes("время по Вене"),
-    "время — ДД.ММ.ГГГГ ЧЧ:ММ по Вене, а не в формате браузера",
+      html.includes(phrase("publish.viennaTime")),
+    "time as DD.MM.YYYY HH:MM Vienna time, not in the browser's format",
   );
   const off = queueView({
     q: { storage: false, picker: { configured: false, missing: ["picker_key"] }, items: [] },
     now: NOW,
   });
   assert.ok(
-    off.includes("Хранилище роликов не подключено") &&
-      off.includes("ключ Google Picker") &&
+    off.includes(phrase("publish.noStorage")) &&
+      off.includes(phrase("publish.pickerKey")) &&
       off.includes(" disabled>Выбрать на Диске"),
   );
   assert.ok(
     /<details class="dev">[^]*docs\/SECRETS\.md/.test(off) && !/<p class="(lead|msg)">[^<]*docs\//.test(off),
-    "пути к файлам — только в свёрнутом «Для разработчика»",
+    'file paths only in the collapsed "For developers"',
   );
   assert.equal(
     off.split('<details class="dev">').length - 1,
     1,
-    "подсказка разработчику — одна, в шапке страницы: у предупреждений своих «Для разработчика» нет",
+    'one developer hint, in the page header: warnings have no "For developers" of their own',
   );
   assert.ok(
     /<details class="dev">[^]*?привязка R2 <code>AUTOPOST<\/code> воркера social \(<code>docs\/DEPLOY\.md<\/code>\); ключи Google Picker — <code>docs\/SECRETS\.md<\/code>\.[^]*?<\/details>/.test(
       off,
-    ) && off.indexOf("docs/DEPLOY.md") < off.indexOf("Хранилище роликов не подключено"),
+    ) && off.indexOf("docs/DEPLOY.md") < off.indexOf(phrase("publish.noStorage")),
   );
   assert.match(PUBLISH_CSP, /script-src 'self' https:\/\/apis\.google\.com https:\/\/accounts\.google\.com;/);
 });
 
-test("реестр: очередь — чтение, поставить и убрать — только Тёма (scope admin)", async () => {
+test("registry: the queue is a read, adding and removing are Tyoma only (scope admin)", async () => {
   const by = Object.fromEntries(COMMANDS.map((c) => [c.name, c]));
   assert.equal(by.autopost_queue.scope, "read");
   assert.equal(by.autopost_add.scope, "admin");

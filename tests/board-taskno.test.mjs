@@ -1,6 +1,6 @@
-// Номер задачи №N (#384, решение Тёмы в #383): у задач свой сквозной ряд, отдельный от id (id общий с ответами и заметками).
-// Воркер: новая задача — MAX+1 по доске, бэкфилл старых задач по created_at, id без дыр, задача по номеру /api/board/task/<№>.
-// Админка: «#<id>» задачи в старом тексте — ссылка «№N», ответа — «ответ»; старый адрес задачи /<id> — 302 на /task/<№>. Запуск: npm test.
+// Task number №N: tasks have their own running series, separate from id (id is shared with replies and notes).
+// Worker: a new task — MAX+1 over the board, backfill of old tasks by created_at, ids without gaps, task by number /api/board/task/<№>.
+// Admin: a task's "#<id>" in old text — a «№N» link, a reply's — the reply word; the old task address /<id> — 302 to /task/<№>. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -31,10 +31,10 @@ import { noteRef } from "../functions/_lib/commands.mjs";
 import { wakeText } from "../shared/wake.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 const CLIENT = { ip: "", ua: "", country: null, voter: "agent:тест" };
-// Тёма (admin) ставит задачи себе — так не нужен штат: задаче Тёме из плана обязателен только expect
+// Tyoma (admin) sets tasks for himself — so no staff is needed: a task for Tyoma from the plan needs only expect
 const task = (env, extra = {}) =>
   createNote(
     env,
@@ -52,34 +52,38 @@ const task = (env, extra = {}) =>
 const note = (env, extra = {}) =>
   createNote(env, { board: "admin", actor_id: "admin", text: `заметка ${Math.random()}`, ...extra }, CLIENT);
 
-test("новая задача — MAX+1 по доске; заметки и ответы номера не получают и ряд не рвут", { skip }, async () => {
-  const env = await migratedEnv();
-  const a = (await task(env)).body.note;
-  const n1 = (await note(env)).body.note;
-  const r1 = (await note(env, { parent: a.id })).body.note;
-  const r2 = (await note(env, { parent: a.id, kind: "report" })).body.note;
-  const b = (await task(env, { parent: a.id })).body.note; // задача ответом в треде — тоже в ряду
-  const c = (await task(env)).body.note;
-  assert.deepEqual([a.task_no, b.task_no, c.task_no], [1, 2, 3], "соседние задачи отличаются ровно на 1");
-  assert.deepEqual([n1.task_no, r1.task_no, r2.task_no], [null, null, null], "у заметок и ответов номера нет");
-  assert.ok(c.id - a.id > 2, "а id между задачами — с дырами: ряд номеров от них не зависит");
-  assert.equal(await idOfTaskNo(env, 2), b.id);
-  assert.equal(await idOfTaskNo(env, 99), null);
-  const t = await thread(env, a.id, new URLSearchParams());
-  assert.deepEqual(
-    t.replies.map((x) => x.task_no),
-    [null, null, 2],
-    "в треде у задачи-ответа свой №",
-  );
-});
+test(
+  "a new task gets MAX+1 on the board; notes and replies get no number and do not break the sequence",
+  { skip },
+  async () => {
+    const env = await migratedEnv();
+    const a = (await task(env)).body.note;
+    const n1 = (await note(env)).body.note;
+    const r1 = (await note(env, { parent: a.id })).body.note;
+    const r2 = (await note(env, { parent: a.id, kind: "report" })).body.note;
+    const b = (await task(env, { parent: a.id })).body.note; // a task as a thread reply — in the series too
+    const c = (await task(env)).body.note;
+    assert.deepEqual([a.task_no, b.task_no, c.task_no], [1, 2, 3], "neighbouring tasks differ by exactly 1");
+    assert.deepEqual([n1.task_no, r1.task_no, r2.task_no], [null, null, null], "notes and replies have no number");
+    assert.ok(c.id - a.id > 2, "while ids between tasks have gaps: the number sequence does not depend on them");
+    assert.equal(await idOfTaskNo(env, 2), b.id);
+    assert.equal(await idOfTaskNo(env, 99), null);
+    const t = await thread(env, a.id, new URLSearchParams());
+    assert.deepEqual(
+      t.replies.map((x) => x.task_no),
+      [null, null, 2],
+      "a reply task in a thread has its own №",
+    );
+  },
+);
 
 test(
-  "бэкфилл: все старые задачи (архив, скрытые, задачи-ответы) — по created_at, id, без дыр; повтор ничего не меняет",
+  "backfill: all old tasks (archived, hidden, reply tasks) by created_at, id, without gaps; a repeat changes nothing",
   { skip },
   async () => {
     const env = await migratedEnv();
     const db = env.DB;
-    // старая база до #384: задачи без номера, вперемешку с заметками, created_at не по порядку id, одна миллисекунда у двух задач
+    // an old database before task numbers: tasks without a number, mixed with notes, created_at not in id order, two tasks in one millisecond
     const ins = (kind, created, extra = "") =>
       db
         .prepare(
@@ -90,51 +94,51 @@ test(
         .then((r) => r.meta.last_row_id);
     const t1 = await ins("task", "2026-11-20T10:00:00.000Z");
     await ins("note", "2026-11-20T11:00:00.000Z");
-    const t3 = await ins("task", "2026-11-20T09:00:00.000Z"); // создана раньше t1, id больше
+    const t3 = await ins("task", "2026-11-20T09:00:00.000Z"); // created before t1, larger id
     const t4 = await ins("task", "2026-11-21T10:00:00.000Z", "archived_at='2026-11-22T00:00:00Z'");
-    const t5 = await ins("task", "2026-11-21T10:00:00.000Z", "parent_id=1"); // та же миллисекунда — порядок по id
+    const t5 = await ins("task", "2026-11-21T10:00:00.000Z", "parent_id=1"); // the same millisecond — order by id
     await ins("report", "2026-11-21T12:00:00.000Z", "parent_id=1");
     const t7 = await ins("task", "2026-11-22T10:00:00.000Z", "hidden=1");
-    await db.prepare("UPDATE board_notes SET task_no = NULL").run(); // migrate на пустой базе уже прошёл: возвращаем «как до #384»
+    await db.prepare("UPDATE board_notes SET task_no = NULL").run(); // migrate already ran on the empty database: put it back to "before task numbers"
     assert.equal(await backfillTaskNo(db), 5);
     const nos = (await db.prepare("SELECT id, task_no FROM board_notes WHERE kind = 'task' ORDER BY task_no").all())
       .results;
     assert.deepEqual(
       nos.map((r) => r.id),
       [t3, t1, t4, t5, t7],
-      "порядок — по времени создания, при равенстве — по id",
+      "order by creation time, ties by id",
     );
     assert.deepEqual(
       nos.map((r) => r.task_no),
       [1, 2, 3, 4, 5],
-      "без дыр, с единицы",
+      "no gaps, starting at one",
     );
     assert.equal(
       (await db.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE kind != 'task' AND task_no IS NOT NULL").first())
         .n,
       0,
-      "ответам и заметкам номер не выдан",
+      "replies and notes get no number",
     );
-    assert.equal(await backfillTaskNo(db), 0, "второй проход ничего не находит");
+    assert.equal(await backfillTaskNo(db), 0, "the second pass finds nothing");
     await migrate(env);
     assert.deepEqual(
       (await db.prepare("SELECT task_no FROM board_notes WHERE kind = 'task' ORDER BY task_no").all()).results.map(
         (r) => r.task_no,
       ),
       [1, 2, 3, 4, 5],
-      "миграция повторяема, номера не меняются",
+      "the migration is repeatable, numbers do not change",
     );
-    assert.equal((await task(env)).body.note.task_no, 6, "после бэкфилла новая задача — MAX+1");
+    assert.equal((await task(env)).body.note.task_no, 6, "after the backfill a new task gets MAX+1");
     await assert.rejects(
       db.prepare("UPDATE board_notes SET task_no = 1 WHERE id = ?").bind(t1).run(),
       /UNIQUE/,
-      "номер уникален на доске",
+      "the number is unique on the board",
     );
   },
 );
 
 test(
-  "воркер: /api/board/task/<№> — тред и действия задачи по номеру; refs — номера для «#<id>» в текстах",
+  "worker: /api/board/task/<№> — a task's thread and actions by number; refs give numbers for «#<id>» in texts",
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -154,14 +158,14 @@ test(
     assert.deepEqual(
       data.refs[a.id],
       { id: a.id, kind: "task", parent_id: null, task_no: 1 },
-      "«#<id>» задачи — её номер",
+      "a task's «#<id>» is its number",
     );
     assert.deepEqual(
       data.refs[r.id],
       { id: r.id, kind: "report", parent_id: a.id, task_no: null },
-      "«#<id>» ответа — его тред",
+      "a reply's «#<id>» is its thread",
     );
-    assert.equal(data.refs[999], undefined, "нет такой — нет и ссылки");
+    assert.equal(data.refs[999], undefined, "no such note — no link");
     assert.equal((await get("/api/board/task/77")).status, 404);
     const st = await handleBoard(
       new Request(`https://go.test/api/board/task/${a.task_no}/status`, {
@@ -172,18 +176,18 @@ test(
       new URL(`https://go.test/api/board/task/${a.task_no}/status`),
       ["api", "board", "task", String(a.task_no), "status"],
     );
-    assert.equal((await st.json()).note.status, "doing", "статус по номеру");
+    assert.equal((await st.json()).note.status, "doing", "status by number");
     const list = await listNotes(env, new URLSearchParams({ kind: "task" }));
-    assert.equal(list.refs[r.id].parent_id, a.id, "у списка тоже есть refs");
+    assert.equal(list.refs[r.id].parent_id, a.id, "the list has refs too");
     assert.deepEqual(
       refIds([{ id: 1, text: "PR #7 и #8, &#9 нет", archive_note: "дубль #1" }]),
       [7, 8],
-      "свой номер не нужен, #N после & — не номер",
+      "its own number is not needed, #N after & is not a number",
     );
     assert.ok(
       matchesSearch({ ...b, tags: [] }, searchTerms(`№${b.task_no}`)) &&
         !matchesSearch({ ...a, tags: [] }, searchTerms(`№${b.task_no}`)),
-      "поиск «№N» — задача по номеру",
+      "searching «№N» finds the task by number",
     );
   },
 );
@@ -221,77 +225,80 @@ const ROLES = [
   { id: "marketer", name: "маркетолог", kind: "worker", state: "active" },
 ];
 
-test("админка: задача — «№N» и /task/N, ответ — «ответ» с якорем, старый «#<id>» в тексте рендерится по номеру", () => {
+test("admin: a task is «№N» and /task/N, a reply is the reply word with an anchor, an old «#<id>» in text renders by number", () => {
   const known = new Map([ROOT, T, REPLY].map((n) => [n.id, n]));
   assert.deepEqual([noteLabel(T), noteLabel(REPLY), noteLabel({ id: 7, kind: "note" })], ["№52", "ответ", "#7"]);
-  // страница задачи в админке — под доской (nav.mjs taskPage); записи форм и форматы для машин остаются на /admin/dashboard…
+  // the task page in the admin is under the board (nav.mjs taskPage); form writes and machine formats stay at /admin/dashboard…
   assert.equal(noteHref(base, T), "/admin/team/board/task/52");
   assert.deepEqual(
     [taskPage(52), taskHref(base, 52), taskHref("/x", "52")],
     ["/admin/team/board/task/52", "/admin/team/board/task/52", "/x/task/52"],
-    "адрес страницы задачи — один, из карты админки; чужая база — как есть",
+    "the task page address is one, from the admin map; a foreign base stays as is",
   );
   assert.equal(
     moved("/dashboard/task/52", new URLSearchParams("msg=ok")),
     "/admin/team/board/task/52?msg=ok",
-    "прежний адрес страницы задачи в браузере — редирект под доску, запрос сохраняется",
+    "the old task page address in a browser redirects under the board, the query is kept",
   );
-  assert.equal(moved("/dashboard/341", new URLSearchParams()), null, "тред по id (ссылка будильника) не переезжал");
+  assert.equal(moved("/dashboard/341", new URLSearchParams()), null, "the thread by id (the wake link) did not move");
   assert.equal(
     noteHref(base, REPLY, known),
     "/admin/team/board/task/51#r339",
-    "ответ — якорь в треде задачи-корня по её номеру",
+    "a reply is an anchor in the root task's thread by its number",
   );
-  assert.equal(noteHref(base, REPLY), "/admin/dashboard/331#r339", "корень неизвестен — /<id>, там 302");
+  assert.equal(noteHref(base, REPLY), "/admin/dashboard/331#r339", "root unknown — /<id>, which answers 302");
   const html = linkify("см. #341, #339, №51 и #5", base, known);
   assert.equal(
     html,
     'см. <a href="/admin/team/board/task/52" title="#341">№52</a>, <a href="/admin/team/board/task/51#r339" title="#339">ответ</a>, <a href="/admin/team/board/task/51">№51</a> и <a href="/admin/dashboard/5">#5</a>',
   );
   const page = boardHtml({ thread: { note: ROOT, replies: [REPLY, T], refs: {} }, roles: ROLES });
-  assert.ok(page.includes("<h1>Команда · №51</h1>"), "тред задачи — её номер");
+  assert.ok(page.includes("<h1>Команда · №51</h1>"), "a task's thread shows its number");
   assert.ok(
     /<a href="\/admin\/team\/board\/task\/51#r339">ответ<\/a> · отчёт · (<a class="mention" href="\/admin\/team\/staff\/[a-z-]+\/"[^>]*>)?@директор/.test(
       page,
     ),
-    "ответ списком: «ответ · вид · роль · время»",
+    "a reply in the list: «reply · kind · role · time»",
   );
   assert.ok(
     page.includes("<h2>1 ответ · 1 задача</h2>") &&
       page.includes('<article class="card note st-open" id="n341" data-kind="task">') &&
       page.includes('<a href="/admin/team/board/task/52">№52</a> · <span class="chip type-task">задача</span>'),
-    "ответ-задача — отдельная карточка со своим №",
+    "a reply task is a separate card with its own №",
   );
-  assert.ok(!page.includes(">#341<") && !page.includes(">#339<"), "id задачи и ответа на странице не видно");
+  assert.ok(!page.includes(">#341<") && !page.includes(">#339<"), "task and reply ids are not visible on the page");
   const sub = boardHtml({
     thread: { note: T, replies: [], refs: { 331: { id: 331, kind: "task", parent_id: null, task_no: 51 } } },
     roles: ROLES,
   });
   assert.ok(sub.includes('поставлена в треде <a href="/admin/team/board/task/51">№51</a>'));
-  assert.ok(boardTxt({ data: { notes: [T] } }).includes("№52 (#341) · задача"), "в тексте для агентов — №N и id");
+  assert.ok(
+    boardTxt({ data: { notes: [T] } }).includes("№52 (#341) · задача"),
+    "the text for agents has №N and the id",
+  );
   assert.ok(
     boardMd({ data: { notes: [T] } }).includes("**[№52](https://daetotyoma.com/admin/team/board/task/52)**"),
-    "Markdown — №N, ссылка — на страницу задачи под доской",
+    "Markdown: №N, the link goes to the task page under the board",
   );
   assert.ok(
     boardAtom({ data: { notes: [T] } }).includes(
       '<title>№52 · ЧТО: задача</title><link href="https://daetotyoma.com/admin/team/board/task/52"/>',
     ),
-    "Atom — №N, ссылка — на страницу задачи под доской",
+    "Atom: №N, the link goes to the task page under the board",
   );
   assert.match(
     wakeText([{ role: "dev", event: "task_assigned", note: 341, no: 52, from: "site-lead" }]),
     /№52 \(#341\) · https:\/\/daetotyoma\.com\/admin\/dashboard\/task\/52 · от роли site-lead/,
-    "будильник — ссылка на /task/N",
+    "the wake links to /task/N",
   );
   assert.deepEqual(
     [noteRef({ no: 5, id: 9 }), noteRef({ id: 9 }), noteRef({})],
     [{ path: "task/5", label: "№5" }, { path: "9", label: "#9" }, null],
-    "MCP: no главнее id, id тоже работает",
+    "MCP: no wins over id, id works too",
   );
 });
 
-test("адреса: старый /<id> задачи — 302 на /task/<№>, /task/<№> открывает тред, ответ — как в #341", async (t) => {
+test("addresses: a task's old /<id> answers 302 to /task/<№>, /task/<№> opens the thread, a reply as in #341", async (t) => {
   const realFetch = globalThis.fetch;
   const json = (data, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -327,18 +334,18 @@ test("адреса: старый /<id> задачи — 302 на /task/<№>, /t
   assert.deepEqual(
     [old.status, old.headers.get("location")],
     [302, "/admin/team/board/task/52?msg=ok"],
-    "старый адрес задачи — на её номер, сразу на страницу под доской",
+    "the old task address goes to its number, straight to the page under the board",
   );
   assert.deepEqual(
     [(await hit("/339")).status, (await hit("/339")).headers.get("location")],
     [302, "/admin/dashboard/331#r339"],
-    "ответ — к якорю, как раньше",
+    "a reply goes to the anchor, as before",
   );
   const page = await hit("/task/51");
   assert.equal(page.status, 200);
   assert.ok((await page.text()).includes("<h1>Команда · №51</h1>"));
-  assert.equal((await hit("/task/51", "application/json")).status, 200, "машинам — тот же тред по номеру");
+  assert.equal((await hit("/task/51", "application/json")).status, 200, "machines get the same thread by number");
   const none = await hit("/task/999");
-  assert.equal(none.status, 303, "нет такого номера — на доску с сообщением");
+  assert.equal(none.status, 303, "no such number — to the board with a message");
   assert.match(decodeURIComponent(none.headers.get("location")), /Нет задачи с таким номером/);
 });

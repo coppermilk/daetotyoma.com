@@ -1,7 +1,7 @@
-// Схема базы D1 воркера go — одно место: таблицы, поздние колонки и порядок миграции (README.md, «Схема базы»).
-// Правило: CREATE TABLE уже выпущенной таблицы не меняется — в боевой базе таблица давно есть, и CREATE TABLE IF NOT EXISTS
-// её не тронет. Новая колонка — только строкой в LATE_COLUMNS: migrate() добавит её в старую базу. Держат это тесты
-// (tests/d1-schema.test.mjs: снимок выпущенных таблиц, миграция старой базы), чтения без полного прохода — tests/setup/d1-guard.mjs.
+// The go worker's D1 schema in one place: tables, late columns and migration order (README.md, «Схема базы»).
+// Rule: the CREATE TABLE of an already released table does not change — the production database has had the table for a long time, and CREATE TABLE IF NOT EXISTS
+// will not touch it. A new column goes only as a line in LATE_COLUMNS: migrate() adds it to an old database. Tests hold this
+// (tests/d1-schema.test.mjs: snapshot of released tables, migration of an old database), reads without full scans — tests/setup/d1-guard.mjs.
 
 import { TRAFFIC_SCHEMA } from "./traffic.mjs";
 import { BEHAVIOR_SCHEMA, BEHAVIOR_EXTRA } from "./behavior.mjs";
@@ -69,7 +69,7 @@ export const SCHEMA = [
   ...GRANTS_SCHEMA,
 ];
 
-/** Колонки, появившиеся после первого выпуска таблицы: в старой базе их нет, migrate() добавляет. */
+/** Columns added after a table's first release: an old database lacks them, migrate() adds them. */
 export const LATE_COLUMNS = {
   links: ["source TEXT"],
   clicks: CLICK_EXTRA,
@@ -80,28 +80,28 @@ export const LATE_COLUMNS = {
   tg_edits: TG_EDITS_EXTRA,
 };
 
-/** Индексы на поздних колонках: создаются после ALTER, иначе на старой базе CREATE INDEX упал бы раньше, чем колонка появилась. */
+/** Indexes on late columns: created after ALTER, otherwise on an old database CREATE INDEX would fail before the column appeared. */
 export const LATE_INDEXES = [
   "CREATE UNIQUE INDEX IF NOT EXISTS links_source ON links (source)",
   ...BOARD_LATE_INDEXES,
   ...TG_POSTS_LATE_INDEXES,
 ];
 
-/** Отпечаток текста схемы: FNV-1a по JSON + длина. Нужен, чтобы не гонять миграцию на каждом холодном старте воркера, когда база уже
- *  на этой схеме. Считается из самих определений, поэтому меняется сам, когда меняются они, — помнить о нём руками не нужно. */
+/** Fingerprint of the schema text: FNV-1a over JSON + length. Needed so the migration does not run on every cold start of the worker when the database is already
+ *  on this schema. Computed from the definitions themselves, so it changes by itself when they change — no need to remember it by hand. */
 export function fingerprint(parts) {
   const text = JSON.stringify(parts);
   let h = 0x811c9dc5;
   for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
   return `${h.toString(16).padStart(8, "0")}-${text.length}`;
 }
-/** Всё, что migrate() делает с таблицами: таблицы и индексы, поздние колонки, их индексы, правки данных. */
+/** Everything migrate() does with tables: tables and indexes, late columns, their indexes, data fixes. */
 export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
-const VERSION_KEY = "schema:version"; // строка таблицы meta (она создаётся в SCHEMA, traffic.mjs)
+const VERSION_KEY = "schema:version"; // a row of the meta table (created in SCHEMA, traffic.mjs)
 
 const DUPLICATE_COLUMN = /duplicate column name/i;
 
-/** Добавить колонку, если её нет. «Уже есть» — норма (новая база); любая другая ошибка — сломанная миграция, она падает с контекстом. */
+/** Add a column if it is missing. "Already exists" is normal (a new database); any other error is a broken migration, it fails with context. */
 export async function addColumn(db, table, column) {
   try {
     await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column}`).run();
@@ -111,8 +111,8 @@ export async function addColumn(db, table, column) {
   }
 }
 
-/** База уже на этой схеме? Нет таблицы meta (самая старая база) или записи с нужным отпечатком — нет. Любая другая ошибка (сбой D1) идёт
- *  наверх: полная миграция на больной базе только добавила бы ей запросов. */
+/** Is the database already on this schema? No meta table (the oldest database) or no record with the right fingerprint — no. Any other error (a D1 failure) goes
+ *  up: a full migration on a sick database would only add queries to it. */
 async function schemaCurrent(db) {
   try {
     const row = await db.prepare("SELECT v FROM meta WHERE k = ?").bind(VERSION_KEY).first();
@@ -123,21 +123,21 @@ async function schemaCurrent(db) {
   }
 }
 
-/** Привести базу к схеме: таблицы и индексы, поздние колонки, их индексы, правки данных, начальный состав. Повторяемо.
- *  Таблицы, колонки, индексы и правки (всё, что в SCHEMA_VERSION) идут только пока база не на этой версии: иначе каждый холодный старт
- *  воркера гонял бы ~40 запросов, из них 37 заведомо падают с «duplicate column». Проверки данных идут всегда — по запросу на каждую. */
+/** Bring the database to the schema: tables and indexes, late columns, their indexes, data fixes, the initial staff. Repeatable.
+ *  Tables, columns, indexes and fixes (everything in SCHEMA_VERSION) run only while the database is not on this version: otherwise every cold start
+ *  of the worker would run ~40 queries, 37 of which fail with "duplicate column". Data checks always run — one query each. */
 export async function migrate(env) {
   if (!(await schemaCurrent(env.DB))) {
     await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
     for (const [table, columns] of Object.entries(LATE_COLUMNS))
       for (const column of columns) await addColumn(env.DB, table, column);
     for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
-    for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // испытательного срока больше нет: «испытание» → «работает»
-    // последним: сорвалось на полпути — отпечатка нет, и следующий запуск начнёт заново
+    for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // there is no trial period any more: "on trial" → "working"
+    // last: if it failed halfway there is no fingerprint, and the next run starts over
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
       .bind(VERSION_KEY, SCHEMA_VERSION)
       .run();
   }
-  await backfillTaskNo(env.DB); // номера задач №N (#384): старым задачам — по порядку, без дыр; потом — пусто
-  await seedTeam(env); // начальный состав команды, пока таблица пуста (team.mjs)
+  await backfillTaskNo(env.DB); // task numbers №N: old tasks get numbers in order, without gaps; after that — nothing to do
+  await seedTeam(env); // the initial team staff while the table is empty (team.mjs)
 }

@@ -1,6 +1,6 @@
-// Агент о лимитах Claude не знает (№302, №402, №403): в описаниях инструментов MCP — описание команды и её параметров, их каждый агент
-// видит в tools/list — и в регламенте docs/TEAM.md (ресурс team://rules) нет слов о лимитах токенов, подписки или окна. Размеры («лимит 8 КБ», «Лимит 4000 символов») — можно.
-// Без сети и базы. Запуск: npm test.
+// An agent does not know about Claude limits: MCP tool descriptions — the command's description and its params, which every agent
+// sees in tools/list — and the team rules docs/TEAM.md (resource team://rules) have no words about token, subscription or window limits.
+// Sizes (an 8 KB limit, a 4000-character limit) are fine. No network or database. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { COMMANDS } from "../functions/_lib/commands.mjs";
 const CLAUDE_LIMIT =
   /исчерпа\S*\s+лимит|лимит\S*\s+(токен|Claude|подписк|окн)|(токен\S*|Claude)\s+лимит|лимит\S*\s+исчерпа/i;
 
-/** Все строки описаний в схеме параметров, с путём до них. */
+/** Every description string in the params schema, with its path. */
 function descriptions(node, path, out) {
   if (!node || typeof node !== "object") return out;
   if (typeof node.description === "string") out.push([path, node.description]);
@@ -18,7 +18,7 @@ function descriptions(node, path, out) {
   return out;
 }
 
-test("описания команд реестра и их параметров не говорят о лимитах Claude", () => {
+test("registry command descriptions and their params say nothing about Claude limits", () => {
   const found = [];
   for (const c of COMMANDS) {
     const texts = [[`${c.name}.description`, c.description ?? ""], ...descriptions(c.input, `${c.name}.input`, [])];
@@ -28,7 +28,7 @@ test("описания команд реестра и их параметров 
   assert.deepEqual(found, []);
 });
 
-test("регламент docs/TEAM.md не говорит о лимитах Claude", () => {
+test("the team rules docs/TEAM.md say nothing about Claude limits", () => {
   const rules = readFileSync(new URL("../docs/TEAM.md", import.meta.url), "utf8");
   const found = rules
     .split("\n")
@@ -36,7 +36,7 @@ test("регламент docs/TEAM.md не говорит о лимитах Clau
   assert.deepEqual(found, []);
 });
 
-test("проверка ловит фразу «до исчерпания лимитов» и пропускает размеры", () => {
+test("the check catches the until-limits-run-out phrase and lets sizes through", () => {
   assert.ok(CLAUDE_LIMIT.test("Команда работает без пауз до исчерпания лимитов (решение Тёмы 01.12)."));
   assert.ok(CLAUDE_LIMIT.test("стоп по лимиту токенов Claude"));
   assert.ok(!CLAUDE_LIMIT.test("Лимит 4000 символов; повтор того же текста за 10 минут не плодит дубли."));

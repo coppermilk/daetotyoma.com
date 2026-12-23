@@ -1,16 +1,16 @@
 ---
-import { STYLE_LINK } from '../../functions/_lib/html.mjs'; // общий файл стилей админки (открыт без пароля); меню админки на публичной странице нет
-import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // реестр команд: таблица строится из него при сборке
-import { mirrorDocs } from '../lib/docs'; // документы из RESOURCES: markdown → HTML (общий модуль зеркала)
+import { STYLE_LINK } from '../../functions/_lib/html.mjs'; // the shared admin stylesheet (open without a password); no admin menu on the public page
+import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // the command registry: the table is built from it at build time
+import { mirrorDocs, hidePublicNames as hide } from '../lib/docs'; // documents from RESOURCES: markdown → HTML (the shared mirror module)
 import DocMirror from '../components/DocMirror.astro';
 
 /**
- * Документация для разработчиков и ИИ-агентов (/developers/): зеркало markdown из репозитория, а не отдельный текст (решение Тёмы:
- * один источник истины). Разделы — открытые файлы из RESOURCES реестра в том же порядке, что получают агенты MCP (`resources/read`;
- * разметку делают src/lib/docs.ts и src/components/DocMirror.astro), плюс таблица реестра команд из кода. Руками здесь ничего не
- * пишется: меняется документ — меняется страница. В меню сайта страницы нет, для поисковиков закрыта; ссылка — раздел «Документация» админки.
+ * Documentation for developers and AI agents (/developers/): a mirror of the repository markdown, not a separate text (one
+ * source of truth). Sections are the open files of the registry's RESOURCES in the order MCP agents get them (`resources/read`;
+ * markup by src/lib/docs.ts and src/components/DocMirror.astro), plus the command registry table from code. Nothing is
+ * written here by hand: the document changes, the page changes. Not in the site menu, closed to search engines; linked from the admin's documents section.
  */
-const docs = await mirrorDocs('public', '/developers/'); // внутренние документы (регламент команды) — во вкладке «Регламент» админки
+const docs = await mirrorDocs('public', '/developers/'); // internal documents (the team rules) are in the admin's «Team rules» tab
 const scopeName = (s: string) => (s === 'read' ? 'чтение' : s === 'write' ? 'запись' : 'только админка');
 const params = (c: { input?: { properties?: Record<string, unknown> } }) => Object.keys(c.input?.properties || {});
 ---
@@ -45,17 +45,17 @@ const params = (c: { input?: { properties?: Record<string, unknown> } }) => Obje
         <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
         <tbody>
           {COMMANDS.map((c) => (
-            <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{params(c).join(', ') || '—'}</td><td>{scopeName(c.scope)}</td></tr>
+            <tr><td><code>{c.name}</code></td><td><strong>{hide(c.title)}.</strong> {hide(c.description)}</td><td class="m-hide">{hide(params(c).join(', ')) || '—'}</td><td>{scopeName(c.scope)}</td></tr>
           ))}
         </tbody>
       </table></div>
       <h3>Ресурсы</h3>
       <ul>
-        {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
+        {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{hide(r.title)}</a>: {hide(r.description)}</li>)}
       </ul>
       <h3>Промпты</h3>
       <ul>
-        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
+        {PROMPTS.map((p) => <li><code>{p.name}</code> — {hide(p.title)}: {hide(p.description)}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
       </ul>
     </section>
   </DocMirror>

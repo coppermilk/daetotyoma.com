@@ -1,5 +1,5 @@
-// Вход MCP по роли (functions/_lib/mcp-tokens.mjs) и права команд доски по роли (functions/_lib/commands.mjs). Решения Тёмы 21.11
-// и 23.11.2026: один агент не подпишется другим, запись — только роли из команды, принимает работу тимлид. Запуск: npm test.
+// MCP sign-in by role (functions/_lib/mcp-tokens.mjs) and board command rights by role (functions/_lib/commands.mjs): one agent
+// cannot sign as another, only team roles write, the lead accepts work. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -30,7 +30,7 @@ const fakeGo =
     return role ? { ok: true, status: 200, data: { role } } : { ok: false, status: 404, data: { error: "unknown" } };
   };
 
-test("resolveRole: только токен роли из D1; пауза → только чтение; подпись и старые записи MCP_TOKENS не пускают", async () => {
+test("resolveRole: only a role token from D1; pause → read-only; a signature and old MCP_TOKENS entries do not let in", async () => {
   forgetRoles();
   const env = { MCP_TOKENS: "директор=tok-d:write; old-read" };
   const log = [];
@@ -38,22 +38,22 @@ test("resolveRole: только токен роли из D1; пауза → то
   assert.deepEqual([ceo.id, ceo.kind, ceo.right], ["ceo", "ceo", "write"]);
   const dir = await resolveRole(env, fakeGo(log), "Bearer dt_dir");
   assert.deepEqual([dir.id, dir.kind, dir.right], ["director", "lead", "write"]);
-  assert.equal(await resolveRole(env, fakeGo(log), "Bearer tok-d"), null, "запасной вход MCP_TOKENS убран");
+  assert.equal(await resolveRole(env, fakeGo(log), "Bearer tok-d"), null, "the fallback MCP_TOKENS sign-in is gone");
   assert.equal(await resolveRole(env, fakeGo(log), "Bearer old-read"), null);
   assert.ok(
     log.every((b) => b.token && !("name" in b)),
-    "воркеру уходит только токен, роль по подписи не ищется",
+    "only the token goes to the worker, the role is not looked up by signature",
   );
   assert.equal(await resolveRole(env, fakeGo(log), "Bearer dt_unknown"), null);
   assert.equal(await resolveRole(env, fakeGo(log), ""), null);
   assert.equal(await resolveRole(env, fakeGo(log), "Basic xyz"), null);
   const n = log.length;
   await resolveRole(env, fakeGo(log), "Bearer dt_ceo");
-  assert.equal(log.length, n, "повторный запрос — из кэша");
+  assert.equal(log.length, n, "a repeated request comes from the cache");
   assert.deepEqual([canReview(dir), canReview(ceo), canReview(OWNER), canReview(null)], [true, false, true, false]);
 });
 
-test("resolveRole: роль на паузе читает, но не пишет", async () => {
+test("resolveRole: a paused role reads but does not write", async () => {
   forgetRoles();
   const go = async () => ({ ok: true, status: 200, data: { role: ROLES.marketer } });
   const paused = await resolveRole({}, go, "Bearer dt_m");
@@ -76,7 +76,7 @@ function fakeCtx(role) {
   return { ctx, calls };
 }
 
-test("board_post: роль уходит воркеру как actor_id, author из запроса не действует, план задачи передаётся", async () => {
+test("board_post: the role goes to the worker as actor_id, author from the request has no effect, the task plan is passed", async () => {
   const { ctx, calls } = fakeCtx(ROLES.director);
   const r = await run("board_post", ctx, {
     text: "ЧТО: пост",
@@ -94,21 +94,21 @@ test("board_post: роль уходит воркеру как actor_id, author �
     [b.actor_id, b.voter, b.board, b.assignee, b.due, b.expect, b.metric],
     ["director", "agent:director", "admin", "marketer", "2026-11-30", "вышел", "м"],
   );
-  assert.equal(b.author, "ceo", "author доезжает до воркера только как подсказка — подпись ставит воркер по роли");
+  assert.equal(b.author, "ceo", "author reaches the worker only as a hint — the worker signs by role");
   const none = await run("board_post", fakeCtx(null).ctx, { text: "без роли" });
   assert.match(none.error, /Нужна роль/);
 });
 
-test("board_status и board_archive: approved/rejected и архив — только тимлид, ceo, Тёма; работник до воркера не доходит", async () => {
+test("board_status and board_archive: approved/rejected and archive only for a lead, ceo, Tyoma; a worker does not reach the worker service", async () => {
   const worker = fakeCtx({ ...ROLES.marketer, state: "active" });
   assert.equal((await run("board_status", worker.ctx, { id: 7, status: "done" })).ok, true);
   assert.deepEqual([worker.calls[0].body.status, worker.calls[0].body.actor_id], ["done", "marketer"]);
   for (const status of ["approved", "rejected"]) {
     const r = await run("board_status", worker.ctx, { id: 7, status });
-    assert.equal(r.ok, false, `работник не ставит ${status}`);
+    assert.equal(r.ok, false, `a worker cannot set ${status}`);
     assert.match(r.error, /тимлид/);
   }
-  assert.equal(worker.calls.length, 1, "запрещённое до воркера не доходит");
+  assert.equal(worker.calls.length, 1, "what is forbidden does not reach the worker");
   const no = await run("board_archive", worker.ctx, { id: 7, reason: "не нужна" });
   assert.match(no.error, /руководство/);
 
@@ -128,30 +128,26 @@ test("board_status и board_archive: approved/rejected и архив — тол�
   assert.equal(
     (await run("board_status", admin.ctx, { id: 7, status: "rejected" })).ok,
     true,
-    "Тёма в админке может всё",
+    "Tyoma in the admin can do everything",
   );
   assert.equal(admin.calls[0].body.actor_id, "admin");
   const ceo = fakeCtx(ROLES.ceo);
   assert.equal(
     (await run("board_status", ceo.ctx, { id: 7, status: "approved" })).ok,
     true,
-    "ceo доходит до воркера: тот решит, чья это задача",
+    "ceo reaches the worker: it decides whose task this is",
   );
   assert.equal((await run("board_plan", ceo.ctx, { id: 7, due: "2026-12-01", expect: "" })).ok, true);
   assert.deepEqual(
     [ceo.calls[1].path, ceo.calls[1].body.due, ceo.calls[1].body.expect],
     ["/api/board/7/plan", "2026-12-01", ""],
   );
-  // вышестоящее руководство убирает задачи в архив (решение 25.11.2026): ceo — как руководитель отдела
-  assert.equal(
-    (await run("board_archive", ceo.ctx, { id: 7, reason: "заменена → #9" })).ok,
-    true,
-    "ceo убирает в архив",
-  );
+  // higher management archives tasks: ceo — as a department boss
+  assert.equal((await run("board_archive", ceo.ctx, { id: 7, reason: "заменена → #9" })).ok, true, "ceo archives");
   assert.deepEqual([ceo.calls[2].path, ceo.calls[2].body.actor_id], ["/api/board/7/archive", "ceo"]);
 });
 
-test("team_hire и team_update — только владелец; team_state уходит воркеру с ролью", async () => {
+test("team_hire and team_update are owner-only; team_state goes to the worker with the role", async () => {
   const dir = fakeCtx(ROLES.director);
   dir.ctx.callGo = async (path, init) => {
     dir.calls.push({ path, body: JSON.parse(init.body) });
@@ -170,7 +166,7 @@ test("team_hire и team_update — только владелец; team_state у�
   assert.match((await run("team_state", dir.ctx, { id: "Bad Id", action: "pause" })).error, /латиница/);
 });
 
-test("разбор Bearer терпим к пробелам и двойному «Bearer»; причина 401 словами", async () => {
+test("Bearer parsing tolerates spaces and a double «Bearer»; the 401 reason in words", async () => {
   assert.deepEqual(
     [
       bearerOf("Bearer tok-d  "),
@@ -185,7 +181,7 @@ test("разбор Bearer терпим к пробелам и двойному �
   assert.equal(
     (await resolveRole({}, fakeGo(), "Bearer Bearer dt_ceo")).id,
     "ceo",
-    "секрет окружения со словом Bearer внутри всё равно входит",
+    "an environment secret with the word Bearer inside still signs in",
   );
   assert.equal(refusalOf("Basic abc"), REFUSALS.not_bearer);
   assert.equal(refusalOf(""), REFUSALS.not_bearer);
@@ -194,12 +190,16 @@ test("разбор Bearer терпим к пробелам и двойному �
   assert.match(REFUSALS.unknown_token, /новый токен/);
 });
 
-test("начало работы: board_post и board_plan передают start воркеру, схема MCP его описывает", async () => {
+test("start of work: board_post and board_plan pass start to the worker, the MCP schema describes it", async () => {
   const { COMMANDS } = await import("../functions/_lib/commands.mjs");
   const post = COMMANDS.find((c) => c.name === "board_post"),
     plan = COMMANDS.find((c) => c.name === "board_plan");
-  assert.ok(post.input.properties.start && plan.input.properties.start, "поле start в обеих схемах");
-  assert.match(post.description, /start — начало работы/, "агент из описания знает, что до start задача его не будит");
+  assert.ok(post.input.properties.start && plan.input.properties.start, "the start field is in both schemas");
+  assert.match(
+    post.description,
+    /start — начало работы/,
+    "from the description the agent knows the task does not wake it before start",
+  );
   const { ctx, calls } = fakeCtx(ROLES.director);
   assert.equal(
     (
@@ -220,11 +220,11 @@ test("начало работы: board_post и board_plan передают start
   assert.deepEqual(
     [calls[1].path, calls[1].body.start],
     ["/api/board/7/plan", ""],
-    "пустая строка уходит как «убрать начало»",
+    "an empty string goes as «remove the start»",
   );
 });
 
-test("resolveRole: токен OAuth (dto_) — владелец со всеми командами, роль по своим правам; погасший — expired, без счёта перебора", async () => {
+test("resolveRole: an OAuth token (dto_) is the owner with all commands, a role with its own rights; an expired one gives expired, without counting a brute-force attempt", async () => {
   forgetRoles();
   const seen = [];
   const go = async (path, init) => {
@@ -256,13 +256,13 @@ test("resolveRole: токен OAuth (dto_) — владелец со всеми 
   assert.deepEqual(
     seen[0],
     ["/api/oauth/whois", "https://daetotyoma.com/mcp"],
-    "воркеру уходит и адрес MCP — токен привязан к нему",
+    "the MCP address goes to the worker too — the token is bound to it",
   );
   const paused = await resolveRole({}, go, "Bearer dto_paused");
   assert.deepEqual(
     [paused.id, paused.right, paused.admin],
     ["designer", "read", undefined],
-    "роль через OAuth — не владелец, пауза — только чтение",
+    "a role through OAuth is not the owner, pause means read-only",
   );
   const old = await resolveRole({}, go, "Bearer dto_old");
   assert.deepEqual([old.expired, old.right], [true, null]);

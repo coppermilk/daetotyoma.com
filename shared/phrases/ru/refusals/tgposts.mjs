@@ -11,14 +11,13 @@ export default {
   rev_mismatch: "текст поста {id} изменился или rev не передан: перечитай post_drafts и передай его rev",
   changed_while_deciding: "пост {id} изменился, пока шло решение: перечитай post_drafts",
   text_denied: "текст поста правит только {first} или {second} (или роль с выданным «post_text»)",
-  text_required: "text: текст поста, не пустой",
+  text_required:
+    "text: текст поста, не пустой; без текста правка идёт только с publish_at (перенос времени), draft_msg_id (фото) или comment (первый комментарий)",
   text_too_long: "text: не длиннее {max} знаков, сейчас {now}",
   text_too_many_lines: "text: не больше {max} строк вместе с пустыми",
   text_head_required: "text: первая строка — заголовок поста, она не пустая",
   text_rules: "text: {problems}",
   text_of_poll: "{id} — опрос: его текст не правится, отклони его (post_approve → no) и поставь новый командой poll",
-  text_of_own:
-    "{id} — текстовый пост без ролика: его текст не правится, отклони его (post_approve → no) и положи новый командой post_own",
   post_too_long: "text: пост целиком выходит {now} знаков, а подпись к обложке — не длиннее {max}: сократи текст",
   changed_while_editing: "пост {id} изменился, пока шла правка: перечитай post_drafts",
   posts_feed_status: "фид постов: ответ {status}",
@@ -35,7 +34,7 @@ export default {
   channel_down_revoke_status:
     "снимок канала недоступен (фид канала: ответ {status}): без него не проверить, что пост ещё не вышел — повтори позже",
   changed_while_revoking: "пост {id} изменился, пока шёл отзыв (возможно, уже вышел): перечитай post_drafts",
-  poll_denied: "опрос ставит только {first} или {second}",
+  poll_denied: "опрос ставит только {first}, {second} или роль с выданным правом poll",
   poll_rules: "{problems}",
   poll_duplicate:
     "такой вопрос уже ставили {date}: опрос {id} — повторять вопрос можно не раньше чем через {days} дней",
@@ -47,7 +46,15 @@ export default {
   own_text_required: "text: пустой текст",
   too_many_lines: "не больше {max} строк вместе с пустыми",
   own_too_long: "text: пост выходит {now} знаков, не длиннее {max}: сократи текст",
+  comment_invalid: "comment: первый комментарий под постом — строка (пустая убирает его)",
+  comment_draft_invalid:
+    "comment_draft_msg_id: id сообщения в @draft_tg, целое число больше нуля (у post_text 0 — убрать)",
+  comment_too_long: "comment: не длиннее {max} знаков, сейчас {now}",
   draft_msg_invalid: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля",
+  skip_reason_required: "reason: причина пропуска одной строкой, не пустая",
+  skip_reason_long: "reason: не длиннее {max} знаков",
+  skip_msg_missing: "draft_msg_id {id}: такого сообщения нет в последнем файле @draft_tg (команда tg_drafts)",
+  skip_taken: "черновик {id} уже взят постом или пропущен: ему ничего больше не нужно",
   own_per_day: "не больше {max} текстового поста в сутки: сегодня уже {id}",
   own_id_taken: "не удалось занять номер поста: повтори вызов",
   archive_denied: "черновик из архива собирает только {first} или {second}",
@@ -73,6 +80,10 @@ export default {
     "Опрос «{question}» собран и ждёт решения (id {id}, вариантов {options}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev опроса — юзербот опубликует ровно этот вопрос и эти варианты один раз; no с причиной — опрос не выйдет.",
   note_own:
     "Текстовый пост без ролика собран и ждёт решения (id {id}).\nПрочитай его командой post_drafts и ответь post_approve: yes с rev поста — юзербот опубликует ровно этот текст один раз, без обложки и ссылок; no с причиной — пост не выйдет.",
+  markup_visible:
+    "пост {id}: в тексте стоит тег {tag}, читатель увидит его буквами — «да» не принято: поправь текст (post_text), ссылки пиши «[подпись](адрес)»",
+  note_markup:
+    "пост «{title}» ({id}) вышел с видимым тегом {tag} (пост канала {post}): ссылки в нём не кликаются — поправь правкой tgedit_edit или сообщи Тёме",
   note_stuck:
     "Пост «{title}» (id {id}) согласован {decided_at}, но в канале его нет: снимок канала {fetched_at} (инструмент telegram).\nЮзербот его не опубликовал — проверить юзербота на NAS (лог userbot, строки poster). Статус в post_drafts — stuck.",
   note_revoked:

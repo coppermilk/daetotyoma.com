@@ -1,8 +1,8 @@
-// Доска команды в админке (решение Тёмы 20.11.2026, переработка 23.11.2026: «не базар, а система»). Здесь разбор заметки из формы
-// или JSON, ранняя проверка (источник правды — воркер go, workers/go/src/board.mjs), выбор формата и рендеры: HTML-карточки с ролью
-// автора, исполнителем, сроком, ожиданием и возвратами; текст для LLM; Markdown; Atom. Публичной доски больше нет (решение
-// 23.11.2026): страница одна — /admin/dashboard/ под паролем, агенты ходят через MCP по токену роли. Чужой текст никогда не
-// вставляется как HTML. Граф «Штата» — org.mjs (вид ?view=staff, board-http.mjs), корзины таймлайна и задачи Тёме — team.mjs (команда team); списка заметок в браузере нет — это доска kanban.mjs.
+// The team board in the admin. Here: parsing a note from a form or JSON, an early check (the source of truth is the go worker,
+// workers/go/src/board.mjs), format choice and renderers: HTML cards with the author's role, assignee, due, expect and returns;
+// text for LLMs; Markdown; Atom. There is no public board: the one page is /admin/dashboard/ under the password, agents come through
+// MCP by role token. Foreign text is never inserted as HTML. The staff graph is org.mjs (view ?view=staff, board-http.mjs), timeline
+// buckets and tasks for Tyoma are team.mjs (command team); there is no note list in the browser — that is the kanban.mjs board.
 import { viewHref, roleHref, taskPage } from "./nav.mjs";
 import { esc, when, whenDay, shell } from "./html.mjs";
 import { mdHtml } from "./md.mjs";
@@ -13,7 +13,7 @@ import { av, chip, guestLook, look, lookForAuthor } from "./tchip.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 import { phraseNames } from "./labels.mjs";
 
-// Те же числа, что LIMITS в воркере: тексты подсказок и ранняя проверка, чтобы не ходить к воркеру зря
+// The same numbers as LIMITS in the worker: hint texts and an early check, so as not to call the worker in vain
 export const LIMITS = { admin: { text: 4000, author: 60, tags: 8, perHour: 60, perDay: 300, votesPerDay: 500 } };
 export const KINDS = ["note", "task", "idea", "report", "question"];
 export const STATUSES = ["open", "doing", "done", "approved", "rejected"];
@@ -36,7 +36,7 @@ export const KIND_NAMES = {
     return t("board.kindQuestion");
   },
 };
-/** Типы задачи (№338; проверяет воркер go): пусто — «задача», на карточке чип только у эпика и дефекта. */
+/** Task types (checked by the go worker): empty — «task»; on the card only an epic and a defect get a chip. */
 export const TYPE_NAMES = {
   get epic() {
     return t("board.typeEpic");
@@ -48,9 +48,8 @@ export const TYPE_NAMES = {
     return t("board.typeDefect");
   },
 };
-/** Один словарь статусов и действий задачи — для «Сегодня», доски, страницы задачи и итогов команд (план упрощения, шаг 6:
- *  раньше «открыта» в треде стояла в колонке «Бэклог», а одно действие звалось «на ревью →», «Готово — на проверку» и «Сделано»).
- *  Статус называется по колонке доски, действие — куда задача уходит. */
+/** One dictionary of task statuses and actions — for Today, the board, the task page and command summaries.
+ *  A status is named after the board column, an action after where the task goes. */
 export const STATUS_NAMES = {
   get open() {
     return t("board.statusOpen");
@@ -106,7 +105,7 @@ export const BOARDS = {
 export const MAX_BODY = 64 * 1024;
 const SITE = SITE_URL;
 
-// ---------- разбор заметки из запроса ----------
+// ---------- parsing a note from the request ----------
 
 const TEXT_KEYS = ["text", "note", "message", "content", "body"];
 const META_KEYS = [
@@ -150,8 +149,8 @@ export const cleanLine = (s, n) =>
   );
 
 /**
- * Заметка из POST или PUT: JSON, форма (urlencoded или multipart) или просто текст. { note } (note = null — текста нет, это чтение)
- * или { error, status }. Поля плана (assignee, due, start, level, expect, metric, estimate) — из тела или адреса.
+ * A note from POST or PUT: JSON, a form (urlencoded or multipart) or plain text. { note } (note = null — no text, this is a read)
+ * or { error, status }. Plan fields (assignee, due, start, level, expect, metric, estimate) come from the body or the address.
  */
 export async function noteFromRequest(request, url) {
   const q = url.searchParams,
@@ -194,8 +193,8 @@ export async function noteFromRequest(request, url) {
         text = bodyObj[k];
         break;
       }
-    // Канбан-форма: «коротко» (title, одна строка — заголовок карточки) и необязательное «подробно» (details); в заметке это один
-    // текст: первая строка — заголовок, остальное — длинное описание (так же читает его и таймлайн)
+    // Kanban form: «short» (title, one line — the card title) and optional «details» (details); in the note it is one text:
+    // the first line is the title, the rest is the long description (the timeline reads it the same way)
     const title = typeof bodyObj.title === "string" ? cleanLine(bodyObj.title.replace(/\s+/g, " "), 140) : "";
     if (!text && title) {
       const details = cleanText(bodyObj.details);
@@ -225,7 +224,7 @@ export async function noteFromRequest(request, url) {
   return { note, meta };
 }
 
-/** Та же проверка, что в воркере (там — источник правды): { ok, note } или { ok: false, error, status }. */
+/** The same check as in the worker (the source of truth is there): { ok, note } or { ok: false, error, status }. */
 export function validate(input, boardId = "admin") {
   const lim = LIMITS[boardId] || LIMITS.admin;
   const text = cleanText(input?.text);
@@ -277,7 +276,7 @@ export function validate(input, boardId = "admin") {
   return { ok: true, note };
 }
 
-/** Формат ответа: ?format= главнее Accept; расширение в пути; браузер — HTML, машины — JSON. */
+/** Response format: ?format= wins over Accept; an extension in the path; browser — HTML, machines — JSON. */
 export function prefers(request, url) {
   const f = (url.searchParams.get("format") || "").toLowerCase();
   if (["json", "txt", "md", "atom", "html"].includes(f)) return f;
@@ -296,7 +295,7 @@ export function prefers(request, url) {
   return "json";
 }
 
-// ---------- подсказка ----------
+// ---------- hint ----------
 
 export function helpText(boardId = "admin", origin = SITE) {
   const b = BOARDS[boardId] || BOARDS.admin,
@@ -321,29 +320,29 @@ export function helpText(boardId = "admin", origin = SITE) {
   ].join("\n");
 }
 
-// ---------- рендеры ----------
+// ---------- renderers ----------
 
 const kindLabel = (n) =>
   `${KIND_NAMES[n.kind] || n.kind}${n.status ? ` · ${STATUS_NAMES[n.status] || n.status}` : ""}${n.archived ? ` · ${t("board.inArchive", { note: n.archive_note || t("board.noReason") })}` : ""}`;
-/** Причины, с которыми заметку убирают в архив (к ним можно дописать пояснение: «заменена → #73»): фразы каталога на языке запроса;
- *  выбранная уходит в заметку текстом, как всё, что пишет человек. */
+/** Reasons a note is archived with (an explanation can be added: «заменена → #73»): catalog phrases in the request language;
+ *  the chosen one goes into the note as text, like everything a human writes. */
 export const ARCHIVE_REASONS = phraseNames(
   ["board.reasonDone", "board.reasonUnneeded", "board.reasonReplaced", "board.reasonDuplicate"],
   /** @type {string[]} */ ([]),
 );
-/** Адрес заметки (#341, решение Тёмы в #331: номер — у треда и задачи, у ответа — нет). Заметка верхнего уровня и любая задача (в том
- *  числе поставленная ответом в треде) — своя страница /<id> и видимый номер #<id>; ответ, который не задача, — якорь в треде
- *  /<корень>#r<id>. Номера в базе общие и не меняются: старый адрес ответа /<id> отдаёт 302 сюда же (board-http.mjs). */
+/** A note's address: the number belongs to a thread and a task, not to a reply. A top-level note and any task (including one posted
+ *  as a reply in a thread) get their own page /<id> and a visible number #<id>; a reply that is not a task is an anchor in the thread
+ *  /<root>#r<id>. Database numbers are shared and do not change: the old reply address /<id> answers 302 here (board-http.mjs). */
 export const isReply = (n) => Number(n?.parent_id) > 0 && n.kind !== "task";
-/** Номер задачи (#384, решение Тёмы в #383): у задач свой сквозной ряд №1, №2, … (task_no), отдельный от id, — его и видно, и
- *  адрес задачи /task/<№>; старый /<id> задачи отдаёт 302 туда же (board-http.mjs). У заметок и ответов номера нет. */
+/** Task number: tasks have their own running series №1, №2, … (task_no), separate from id — it is shown and is the task address
+ *  /task/<№>; the old /<id> of a task answers 302 there (board-http.mjs). Notes and replies have no number. */
 export const taskNo = (n) => (n?.kind === "task" && Number(n.task_no) > 0 ? Number(n.task_no) : 0);
-// Страница задачи в админке — под доской (/admin/team/board/task/<№>, шаг 8 плана упрощения админки); записи и форматы для машин
-// остались на /admin/dashboard/task/<№>… — их адреса собирают сами формы (base).
+// The task page in the admin is under the board (/admin/team/board/task/<№>); writes and machine formats stayed at
+// /admin/dashboard/task/<№>… — the forms build those addresses themselves (base).
 export const taskHref = (base, no) => (base === "/admin/dashboard" ? taskPage(no) : `${base}/task/${Number(no)}`);
-/** Видимая метка заметки: задача — «№N», ответ — «ответ», заметка верхнего уровня — «#id». */
+/** Visible label of a note: a task — «№N», a reply — «reply», a top-level note — «#id». */
 export const noteLabel = (n) => (taskNo(n) ? `№${taskNo(n)}` : isReply(n) ? t("board.reply") : `#${n.id}`);
-/** Адрес треда по id корня: корень-задача — /task/<№>, если её номер известен (known: id → заметка), иначе /<id> (там 302). */
+/** Thread address by root id: a task root — /task/<№> if its number is known (known: id → note), else /<id> (302 there). */
 const rootHref = (base, id, known) => {
   const r = known?.get(Number(id));
   return taskNo(r) ? taskHref(base, taskNo(r)) : `${base}/${Number(id)}`;
@@ -354,7 +353,7 @@ export const noteHref = (base, n, known = null) =>
     : taskNo(n)
       ? taskHref(base, taskNo(n))
       : `${base}/${n.id}`;
-/** Справочник номеров страницы: заметки ответа воркера и его refs (id → { id, kind, parent_id, task_no } для «#<id>» в текстах). */
+/** Number reference of a page: notes of the worker's answer and its refs (id → { id, kind, parent_id, task_no } for «#<id>» in texts). */
 export const knownOf = (refs, notes = []) => {
   const m = new Map(Object.values(refs || {}).map((r) => [Number(r.id), r]));
   for (const n of notes) if (n) m.set(Number(n.id), n);
@@ -363,7 +362,7 @@ export const knownOf = (refs, notes = []) => {
 const linkOf = (origin, b, n, known = null) => `${origin}${noteHref(b.base, n, known)}`;
 const firstLine = (s, n = 80) => cut(String(s).split("\n")[0].trim(), n);
 const roleName = (roles, id) => (roles || []).find((r) => r.id === id)?.name || id || "";
-/** Роли для подсказки «@» и чипов в окне задачи: id, имя, цвет аватарки, человек ли, состояние (звать можно только действующих). */
+/** Roles for the «@» hint and chips in the task window: id, name, avatar colour, human or not, state (only active ones can be called). */
 export const mentionList = (roles) =>
   (roles || [])
     .filter((r) => r.state !== "fired")
@@ -381,19 +380,19 @@ export const mentionList = (roles) =>
       };
     });
 
-/** Адреса и номера заметок в уже экранированном тексте (esc) — ссылки, за один проход: «#153» внутри адреса (…/dashboard/#153) не
- *  становится второй ссылкой. Только http:// и https://; прочие схемы (javascript:, data:) остаются текстом. Хвостовая пунктуация
- *  (. , ; : ! ? » и непарная «)») в адрес не входит. Свои страницы админки открываются на месте, чужие — в новой вкладке.
- *  Номера pull request не трогаем: ни «PR #7», ни перечень после него. */
+/** Addresses and note numbers in already escaped text (esc) become links in one pass: «#153» inside an address (…/dashboard/#153)
+ *  does not become a second link. Only http:// and https://; other schemes (javascript:, data:) stay text. Trailing punctuation
+ *  (. , ; : ! ? » and an unpaired «)») is not part of the address. Own admin pages open in place, foreign ones in a new tab.
+ *  Pull request numbers are left alone: neither «PR #7» nor a list after it. */
 const ADMIN_HOST = new URL(SITE_URL).host;
-// третья ветка — упоминание роли «@id» (shared/wake.mjs → MENTION_SRC, по нему же будит воркер): ссылка на карточку роли в «Штате»
-// четвёртая — номер задачи «№N» (#384): ссылка на /task/N
+// the third branch is a role mention «@id» (shared/wake.mjs → MENTION_SRC, the worker wakes by it too): a link to the role card in staff
+// the fourth is a task number «№N»: a link to /task/N
 const LINK_RE = new RegExp(
   String.raw`(?<![\p{L}\p{N}_])(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}_&#])(?<!\b(?:PRs?|pull requests?)\s*(?:#\d+\s*(?:,|;|и|and)\s*)*)#(\d{1,9})(?![\p{L}\p{N}_])|${MENTION_SRC}|(?<![\p{L}\p{N}_])№\s?(\d{1,9})(?![\p{L}\p{N}_])`,
   "giu",
 );
 const unesc = (s) => s.replace(/&(amp|lt|gt|quot);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]);
-/** Отрезает от найденного адреса то, что ссылкой не является: экранированные &lt; &gt; &quot; и всё после них, хвостовую пунктуацию. */
+/** Cuts from a found address what is not a link: escaped &lt; &gt; &quot; and everything after them, trailing punctuation. */
 function trimUrl(url) {
   const cut = url.search(/&(?:lt|gt|quot);/);
   let u = cut < 0 ? url : url.slice(0, cut);
@@ -414,8 +413,8 @@ const isAdmin = (href) => {
     return false;
   }
 };
-// known — номера страницы (id → заметка или ссылка из refs воркера): старый текст в базе не переписывается (#384), но «#<id>» задачи
-// показывается ссылкой «№N», ответа — ссылкой «ответ» к якорю в треде; неизвестный номер — «#<id>» на /<id>, а там 302
+// known — the page's numbers (id → a note or a link from the worker's refs): old text in the database is not rewritten, but «#<id>»
+// of a task shows as a «№N» link, of a reply as an «reply» link to the anchor in the thread; an unknown number — «#<id>» to /<id>, 302 there
 export const linkify = (html, base, known = null, roles = null) =>
   html.replace(LINK_RE, (m, url, id, who, no) => {
     if (id) {
@@ -426,7 +425,7 @@ export const linkify = (html, base, known = null, roles = null) =>
     }
     if (no) return `<a href="${taskHref(base, no)}">№${no}</a>`;
     if (who) {
-      // «@id» известной роли — чип «аватарка + имя» (в тексте заметки остаётся «@id»: по нему будится роль); неизвестный id — ссылкой, как раньше
+      // «@id» of a known role — an «avatar + name» chip (the note text keeps «@id»: the role is woken by it); an unknown id — a link, as before
       const rid = who.toLowerCase(),
         r = roles?.find((x) => x.id === rid),
         href = roleHref(rid);
@@ -442,9 +441,9 @@ export const linkify = (html, base, known = null, roles = null) =>
     return `<a href="${href}"${isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'}>${href}</a>${m.slice(href.length)}`;
   });
 
-/** Текст заметки для страницы — отрисованный Markdown (functions/_lib/md.mjs: сначала экранирование, потом разметка; сырой HTML из
- *  заметки остаётся текстом). Листы обычного текста проходят linkify: адреса, «№N», «#N» и «@роль» работают, как раньше; ссылка
- *  [текст](адрес) на чужой сайт открывается в новой вкладке без opener. cls — класс абзаца. */
+/** Note text for the page — rendered Markdown (functions/_lib/md.mjs: escape first, then markup; raw HTML from the note stays text).
+ *  Plain text leaves go through linkify: addresses, «№N», «#N» and «@role» work as before; a [text](address) link to a foreign
+ *  site opens in a new tab without opener. cls — the paragraph class. */
 export const noteHtml = (text, base, known = null, roles = null, cls = "note-text") =>
   mdHtml(text, {
     cls,
@@ -452,8 +451,8 @@ export const noteHtml = (text, base, known = null, roles = null, cls = "note-tex
     ext: (href) => (isAdmin(href) ? "" : ' target="_blank" rel="noopener noreferrer"'),
   });
 
-/** Карточка заметки: роль автора (человек или агент), исполнитель, срок, уровень, «готово, когда», метрика, возвраты; кнопки —
- *  статусы по машине переходов и форма плана в треде (права проверяет воркер). Текст — только экранированный. */
+/** A note card: author role (human or agent), assignee, due, level, «done when», metric, returns; buttons are statuses by the
+ *  transition machine and the plan form in the thread (the worker checks rights). Text is escaped only. */
 function noteCard(
   n,
   b,
@@ -464,7 +463,7 @@ function noteCard(
     reply = isReply(n),
     href = noteHref(base, n, known);
   const vote = `<form method="post" action="${base}/${id}/up" class="vote"><button type="submit" class="light" aria-label="${t("board.voteUp")}">▲</button></form><b class="score${n.score < 0 ? " neg" : ""}">${n.score > 0 ? "+" : ""}${n.score ?? 0}</b><form method="post" action="${base}/${id}/down" class="vote"><button type="submit" class="light" aria-label="${t("board.voteDown")}">▼</button></form>`;
-  // автор и исполнитель — роли из «Штата»: имя автора и аватарка ведут на его карточку, исполнитель — тем же чипом, что везде
+  // author and assignee are roles from staff: the author's name and avatar lead to the role card, the assignee is the same chip as everywhere
   const authorRole = n.role ? (roles || []).find((r) => r.id === n.role) : null,
     toRole = n.assignee ? (roles || []).find((r) => r.id === n.assignee) : null;
   const who = `${authorRole ? `<a class="mention" href="${roleHref(authorRole.id)}" title="${t("board.roleCard")}">@${esc(n.author || authorRole.name)}</a>` : `@${esc(n.author || "—")}`}${n.human ? ` <span class="chip human">${t("board.human")}</span>` : n.role ? ` <span class="chip agent">${t("board.agent")}</span>` : ""}`;
@@ -473,10 +472,10 @@ function noteCard(
       ? `<span class="down">${t("board.due", { day: esc(whenDay(n.due)) })}</span>`
       : t("board.due", { day: esc(whenDay(n.due)) })
     : "";
-  // шапка в две строки: кто, что, когда — и отдельно факты (кому, срок, возвраты, теги, кто сделал и решил, архив)
+  // a two-line header: who, what, when — and the facts apart (to whom, due, returns, tags, who did and decided, archive)
   const taskLink = (no) => `<a href="${taskHref(base, no)}">№${Number(no)}</a>`;
-  // тип задачи — чипом в первой строке вместо слова «задача» (№425); родитель и связи главной задачи страницы — отдельным блоком
-  // «Связи» под ней (treeHtml), у остальных карточек — строкой в фактах
+  // task type as a chip in the first line instead of the word «task»; the parent and links of the page's main task are a separate
+  // «Links» block under it (treeHtml), other cards get a line in the facts
   const typeKey = n.kind === "task" ? (Object.hasOwn(TYPE_NAMES, n.type) ? n.type : "task") : "";
   const kindHtml = typeKey
     ? `<span class="chip type-${typeKey}">${esc(TYPE_NAMES[typeKey])}</span>`
@@ -504,7 +503,7 @@ function noteCard(
       : "",
   ].filter(Boolean);
   const meta = `<span class="muted"><a href="${href}">${esc(noteLabel(n))}</a> · ${kindHtml}${n.status ? ` · <b class="stt stt-${esc(n.status)}">${esc(STATUS_NAMES[n.status] || n.status)}</b>` : ""} · ${n.kind === "task" ? t("board.from", { who }) : who} · ${esc(when(n.created_at))}</span>${facts.length ? `<span class="muted note-facts">${facts.join(" · ")}</span>` : ""}`;
-  // «готово, когда» одной строкой: если оно уже написано в тексте задачи (раздел «ГОТОВО, КОГДА»), строка плана его не повторяет
+  // «done when» in one line: if it is already in the task text (a «ГОТОВО, КОГДА» section), the plan line does not repeat it
   const expectShown = n.expect && !/готово,\s*когда/i.test(n.text || "");
   const plan =
     n.kind === "task" && (expectShown || n.metric || n.estimate)
@@ -514,7 +513,7 @@ function noteCard(
     n.kind === "task" && !n.archived
       ? `<div class="act">${(NEXT[n.status || "open"] || []).map((to) => `<form method="post" action="${base}/${id}/status/${to}"><button type="submit" class="light" title="${t("board.statusTitle", { status: esc(STATUS_NAMES[to]) })}">${esc(STEP_LABELS[to] || STATUS_NAMES[to])}</button></form>`).join("")}</div>`
       : "";
-  // план меняется со страницы треда: исполнитель, срок, уровень, «готово, когда», метрика (кто может — решает воркер)
+  // the plan is changed from the thread page: assignee, due, level, «done when», metric (the worker decides who may)
   const planForm =
     thread && n.kind === "task" && !n.archived
       ? `<form method="post" action="${base}/${id}/plan" class="act plan-form"><label>${t("board.planAssignee")}<select name="assignee">${(
@@ -541,19 +540,19 @@ function noteCard(
       : n.archived
         ? `<form method="post" action="${base}/${id}/unarchive" class="act"><button type="submit" class="light">${t("board.unarchive")}</button></form>`
         : `<form method="post" action="${base}/${id}/archive" class="act arch-form"><label>${t("board.archiveTo")} <select name="reason">${ARCHIVE_REASONS.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label><input name="detail" maxlength="150" placeholder="${t("board.detailPlaceholder")}" aria-label="${t("board.detailLabel")}"><button type="submit" class="light">${t("board.archiveSubmit")}</button></form>`;
-  // правка плана и архив — под раскрывашкой (раньше шесть полей стояли открытыми между задачей и ответами); «вернуть из архива» — на виду
+  // plan edit and archive are under a disclosure; «restore from archive» is in sight
   const editForms = `${planForm}${n.archived ? "" : arch}`;
   const edit = editForms
     ? `<details class="note-edit"><summary>${arch && !n.archived ? t("board.editArchive") : t("board.edit")}</summary>${editForms}</details>`
     : "";
   const body = `${noteHtml(n.text, base, known, roles) || '<p class="note-text"></p>'}${plan}`;
-  // задача, поставленная в этом треде, — свёрнутой строкой: заголовок и факты, текст по нажатию (полностью — на её странице)
+  // a task posted in this thread is a collapsed line: title and facts, text on press (in full on its page)
   const content = compact
     ? `<div class="note-title">${linkify(esc(lead(n.text, 160)), base, known, roles)}</div><details class="note-more"><summary>${t("board.compactMore")}</summary>${body}</details>`
     : body;
   return `<article class="card note${inThread ? " reply" : ""}${n.kind === "task" && n.status ? ` st-${esc(n.status)}` : ""}${n.archived ? " archived" : ""}${n.human ? " by-human" : ""}" id="${reply ? "r" : "n"}${id}" data-kind="${esc(n.kind)}"><div class="note-head">${avatar(n, roles, thread ? "lg" : "md")}<div class="note-meta">${meta}</div></div>${content}${status}${edit}${n.archived ? arch : ""}<div class="note-foot">${vote}</div></article>`;
 }
-// Заголовок для строки хода треда и для свёрнутой задачи: первая строка без «ЧТО:», не длиннее len знаков
+// Title for the thread progress line and for a collapsed task: the first line without «ЧТО:», at most len characters
 const lead = (text, len = 110) => {
   const l =
     String(text)
@@ -562,9 +561,9 @@ const lead = (text, len = 110) => {
       .find(Boolean) || "";
   return l.length > len ? `${l.slice(0, len - 1).trimEnd()}…` : l;
 };
-/** Аватарка автора: роль из «Штата» (цвет отдела), человек без роли — админ, подпись без роли — серая, неизвестная роль — «?». */
-/** Аватарка автора в шапке заметки; автор — роль из «Штата» → аватарка ведёт на её карточку (замечание Тёмы 02.12.2026: «кликаю на
- *  аватарку — не переходит на агента»). У автора без роли (письмо, сайт) карточки нет — аватарка без ссылки. */
+/** Author avatar: a role from staff (department colour), a human without a role — admin, a signature without a role — grey, an unknown role — «?». */
+/** Author avatar in the note header; the author is a role from staff → the avatar leads to its card. An author without a role
+ *  (mail, site) has no card — the avatar has no link. */
 const avatar = (n, roles, size) => {
   const r = n.role ? (roles || []).find((x) => x.id === n.role) : null,
     pic = av(lookForAuthor(n, roles), size);
@@ -572,11 +571,11 @@ const avatar = (n, roles, size) => {
     ? `<a class="av-a" href="${roleHref(r.id)}" title="${t("board.avatarTitle", { name: esc(r.name) })}">${pic}<span class="sr-only">${t("board.avatarSr", { name: esc(r.name) })}</span></a>`
     : pic;
 };
-// Что делает кнопка перехода — STEP_LABELS: те же слова, что на карточке доски и в окне задачи
+// What a move button does — STEP_LABELS: the same words as on the board card and in the task window
 
-/** Виды ответа из браузера: задача без исполнителя и плана не записалась бы — новые задачи ставятся на доске («+ Задача»). */
+/** Reply kinds from the browser: a task without an assignee and plan would not be written — new tasks are posted on the board («+ Task»). */
 export const REPLY_KINDS = KINDS.filter((k) => k !== "task");
-/** Форма ответа в треде: отчёт с числами, вопрос, решение. Новые задачи ставятся на доске («+ Задача»), а не здесь. */
+/** Reply form in a thread: a report with numbers, a question, a decision. New tasks are posted on the board («+ Task»), not here. */
 function writeForm(b, { parent, roles = [] }) {
   const me = (roles || []).find((r) => r.id === "admin");
   return `<form method="post" action="${b.base}/${parent}/reply" class="card write" id="reply">
@@ -587,35 +586,35 @@ function writeForm(b, { parent, roles = [] }) {
 <div class="act"><button type="submit">${t("board.send")}</button><span class="muted">${t("board.signature", { max: b.limits.text })}</span></div></form>`;
 }
 
-/** Тред заметки: сама заметка с формами статуса, плана и архива, ответы и форма ответа. Списка в браузере нет (решение 23.11.2026:
- *  «от ленты мы отказываемся») — это доска-канбан (kanban.mjs); читать список машиной — .json, .txt, .md и Atom. */
+/** A note's thread: the note itself with status, plan and archive forms, replies and the reply form. There is no list in the browser
+ *  — that is the kanban board (kanban.mjs); a machine reads the list as .json, .txt, .md and Atom. */
 export function boardHtml({ thread, msg = "", canArchive = false, roles = [], today = "", files = "" }) {
   const b = BOARDS.admin;
   const current = "team.board";
   const head = `<link rel="alternate" type="application/atom+xml" title="${esc(b.title)}" href="${b.base}/feed.xml"><script src="/admin/mention.js" defer></script>${files ? `<script src="/admin/files.js" defer></script>` : ""}`;
   const n = thread.note;
-  // задача, поставленная ответом в треде: её обсуждение — в корне, туда же уходят ответы с этой страницы
-  // номера этого треда и тех, на кого ссылаются тексты (refs воркера): «#339» про ответ отсюда ведёт к якорю, про задачу — «№N»
+  // a task posted as a reply in a thread: its discussion is at the root, replies from this page go there too
+  // numbers of this thread and of those the texts refer to (the worker's refs): «#339» about a reply here leads to the anchor, about a task — «№N»
   const known = knownOf(thread.refs, [n, ...thread.replies]);
   const p = Number(n.parent_id) > 0 ? known.get(Number(n.parent_id)) || { id: Number(n.parent_id) } : null;
   const from = p
     ? ` · ${t("board.setInThread", { link: `<a href="${noteHref(b.base, p, known)}">${esc(noteLabel(p))}</a>` })}`
     : "";
   const label = noteLabel(n);
-  // Структура треда (#384): под задачей — ответы списком «ответ · роль · время», ответ-задача — отдельной карточкой со своим №
+  // Thread structure: under the task, replies as a list «ответ · role · time», a task reply is a separate card with its own №
   const tasks = thread.replies.filter((r) => r.kind === "task").length,
     answers = thread.replies.length - tasks;
   const count = [answers ? t("board.answers", { n: answers }) : "", tasks ? t("board.tasks", { n: tasks }) : ""]
     .filter(Boolean)
     .join(" · ");
-  // Ход треда (от четырёх сообщений): кто, когда, о чём — строкой на сообщение, ссылка ведёт к нему; читать длинный тред с начала не нужно
+  // Thread progress (from four messages): who, when, about what — a line per message, the link leads to it; no need to read a long thread from the start
   const anchorOf = (r) => `${r.kind === "task" ? "n" : "r"}${r.id}`;
   const day = (iso) => when(iso);
   const outline =
     thread.replies.length >= 4
       ? `<details class="outline" open><summary>${t("board.outline", { n: thread.replies.length })}</summary><ol>${thread.replies.map((r) => `<li><a href="#${anchorOf(r)}"><span class="muted">${esc(day(r.created_at))}</span> <b>${esc(r.author || "—")}</b> · ${esc(r.kind === "task" ? t("board.outlineTask", { label: noteLabel(r) }) : KIND_NAMES[r.kind] || r.kind)}</a> <span class="muted">${esc(lead(r.text, 90))}</span></li>`).join("")}</ol><a class="muted" href="#${anchorOf(thread.replies[thread.replies.length - 1])}">${t("board.toLast")}</a> · <a class="muted" href="#reply">${t("board.replyDown")}</a></details>`
       : "";
-  // ответы — по порядку, с разделителем при смене дня («26 ноября»): длинный тред читается как переписка, а не как ровная стопка карточек
+  // replies in order, with a separator when the day changes («26 ноября»): a long thread reads as a conversation, not a flat stack of cards
   const dayKey = (iso) => when(iso, { day: "2-digit", month: "2-digit", year: "numeric" });
   let prevDay = "";
   const replyList = thread.replies
@@ -635,9 +634,9 @@ ${writeForm(b, { parent: n.id, roles })}</div>`;
   return shell({ title: `${b.title} · ${label}`, body, current, msg, head });
 }
 
-/** Связи задачи (№338, №425) — блок под задачей: «часть» (родитель), подзадачи со счётчиком готовых и «связана с»; у каждой строки
- *  номер-ссылка, тип, статус, заголовок и исполнитель по имени. Данные — tree воркера; строки, которых в tree нет (старый ответ),
- *  берутся из полей самой задачи номерами. Нет ни родителя, ни подзадач, ни связей — блока нет. */
+/** Task links — a block under the task: «part of» (parent), subtasks with a done counter, and «related to»; each row has a number
+ *  link, type, status, title and the assignee by name. Data are the worker's tree; rows missing from tree (an old reply) are taken
+ *  from the task's own fields as numbers. No parent, subtasks or links — no block. */
 function treeHtml(tree, base, n = null, roles = []) {
   const kids = tree?.children || [];
   const parent = tree?.parent || (n?.parent_no ? { task_no: n.parent_no } : null);
@@ -653,7 +652,7 @@ function treeHtml(tree, base, n = null, roles = []) {
   return `<section class="card tree" id="links" aria-label="${t("board.treeAria")}"><h2 class="first">${t("board.treeTitle")}</h2>${group(t("board.treePart"), parent ? [parent] : [])}${group(t("board.treeKids", { total: kids.length, done }), kids)}${group(t("board.treeRelated"), related)}</section>`;
 }
 
-/** Текст для LLM: шапка-подсказка и заметки одной колонкой. */
+/** Text for LLMs: a hint header and the notes in one column. */
 export function boardTxt({ data, thread = null, origin = SITE }) {
   const line = (n, indent = "") => {
     const by = `@${n.author || "—"}${n.human ? ` ${t("board.humanMark")}` : ""}`;
@@ -664,7 +663,7 @@ export function boardTxt({ data, thread = null, origin = SITE }) {
     : (data?.notes || []).map((n) => line(n));
   return `${helpText("admin", origin)}\n\n${items.length ? items.join("\n\n") : t("board.empty")}\n`;
 }
-/** Markdown: тот же список. */
+/** Markdown: the same list. */
 export function boardMd({ data, thread = null, origin = SITE }) {
   const b = BOARDS.admin;
   const known = knownOf(thread?.refs || data?.refs, thread ? [thread.note, ...thread.replies] : data?.notes);
@@ -679,7 +678,7 @@ export function boardMd({ data, thread = null, origin = SITE }) {
 }
 const xml = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-/** Atom 1.0 — для читалок. */
+/** Atom 1.0 — for feed readers. */
 export function boardAtom({ data, origin = SITE }) {
   const b = BOARDS.admin,
     notes = data?.notes || [],

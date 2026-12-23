@@ -19,26 +19,26 @@ import { linksIn } from '../lib/routes';
 import { phrases, fill, localeOf } from '../i18n';
 
 /**
- * Посадочная под задачу заказчика (план «как ИИ найдёт Тёму», п. 3): ответ на «найди автора скетчей для такой-то рекламы». Каркас один
- * на /collabs/harry-potter/ и /collabs/recaps/: вступление, ролики-примеры настоящими плеерами, нужные форматы из медиакита,
- * цифры из истины, вопросы и ответы (они же — FAQPage), призыв в письмо. Тексты — утверждённые (форматы, BIO) плюс связки,
- * которые проверяет тимлид сайта в PR (docs/DECISIONS.md, 08.12.2026).
+ * A landing page for a client's task: the answer to "find a sketch author for such-and-such ad". One frame for
+ * /collabs/harry-potter/ and /collabs/recaps/: intro, example videos in real players, the relevant media kit formats,
+ * numbers from the truth, questions and answers (also the FAQPage), a call to email. Texts are approved (formats, BIO) plus
+ * linking lines the site lead reviews in the PR (docs/DECISIONS.md).
  */
 interface Props {
-  path: string;                 // «/collabs/harry-potter/» — адрес русской страницы; на другом языке ссылки и разметка берут адрес на нём
-  title: string;                // h1 и хвост <title>
-  fullTitle?: string;           // <title> целиком, если нужен свой (поисковая формулировка)
+  path: string;                 // «/collabs/harry-potter/» — the Russian page's address; in another language links and markup take the address in it
+  title: string;                // h1 and the <title> tail
+  fullTitle?: string;           // the whole <title>, if a custom one is needed (search wording)
   description: string;
-  note?: string;                // рукописная строка под вступлением (с «~тёма» не нужна)
-  formats: number[];            // какие карточки mediaKitFormats показывать (индексы)
+  note?: string;                // the handwritten line under the intro (without «~тёма»)
+  formats: number[];            // which mediaKitFormats cards to show (indexes)
   videos: { src: string; title: string }[];
   faq: Faq[];
   ctaTitle: string;
   ctaText: string;
-  linkTo: string[];             // id посадочных, на которые ссылаемся под форматами
+  linkTo: string[];             // ids of the landing pages linked under the formats
 }
 const { path, title, fullTitle, description, note, formats: formatIdx, videos, faq, ctaTitle, ctaText, linkTo } = Astro.props;
-// Язык — из адреса страницы: слова, числа, дата, форматы и ссылки на этом языке
+// The language comes from the page address: words, numbers, date, formats and links in that language
 const locale = localeOf(Astro.currentLocale);
 const to = linksIn(locale);
 const t = phrases('landing', locale);

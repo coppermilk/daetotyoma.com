@@ -1,5 +1,6 @@
-// Табель — блок «Активность по часам» страницы «Команда» → «Расход» (/admin/team/spend/#activity; бывш. «Время», «Активность»): воркер считает, когда роли работали, по часам суток по Вене (workers/go/src/timesheet.mjs), страница и
-// команда team_time показывают это квадратами, как клетки вклада на GitHub (functions/_lib/timesheet.mjs). Только факт из базы.
+// The timesheet is the "activity by hour" block of Team → Usage (/admin/team/spend/#activity): the worker counts when roles
+// worked, by hour of the day in Vienna (workers/go/src/timesheet.mjs), the page and the team_time command show it as squares,
+// like GitHub contribution cells (functions/_lib/timesheet.mjs). Only facts from the database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { teamTime, viennaHourOf, viennaMidnight, TIME_DAYS } from "../workers/go/src/timesheet.mjs";
@@ -15,11 +16,12 @@ import {
   TIME_DAYS as PAGE_DAYS,
 } from "../functions/_lib/timesheet.mjs";
 import { ADMIN_CSS } from "./setup/admin-css.mjs";
-const TIME_CSS = ADMIN_CSS; // стили табеля — в общем файле
+const TIME_CSS = ADMIN_CSS; // timesheet styles are in the shared file
 import { PAGES } from "../functions/_lib/nav.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
-/** Страница админки через роутер, как её просит браузер под паролем (воркеры — подставной fetch теста). */
+/** An admin page through the router, as a browser behind the password asks for it (workers — the test's fake fetch). */
 const ADMIN_PASSWORD = "p".repeat(24),
   ADMIN_STORE = new Map();
 const ADMIN_KV = {
@@ -49,7 +51,7 @@ async function hitAdmin(path, env = {}) {
 }
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 function d1() {
   const db = new sqlite.DatabaseSync(":memory:");
   const stmt = (sql, args = []) => ({
@@ -100,26 +102,26 @@ const note = (env, role, at) =>
       "INSERT INTO board_notes (board, kind, author, text, tags, source, voter, created_at, updated_at, role, human) VALUES ('admin', 'note', ?, 'заметка', '', 'post', ?, ?, ?, ?, 0)",
     )
     .run(role, `agent:${role}`, at, at, role);
-const NOW = Date.parse("2026-11-25T09:30:00Z"); // 10:30 по Вене (зима, UTC+1)
+const NOW = Date.parse("2026-11-25T09:30:00Z"); // 10:30 Vienna time (winter, UTC+1)
 
-test("часы — по Вене: зимой UTC+1, летом UTC+2", () => {
+test("hours are Vienna time: UTC+1 in winter, UTC+2 in summer", () => {
   assert.equal(viennaHourOf("2026-11-25T06:57:51Z"), 7);
   assert.equal(viennaHourOf(Date.parse("2026-07-01T06:00:00Z")), 8);
-  assert.equal(viennaHourOf("2026-11-25T23:10:00Z"), 0, "за полночь — следующий час суток");
-  assert.deepEqual(TIME_DAYS, PAGE_DAYS, "периоды воркера и страницы — одни и те же");
+  assert.equal(viennaHourOf("2026-11-25T23:10:00Z"), 0, "past midnight is the next hour of the day");
+  assert.deepEqual(TIME_DAYS, PAGE_DAYS, "the worker's and the page's periods are the same");
 });
 
 test(
-  "воркер: заметки, голоса и запуски по часам Вены за период; без плана, уволенных и людей без токена",
+  "worker: notes, votes and runs by Vienna hour over the period; no planned, fired or tokenless human roles",
   { skip },
   async () => {
     const env = await freshEnv();
-    note(env, "ceo", "2026-11-25T06:15:00Z"); // 07 по Вене
-    note(env, "ceo", "2026-11-24T06:40:00Z"); // 07, вчера
+    note(env, "ceo", "2026-11-25T06:15:00Z"); // 07 Vienna time
+    note(env, "ceo", "2026-11-24T06:40:00Z"); // 07, yesterday
     note(env, "dev", "2026-11-25T08:05:00Z"); // 09
     note(env, "night", "2026-11-24T22:30:00Z"); // 23
-    note(env, "admin", "2026-11-25T07:00:00Z"); // Тёма, 08
-    note(env, "dev", "2026-11-10T08:05:00Z"); // за пределами 7 дней
+    note(env, "admin", "2026-11-25T07:00:00Z"); // Tyoma, 08
+    note(env, "dev", "2026-11-10T08:05:00Z"); // beyond 7 days
     env.DB.db
       .prepare("INSERT INTO board_votes (note_id, voter, dir, created_at) VALUES (1, 'agent:dev', 1, ?)")
       .run("2026-11-25T08:20:00Z");
@@ -134,82 +136,82 @@ test(
     assert.deepEqual(
       Object.keys(by).sort(),
       ["admin", "ceo", "dev", "night"],
-      "уволенный и почта (человек без токена) в табель не попадают",
+      "a fired role and mail (a human without a token) stay out of the timesheet",
     );
     assert.deepEqual([by.ceo.actions[7], by.ceo.total, by.ceo.active_hours, by.ceo.active_days], [2, 2, 1, 2]);
     assert.deepEqual(
       [by.dev.notes[9], by.dev.votes[9], by.dev.actions[9], by.dev.total],
       [1, 1, 2, 2],
-      "старая заметка вне периода не считается, голос считается",
+      "an old note outside the period does not count, a vote does",
     );
     assert.deepEqual(
       [by.dev.wakes[9], by.dev.woken],
       [1, 1],
-      "запуск будильника — только удачный (sent), отложенный — нет",
+      "a wake run counts only when sent, a deferred one does not",
     );
     assert.equal(by.night.actions[23], 1);
-    assert.equal(by.admin.actions[8], 1, "Тёма тоже в табеле — по его заметкам");
+    assert.equal(by.admin.actions[8], 1, "Tyoma is in the timesheet too, by his notes");
     assert.equal(
       (await teamTime(env, 30, NOW)).roles.find((r) => r.id === "dev").total,
       3,
-      "за 30 дней видна и старая",
+      "over 30 days the old one is seen too",
     );
-    assert.equal((await teamTime(env, 99, NOW)).days, 7, "чужой период — неделя");
+    assert.equal((await teamTime(env, 99, NOW)).days, 7, "an unknown period means a week");
     const day = await teamTime(env, 1, NOW);
-    assert.equal(day.roles.find((r) => r.id === "ceo").total, 1, "за сегодня — только сегодняшняя");
+    assert.equal(day.roles.find((r) => r.id === "ceo").total, 1, "for today, only today's");
   },
 );
 
 test(
-  "«сегодня» — с полуночи по Вене: вчерашний вечер не встаёт в часы, которые ещё не наступили (№319)",
+  "today starts at midnight Vienna time: last evening does not land in hours that have not come yet (№319)",
   { skip },
   async () => {
     const env = await freshEnv();
-    note(env, "night", "2026-11-24T22:30:00Z"); // вчера 23:30 по Вене — меньше суток до NOW (10:30)
-    note(env, "night", "2026-11-24T19:00:00Z"); // вчера 20:00 по Вене
-    note(env, "dev", "2026-11-24T23:05:00Z"); // сегодня 00:05 по Вене
+    note(env, "night", "2026-11-24T22:30:00Z"); // yesterday 23:30 Vienna time — less than a day before NOW (10:30)
+    note(env, "night", "2026-11-24T19:00:00Z"); // yesterday 20:00 Vienna time
+    note(env, "dev", "2026-11-24T23:05:00Z"); // today 00:05 Vienna time
     const day = await teamTime(env, 1, NOW);
-    assert.equal(day.since, "2026-11-24T23:00:00.000Z", "начало — полночь по Вене");
+    assert.equal(day.since, "2026-11-24T23:00:00.000Z", "the start is midnight Vienna time");
     const by = Object.fromEntries(day.roles.map((r) => [r.id, r]));
     assert.deepEqual([by.night.total, by.dev.actions[0]], [0, 1]);
     for (const r of day.roles)
       assert.ok(
         r.actions.slice(day.now_hour + 1).every((n) => n === 0),
-        `${r.id}: в будущих часах ничего`,
+        `${r.id}: nothing in future hours`,
       );
     assert.equal(
       (await teamTime(env, 7, NOW)).roles.find((r) => r.id === "night").total,
       2,
-      "за 7 дней вчерашний вечер на месте",
+      "over 7 days last evening is in place",
     );
   },
 );
 
-test("полночь по Вене: зима, лето и дни перевода часов", () => {
+test("midnight in Vienna: winter, summer and clock-change days", () => {
   assert.equal(new Date(viennaMidnight(NOW)).toISOString(), "2026-11-24T23:00:00.000Z");
   assert.equal(
     new Date(viennaMidnight(Date.parse("2026-07-01T21:59:59Z"))).toISOString(),
     "2026-06-30T22:00:00.000Z",
-    "летом UTC+2, 23:59:59",
+    "summer UTC+2, 23:59:59",
   );
   assert.equal(
     new Date(viennaMidnight(Date.parse("2026-07-01T22:00:00Z"))).toISOString(),
     "2026-07-01T22:00:00.000Z",
-    "ровно полночь",
+    "exactly midnight",
   );
   assert.equal(
     new Date(viennaMidnight(Date.parse("2026-03-29T10:00:00Z"))).toISOString(),
     "2026-03-28T23:00:00.000Z",
-    "весной: сутки в 23 часа",
+    "spring: a 23-hour day",
   );
   assert.equal(
     new Date(viennaMidnight(Date.parse("2026-10-25T10:00:00Z"))).toISOString(),
     "2026-10-24T22:00:00.000Z",
-    "осенью: сутки в 25 часов",
+    "autumn: a 25-hour day",
   );
 });
 
-test("id time, depts и whois ролям не выдаются: это адреса API команды", { skip }, async () => {
+test("ids time, depts and whois are not given to roles: they are team API addresses", { skip }, async () => {
   const env = await freshEnv();
   for (const id of ["time", "depts", "whois"])
     assert.equal(
@@ -236,7 +238,7 @@ const role = (id, actions, o = {}) => ({
   ...o,
 });
 
-test("модель: уровни как на GitHub, ночная смена — в конце, покрытие, пробелы через полночь, пик, кто на связи", () => {
+test("model: levels as on GitHub, the night shift last, coverage, gaps across midnight, peak, who is online", () => {
   assert.deepEqual(
     [levelOf(0, 8), levelOf(1, 8), levelOf(2, 8), levelOf(5, 8), levelOf(8, 8), levelOf(3, 0)],
     [0, 1, 1, 3, 4, 0],
@@ -244,7 +246,7 @@ test("модель: уровни как на GitHub, ночная смена —
   assert.deepEqual(
     ranges((h) => h >= 22 || h < 2),
     [[22, 2]],
-    "через полночь — одним отрезком",
+    "across midnight as one span",
   );
   assert.deepEqual(
     ranges(() => true),
@@ -267,7 +269,7 @@ test("модель: уровни как на GitHub, ночная смена —
   assert.deepEqual(
     m.rows.map((r) => r.id),
     ["morning", "day", "night", "idle"],
-    "по первому рабочему часу от утра; без дел — в конце",
+    "by the first working hour from the morning; idle roles last",
   );
   assert.deepEqual(m.rows[0].levels.slice(7, 9), [2, 4]);
   assert.deepEqual([m.coverage[8], m.covered, m.peak, m.peak_n], [2, 5, 8, 2]);
@@ -279,11 +281,16 @@ test("модель: уровни как на GitHub, ночная смена —
   assert.deepEqual(
     m.live.map((r) => r.id),
     ["morning"],
-    "на связи — входила по ключу последние 5 минут",
+    "online means a key login in the last 5 minutes",
   );
   assert.deepEqual(
     m.rows.map((r) => r.status),
-    ["на связи", "вход 3 ч назад", "входов по ключу не было", "без ключа"],
+    [
+      t("timesheet.live"),
+      t("timesheet.seen", { ago: t("timesheet.hoursAgo", { h: 3 }) }),
+      t("timesheet.noLogins"),
+      t("timesheet.noKey"),
+    ],
   );
   const s = timeSummary(m);
   assert.match(s, /^за 7 дней: работали 3 из 4 в табеле \(Тёма и нанятые роли-агенты\), 18 действий на доске; /);
@@ -297,7 +304,7 @@ test("модель: уровни как на GitHub, ночная смена —
   );
 });
 
-test("разметка: чужое имя экранировано, без скриптов, периоды, текущий час, телефон — имя над строкой", () => {
+test("markup: a foreign name is escaped, no scripts, periods, the current hour, on the phone the name is above the row", () => {
   const m = timeModel({
     days: 30,
     now_hour: 9,
@@ -306,38 +313,45 @@ test("разметка: чужое имя экранировано, без ск�
   const html = timeBody({ m });
   assert.ok(
     !html.includes("<b>злой") && html.includes("&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;"),
-    "имя роли — только текстом",
+    "the role name only as text",
   );
-  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), "без скриптов и обработчиков (CSP)");
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), "no scripts and no handlers (CSP)");
   assert.ok(
     html.includes(
-      '<nav class="ts-days" aria-label="Период"><a href="/admin/team/spend/?days=1">сегодня</a><a href="/admin/team/spend/?days=7">7 дней</a><a href="/admin/team/spend/?days=30" class="cur" aria-current="true">30 дней</a><a href="/admin/team/spend/?days=90">90 дней</a></nav>',
+      `<nav class="ts-days" aria-label="${t("timesheet.period")}"><a href="/admin/team/spend/?days=1">${t("periods.today")}</a><a href="/admin/team/spend/?days=7">${t("periods.days7")}</a><a href="/admin/team/spend/?days=30" class="cur" aria-current="true">${t("periods.days30")}</a><a href="/admin/team/spend/?days=90">${t("periods.days90")}</a></nav>`,
     ),
-    "период — ссылками на «Расход», слова — из общего словаря периодов",
+    "the period is links to Usage, the words come from the shared period vocabulary",
   );
-  assert.ok(!timeBody({ m, nav: false }).includes('class="ts-days"'), "блоком «Расхода» — без своего переключателя");
+  assert.ok(!timeBody({ m, nav: false }).includes('class="ts-days"'), "as a Usage block, without a switch of its own");
   assert.ok(
     html.includes(
-      '<b>0<small title="Тёма и нанятые роли-агенты; люди без ключа в табель не входят"> из 1 в табеле</small></b><small>никто не входил по ключу последние 5 минут</small>',
+      `<b>0<small title="${t("timesheet.sheetTitle")}"> ${t("timesheet.ofSheet", { rows: 1 })}</small></b><small>${t("timesheet.nobodyLoggedIn")}</small>`,
     ),
-    "«из N в табеле», а не «ролей»; вход — «по ключу»",
+    "says «из N в табеле», not «ролей»; login is «по ключу»",
   );
-  assert.equal(html.split('class="ts-c l4 now"').length - 1, 1, "самый яркий квадрат — в текущем часе, с рамкой");
+  assert.equal(
+    html.split('class="ts-c l4 now"').length - 1,
+    1,
+    "the brightest square is in the current hour, with a frame",
+  );
   assert.ok(
     html.includes('title="&lt;b&gt;злой&lt;/b&gt;&lt;script&gt;alert(1)&lt;/script&gt; · 09:00–10:00: 3 действия"'),
   );
-  assert.ok(html.includes('class="ts-n zero') && html.includes("сколько работало"), "строка покрытия с пустыми часами");
+  assert.ok(
+    html.includes('class="ts-n zero') && html.includes(t("timesheet.howMany")),
+    "the coverage row with empty hours",
+  );
   assert.ok(
     TIME_CSS.includes("--c:12px") &&
       /max-width:600px\)\{\.ts-card\{--c:11px;--g:2px\}\.ts-row\{grid-template-columns:repeat\(24,var\(--c\)\)\}\.ts-who\{grid-column:1\/-1;order:-1/.test(
         TIME_CSS,
       ),
-    "квадраты маленькие, как на GitHub; на телефоне имя над строкой",
+    "small squares as on GitHub; on the phone the name is above the row",
   );
   assert.ok(timeBody({ m: timeModel({ roles: [] }) }).includes("В штате пока никого"));
 });
 
-test("«сегодня» посреди дня: у часов позже текущего нет квадратов уровня, нулей и пробелов (№319)", () => {
+test("today at midday: hours after the current one have no level squares, zeros or gaps (№319)", () => {
   const m = timeModel({ days: 1, now_hour: 10, roles: [role("dev", { 7: 2, 10: 1 }), role("idle", {})] });
   assert.deepEqual(
     [m.hours, m.covered, m.gaps],
@@ -349,27 +363,29 @@ test("«сегодня» посреди дня: у часов позже тек�
         [8, 10],
       ],
     ],
-    "пробелы — только в прошедших часах",
+    "gaps only in past hours",
   );
   assert.match(timeSummary(m), /за сегодня: .*покрытие 2 из 11 ч \(никого: 00:00–07:00, 08:00–10:00\)/);
   const html = timeBody({ m });
   assert.equal(
     html.split('class="ts-c fut"').length - 1,
     2 * 13,
-    "у каждой роли 13 будущих часов (11:00–24:00) — пустые",
+    "every role has 13 future hours (11:00–24:00), empty",
   );
   assert.equal(html.split('class="ts-n fut"').length - 1, 13);
-  assert.ok(html.includes('title="23:00–24:00: ещё не наступил"') && html.includes('class="ts-c l2 now"'));
-  assert.ok(html.includes(">сегодня</a>") && html.includes("из 11 ч"));
+  assert.ok(
+    html.includes(`title="${t("timesheet.future", { span: "23:00–24:00" })}"`) && html.includes('class="ts-c l2 now"'),
+  );
+  assert.ok(html.includes(`>${t("periods.today")}</a>`) && html.includes(t("timesheet.ofHours", { hours: 11 })));
   const week = timeModel({ days: 7, now_hour: 10, roles: [role("dev", { 23: 1 })] });
-  assert.ok(!timeBody({ m: week }).includes(' fut"') && week.hours === 24, "за 7 дней все 24 часа — прошлые");
+  assert.ok(!timeBody({ m: week }).includes(' fut"') && week.hours === 24, "over 7 days all 24 hours are past");
 });
 
-test("«Активность» — блок страницы «Расход» и команда team_time: в навигации «Расход», только чтение, страница со своим CSP, прежний адрес переезжает", async () => {
+test("Activity is a block of the Usage page and the team_time command: Usage in the navigation, read only, a page with its own CSP, the old address moves", async () => {
   assert.deepEqual(
     PAGES.filter((p) => p.section === "team").map((p) => p.name),
-    ["Доска", "Штат", "Расход", "Документы", "Команды"],
-    "«Время» («Активность») — блок страницы «Расход» раздела «Команда»",
+    [t("nav.team.board"), t("nav.team.staff"), t("nav.team.spend"), t("nav.team.docs"), t("nav.team.commands")],
+    "Time (Activity) is a block of the Usage page in the Team section",
   );
   const c = COMMANDS.find((x) => x.name === "team_time");
   assert.ok(c && c.scope === "read" && c.input.properties.days.enum.join() === "1,7,30");
@@ -396,45 +412,52 @@ test("«Активность» — блок страницы «Расход» и
     assert.deepEqual(
       [was.status, was.headers.get("location")],
       [302, "/admin/team/spend/?days=7#activity"],
-      "прежний адрес «Активности» — на блок «Расхода»",
+      "the old Activity address leads to the Usage block",
     );
     const res = await hit("/admin/team/spend/?days=7");
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(res.headers.get("content-security-policy").includes("script-src 'self'"));
     assert.ok(
-      html.includes("<title>Расход — админка daetotyoma.com</title>") &&
-        html.includes('aria-current="page">Расход</a>') &&
+      html.includes(`<title>${t("nav.team.spend")} — ${t("shell.titleSuffix")}</title>`) &&
+        html.includes(`aria-current="page">${t("nav.team.spend")}</a>`) &&
         !/>Активность<\/a>/.test(html),
-      "пункт меню — «Расход», своего пункта у «Активности» нет",
+      "the menu item is Usage, Activity has no item of its own",
     );
     assert.ok(
-      html.includes('<details class="blk" id="activity" open><summary><h2>Активность по часам</h2></summary>') &&
-        html.includes('<span class="ts-cells" role="img" aria-label="dev: работала в 09:00–10:00">') &&
+      html.includes(
+        `<details class="blk" id="activity" open><summary><h2>${t("spend.activityTitle")}</h2></summary>`,
+      ) &&
+        html.includes(
+          `<span class="ts-cells" role="img" aria-label="dev: ${t("timesheet.workedIn", { ranges: "09:00–10:00" })}">`,
+        ) &&
         /<span class="ts-who"><a class="tc" data-role="dev" href="\/admin\/team\/staff\/dev\/"/.test(html),
     );
     assert.ok(
       !html.includes('class="ts-days"') &&
         html.includes(
-          '<p class="periods"><a href="/admin/team/spend/?days=1">сегодня</a><a href="/admin/team/spend/?days=7" class="cur">7 дней</a><a href="/admin/team/spend/?days=30">30 дней</a><a href="/admin/team/spend/?days=90">90 дней</a></p>',
+          `<p class="periods"><a href="/admin/team/spend/?days=1">${t("periods.today")}</a><a href="/admin/team/spend/?days=7" class="cur">${t("periods.days7")}</a><a href="/admin/team/spend/?days=30">${t("periods.days30")}</a><a href="/admin/team/spend/?days=90">${t("periods.days90")}</a></p>`,
         ),
-      "переключатель периода один на страницу",
+      "one period switch per page",
     );
     assert.ok(
       (await (await hit("/admin/team/spend/?days=30")).text()).includes(
-        '<details class="blk" id="activity"><summary><h2>Активность по часам</h2></summary>',
+        `<details class="blk" id="activity"><summary><h2>${t("spend.activityTitle")}</h2></summary>`,
       ),
-      "за 30 дней тяжёлый блок приходит свёрнутым",
+      "over 30 days the heavy block comes collapsed",
     );
     globalThis.fetch = async () => new Response("x", { status: 503 });
     const down = await (await hit("/admin/team/spend/?days=7")).text();
-    assert.ok(down.includes('<p class="msg">Табель не получен: '), "воркер не ответил — сказано на самой странице");
+    assert.ok(
+      down.includes('<p class="msg">Табель не получен: '),
+      "the worker did not answer: the page itself says so",
+    );
   } finally {
     globalThis.fetch = real;
   }
 });
 
-test("«Активность»: период — сегодня, 7, 30 и 90 дней; вызовы MCP по ролям чипами; на «90» табель честно говорит про 30", async () => {
+test("Activity: the period is today, 7, 30 and 90 days; MCP calls by role as chips; at 90 the timesheet honestly says 30", async () => {
   const { callsBlock, ACTIVITY_DAYS } = await import("../functions/_lib/timesheet.mjs");
   assert.deepEqual(ACTIVITY_DAYS, [1, 7, 30, 90]);
   const roles = [
@@ -459,32 +482,35 @@ test("«Активность»: период — сегодня, 7, 30 и 90 д�
   const m = timeModel({ days: 30, now_hour: 9, roles: [] });
   const html = timeBody({ m, period: 90, calls, roles });
   assert.ok(
-    html.includes('href="/admin/team/spend/?days=90" class="cur" aria-current="true">90 дней</a>') &&
-      html.includes('href="/admin/team/spend/?days=1">сегодня</a>'),
+    html.includes(`href="/admin/team/spend/?days=90" class="cur" aria-current="true">${t("periods.days90")}</a>`) &&
+      html.includes(`href="/admin/team/spend/?days=1">${t("periods.today")}</a>`),
   );
-  assert.ok(html.includes("Табель по часам — за 30 дней") && html.includes("Вызовы MCP по ролям · 90 дней"));
+  assert.ok(
+    html.includes("Табель по часам — за 30 дней") &&
+      html.includes(t("timesheet.callsTitle", { period: t("periods.days90") })),
+  );
   assert.ok(
     html.includes('href="/admin/team/staff/lead/"') &&
       html.includes("Руководитель &lt;сайта&gt;") &&
       !html.includes("<сайта>"),
-    "роль — чипом со ссылкой на её страницу, имя экранировано",
+    "a role is a chip linking to its page, the name escaped",
   );
   assert.ok(
     html.includes('<b class="mono">12</b>') &&
       html.includes('<span class="chip"><code>board</code> 5</span>') &&
-      html.includes("и ещё 1"),
-    "число и пять самых частых инструментов",
+      html.includes(t("timesheet.andMore", { count: 1 })),
+    "the count and the five most frequent tools",
   );
   assert.ok(
     html.includes('<span class="tc-n">gone</span>') && html.includes("Всего 14 вызовов у 2 ролей"),
-    "роль, которой уже нет в штате, — по id",
+    "a role no longer on staff is shown by id",
   );
   assert.ok(
     html.includes('Какие инструменты не вызывают совсем — в <a href="/admin/team/commands/">«Командах»</a>.') &&
       !html.includes("/admin/system/"),
-    "какие инструменты не вызывают — в «Командах» (бывш. «Использование»)",
+    "which tools go unused lives in Commands (formerly Usage)",
   );
-  assert.ok(!timeBody({ m }).includes("Вызовы MCP"), "счётчик не запрашивали — блока нет");
+  assert.ok(!timeBody({ m }).includes("Вызовы MCP"), "the counter was not requested, no block");
   assert.match(
     callsBlock({ calls: null, period: 7, error: "воркер не ответил" }),
     /Счётчик вызовов не получен: воркер не ответил\. <a href="\/admin\/team\/spend\/\?days=7">Повторить<\/a>/,
@@ -494,6 +520,6 @@ test("«Активность»: период — сегодня, 7, 30 и 90 д�
     !/работник|тимлид|контрол[её]р/i.test(
       timeBody({ m: timeModel({ days: 1, now_hour: 9, roles: [role("w", { 9: 1 }, { kind: "worker" })] }) }),
     ),
-    "вид роли — без спорных ярлыков",
+    "the role kind without disputed labels",
   );
 });

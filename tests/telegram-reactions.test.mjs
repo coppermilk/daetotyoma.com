@@ -1,6 +1,6 @@
-// Реакции постов Telegram (parseTgReactions в workers/social/src/lib.mjs): обычные, кастомные, платные (звёзды) и пост без реакций.
-// Настоящая разметка — снимок t.me/s от 20.11.2026 (tests/fixtures/telegram.html, пост 1160 — с платной); кастомные реакции и пост
-// без блока — tests/fixtures/telegram-reactions.html. Запуск: npm test.
+// Telegram post reactions (parseTgReactions in workers/social/src/lib.mjs): regular, custom, paid (stars) and a post without reactions.
+// Real markup is a t.me/s capture (tests/fixtures/telegram.html, post 1160 has a paid one); custom reactions and a post
+// without the block — tests/fixtures/telegram-reactions.html. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ const real = parseTelegramPage(read("telegram.html"), "da_eto_tyoma");
 const synth = parseTelegramPage(read("telegram-reactions.html"), "da_eto_tyoma");
 const post = (page, id) => page.posts.find((p) => p.id === id);
 
-test("снимок t.me: реакции по эмодзи и сумма у каждого поста", () => {
+test("t.me snapshot: reactions by emoji and a total for each post", () => {
   assert.deepEqual(post(real, 1147).reactions, {
     total: 11,
     paid: 0,
@@ -29,7 +29,7 @@ test("снимок t.me: реакции по эмодзи и сумма у ка�
   );
 });
 
-test("платная реакция (звёзды) — в paid и в total, но не в by", () => {
+test("a paid reaction (stars) goes to paid and total, not to by", () => {
   assert.deepEqual(post(real, 1160).reactions, {
     total: 14,
     paid: 1,
@@ -42,7 +42,7 @@ test("платная реакция (звёзды) — в paid и в total, но
   assert.deepEqual(post(synth, 9002).reactions, { total: 25, paid: 25, by: [] });
 });
 
-test("кастомная реакция — с custom_emoji_id, счётчик «1.2K» — числом", () => {
+test("a custom reaction carries custom_emoji_id, a «1.2K» counter becomes a number", () => {
   assert.deepEqual(post(synth, 9001).reactions, {
     total: 1215,
     paid: 0,
@@ -54,7 +54,7 @@ test("кастомная реакция — с custom_emoji_id, счётчик �
   });
 });
 
-test("нет блока реакций — нули, а не null", () => {
+test("no reactions block: zeros, not null", () => {
   assert.deepEqual(post(synth, 9003).reactions, { total: 0, paid: 0, by: [] });
   assert.deepEqual(parseTgReactions(""), { total: 0, paid: 0, by: [] });
   assert.deepEqual(parseTgReactions(null), { total: 0, paid: 0, by: [] });

@@ -1,6 +1,6 @@
-// Комментарии под постами канала (№213, часть Б): публичная страница t.me/s/ счёта комментариев не показывает, его видит юзербот
-// minion2 (Telethon: replies у поста) и шлёт файлом outbox/tg-comments.json во входящие (вид tg-comments); команда telegram
-// кладёт число в comments каждого поста. Запуск: npm test.
+// Comments under channel posts: the public t.me/s/ page does not show the comment count, the userbot minion2
+// sees it (Telethon: replies of a post) and sends the file outbox/tg-comments.json to the inbox (kind tg-comments); the telegram
+// command puts the number into each post's comments. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, INBOX_KINDS } from "../workers/go/src/inbox.mjs";
@@ -17,8 +17,8 @@ const FEED = {
   ],
 };
 
-test("вход tg-comments: ключ машины, в базу — только discussion и счёт по постам; мусор в счёте — 400 с причиной", () => {
-  assert.equal(INBOX_KINDS["tg-comments"].sender, undefined, "пишет NAS ключом машины");
+test("tg-comments entry: a machine key, only discussion and per-post counts go to the database; garbage in the counts gives 400 with a reason", () => {
+  assert.equal(INBOX_KINDS["tg-comments"].sender, undefined, "the NAS writes with a machine key");
   const ok = validateMessage({ body: { ...BODY, extra: "x" } }, "minion2-nas", "tg-comments");
   assert.equal(ok.ok, true);
   assert.deepEqual(JSON.parse(ok.message.body), {
@@ -30,7 +30,7 @@ test("вход tg-comments: ключ машины, в базу — только 
   for (const posts of [{ 1175: -1 }, { 1175: 1.5 }, { abc: 1 }, { 1175: "2" }, { 1175: 1e300 }, []]) {
     const r = validateMessage({ body: { ...BODY, posts } }, "minion2-nas", "tg-comments");
     assert.equal(r.status, 400, JSON.stringify(posts));
-    // отказ — код (shared/refusal.mjs): не объект — один, мусор в счёте — другой
+    // a refusal is a code (shared/refusal.mjs): not an object — one, junk in the count — another
     assert.equal(r.error, Array.isArray(posts) ? "inbox.posts_invalid" : "inbox.post_count_invalid");
   }
   assert.equal(
@@ -40,7 +40,7 @@ test("вход tg-comments: ключ машины, в базу — только 
   assert.equal(
     validateMessage({ body: BODY }, "ifttt", "tg-comments", "ifttt").status,
     422,
-    "ключом IFTTT вид не пишется",
+    "the IFTTT key cannot write this kind",
   );
 });
 
@@ -52,7 +52,7 @@ const ctx = (inbox) => ({
   },
 });
 
-test("telegram: comments у поста — из последнего tg-comments; пост вне счёта — null; откуда и когда счёт последний раз менялся — в comments_source", async () => {
+test("telegram: a post's comments come from the last tg-comments; a post outside the counts is null; where and when the counts last changed is in comments_source", async () => {
   const inbox = {
     ok: true,
     status: 200,
@@ -77,7 +77,7 @@ test("telegram: comments у поста — из последнего tg-comments
   });
 });
 
-test("telegram: нет чата обсуждения — у постов null и причина словами", async () => {
+test("telegram: no discussion chat — posts get null and a reason in words", async () => {
   const body = { ...BODY, discussion: false, posts: {} };
   const r = await command("telegram").run(
     ctx({ ok: true, status: 200, data: { history: [{ body, received_at: "2026-11-27T09:05:00.000Z" }] } }),
@@ -90,7 +90,7 @@ test("telegram: нет чата обсуждения — у постов null и
   assert.match(r.data.comments_source.note, /обсуждения/);
 });
 
-test("telegram: счёт ещё не приходил или входящие недоступны — посты всё равно отдаются, comments null, причина в note", async () => {
+test("telegram: counts not received yet or the inbox unavailable — posts are still returned, comments null, the reason in note", async () => {
   const none = await command("telegram").run(ctx({ ok: true, status: 200, data: { history: [] } }), {});
   assert.equal(none.ok, true);
   assert.deepEqual(
@@ -123,7 +123,7 @@ const TEXTS = {
   ],
 };
 
-test("вход tg-comment-texts: в базу только post, id, at, text, reply_to — автор и фото отбрасываются, длинный текст обрезается с «…»", () => {
+test("tg-comment-texts entry: only post, id, at, text, reply_to go to the database — author and photo are dropped, long text is cut with «…»", () => {
   const r = validateMessage(
     { body: { ...TEXTS, comments: [...TEXTS.comments, { post: 1, id: 1, text: "я".repeat(600) }] } },
     "minion2-nas",
@@ -145,7 +145,7 @@ test("вход tg-comment-texts: в базу только post, id, at, text, re
   assert.doesNotMatch(r.message.body, /Иван|ivan|user_id|photo/);
 });
 
-test("вход tg-comment-texts: пределы — 200 комментариев, 30 постов; пустой текст и мусор в id — 400 с причиной", () => {
+test("tg-comment-texts entry: limits of 200 comments and 30 posts; empty text and garbage ids give 400 with a reason", () => {
   const mk = (n, post = () => 1) => ({
     ...TEXTS,
     comments: Array.from({ length: n }, (_, i) => ({ post: post(i), id: i + 1, text: "a" })),
@@ -171,7 +171,7 @@ test("вход tg-comment-texts: пределы — 200 комментариев
   assert.equal(validateMessage({ body: TEXTS }, "ifttt", "tg-comment-texts", "ifttt").status, 422);
 });
 
-test("tg_comments: с post — комментарии поста по id, без автора; без post — посты со счётом; пока не приходило — причина", async () => {
+test("tg_comments: with post — the post's comments by id, without the author; without post — posts with counts; nothing received yet — a reason", async () => {
   const body = JSON.parse(validateMessage({ body: TEXTS }, "minion2-nas", "tg-comment-texts").message.body);
   const c = (data) => ({
     callGo: async (path) => {
@@ -197,4 +197,74 @@ test("tg_comments: с post — комментарии поста по id, без
     { post: 1170, comments: 1 },
   ]);
   assert.match((await command("tg_comments").run(c({ history: [] }), {})).error, /ещё не приходили/);
+});
+
+const HISTORY = {
+  v: 1,
+  generated_at: "2026-12-24T10:00:00Z",
+  complete: true,
+  part: 1,
+  of: 2,
+  posts: [
+    {
+      id: 700,
+      at: "2025-12-02T09:00:00Z",
+      text: "a post",
+      media: true,
+      views: 1200,
+      forwards: 3,
+      comments: null,
+      reactions: [
+        { emoji: "❤", count: 40 },
+        { custom: "5368324170671202286", count: 2 },
+        { paid: true, count: 5 },
+      ],
+      author: "x",
+    },
+  ],
+};
+
+test("tg-history-N entry: all six parts are kinds, a post keeps only its own fields and counts, the author is dropped", () => {
+  for (const n of [1, 6]) assert.equal(validateMessage({ body: HISTORY }, "minion2-nas", `tg-history-${n}`).ok, true);
+  assert.equal(validateMessage({ body: HISTORY }, "minion2-nas", "tg-history-7").status, 422);
+  const r = validateMessage({ body: HISTORY }, "minion2-nas", "tg-history-1");
+  const got = JSON.parse(r.message.body);
+  assert.deepEqual(Object.keys(got.posts[0]), [
+    "id",
+    "at",
+    "text",
+    "media",
+    "views",
+    "forwards",
+    "comments",
+    "reactions",
+  ]);
+  assert.equal(got.posts[0].comments, null);
+  assert.equal(got.posts[0].at, "2025-12-02T09:00:00.000Z");
+  assert.deepEqual([got.part, got.of, got.complete], [1, 2, true]);
+  assert.doesNotMatch(r.message.body, /author/);
+});
+
+test("tg-history-N entry: bad part, flag, ids, counts and reactions give 400 with a reason", () => {
+  const post = HISTORY.posts[0];
+  const code = (body) => validateMessage({ body }, "minion2-nas", "tg-history-1").error;
+  assert.equal(code({ ...HISTORY, part: 3 }), "inbox.history_part_invalid");
+  assert.equal(code({ ...HISTORY, of: 7 }), "inbox.history_part_invalid");
+  assert.equal(code({ ...HISTORY, complete: "yes" }), "inbox.history_complete_invalid");
+  assert.equal(
+    code({ ...HISTORY, posts: Array.from({ length: 201 }, (_, i) => ({ id: i + 1, text: "", media: false })) }),
+    "inbox.history_posts_invalid",
+  );
+  assert.equal(code({ ...HISTORY, posts: [post, post] }), "inbox.history_post_id_repeated");
+  for (const [field, value, expected] of [
+    ["id", 0, "inbox.history_post_id_invalid"],
+    ["text", 5, "inbox.history_post_text_invalid"],
+    ["media", "y", "inbox.history_post_media_invalid"],
+    ["views", -1, "inbox.history_post_count_invalid"],
+    ["forwards", 1.5, "inbox.history_post_count_invalid"],
+    ["reactions", [{ count: 1 }], "inbox.history_post_reactions_invalid"],
+    ["reactions", [{ emoji: "❤", count: -1 }], "inbox.history_post_reactions_invalid"],
+  ])
+    assert.equal(code({ ...HISTORY, posts: [{ ...post, [field]: value }] }), expected, `${field}=${value}`);
+  assert.equal(validateMessage({ body: { ...HISTORY, posts: [] } }, "minion2-nas", "tg-history-1").ok, true);
 });

@@ -10,6 +10,7 @@ import { hashName, sourceKey, SITE_URL } from "./golinks";
 import { readableVideoLink } from "./golinks";
 import { youtubeCover } from "../../shared/video-thumb.mjs";
 import { BUILD_OFFLINE } from "./snapshot.ts";
+import { postReady } from "../../shared/announce-ready.mjs";
 
 const offlineFetch = (async () => {
   throw new Error("offline");
@@ -17,31 +18,35 @@ const offlineFetch = (async () => {
 import fs from "node:fs";
 
 /**
- * Фид готовых постов о новых роликах — для Telegram и любого другого «рта» (docs/ANNOUNCE.md).
- * Знание о том, что такое «один ролик в нескольких сетях», берётся из allSketches() — то же, что у «Контента» и «Видео»;
- * здесь к скетчу только подклеивается пин Pinterest (по названию и дате), считаются имена ссылок и готовность.
- * Пост готов, когда собраны все сети из data/announce.json или с самой ранней публикации прошло wait_hours.
- * Ссылки — читаемые имена, которые выдал и закрепил воркер go (readableVideoLink); нет ответа воркера — хешевый код (videoLink).
- * id поста — хешевое имя участника (hashName), чистая функция от сети и id: одинаков при любой пересборке и без базы сокращателя.
+ * Feed of ready posts about new videos — for Telegram and any other outlet (docs/ANNOUNCE.md).
+ * What "one video on several networks" means comes from allSketches() — the same as for «Контент» and «Видео»; here the
+ * Pinterest pin is only attached to the sketch (by title and date), and link names and readiness are computed.
+ * A post is ready by shared/announce-ready.mjs: all networks from data/announce.json collected, or the core networks (TikTok,
+ * YouTube, Instagram) collected and core_wait_minutes passed since the earliest upload, or wait_hours passed.
+ * Links are the readable names the go worker issued and fixed (readableVideoLink); no answer from the worker — the hash code
+ * (videoLink). The post id is a member's hash name (hashName), a pure function of network and id: the same on any rebuild and
+ * without the shortener's database.
  */
 export type Net = "tiktok" | "youtube" | "instagram" | "pinterest";
 export interface Post {
-  id: string; // имя участника без папки (n23x885): стабильный ключ для дедупа у постера — тот, что уже публиковался, иначе самый ранний
-  title: string; // без хештегов
-  cover: string | null; // обложка: YouTube (стабильный адрес), иначе временная ссылка обложки из фида TikTok/Instagram, иначе нет
-  links: Partial<Record<Net, string>>; // https://<сеть>.daetotyoma.com/<читаемое имя> (иначе /<хеш>) — только где ролик вышел
-  published: string | null; // самая ранняя публикация среди сетей
+  id: string; // member name without the folder (n23x885): a stable dedup key for the poster — the one already published, else the earliest
+  title: string; // without hashtags
+  cover: string | null; // cover: YouTube (a stable address), else the temporary cover link from the TikTok/Instagram feed, else none
+  links: Partial<Record<Net, string>>; // https://<network>.daetotyoma.com/<readable name> (else /<hash>) — only where the video is out
+  published: string | null; // earliest upload across networks
   nets: Net[];
-  missing: Net[]; // сети из конфига, где ролика (пока) нет
+  missing: Net[]; // networks from the config where the video is not out (yet)
   ready: boolean;
   kind: "short" | "long";
   duration: number | null;
-  ids: string[]; // все участники (с повторами) — имена без папки
-  published_ids: string[]; // участники, которые уже были в опубликованном фиде (их больше одного = дубль в канале)
+  ids: string[]; // all members (with repeats) — names without the folder
+  published_ids: string[]; // members already in the published feed (more than one = a duplicate in the channel)
 }
 
 const cfg = announceJson as {
   platforms: Net[];
+  core_platforms: Net[];
+  core_wait_minutes: number;
   wait_hours: number;
   shorts_only: boolean;
   max_duration_sec: number;
@@ -49,21 +54,21 @@ const cfg = announceJson as {
 };
 const DEDUPE_DAYS = platformsJson.shorts.dedupe_days ?? 14;
 
-/** Пин — копия скетча по названию и дате (dedupe_days): общее правило с топом «Контента», src/lib/top.ts. */
+/** A pin is a copy of a sketch by title and date (dedupe_days): the rule shared with the «Контент» top, src/lib/top.ts. */
 const pinIndex = () => pinMatcher(loadPinterest()?.boards ?? [], DEDUPE_DAYS);
 
 let memo: Promise<Post[]> | null = null;
 
-/** Все скетчи как посты, новые сверху (считается один раз за сборку). */
+/** All sketches as posts, newest first (computed once per build). */
 export function announcePosts(): Promise<Post[]> {
   memo ??= build();
   return memo;
 }
 
 /**
- * Какие id постер уже видел: фид предыдущего деплоя (ANNOUNCE_PREVIOUS — путь к файлу или адрес; иначе
- * SITE_URL/admin/posts.json под паролем сборки). Нужно для стабильности: старому скетчу не даём новый id, иначе постер
- * выложит его повторно. Без доступа — пустое множество, и id считается по самому раннему участнику.
+ * Which ids the poster has already seen: the previous deploy's feed (ANNOUNCE_PREVIOUS — a file path or an address; otherwise
+ * SITE_URL/admin/posts.json behind the build password). Needed for stability: an old sketch must not get a new id, or the
+ * poster would publish it again. Without access — an empty set, and the id is taken from the earliest member.
  */
 let prevMemo: Promise<Set<string>> | null = null;
 export function previousIds(): Promise<Set<string>> {
@@ -94,7 +99,7 @@ export function previousIds(): Promise<Set<string>> {
   return prevMemo;
 }
 
-/** Отчёт склейки для раздела «Посты»: спорные места и группы, где постер уже опубликовал больше одного участника. */
+/** Merge report for the «Посты» section: doubtful spots and groups where the poster already published more than one member. */
 export async function announceReport(): Promise<{ cluster: ClusterReport; duplicates: Post[] }> {
   const [{ report }, posts] = await Promise.all([allSketches(), announcePosts()]);
   return { cluster: report, duplicates: posts.filter((p) => p.published_ids.length > 1) };
@@ -134,20 +139,19 @@ async function build(): Promise<Post[]> {
     parts.sort((a, b) => (a.published ?? "9").localeCompare(b.published ?? "9"));
     const links: Partial<Record<Net, string>> = {};
     for (const net of cfg.platforms) {
-      const part = parts.find((p) => p.net === net); // самый ранний в сети: повтор (перезалив) ссылки не получает
+      const part = parts.find((p) => p.net === net); // the earliest on the network: a repeat (re-upload) gets no link
       if (part) links[net] = await readableVideoLink(part.source);
     }
     const ids = parts.map((p) => p.name);
     const publishedIds = ids.filter((id) => previous.has(id));
-    // Подпись поста — из первой сети по порядку конфига (обычно TikTok), а не из копии с наибольшими просмотрами
+    // The post caption comes from the first network in config order (usually TikTok), not from the copy with the most views
     const primary =
       cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
     const nets = cfg.platforms.filter((n) => n in links);
     const missing = cfg.platforms.filter((n) => !(n in links));
-    const ready =
-      missing.length === 0 || (published != null && Date.now() - Date.parse(published) >= cfg.wait_hours * 3_600_000);
+    const ready = postReady({ nets, published, now: Date.now() }, cfg);
     posts.push({
-      id: publishedIds[0] ?? ids[0]!, // уже опубликованный участник (самый ранний из них), иначе самый ранний
+      id: publishedIds[0] ?? ids[0]!, // an already published member (the earliest of them), else the earliest
       title: cleanTitle(primary.title),
       cover: await coverOf(parts, ttCover, igCover),
       links,
@@ -180,7 +184,7 @@ async function coverOf(
   return null;
 }
 
-/** Фид для постера: только готовые посты и только нужные поля (docs/ANNOUNCE.md). */
+/** The feed for the poster: only ready posts and only the needed fields (docs/ANNOUNCE.md). */
 export async function announceFeed(): Promise<{
   generated_at: string;
   posts: Pick<Post, "id" | "title" | "cover" | "links">[];

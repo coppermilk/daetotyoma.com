@@ -1,20 +1,26 @@
-// Сторона social для реестра событий (№595/№598): ролик вышел → сразу сообщить воркеру go, а не ждать часового цикла.
-// go ловит событие в POST /api/signals (идемпотентно по ключу сеть+id), а «через 10 минут поста в TG нет» проверяет
-// POST /api/signals/tick — его зовёт крон. Правила — не здесь (shared/event-rules.mjs, docs/EVENTS.md): воркер только источник события.
-// Модуль чистый: KV, fetch и адрес приходят снаружи, поэтому tests/social-events.test.mjs гоняет его без Cloudflare.
+// The social side of the event registry: a video came out → tell the go worker at once instead of waiting for the hourly
+// cycle. go catches the event in POST /api/signals (idempotent by the network+id key), and "no TG post 10 minutes later"
+// is checked by POST /api/signals/tick, which the cron calls. The rules are not here (shared/event-rules.mjs,
+// docs/EVENTS.md): the worker is only the event source.
+// The module is pure: KV, fetch and the address come from outside, so tests/social-events.test.mjs runs it without
+// Cloudflare.
 
 import { GO_URL } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
-export const PENDING_KEY = "fresh:pending"; // неотправленные события: [{ network, id, title, published_at, queued_at }]
-export const LAST_ERROR_KEY = "fresh:events:error"; // последняя записанная в журнал ошибка отправки (чтобы не писать одно и то же каждые пять минут)
-// Ролики, а не пины: у Pinterest «свежий» пин — не повод будить автора постов Telegram
+export const PENDING_KEY = "fresh:pending"; // unsent events: [{ network, id, title, published_at, queued_at }]
+export const LAST_ERROR_KEY = "fresh:events:error"; // the last send error written to the journal (so as not to write the same thing every five minutes)
+// Videos, not pins: a "fresh" Pinterest pin is no reason to wake the Telegram post author
 export const EVENT_NETWORKS = ["tiktok", "instagram", "youtube"];
-// Старше — не событие: первая синхронизация сети отдаёт сразу двадцать старых роликов, а после долгого сбоя go ролик месячной давности будить не должен
+// Older is not an event: a network's first sync returns twenty old videos at once, and after a long go outage a
+// month-old video must not wake anyone
 export const MAX_AGE_MS = 48 * 3600_000;
 const TIMEOUT_MS = 8000;
+// One repeat after a timeout or a network error: go is busy for a moment during a manual refresh, and a lost tick loses the
+// "no post 10 minutes later" check. go takes both calls idempotently (signals by network+id, tick by deadline).
+const ATTEMPTS = 2;
 
-/** Заголовок входа в go: пароль службы, как у остальных вызовов воркер → go (Basic); нового секрета нет. */
+/** Sign-in header for go: the service password, as in the worker's other calls to go (Basic); no new secret. */
 export function eventsAuth(env) {
   if (env.DASHBOARD_PASSWORD) return `Basic ${btoa(`admin:${env.DASHBOARD_PASSWORD}`)}`;
   return null;
@@ -22,11 +28,11 @@ export function eventsAuth(env) {
 
 const iso = (v) => {
   if (v == null || v === "") return null;
-  const t = typeof v === "number" || /^\d+$/.test(String(v)) ? Number(v) * 1000 : Date.parse(v); // TikTok отдаёт create_time секундами
+  const t = typeof v === "number" || /^\d+$/.test(String(v)) ? Number(v) * 1000 : Date.parse(v); // TikTok gives create_time in seconds
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 };
 
-/** События video_fresh по новым id сети: название и время выхода берутся из свежесинхронизированного фида. */
+/** video_fresh events for a network's new ids: title and release time come from the freshly synced feed. */
 export function videoEvents(network, feed, ids, now = Date.now()) {
   if (!EVENT_NETWORKS.includes(network)) return [];
   const rows = network === "tiktok" ? feed?.videos : feed?.items;
@@ -34,8 +40,8 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
   const out = [];
   for (const id of ids) {
     const r = byId.get(String(id));
-    if (!r) continue; // фид id не отдал (фото, приватное видео) — не ролик
-    if (network === "instagram" && r.type && r.type !== "REELS") continue; // фото и карусели — не ролики
+    if (!r) continue; // the feed gave no id (photo, private video) — not a video
+    if (network === "instagram" && r.type && r.type !== "REELS") continue; // photos and carousels are not videos
     const published_at = iso(r.create_time ?? r.timestamp ?? r.published_at);
     if (published_at && now - Date.parse(published_at) > MAX_AGE_MS) continue;
     const title = String(r.title || r.video_description || r.caption || "")
@@ -47,35 +53,42 @@ export function videoEvents(network, feed, ids, now = Date.now()) {
   return out;
 }
 
-/** Запрос в go. Ошибка — отказ кодом (shared/refusal.mjs), без секретов; исключений не бросает. */
+/** Request to go. An error is a coded refusal (shared/refusal.mjs), without secrets; throws no exceptions. */
 export async function callGo(env, path, body, { fetchImpl = fetch, goUrl = GO_URL } = {}) {
   // Over the service binding (env.GO_API, entrypoint Internal of the worker go) the call needs no password; without the
   // binding it goes to the public address with the password, as before.
   const bound = env.GO_API?.fetch ? env.GO_API : null;
   const auth = bound ? null : eventsAuth(env);
   if (!bound && !auth) return { ok: false, ...refuse("socialevents.no_service_password") };
-  try {
+  const send = () => {
     const init = {
       method: "POST",
       headers: { ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMEOUT_MS), // a fresh signal for each attempt
     };
-    const res = bound ? await bound.fetch(`${goUrl}${path}`, init) : await fetchImpl(`${goUrl}${path}`, init);
-    return res.ok
-      ? { ok: true, status: res.status }
-      : { ok: false, status: res.status, ...refuse("socialevents.go_answered", { status: res.status }) };
-  } catch (err) {
-    return {
-      ok: false,
-      ...refuse("socialevents.go_unreachable", { message: String(err.message || err).slice(0, 120) }),
-    };
+    return bound ? bound.fetch(`${goUrl}${path}`, init) : fetchImpl(`${goUrl}${path}`, init);
+  };
+  let failure;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    try {
+      const res = await send();
+      return res.ok
+        ? { ok: true, status: res.status }
+        : { ok: false, status: res.status, ...refuse("socialevents.go_answered", { status: res.status }) };
+    } catch (err) {
+      failure = err; // a thrown error is a timeout or a network failure: worth one more try; an answer of go is final
+    }
   }
+  return {
+    ok: false,
+    ...refuse("socialevents.go_unreachable", { message: String(failure.message || failure).slice(0, 120) }),
+  };
 }
 
 const pendingOf = async (kv) => (await kv.get(PENDING_KEY)) || [];
 
-/** Поставить события в очередь отправки (повтор того же сеть+id очередь не растит). */
+/** Queue events for sending (a repeat of the same network+id does not grow the queue). */
 export async function queueFresh(kv, events, now = Date.now()) {
   if (!events.length) return;
   const pending = await pendingOf(kv);
@@ -87,8 +100,8 @@ export async function queueFresh(kv, events, now = Date.now()) {
 }
 
 /**
- * Отправить очередь в go: каждое событие — отдельный POST /api/signals; снимается только после ответа 2xx.
- * `skip` — ключи, которые этот запуск уже пробовал (повторять в тот же запуск нечего). Возвращает { sent, failed, errors, tried };
+ * Send the queue to go: each event is a separate POST /api/signals; removed only after a 2xx answer.
+ * `skip` — keys this run has already tried (nothing to retry in the same run). Returns { sent, failed, errors, tried };
  * errors: [{ event: "<network> <id>", error, params }] — the refusal as a code; index.mjs writes the line of the journal.
  */
 export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), now = Date.now() } = {}) {
@@ -100,7 +113,7 @@ export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), 
   let sent = 0;
   for (const e of pending) {
     const key = `${e.network}:${e.id}`;
-    // слишком старое — не отправляем и из очереди убираем (go давно недоступен: ролик уже не «свежий»)
+    // too old — do not send, and drop it from the queue (go has been down long: the video is no longer "fresh")
     if (e.published_at && now - Date.parse(e.published_at) > MAX_AGE_MS) continue;
     if (e.queued_at && now - Date.parse(e.queued_at) > MAX_AGE_MS) continue;
     if (skip.has(key)) {
@@ -120,10 +133,13 @@ export async function flushFresh(env, kv, { fetchImpl, goUrl, skip = new Set(), 
   return { sent, failed: errors.length, errors, tried };
 }
 
-/** Контроль go: «через 10 минут поста в TG нет». Вызывается кроном после freshCheck. */
+/** go's check: "no TG post 10 minutes later". Called by the cron after freshCheck. */
 export const tickEvents = (env, opts) => callGo(env, "/api/signals/tick", {}, opts);
 
-/** Ошибку отправки — в журнал один раз, пока текст не изменится (go ещё не выкачен: 404 каждые пять минут журнал не заполнит). */
+/**
+ * A send error goes to the journal once, until its text changes (go not yet deployed: a 404 every five minutes will not
+ * fill the journal).
+ */
 export async function shouldLogError(kv, error) {
   const last = await kv.get(LAST_ERROR_KEY);
   if (!error) {

@@ -10,8 +10,8 @@ import Cta from '../components/Cta.astro';
 import Arrow from '../components/Arrow.astro';
 import Icon from '../components/Icon.astro';
 import PinCard from '../components/PinCard.astro';
-import { links, videos, BRIEF_HREF } from '../lib/data';
-import { fetchLongVideos, youtubeUrl } from '../lib/youtube';
+import { videos, BRIEF_HREF } from '../lib/data';
+import { fetchLongVideos } from '../lib/youtube';
 import { rankShorts, allSketches, PLATFORM_NAMES, type Short } from '../lib/shorts';
 import { seriesEpisodes, recapVideos } from '../lib/landing';
 import { pinEmbedUrl } from '../lib/feeds';
@@ -19,30 +19,31 @@ import { videoNode, itemListNode, thumbOf } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
 import { phrases, localeOf } from '../i18n';
 
-// Раскладка и плееры как у magicbymikaila.com/content, но порядок наш (слова Тёмы 07.12.2026, №482 п.6: скетчи — основной контент):
-// сначала короткие — 9:16 по два в ряд (до 367px), потом длинные видео (YouTube, одно в ряд, 560px), подписи разделов «Длинный формат» / «Короткий формат» капсом по центру, без
-// подзаголовков (как Long-form videos / Short-form videos у Микаэлы). Только оригинальные плееры (решение Тёмы).
-// Язык — из адреса страницы; кнопки ведут на страницы сайта на этом языке сами (Button)
+// Layout and players as on magicbymikaila.com/content, but in our order (sketches are the main content):
+// short ones first — 9:16, two per row (up to 367px), then long videos (YouTube, one per row, 560px), section labels «Long format» / «Short format» uppercase and centered, without
+// subheadings (like Long-form videos / Short-form videos in the reference). Only original players.
+// The language comes from the page address; buttons link to the site pages in that language by themselves (Button)
 const locale = localeOf(Astro.currentLocale);
 const t = phrases('content', locale);
 const LONG = 3;
 
 const youtube = await fetchLongVideos(LONG);
 
-// Короткие: общий топ TikTok + YouTube Shorts + Instagram — самые популярные по просмотрам среди всех сетей, один скетч
-// один раз (src/lib/shorts.ts, настройки в data/platforms.json); пока фидов нет (локально) — ручной список data/videos.json.
-// Pinterest — пин-видео официальным виджетом пина (Player.astro, iframe assets.pinterest.com; решение Тёмы 26.11, №157),
-// пин-картинка — карточкой (обложка и значок, по нажатию — пин по короткой ссылке: PinCard.astro); если пин — копия скетча
-// из топа, ссылкой со значком под плеером этого скетча (короткая ссылка сети).
+// Short ones: the joint TikTok + YouTube Shorts + Instagram top — the most viewed across all networks, each sketch
+// once (src/lib/shorts.ts, settings in data/platforms.json); while there are no feeds (locally), the manual list data/videos.json.
+// Pinterest: a video pin is the official pin widget (Player.astro, iframe assets.pinterest.com),
+// an image pin is a card (cover and badge, a click opens the pin via its short link: PinCard.astro); if the pin is a copy of a sketch
+// from the top, it is a link with a badge under that sketch's player (the network's short link).
 const ranked = await rankShorts();
 const shorts: { platform: string; id: string; title: string; url: string; embed: string; pin?: string | null; cover?: string | null; video?: boolean }[] = ranked.items.length
   ? ranked.items
   : videos.slice(0, 10).map((v) => ({ platform: 'tiktok', id: v.tiktok_id, title: v.title, url: v.url, embed: `${v.embed}?rel=0` }));
 const pinHref = (s: (typeof shorts)[number]) => (s.pin ? track(`https://www.pinterest.com/pin/${s.pin}/`) : null);
 
-// Группы по аудиту 09.12.2026: «Снейп», «Хогвартс», «Пересказы» — по два самых популярных ролика и кнопка подписки под каждой группой;
-// остальные из общего топа — «Ещё скетчи». Скетч попадает в одну группу (сначала серия «Если бы я учился в Хогвартсе», потом тег «снейп»).
-// Нет роликов в группе (локально, без фидов) — нет группы. Свои обложки одного формата — по решению Тёмы (задача №576): плееры остаются оригинальными.
+// Groups: «Snape», «Hogwarts», «Recaps» — the two most popular videos each; no «subscribe» or «all videos» buttons to the
+// networks: the site is for brands and its one action is the letter (shared/pages.mjs, tests/brand-funnel.test.mjs);
+// the rest of the joint top is «More sketches». A sketch goes into one group (first the «Если бы я учился в Хогвартсе» series, then the «снейп» tag).
+// No videos in a group (locally, without feeds), no group. Our own covers of one format; the players stay original.
 const GROUP_SIZE = 2;
 const REST_SIZE = 4;
 const pool: Short[] = (await allSketches()).sketches.filter((x) => x.kind === 'short' && x.embed);
@@ -61,8 +62,8 @@ const groups: { id: string; title: string; items: Item[]; all?: { href: string; 
 ].filter((g) => g.items.length);
 const rest = shorts.filter((x) => !used.has(idOf(x))).slice(0, groups.length ? REST_SIZE : shorts.length);
 if (ranked.items.length) console.log(`[shorts] ${ranked.items.map((s) => `${s.platform}:${s.views} «${s.title.replace(/#\S+/g, '').trim().slice(0, 40)}»`).join('; ')} — из ${JSON.stringify(ranked.counts)}, разных скетчей ${ranked.total}`);
-// VideoObject на каждый показанный ролик (план «как ИИ найдёт Тёму», п. 3): название, дата, адрес ролика и плеер из фида; пины Pinterest
-// без плеера в разметку не идут. Обложка — YouTube или своя копия на сайте (thumbOf; у TikTok ссылки на обложки временные, их в разметку не кладём); без обложки ролик в разметку не попадает.
+// A VideoObject for each shown video: title, date, video address and player from the feed; Pinterest pins
+// without a player stay out of the markup. The cover is YouTube's or our own copy on the site (thumbOf; TikTok cover links are temporary, so they stay out); a video without a cover stays out of the markup.
 const site = Astro.site ?? new URL(SITE_URL);
 const videoLd = ranked.items.length
   ? [itemListNode(t.schema.listName, ranked.items.filter((s) => s.platform !== 'pinterest' && s.embed).map((s) => videoNode(site, { title: s.title.replace(/\s*#\S+/g, '').trim() || s.title, published: s.published, url: s.url, embed: s.embed, platform: s.platform, thumbnail: thumbOf(s) }, locale)).filter((n) => n !== null))]
@@ -87,10 +88,11 @@ const videoLd = ranked.items.length
       <div class="shorts">
         {g.items.map((x) => <Player src={x.embed} title={`${PLATFORM_NAMES[x.platform] ?? x.platform}: ${x.title}`} width={367} />)}
       </div>
-      <div class="all">
-        <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>{t.groups.subscribe}</Button>
-        {g.all && <Button href={g.all.href} class="alt">{g.all.label}</Button>}
-      </div>
+      {g.all && (
+        <div class="all">
+          <Button href={g.all.href} class="alt">{g.all.label}</Button>
+        </div>
+      )}
     </section>
   ))}
 
@@ -112,10 +114,6 @@ const videoLd = ranked.items.length
     </div>
   </section>
 
-  <div class="all all-end">
-    <Button href={track(links.tiktok)} referrerpolicy={REFERRER} external>{t.allTiktok}</Button>
-  </div>
-
   {youtube.length > 0 && (
     <>
       <Divider />
@@ -125,9 +123,6 @@ const videoLd = ranked.items.length
           {youtube.map((v) => (
             <Player src={`https://www.youtube-nocookie.com/embed/${v.id}?rel=0`} title={`YouTube: ${v.title}`} ratio="16/9" />
           ))}
-        </div>
-        <div class="all">
-          <Button href={track(youtubeUrl)} referrerpolicy={REFERRER} external>{t.long.channel}</Button>
         </div>
       </section>
     </>
@@ -143,10 +138,10 @@ const videoLd = ranked.items.length
     gap: 28px;
     margin: 32px 0 64px;
   }
-  /* Длинные видео: одно под другим, не шире 560px, как Long-form videos у Микаэлы */
+  /* Long videos: stacked, at most 560px wide, like Long-form videos in the reference */
   .long { display: flex; flex-direction: column; align-items: center; gap: 36px; }
   .long > :global(*) { width: 100%; max-width: 560px; }
-  /* Короткие видео: два плеера в ряд, каждый до 367px (размер встроенного плеера TikTok у Микаэлы) */
+  /* Short videos: two players per row, each up to 367px (the embedded TikTok player size in the reference) */
   .shorts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 367px));
@@ -154,7 +149,7 @@ const videoLd = ranked.items.length
     gap: 36px 40px;
   }
   .shorts > :global(*) { max-width: 100%; }
-  /* ряд выравнивается по самому высокому плееру (карточка Instagram выше кадра 9:16): рамки соседей тянутся до той же высоты */
+  /* a row aligns to its tallest player (the Instagram card is taller than a 9:16 frame): neighbours' frames stretch to the same height */
   .shorts > :global(.player) { align-self: stretch; }
   .short { display: flex; flex-direction: column; gap: 10px; margin: 0; width: 100%; max-width: 367px; justify-self: center; }
   .short figcaption { text-align: center; font-size: 0.95rem; }
@@ -167,12 +162,10 @@ const videoLd = ranked.items.length
   .chips a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); text-decoration: none; border-bottom: 2px solid transparent; }
   .chips a:hover, .chips a:focus-visible { color: var(--red); border-bottom-color: var(--red); }
   .group { scroll-margin-top: 16px; }
-  .all-end { margin: 0 0 8px; }
 
   @media (max-width: 600px) {
     .block { gap: 20px; margin: 24px 0 48px; }
     .long { gap: 28px; }
     .shorts { grid-template-columns: minmax(0, 367px); gap: 28px; }
-    .all-end { margin-bottom: 8px; }
   }
 </style>

@@ -1,5 +1,5 @@
-// «Контент» → «Очередь» (/admin/content/queue/, functions/_lib/publish.mjs): одна модель «скетч × сеть × время × статус» для четырёх прежних
-// «автопостингов», недельный календарь со слотами, время по Вене (этап 4 плана рефакторинга). Запуск: npm test.
+// Content → Queue (/admin/content/queue/, functions/_lib/publish.mjs): one model "sketch × network × time × status" for the four
+// former "autoposts", a weekly calendar with slots, Vienna time. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -29,21 +29,22 @@ import { href } from "../functions/_lib/nav.mjs";
 import { withAdmin } from "./setup/admin.mjs";
 import { refuse } from "../shared/refusal.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
-const NOW = Date.parse("2026-12-01T18:08:00Z"); // вторник, 19:08 по Вене
+const NOW = Date.parse("2026-12-01T18:08:00Z"); // Tuesday, 19:08 Vienna time
 const form = (o) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(o)) f.set(k, v);
   return f;
 };
 
-test("время по Вене: ДД.ММ.ГГГГ ЧЧ:ММ разбирается с учётом зимнего и летнего времени; мусор — null", () => {
-  assert.equal(parseVienna("03.12.2026 17:00"), "2026-12-03T16:00:00.000Z", "зима: UTC+1");
-  assert.equal(parseVienna("3.7.2026, 9:05"), "2026-07-03T07:05:00.000Z", "лето: UTC+2");
+test("Vienna time: DD.MM.YYYY HH:MM is parsed with winter and summer time; garbage is null", () => {
+  assert.equal(parseVienna("03.12.2026 17:00"), "2026-12-03T16:00:00.000Z", "winter: UTC+1");
+  assert.equal(parseVienna("3.7.2026, 9:05"), "2026-07-03T07:05:00.000Z", "summer: UTC+2");
   assert.equal(
     new Date(viennaMs(2026, 3, 29, 12)).toISOString(),
     "2026-03-29T10:00:00.000Z",
-    "день перехода на летнее время",
+    "the day of the switch to summer time",
   );
   for (const bad of [
     "",
@@ -56,16 +57,27 @@ test("время по Вене: ДД.ММ.ГГГГ ЧЧ:ММ разбирает�
     assert.equal(parseVienna(bad), null, bad);
 });
 
-test("слоты: ближайший — понедельник или четверг 17:00, идущий слот тоже (как при подхвате с Диска); «сегодня в 17:00» после 17 — завтра", () => {
+test("slots: the nearest is Monday or Thursday 17:00, a running slot too (as with the Drive pickup); «today at 17:00» after 17 is tomorrow", () => {
   assert.deepEqual(SLOTS.days, [1, 4]);
-  assert.equal(nextSlot(NOW), "2026-12-03T16:00:00.000Z", "вторник вечером → четверг 17:00");
-  assert.equal(nextSlot(Date.parse("2026-12-03T16:00:00Z")), "2026-12-03T16:00:00.000Z", "ровно в слот — он идёт");
-  assert.equal(nextSlot(Date.parse("2026-12-03T18:00:00Z")), "2026-12-07T16:00:00.000Z", "слот кончился — следующий");
-  assert.equal(nextSlot(Date.parse("2026-12-03T10:00:00Z")), "2026-12-03T16:00:00.000Z", "утром в четверг — сегодня");
-  assert.deepEqual(todayAt(NOW), { iso: "2026-12-02T16:00:00.000Z", label: "завтра в 17:00" });
+  assert.equal(nextSlot(NOW), "2026-12-03T16:00:00.000Z", "Tuesday evening → Thursday 17:00");
+  assert.equal(
+    nextSlot(Date.parse("2026-12-03T16:00:00Z")),
+    "2026-12-03T16:00:00.000Z",
+    "exactly at the slot — it is running",
+  );
+  assert.equal(
+    nextSlot(Date.parse("2026-12-03T18:00:00Z")),
+    "2026-12-07T16:00:00.000Z",
+    "the slot is over — the next one",
+  );
+  assert.equal(nextSlot(Date.parse("2026-12-03T10:00:00Z")), "2026-12-03T16:00:00.000Z", "Thursday morning — today");
+  assert.deepEqual(todayAt(NOW), {
+    iso: "2026-12-02T16:00:00.000Z",
+    label: t("publish.tomorrowAt", { time: "17:00" }),
+  });
   assert.deepEqual(todayAt(Date.parse("2026-12-01T09:00:00Z")), {
     iso: "2026-12-01T16:00:00.000Z",
-    label: "сегодня в 17:00",
+    label: t("publish.todayAt", { time: "17:00" }),
   });
   assert.equal(publishAt(form({ when: "slot" }), NOW), "2026-12-03T16:00:00.000Z");
   assert.equal(publishAt(form({ when: "today" }), NOW), "2026-12-02T16:00:00.000Z");
@@ -73,12 +85,12 @@ test("слоты: ближайший — понедельник или четв�
   assert.equal(
     publishAt(form({ when: "custom", at_text: "завтра" }), NOW),
     "",
-    "не разобралось — пусто: воркер ответит, что время нужно",
+    "not parsed — empty: the worker will answer that a time is needed",
   );
   assert.equal(
     publishAt(form({ at_iso: "2026-12-04T16:00:00.000Z" }), NOW),
     "2026-12-04T16:00:00.000Z",
-    "прежнее поле формы — как было",
+    "the old form field works as before",
   );
   assert.deepEqual(ownCaptions(form({ caption_x: " коротко ", caption_youtube: "", caption_myspace: "нет такой" })), {
     x: "коротко",
@@ -182,61 +194,65 @@ const SOURCES = {
   },
 };
 
-test("одна модель для четырёх каналов: статусы одни, сначала то, что требует действия; старое и снятое не шумят", () => {
+test("one model for four channels: the same statuses, what needs action first; old and withdrawn items stay quiet", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   assert.deepEqual(Object.keys(STATUSES), ["approval", "error", "queued", "draft", "published", "closed"]);
   assert.ok(
     rows.every((r) => STATUSES[r.status] && r.channel && r.title && Array.isArray(r.networks)),
-    "у каждой строки канал, название, сети и статус из общего набора",
+    "every row has a channel, a title, networks and a status from the shared set",
   );
   const by = (s) => rows.filter((r) => r.status === s).map((r) => r.id);
   assert.deepEqual(by("approval"), ["telegram:d1"]);
   assert.deepEqual(
     by("error").sort(),
     ["comment:instagram", "edit:error", "telegram:ds", "video:a1"],
-    "согласованный пост, которого нет в канале, — ошибка, а не тихая очередь",
+    "an approved post missing from the channel is an error, not a quiet queue",
   );
   assert.equal(
     rows.find((r) => r.id === "telegram:d1").text,
     "Новый <скетч>",
-    "согласующий видит текст глазами читателя, без разметки",
+    "the approver sees the text as the reader does, without markup",
   );
   assert.deepEqual(rows.find((r) => r.id === "telegram:d1").actions, [["approve", "d1", "abc12345"]]);
   assert.deepEqual(
     by("queued").sort(),
     ["edit:queued", "telegram:d2", "video:a2", "video:a3"],
-    "согласованный пост ждёт выхода",
+    "an approved post waits for publication",
   );
   assert.deepEqual(by("draft"), ["comment:tiktok"]);
   assert.deepEqual(by("published").sort(), ["comment:youtube", "edit:published", "telegram:d0"]);
   assert.equal(
     rows.find((r) => r.id === "comment:youtube").note,
     "комментариев вышло: 1; последний ролик — уже был комментарий (один на ролик)",
-    "причина последнего решения — фразой, без времени",
+    "the reason of the last decision is a phrase, without a time",
   );
-  assert.deepEqual(by("closed"), ["telegram:dx"], "снятое больше двух недель назад в список не попадает");
+  assert.deepEqual(by("closed"), ["telegram:dx"], "withdrawn more than two weeks ago does not get into the list");
   assert.deepEqual(
     rows.map((r) => STATUS_ORDER.indexOf(r.status)).filter((i) => i >= 0),
     [...rows.map((r) => STATUS_ORDER.indexOf(r.status)).filter((i) => i >= 0)].sort((a, b) => a - b),
-    "порядок статусов",
+    "status order",
   );
-  assert.equal(rows.find((r) => r.id === "video:a1").note, "Файл больше 1 ГБ", "причина ошибки — без чужой разметки");
+  assert.equal(
+    rows.find((r) => r.id === "video:a1").note,
+    "Файл больше 1 ГБ",
+    "the error reason without foreign markup",
+  );
   assert.match(
     rows.find((r) => r.id === "edit:error").title,
     /пропущено — 1/,
-    "правки канала — строкой на статус; старше двух недель не считаются",
+    "channel edits are one row per status; older than two weeks are not counted",
   );
   assert.match(rows.find((r) => r.id === "edit:published").title, /выполнено — 2/);
   assert.ok(
     rows.filter((r) => r.channel === "edit").length === 3 &&
       rows.filter((r) => r.channel === "edit").every((r) => r.page.startsWith("/admin/settings/status/")),
-    "правки канала построчно — в «Состоянии» (прежней страницы «Правки канала» нет)",
+    "channel edits line by line are in State (the former Channel edits page is gone)",
   );
   assert.deepEqual(countByStatus(rows), { approval: 1, error: 4, queued: 4, draft: 1, published: 3 });
-  assert.deepEqual(publications({}), [], "источники не ответили — пустой список, а не падение");
+  assert.deepEqual(publications({}), [], "the sources did not answer — an empty list, not a crash");
 });
 
-test("неделя: с понедельника, слоты понедельника и четверга, публикации — по дням Вены; соседние недели — ссылками", () => {
+test("week: from Monday, Monday and Thursday slots, publications by Vienna days; neighbouring weeks as links", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const w = weekModel(rows, { now: NOW });
   assert.deepEqual([w.monday, w.prev, w.next, w.current], ["2026-11-30", "2026-11-23", "2026-12-07", "2026-11-30"]);
@@ -251,28 +267,28 @@ test("неделя: с понедельника, слоты понедельни
   assert.deepEqual(
     w.days.map((d) => d.items.length),
     [0, 2, 0, 2, 0, 0, 0],
-    "два поста юзербота — во вторник (день, когда пришли), два ролика — в четверг; снятое в календарь не идёт",
+    "two userbot posts on Tuesday (the day they came), two videos on Thursday; withdrawn items stay out of the calendar",
   );
   assert.ok(w.days[1].today && w.days[0].past && !w.days[3].past);
   assert.equal(weekModel(rows, { now: NOW, from: "2026-12-09" }).monday, "2026-12-07");
   assert.equal(
     weekModel(rows, { now: NOW, from: "<script>" }).monday,
     "2026-11-30",
-    "чужое значение недели — текущая неделя",
+    "a foreign week value gives the current week",
   );
   const html = weekHtml(w, href("content.queue"));
   assert.ok(
     html.includes("слот 17:00–19:00") &&
       html.includes('href="/admin/content/queue/?week=2026-12-07#week"') &&
-      html.includes("слот свободен") === false,
+      html.includes(t("publish.slotFree")) === false,
   );
   assert.ok(
-    weekHtml(weekModel([], { now: NOW }), "/x/").includes("слот свободен"),
-    "будущий слот без публикаций назван свободным",
+    weekHtml(weekModel([], { now: NOW }), "/x/").includes(t("publish.slotFree")),
+    "a future slot without publications is called free",
   );
 });
 
-test("список и форма: действия по статусу, текст экранирован, сети — из справочника, неподключённую выбрать нельзя", () => {
+test("list and form: actions by status, text escaped, networks from the directory, an unconnected one cannot be chosen", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const html = listHtml(
     rows.filter((r) => r.status !== "closed"),
@@ -282,44 +298,44 @@ test("список и форма: действия по статусу, текс
     html.includes('action="/admin/publish/approve"') &&
       html.includes('name="verdict" value="yes"') &&
       html.includes('name="reason" required'),
-    "согласование: одобрить или отклонить с причиной",
+    "approval: approve or reject with a reason",
   );
   assert.ok(
     html.includes('action="/admin/autopost/cancel"') &&
-      html.includes(">Повторить</a>") &&
-      html.includes(">Снять</button>"),
-    "ошибка предлагает «повторить» или «снять»",
+      html.includes(`>${t("publish.retry")}</a>`) &&
+      html.includes(`>${t("publish.cancel")}</button>`),
+    "an error offers «retry» or «withdraw»",
   );
-  assert.ok(html.includes('href="https://social.test/login/instagram">Подключить</a>'));
+  assert.ok(html.includes(`href="https://social.test/login/instagram">${t("publish.connect")}</a>`));
   assert.ok(
     listHtml(rows.filter((r) => r.id === "comment:instagram")).includes(
-      '<a class="btn ghost" href="/admin/settings/connections/">Подключить</a>',
+      `<a class="btn ghost" href="/admin/settings/connections/">${t("publish.connect")}</a>`,
     ),
-    "адреса входа нет — «Подключить» ведёт в «Подключения»",
+    "no sign-in address — «Connect» leads to Connections",
   );
-  // ошибку можно закрыть: форма несёт ключ строки и отпечаток причины; у остальных статусов такой кнопки нет
+  // an error can be closed: the form carries the row key and the cause fingerprint; other statuses have no such button
   const errs = rows.filter((r) => r.status === "error");
   assert.equal(
     html.split('action="/admin/content/queue/close"').length - 1,
     errs.length,
-    "«закрыть» — у каждой ошибки и только у ошибок",
+    "«close» is on every error and only on errors",
   );
   for (const r of errs)
     assert.ok(
       html.includes(
-        `<form method="post" action="/admin/content/queue/close"><input type="hidden" name="key" value="${closeKey(r)}"><input type="hidden" name="sig" value="${closeSig(r)}"><button type="submit" class="light" title="Убрать ошибку из списка: вернётся сама, если причина изменится">закрыть</button></form>`,
+        `<form method="post" action="/admin/content/queue/close"><input type="hidden" name="key" value="${closeKey(r)}"><input type="hidden" name="sig" value="${closeSig(r)}"><button type="submit" class="light" title="${t("publish.closeHint")}">${t("publish.close")}</button></form>`,
       ),
-      `закрыть: ${r.id}`,
+      `close: ${r.id}`,
     );
   assert.ok(
     !listHtml(rows.filter((r) => r.status !== "closed" && r.status !== "error")).includes("/admin/content/queue/close"),
   );
   assert.ok(
     /<a href="\/admin\/settings\/status\/[^"]*">Правки канала: пропущено — 1<\/a>/.test(html),
-    "строка правок канала ведёт в «Состояние»",
+    "the channel edits row leads to State",
   );
   assert.ok(html.includes("Новый &lt;скетч&gt;") && !html.includes("<скетч>"));
-  assert.ok(html.includes("подпись · своя для: YouTube"));
+  assert.ok(html.includes(`подпись · ${t("publish.ownFor", { nets: "YouTube" })}`));
   const many = Array.from({ length: PUBLISHED_SHOWN + 3 }, (_, i) => ({
     id: `p${i}`,
     channel: "telegram",
@@ -329,8 +345,9 @@ test("список и форма: действия по статусу, текс
     status: "published",
   }));
   assert.ok(
-    listHtml(many).includes("<summary>ещё 3</summary>") && !listHtml(many, { full: true }).includes("<summary>ещё"),
-    "опубликованное свёрнуто, пока статус не выбран фильтром",
+    listHtml(many).includes(`<summary>${t("publish.moreN", { count: 3 })}</summary>`) &&
+      !listHtml(many, { full: true }).includes("<summary>ещё"),
+    "published items are collapsed until a status is chosen by the filter",
   );
   const conn = {
     tiktok: { connected: true },
@@ -342,24 +359,24 @@ test("список и форма: действия по статусу, текс
     /name="networks" value="tiktok"> /.test(f) &&
       /name="networks" value="instagram" disabled>/.test(f) &&
       /name="networks" value="x" disabled>/.test(f),
-    "подключённые активны, остальные серые",
+    "connected ones are active, the rest grey",
   );
-  assert.ok(f.includes('href="https://social.test/login/instagram">подключить</a>'));
+  assert.ok(f.includes(`href="https://social.test/login/instagram">${t("publish.connectLower")}</a>`));
   assert.ok(
     f.includes('name="caption_tiktok"') && f.includes('maxlength="2200"') && !f.includes('name="caption_instagram"'),
-    "своя подпись — только подключённым сетям, с пределом сети",
+    "an own caption only for connected networks, with the network limit",
   );
   assert.ok(
     f.includes('value="slot" checked') &&
       f.includes("чт 03.12.2026, 17:00") &&
-      f.includes("завтра в 17:00") &&
+      f.includes(t("publish.tomorrowAt", { time: "17:00" })) &&
       f.includes('name="at_text"'),
   );
-  assert.ok(/name="trial" value="1" disabled>/.test(f), "место под пробный режим: выключен");
-  assert.ok(f.includes("data-guard"), "уход с несохранённой формой спрашивает");
+  assert.ok(/name="trial" value="1" disabled>/.test(f), "a place for the trial mode: off");
+  assert.ok(f.includes("data-guard"), "leaving an unsaved form asks first");
 });
 
-test("страница: каналы в одном списке, фильтр по статусу, источник не ответил — сказано; запись — формами", async () => {
+test("page: channels in one list, a status filter, a source that did not answer is named; writes go through forms", async () => {
   const html = queueView({
     q: SOURCES.autopost,
     drafts: SOURCES.drafts,
@@ -369,21 +386,28 @@ test("страница: каналы в одном списке, фильтр п
     errors: ["автокомментарий: не успел ответить"],
     now: NOW,
   });
-  for (const word of ["ролик в сети", "пост в Telegram", "автокомментарий", "правка канала"])
+  for (const word of [
+    t("publish.channelVideo"),
+    t("publish.channelTelegram"),
+    t("publish.channelComment"),
+    t("publish.channelEdit"),
+  ])
     assert.ok(html.includes(word), word);
-  assert.ok(html.includes("автокомментарий: не успел ответить") && html.includes("Повторить"));
-  assert.ok(html.includes("?status=error") && html.includes("Публикация роликов в сети выключена"));
+  assert.ok(html.includes("автокомментарий: не успел ответить") && html.includes(t("publish.retry")));
+  assert.ok(html.includes("?status=error") && html.includes(t("publish.publishingOff")));
   assert.ok(
     html.includes('href="/admin/content/queue/?status=error"') &&
       html.includes('href="/admin/content/queue/?status=approval"') &&
       !html.includes("/admin/publish/queue/"),
-    "фильтры — на новом адресе страницы",
+    "filters are on the new page address",
   );
-  // пять разделов: страница — «Очередь» раздела «Контент»; подхват с Диска и права публикации переехали в «Подключения», посты канала — в «Видео», правки канала — в журнал «Состояния»
+  // five sections: the page is Queue of the Content section; Drive pickup and publishing rights moved to Connections, channel posts —
+  // to Video, channel edits — to the State log
   assert.ok(
-    html.includes('<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">Контент</a>') &&
-      html.includes('<a href="/admin/content/queue/" class="cur" aria-current="page">Очередь</a>'),
-    "в меню подсвечены раздел «Контент» и страница «Очередь»",
+    html.includes(
+      `<a href="/admin/content/plan/" data-i="content" class="cur" aria-current="page">${t("nav.content")}</a>`,
+    ) && html.includes(`<a href="/admin/content/queue/" class="cur" aria-current="page">${t("nav.content.queue")}</a>`),
+    "the menu highlights the Content section and the Queue page",
   );
   assert.ok(
     html.includes(
@@ -392,7 +416,11 @@ test("страница: каналы в одном списке, фильтр п
   );
   assert.ok(
     html.includes(
-      'Подхват роликов с Диска и права публикации в сети — в <a href="/admin/settings/connections/#drive">Подключениях</a>; готовые посты канала по каждому скетчу — в <a href="/admin/content/video/posts/">Видео</a>; что движок сделал с постами — в <a href="/admin/settings/status/?log=edits#log">журнале «Состояния»</a>.',
+      t("publish.footerHtml", {
+        connections: "/admin/settings/connections/#drive",
+        posts: "/admin/content/video/posts/",
+        log: "/admin/settings/status/?log=edits#log",
+      }),
     ),
   );
   assert.ok(
@@ -400,12 +428,12 @@ test("страница: каналы в одном списке, фильтр п
       !html.includes('id="h-drive"') &&
       !html.includes('action="/admin/autopost/settings"') &&
       !html.includes("Публикация в сети</h2>"),
-    "блоков «Подхват с Диска» и «Публикация в сети» на «Очереди» больше нет",
+    "the Drive pickup and Publishing to networks blocks are no longer on Queue",
   );
   for (const old of ["/admin/publish/telegram/", "/admin/publish/channel-edits/", "/admin/system/connections/"])
-    assert.ok(!html.includes(old), `прежнего адреса в разметке нет: ${old}`);
+    assert.ok(!html.includes(old), `no old address in the markup: ${old}`);
   const only = queueView({ q: SOURCES.autopost, drafts: SOURCES.drafts, status: "approval", now: NOW });
-  assert.ok(only.includes("Пиджак") && !only.includes("hogwarts.mp4</b>"), "фильтр оставляет один статус");
+  assert.ok(only.includes("Пиджак") && !only.includes("hogwarts.mp4</b>"), "the filter leaves one status");
   await withAdmin(async ({ hit, calls }) => {
     const page = await hit("/admin/content/queue/?week=2026-12-07");
     assert.equal(page.status, 200);
@@ -414,13 +442,13 @@ test("страница: каналы в одном списке, фильтр п
     assert.deepEqual(
       [moved.status, moved.headers.get("location")],
       [302, "/admin/content/queue/?week=2026-12-07"],
-      "прежний адрес — редирект с тем же запросом",
+      "the old address redirects with the same query",
     );
     const older = await hit("/admin/autopost/?status=error");
     assert.deepEqual(
       [older.status, older.headers.get("location")],
       [302, "/admin/content/queue/?status=error"],
-      "и адрес до шести разделов — тоже",
+      "and so does the address from before the six sections",
     );
     const approve = await hit("/admin/publish/approve", {
       method: "POST",
@@ -433,24 +461,24 @@ test("страница: каналы в одном списке, фильтр п
       calls.some(
         (c) => c.method === "POST" && c.path === "/api/tg-posts" && JSON.parse(c.body || "{}").rev === "abc12345",
       ),
-      "решение и rev ушли воркеру командой post_approve",
+      "the decision and rev went to the worker with the post_approve command",
     );
     const add = await hit("/admin/autopost", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: "file_id=1AbCdEfGhIjKlMnOp&access_token=t&networks=youtube&when=slot&caption_youtube=x",
     });
-    assert.equal(add.status, 303, "постановка в очередь — на прежнем адресе формы, без редиректа на другой путь");
+    assert.equal(add.status, 303, "queueing stays on the old form address, without a redirect to another path");
     assert.ok(calls.some((c) => c.method === "POST" && c.path === "/autopost/add"));
   });
 });
 
-test("закрыть ошибку: ключ и отпечаток причины строки; закрытая уходит из счётчика ошибок и возвращается, когда причина изменилась", () => {
+test("closing an error: the row key and the cause fingerprint; a closed one leaves the error counter and comes back when the cause changes", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const a1 = rows.find((r) => r.id === "video:a1"),
     ds = rows.find((r) => r.id === "telegram:ds"),
     ig = rows.find((r) => r.id === "comment:instagram");
-  // ключ — «queue:<id строки>» (годится хранилищу отметок), отпечаток — время строки, а если времени нет — текст причины
+  // the key is "queue:<row id>" (fits the marks store), the fingerprint is the row's time, and without a time — the cause text
   assert.deepEqual(
     [closeKey(a1), closeKey(ds), closeKey(ig)],
     ["queue:video:a1", "queue:telegram:ds", "queue:comment:instagram"],
@@ -459,21 +487,29 @@ test("закрыть ошибку: ключ и отпечаток причины
     [closeSig(a1), closeSig(ds), closeSig(ig)],
     ["2026-12-03T16:00:00Z", "2026-11-29T10:00:00Z", "у входа нет права на комментарии: войдите в сеть заново"],
   );
-  assert.equal(closeKey({ id: "video:<x> y/1" }), "queue:video:_x__y_1", "чужие знаки в id — подчёркиванием");
-  assert.equal(closeKey({ id: `video:${"я".repeat(200)}` }).length, "queue:".length + 110, "ключ не длиннее предела");
+  assert.equal(
+    closeKey({ id: "video:<x> y/1" }),
+    "queue:video:_x__y_1",
+    "foreign characters in an id become underscores",
+  );
+  assert.equal(
+    closeKey({ id: `video:${"я".repeat(200)}` }).length,
+    "queue:".length + 110,
+    "the key is not longer than the limit",
+  );
   assert.deepEqual(
     [closeSig({}), closeSig({ note: "причина" }), closeSig({ at: "2026-12-01T00:00:00Z", note: "причина" })],
     ["", "причина", "2026-12-01T00:00:00Z"],
   );
   assert.ok(
     rows.every((r) => /^queue:[\w.:-]{1,120}$/.test(closeKey(r))),
-    "ключ каждой строки принимает хранилище отметок",
+    "the marks store accepts every row key",
   );
 
   const before = countByStatus(rows);
   assert.deepEqual(before, { approval: 1, error: 4, queued: 4, draft: 1, published: 3 });
-  assert.deepEqual(applyClosed(rows, {}, NOW), rows, "отметок нет — строки те же");
-  // закрыты ролик (по времени) и автокомментарий (по тексту причины): обе ошибки ушли из счётчика
+  assert.deepEqual(applyClosed(rows, {}, NOW), rows, "no marks — the same rows");
+  // a video (by time) and the autocomment (by cause text) are closed: both errors left the counter
   const acks = {
     [closeKey(a1)]: { closed: NOW - 3_600_000, sig: closeSig(a1) },
     [closeKey(ig)]: { closed: NOW - 3_600_000, sig: closeSig(ig) },
@@ -482,7 +518,7 @@ test("закрыть ошибку: ключ и отпечаток причины
   assert.deepEqual(
     countByStatus(closed),
     { ...before, error: 2 },
-    "закрытые ошибки в счётчик не входят; остальные статусы не тронуты",
+    "closed errors are not counted; other statuses untouched",
   );
   assert.deepEqual(
     closed.filter((r) => r.closed_error).map((r) => [r.id, r.status]),
@@ -494,14 +530,18 @@ test("закрыть ошибку: ключ и отпечаток причины
   assert.deepEqual(
     closed.filter((r) => !r.closed_error),
     rows.filter((r) => r !== a1 && r !== ig),
-    "остальные строки — как были",
+    "the other rows are as they were",
   );
-  assert.equal(closed.length, rows.length, "строки не пропадают: закрытая остаётся в списке со статусом «снято»");
+  assert.equal(
+    closed.length,
+    rows.length,
+    "rows do not vanish: a closed one stays in the list with the «withdrawn» status",
+  );
   assert.ok(
     rows.find((r) => r.id === "video:a1").status === "error" && !("closed_error" in a1),
-    "исходные строки не меняются",
+    "the source rows do not change",
   );
-  // причина изменилась — ошибка возвращается сама: ролик упал снова в другое время, у автокомментария другой текст
+  // the cause changed — the error comes back by itself: the video failed again at another time, the autocomment has another text
   const again = publications({
     ...SOURCES,
     autopost: {
@@ -511,9 +551,9 @@ test("закрыть ошибку: ключ и отпечаток причины
     autocomment: { networks: { ...SOURCES.autocomment.networks, instagram: { connected: false } } },
     now: NOW,
   });
-  assert.deepEqual(countByStatus(applyClosed(again, acks, NOW)), before, "новая причина — обе ошибки снова в счётчике");
+  assert.deepEqual(countByStatus(applyClosed(again, acks, NOW)), before, "a new cause — both errors are counted again");
   assert.ok(applyClosed(again, acks, NOW).every((r) => !r.closed_error));
-  // отметка «принято» (число) у ошибки очереди действует до срока; забытая «закрыто» не прячет ошибку дольше CLOSE_MS
+  // an "acknowledged" mark (a number) on a queue error holds until its expiry; a forgotten "closed" does not hide the error longer than CLOSE_MS
   assert.equal(countByStatus(applyClosed(rows, { [closeKey(a1)]: NOW + 1 }, NOW)).error, 3);
   assert.equal(countByStatus(applyClosed(rows, { [closeKey(a1)]: NOW - 1 }, NOW)).error, 4);
   assert.equal(
@@ -523,14 +563,14 @@ test("закрыть ошибку: ключ и отпечаток причины
   assert.equal(
     countByStatus(applyClosed(rows, { [closeKey(a1)]: { closed: NOW - CLOSE_MS, sig: closeSig(a1) } }, NOW)).error,
     4,
-    "срок закрытия вышел",
+    "the close period is over",
   );
-  // закрывается только ошибка: отметка с ключом строки другого статуса ничего не меняет
+  // only an error is closed: a mark with the key of a row of another status changes nothing
   const a2 = rows.find((r) => r.id === "video:a2");
   assert.deepEqual(applyClosed(rows, { [closeKey(a2)]: { closed: NOW, sig: closeSig(a2) } }, NOW), rows);
 });
 
-test("страница: закрытые ошибки — отдельным списком «Закрытые ошибки: N» с «вернуть»; закрыть и вернуть — формами", async () => {
+test("page: closed errors are a separate «Closed errors: N» list with «reopen»; close and reopen are forms", async () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const a1 = rows.find((r) => r.id === "video:a1"),
     ds = rows.find((r) => r.id === "telegram:ds");
@@ -549,46 +589,42 @@ test("страница: закрытые ошибки — отдельным с�
   const open = queueView(opts),
     html = queueView({ ...opts, acks });
   assert.ok(
-    open.includes('<h3 class="pb-g">Ошибки <span class="muted">4</span></h3>') &&
+    open.includes(`<h3 class="pb-g">${t("publish.groupError")} <span class="muted">4</span></h3>`) &&
       !open.includes("Закрытые ошибки") &&
       !open.includes("/admin/content/queue/reopen"),
-    "без отметок — четыре ошибки, списка закрытых нет",
+    "without marks — four errors, no closed list",
   );
   assert.equal(open.split('action="/admin/content/queue/close"').length - 1, 4);
   assert.ok(
-    html.includes('<h3 class="pb-g">Ошибки <span class="muted">2</span></h3>') &&
-      html.includes("<summary>Закрытые ошибки: 2</summary>"),
-    "закрытые ушли из счётчика в свой список",
+    html.includes(`<h3 class="pb-g">${t("publish.groupError")} <span class="muted">2</span></h3>`) &&
+      html.includes(`<summary>${t("publish.closedErrors", { count: 2 })}</summary>`),
+    "closed ones left the counter for their own list",
   );
-  assert.equal(
-    html.split('action="/admin/content/queue/close"').length - 1,
-    2,
-    "«закрыть» — только у оставшихся ошибок",
-  );
+  assert.equal(html.split('action="/admin/content/queue/close"').length - 1, 2, "«close» only on the remaining errors");
   for (const r of [a1, ds])
     assert.ok(
       html.includes(
-        `<form method="post" action="/admin/content/queue/reopen"><input type="hidden" name="key" value="${closeKey(r)}"><button type="submit" class="light">вернуть</button></form>`,
+        `<form method="post" action="/admin/content/queue/reopen"><input type="hidden" name="key" value="${closeKey(r)}"><button type="submit" class="light">${t("publish.reopen")}</button></form>`,
       ),
-      `вернуть: ${r.id}`,
+      `reopen: ${r.id}`,
     );
   assert.equal(html.split('action="/admin/content/queue/reopen"').length - 1, 2);
   assert.ok(
     html.includes(
       '<li class="pb-row s-closed"><div class="pb-main"><div class="pb-title"><b>snape.mp4</b></div><div class="pb-note muted">Файл больше 1 ГБ</div></div>',
     ),
-    "у закрытой — название и причина",
+    "a closed one shows the title and the cause",
   );
   assert.ok(
-    html.indexOf("<summary>Закрытые ошибки: 2</summary>") > html.indexOf('id="list"') &&
-      html.indexOf("<summary>Закрытые ошибки: 2</summary>") < html.indexOf('id="new"'),
-    "список закрытых — под публикациями, перед формой",
+    html.indexOf(`<summary>${t("publish.closedErrors", { count: 2 })}</summary>`) > html.indexOf('id="list"') &&
+      html.indexOf(`<summary>${t("publish.closedErrors", { count: 2 })}</summary>`) < html.indexOf('id="new"'),
+    "the closed list is under the publications, before the form",
   );
   const errorsOnly = queueView({ ...opts, acks, status: "error" });
   assert.ok(
-    errorsOnly.includes('<h3 class="pb-g">Ошибки <span class="muted">2</span></h3>') &&
+    errorsOnly.includes(`<h3 class="pb-g">${t("publish.groupError")} <span class="muted">2</span></h3>`) &&
       !errorsOnly.includes("<b>snape.mp4</b></div>\n"),
-    "фильтр «Ошибки» закрытую строкой списка не показывает",
+    "the Errors filter does not show a closed one as a list row",
   );
   await withAdmin(async ({ hit, kv }) => {
     const post = (path, body, headers = {}) =>
@@ -599,29 +635,25 @@ test("страница: закрытые ошибки — отдельным с�
       `key=${encodeURIComponent(closeKey(a1))}&sig=${encodeURIComponent(closeSig(a1))}`,
     );
     assert.equal(close.status, 303);
-    assert.ok(
-      decodeURIComponent(close.headers.get("location")).includes(
-        "Закрыто: строка вернётся сама, если причина изменится",
-      ),
-    );
+    assert.ok(decodeURIComponent(close.headers.get("location")).includes(t("today.ackClosed")));
     const mark = JSON.parse(kv.get(ACKS_KEY))["queue:video:a1"];
     assert.ok(
       mark.sig === "2026-12-03T16:00:00Z" && mark.closed >= t0 && mark.closed <= Date.now(),
-      "отметка — в том же хранилище, что и тревоги «Сегодня»",
+      "the mark is in the same store as the Today alerts",
     );
     assert.equal(
       countByStatus(applyClosed(rows, JSON.parse(kv.get(ACKS_KEY)))).error,
       3,
-      "записанная отметка прячет именно эту ошибку",
+      "the written mark hides exactly this error",
     );
     const reopen = await post("/admin/content/queue/reopen", `key=${encodeURIComponent(closeKey(a1))}`);
     assert.equal(reopen.status, 303);
-    assert.ok(decodeURIComponent(reopen.headers.get("location")).includes("Возвращено"));
+    assert.ok(decodeURIComponent(reopen.headers.get("location")).includes(t("today.ackReopened")));
     assert.deepEqual(JSON.parse(kv.get(ACKS_KEY)), {});
     assert.ok(
       decodeURIComponent(
         (await post("/admin/content/queue/close", "key=%3Cscript%3E&sig=x")).headers.get("location"),
-      ).includes("Нет такой строки"),
+      ).includes(t("today.ackNoRow")),
     );
     assert.equal(
       (
@@ -630,25 +662,21 @@ test("страница: закрытые ошибки — отдельным с�
         })
       ).status,
       403,
-      "чужая форма не принимается",
+      "a foreign form is not accepted",
     );
     assert.deepEqual(JSON.parse(kv.get(ACKS_KEY)), {});
   });
 });
 
-test("закрыть и вернуть ошибку: после записи страница открывается с сообщением (?msg= в запросе) и на списке (#list — после запроса)", async () => {
-  // сообщение читает сервер из запроса: якорь должен стоять после него, иначе «?msg=…» уходит в якорь — сообщения нет и #list не находится
+test("close and reopen an error: after the write the page opens with the message (?msg= in the query) and at the list (#list after the query)", async () => {
+  // the server reads the message from the request: the anchor must come after it, otherwise "?msg=…" goes into the anchor — no message and #list is not found
   await withAdmin(async ({ hit }) => {
     const post = (path, body) =>
       hit(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
     for (const [path, body, said] of [
-      [
-        "/admin/content/queue/close",
-        "key=queue%3Avideo%3Aa1&sig=x",
-        "Закрыто: строка вернётся сама, если причина изменится",
-      ],
-      ["/admin/content/queue/reopen", "key=queue%3Avideo%3Aa1", "Возвращено"],
-      ["/admin/content/queue/close", "key=%3Cscript%3E&sig=x", "Нет такой строки"],
+      ["/admin/content/queue/close", "key=queue%3Avideo%3Aa1&sig=x", t("today.ackClosed")],
+      ["/admin/content/queue/reopen", "key=queue%3Avideo%3Aa1", t("today.ackReopened")],
+      ["/admin/content/queue/close", "key=%3Cscript%3E&sig=x", t("today.ackNoRow")],
     ]) {
       const res = await post(path, body),
         to = new URL(res.headers.get("location"), "https://daetotyoma.com");
@@ -662,7 +690,7 @@ test("закрыть и вернуть ошибку: после записи с�
   });
 });
 
-test("выходы опубликованного (№626): ссылки на Telegram и сети только из ответов команд; нет адреса — серая метка", () => {
+test("published outputs (№626): links to Telegram and networks only from command answers; no address — a grey label", () => {
   const rows = publications({
     now: NOW,
     autopost: {
@@ -713,7 +741,7 @@ test("выходы опубликованного (№626): ссылки на Te
       ["youtube", "https://youtu.be/abc"],
       ["tiktok", "https://www.tiktok.com/@x/video/1"],
     ],
-    "только сети, где пост вышел",
+    "only networks where the post is out",
   );
   assert.deepEqual(links("video:v2"), []);
   assert.deepEqual(
@@ -722,16 +750,20 @@ test("выходы опубликованного (№626): ссылки на Te
       ["telegram", "https://t.me/da_eto_tyoma/1182"],
       ["tiktok", "https://go.test/t1"],
     ],
-    "адрес поста канала — из id; чужие сети и http не берём",
+    "the channel post address comes from the id; foreign networks and http are not taken",
   );
   assert.deepEqual(links("telegram:t2"), []);
   const html = listHtml(rows);
-  assert.equal(html.split('class="pb-link"').length - 1, 4, "четыре кнопки-ссылки на выходы");
-  assert.equal(html.split("ссылки нет").length - 1, 2, "без известного адреса — серая метка, адрес не выдумывается");
+  assert.equal(html.split('class="pb-link"').length - 1, 4, "four link buttons to the outputs");
+  assert.equal(
+    html.split(t("publish.noLink")).length - 1,
+    2,
+    "without a known address — a grey label, no address is made up",
+  );
   assert.ok(
     html.includes('href="https://t.me/da_eto_tyoma/1182" target="_blank" rel="noopener">Telegram '),
-    "Telegram — настоящая ссылка",
+    "Telegram is a real link",
   );
   const week = weekHtml(weekModel(rows, { now: NOW }), "/x/");
-  assert.ok(week.includes('href="https://youtu.be/abc"'), "календарь тоже показывает выходы");
+  assert.ok(week.includes('href="https://youtu.be/abc"'), "the calendar shows the outputs too");
 });

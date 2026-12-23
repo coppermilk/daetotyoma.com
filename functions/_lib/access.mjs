@@ -1,11 +1,11 @@
-// «Команда» → «Команды» → «Матрица прав» (бывш. «Доступы»): кто из ролей какой инструмент MCP может вызвать и переключатели этого права (просьба Тёмы 29.11.2026,
-// задача №272; переключатели — этап 6в плана рефакторинга админки, решение 01.12.2026). Таблица не держит своего списка прав: она
-// спрашивает ту же функцию visible(), которой сервер MCP (mcp-server.mjs) отбирает инструменты в tools/list и отказывает в
-// tools/call. Право складывается из трёх слоёв: реестр COMMANDS (чтение — все, запись — кроме ролей на паузе, scope admin — только
-// Тёма через OAuth), право роли по токену (rightOf, mcp-tokens.mjs) и правки Тёмы (shared/access.mjs: вид ролей и исключение роли).
-// Правки лежат в хранилище админки и пишутся только отсюда, из сессии Тёмы под паролем: команды реестра для этого нет нарочно —
-// роль не должна уметь выдать права себе. Внутри команды есть и правила по виду роли (принять задачу — руководитель, нанять — Тёма):
-// их словами даёт RIGHTS (functions/_lib/labels.mjs), страница показывает их легендой.
+// Team → Commands → rights matrix (formerly «Access»): which role may call which MCP tool, and the toggles of that right. The table
+// keeps no list of rights of its own: it asks the same function visible() the MCP server (mcp-server.mjs) uses to pick tools in
+// tools/list and to refuse in tools/call. A right is made of three layers: the COMMANDS registry (read — everyone, write — except
+// paused roles, scope admin — only Tyoma through OAuth), the role's right by token (rightOf, mcp-tokens.mjs) and Tyoma's edits
+// (shared/access.mjs: role kind and a per-role exception). The edits live in the admin store and are written only from here, from
+// Tyoma's session under the password: there is deliberately no registry command for it — a role must not be able to grant rights to
+// itself. Inside a command there are also rules by role kind (accepting a task — a boss, hiring — Tyoma): RIGHTS
+// (functions/_lib/labels.mjs) gives them in words, the page shows them as a legend.
 import { COMMANDS } from "./commands.mjs";
 import { OWNER, rightOf } from "./mcp-tokens.mjs";
 import { hired, isFull } from "../../shared/org.mjs";
@@ -29,15 +29,15 @@ import { t } from "../../shared/phrases/admin.mjs";
 const NAMES = COMMANDS.map((c) => c.name);
 const BY_NAME = new Map(COMMANDS.map((c) => [c.name, c]));
 
-/** Право по реестру и по входу, без правок Тёмы: чтение — все; запись — право write; scope admin — только владелец через OAuth. */
+/** A right by registry and sign-in, without Tyoma's edits: read — everyone; write — the write right; scope admin — only the owner through OAuth. */
 export const byScope = (c, who) =>
   c.scope === "read" ||
   (who?.right === "write" && c.scope === "write") ||
   ((who?.admin === true || isFull(who)) && who.right === "write" && c.scope === "admin");
-/** Что видит вызывающий: право по реестру и правки Тёмы для его роли (who.access; владельца правки не касаются). */
+/** What the caller sees: the registry right and Tyoma's edits for its role (who.access; edits do not affect the owner). */
 const ADMIN_COMMANDS = COMMANDS.filter((c) => c.scope === "admin").map((c) => c.name);
-/** Разрешение, выданное Тёмой сверх прав по умолчанию (эпик №496, shared/grants.mjs): команда реестра с действием того же имени.
- *  Запретное, пауза и явный запрет Тёмы для этой роли сильнее выданного; область проверяет точка исполнения в воркере go. */
+/** A permission Tyoma granted beyond the defaults (shared/grants.mjs): a registry command with an action of the same name.
+ *  Forbidden, pause and Tyoma's explicit ban for this role win over a grant; the scope is checked at the point of execution in the go worker. */
 export const grantedCommand = (who, c) => {
   const action = c.grant || c.name;
   return (
@@ -49,26 +49,26 @@ export const grantedCommand = (who, c) => {
 export const visible = (who) =>
   COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c) || grantedCommand(who, c)));
 
-/** Кто за ролью штата для сервера MCP — как его собирает вход (mcp-tokens.mjs): владелец — с флагом admin, роль — с правом rightOf. */
+/** Who stands behind a staff role for the MCP server — as sign-in builds it (mcp-tokens.mjs): the owner with the admin flag, a role with the rightOf right. */
 export const whoOfRole = (role, rules = null) =>
   role?.kind === "owner"
     ? { ...OWNER, admin: true }
     : { id: role.id, name: role.name, kind: role.kind, state: role.state, right: rightOf(role), access: rules };
 
-// ---------- хранилище правок ----------
+// ---------- edits store ----------
 
 const RULES_KEY = "access:rules",
   LOG_KEY = "access:log";
 const TTL = 30_000;
-let cached = null; // { until, rules } — правки живут в изоляте полминуты, чтобы не читать хранилище на каждое сообщение MCP
-/** Сбросить копию правок в изоляте (после записи и в тестах). */
+let cached = null; // { until, rules } — edits live in the isolate for half a minute, so the store is not read on every MCP message
+/** Drop the isolate's copy of the edits (after a write and in tests). */
 export const forgetAccess = () => {
   cached = null;
 };
 
 /**
- * Правки прав из хранилища админки. Нет хранилища или записи — правок нет. Хранилище не ответило — действует последняя прочитанная
- * копия; нет и её — { locked: true }: роли на это время только читают (отказ в записи лучше, чем снятое Тёмой право).
+ * Rights edits from the admin store. No store or record — no edits. The store did not answer — the last read copy applies; none
+ * either — { locked: true }: roles only read for that time (refusing a write is better than a right Tyoma removed).
  */
 export async function loadAccess(env, { fresh = false } = {}) {
   if (!env?.ADMIN_KV) return cleanRules(null);
@@ -82,7 +82,7 @@ export async function loadAccess(env, { fresh = false } = {}) {
     return cached?.rules || { locked: true, rev: 0, roles: {}, kinds: {} };
   }
 }
-/** Журнал правок: новые сверху. Не прочитался — пустой список с пометкой. */
+/** The edits log: newest first. Not read — an empty list with a mark. */
 export async function readAccessLog(env) {
   try {
     const log = await env?.ADMIN_KV?.get(LOG_KEY, "json");
@@ -98,7 +98,7 @@ async function store(env, rules, entries) {
   cached = { until: Date.now() + TTL, rules };
 }
 
-// ---------- модель ----------
+// ---------- model ----------
 
 // the names of the groups are read when the model is built: the language of the request
 const SCOPES = [
@@ -109,7 +109,7 @@ const SCOPES = [
 const KIND_ORDER = { owner: 0, ceo: 1, lead: 2, worker: 3, controller: 4, service: 5 };
 /** [id, name]: the name is read each time it is asked for (the language of the request). */
 const named = (id, key) => Object.defineProperty([id], 1, { enumerable: true, get: () => t(key) });
-/** Наборы строк матрицы: различия открыты, остальное свёрнуто. */
+/** Row sets of the matrix: differences are open, the rest collapsed. */
 export const SETS = [
   named("diff", "access.setDiff"),
   named("same", "access.setSame"),
@@ -117,10 +117,11 @@ export const SETS = [
 ];
 
 /**
- * Матрица доступов: колонки — Тёма и нанятые агенты (по отделам из базы, в отделе руководитель первым), строки — инструменты MCP.
- * cells[j] — клетка колонки j: can — может ли роль вызвать инструмент, ровно как решит сервер; lock — почему клетку нельзя
- * переключить ("owner" — Тёма может всё, "tema" — команда только Тёмы, "pause" — роль на паузе); exc — исключение, которое
- * расходится с видом роли. kinds — виды ролей, что есть среди колонок, с их общим переключателем. Людей без токена в колонках нет.
+ * The access matrix: columns — Tyoma and the hired agents (by department from the database, the lead first in a department), rows —
+ * MCP tools. cells[j] — the cell of column j: can — whether the role may call the tool, exactly as the server decides; lock — why the
+ * cell cannot be toggled ("owner" — Tyoma can do everything, "tema" — a Tyoma-only command, "pause" — the role is paused); exc — an
+ * exception that differs from the role kind. kinds — role kinds present among the columns, with their shared toggle. Humans without
+ * a token have no column.
  */
 export function accessModel({ roles = [], departments = [], rules = null } = {}) {
   const order = new Map((departments || []).map((d, i) => [d.id, i]));
@@ -180,7 +181,7 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
   };
 }
 
-/** Какие клетки страница показала переключателями: наборы строк (shown) и одна колонка (only: "r:<id>" | "k:<вид>") или все. */
+/** Which cells the page showed as toggles: row sets (shown) and one column (only: "r:<id>" | "k:<kind>") or all. */
 export function shownCells(m, { shown = ["diff"], only = "" } = {}) {
   const out = [];
   for (const row of m.rows) {
@@ -197,7 +198,7 @@ export function shownCells(m, { shown = ["diff"], only = "" } = {}) {
   return out;
 }
 
-// ---------- запись ----------
+// ---------- writing ----------
 
 const cleanReason = (s) =>
   String(s || "")
@@ -206,9 +207,9 @@ const cleanReason = (s) =>
     .slice(0, 300);
 
 /**
- * Сохранить отмеченное на странице. form — FormData формы матрицы: rev (с какой версией правок страница открыта), shown и only
- * (что было показано), c — отмеченные клетки, reason. Меняется только то, что отличается от показанного; включение команды записи
- * требует причины. Возвращает { ok, text }.
+ * Save what is checked on the page. form — FormData of the matrix form: rev (the edits version the page was opened with), shown and
+ * only (what was shown), c — checked cells, reason. Only what differs from what was shown changes; turning on a write command
+ * requires a reason. Returns { ok, text }.
  */
 export async function saveAccess({ env, form, roles = [], departments = [], by = "Тёма", now = new Date() }) {
   if (!env?.ADMIN_KV) return { ok: false, text: t("access.noStoreSave") };
@@ -245,7 +246,7 @@ export async function saveAccess({ env, form, roles = [], departments = [], by =
   return { ok: true, text: t("access.saved", { n: res.entries.length }) };
 }
 
-/** Откатить строку журнала одним нажатием: клетка возвращается к «было», в журнал ложится новая строка со ссылкой на исходную. */
+/** Roll back a log line with one press: the cell returns to «before», a new line referring to the original goes into the log. */
 export async function undoAccess({ env, id, roles = [], by = "Тёма", now = new Date() }) {
   if (!env?.ADMIN_KV) return { ok: false, text: t("access.noStore") };
   const [rules, { log }] = await Promise.all([loadAccess(env, { fresh: true }), readAccessLog(env)]);
@@ -270,15 +271,15 @@ export async function undoAccess({ env, id, roles = [], by = "Тёма", now = n
   };
 }
 
-// ---------- разметка ----------
+// ---------- markup ----------
 
-const dm = when; // один формат даты: html.mjs
+const dm = when; // one date format: html.mjs
 const nameOf = (m, ch) =>
   ch.level === "kind" ? KIND_WORDS[ch.id] || ch.id : m.cols.find((r) => r.id === ch.id)?.name || ch.id;
 const SCOPE_WORD = { read: "access.scopeRead", write: "access.scopeWrite", admin: "access.onlyTema" };
 const scopeWord = (scope) => (Object.hasOwn(SCOPE_WORD, scope) ? t(SCOPE_WORD[scope]) : undefined);
 
-/** Отделы колонок подряд: [название, сколько колонок] — для строки заголовка над именами. */
+/** Departments of consecutive columns: [name, how many columns] — for the header row above the names. */
 function deptSpans(cols) {
   const out = [];
   for (const c of cols) {
@@ -297,7 +298,7 @@ const pageUrl = ({ open = [], col = "" } = {}) => {
   return `${href("team.commands.access")}${s ? `?${s}` : ""}`;
 };
 
-/** Клетка-переключатель: флажок с подписью «роль · команда» (состояние читается из самого флажка: отмечен — разрешено). */
+/** A toggle cell: a checkbox labelled «role · command» (the state is read from the checkbox itself: checked — allowed). */
 const box = (key, on, label, extra = "") =>
   `<input type="checkbox" name="c" value="${esc(key)}"${on ? " checked" : ""} aria-label="${esc(label)}"${extra}>`;
 /** A locked cell: [class, word in the cell, why] — read when the matrix is drawn. */
@@ -309,8 +310,8 @@ const lockOf = (lock) =>
   })[lock];
 
 /**
- * Разметка «Доступов». open — какие свёрнутые наборы строк раскрыты ("same", "owner"); only — одна колонка ("r:<id>" | "k:<вид>"):
- * так матрица становится списком по роли (на телефоне — единственный вид); log — журнал правок.
+ * Markup of the matrix. open — which collapsed row sets are expanded ("same", "owner"); only — one column ("r:<id>" | "k:<kind>"):
+ * so the matrix becomes a list for one role (on a phone — the only view); log — the edits log.
  */
 export function accessBody({ m, error = "", open = [], only = "", log = [], logOk = true, base = "/admin/dashboard" }) {
   const agents = m.cols.filter((c) => c.kind !== "owner");
@@ -328,7 +329,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   const paused = agents.filter((c) => c.state === "paused");
   const diffs = m.rows.filter((r) => r.set === "diff").length;
   const intro = `<p class="muted ac-intro">${t("access.intro", { paused: paused.length ? ` ${t("access.introPaused", { names: paused.map((c) => esc(c.name)).join(", ") })}` : "" })}</p>`;
-  // выбор колонки: на большом экране — список, на телефоне — чипы ролей (матрица там не помещается)
+  // column choice: on a large screen — a list, on a phone — role chips (the matrix does not fit there)
   const opt = (v, label) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(label)}</option>`;
   const picker = `<form method="get" action="${href("team.commands.access")}" class="ac-pick">${open.length ? `<input type="hidden" name="open" value="${esc(open.join(","))}">` : ""}<label class="fld"><span>${t("access.show")}</span><select name="col" data-ac-pick><option value="">${t("access.allRoles")}</option><optgroup label="${t("access.kindsGroup")}">${m.kinds.map((k) => opt(`k:${k.id}`, `${k.label} · ${k.n}`)).join("")}</optgroup><optgroup label="${t("access.rolesGroup")}">${agents.map((r) => opt(`r:${r.id}`, r.name)).join("")}</optgroup></select></label><button type="submit" class="ghost">${t("access.show")}</button></form>`;
   const find = `<label class="fld ac-find"><span>${t("access.filter")}</span><input type="search" data-ac-find placeholder="${t("access.filterPlaceholder")}" autocomplete="off" spellcheck="false"></label>`;
@@ -336,7 +337,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
     ? ""
     : `<nav class="ac-roles m-only" aria-label="${t("access.pickRole")}"><p class="muted">${t("access.phoneHint")}</p><div>${agents.map((r) => chip(look(r), r.name, { tag: "a", attrs: ` href="${pageUrl({ open, col: `r:${r.id}` })}"` })).join("")}</div><p class="muted">${t("access.phoneKinds")}</p><div>${m.kinds.map((k) => `<a class="chip" href="${pageUrl({ open, col: `k:${k.id}` })}">${esc(k.label)} · ${k.n}</a>`).join("")}</div></nav>`;
 
-  // шапка: отделы, имена (аватар и имя), сколько может
+  // header: departments, names (avatar and name), how many it may
   const depts = sel
     ? ""
     : `<tr class="ac-dept"><th class="ac-tool"></th>${kinds.length ? `<th colspan="${kinds.length}">${t("access.kindsHead")}</th>` : ""}${deptSpans(
@@ -352,7 +353,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
     return `<th scope="col" title="${esc(title)}"${c.state === "paused" ? ' class="ac-paused"' : ""}>${c.kind === "owner" ? `<span class="ac-h">${inner}</span>` : `<a class="ac-h" href="${roleHref(c.id, { tab: "org" })}">${inner}</a>`}</th>`;
   };
   const names = `<tr class="ac-names"><th scope="col" class="ac-tool">${t("access.commandHead")}</th>${kinds.map(({ k }) => kindHead(k)).join("")}${cols.map(({ c, j }) => roleHead(c, j)).join("")}</tr>`;
-  // «может, из N»: data-rest — сколько «да» вне флажков страницы (замки и свёрнутые строки), скрипт прибавляет отмеченные
+  // «may, of N»: data-rest — how many «yes» are outside the page's checkboxes (locks and collapsed rows), the script adds the checked ones
   const shown = ["diff", ...open.filter((s) => s === "same")];
   const rest = (j) => m.rows.filter((r) => r.cells[j].can && (r.cells[j].lock || !shown.includes(r.set))).length;
   const counts = `<tr class="ac-count"><th scope="row" class="ac-tool">${t("access.canOfHead", { total: m.tools })}</th>${kinds.map(() => "<td></td>").join("")}${cols.map(({ j }) => `<td data-rest="${rest(j)}">${m.counts[j]}</td>`).join("")}</tr>`;
@@ -384,7 +385,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
   };
   const table = `<div class="${sel ? "" : "scroll wide "}ac-wrap" tabindex="0" role="region" aria-label="${t("access.matrixLabel")}"><table class="ac-table${sel ? " one" : ""}" data-ac-grid><thead>${depts}${names}${counts}</thead>${SETS.map(([set, label]) => bodyOf(set, label)).join("")}</table></div>`;
   const bar = `<div class="savebar" hidden><span class="what" role="status">${t("access.unsaved")}</span><p class="ac-ask" data-ac-ask hidden></p><label class="fld ac-reason"><span>${t("access.reason")}</span><input name="reason" maxlength="300" placeholder="${t("access.reasonPlaceholder")}" data-ac-reason></label><button type="reset" class="ghost">${t("access.cancel")}</button><button type="submit">${t("access.save")}</button></div><noscript><label class="fld"><span>${t("access.reasonNoscript")}</span><input name="reason" maxlength="300"></label><button type="submit">${t("access.save")}</button></noscript>`;
-  // различий нет и ничего не раскрыто — пустую матрицу не рисуем (план упрощения, шаг 4): одна фраза и кнопка «показать»
+  // no differences and nothing expanded — an empty matrix is not drawn: one phrase and a «show» button
   const nothing = !diffs && !sel && !open.length && !m.locked;
   const quiet = `<div class="empty"><b>${t("access.noDiff")}</b><span>${t("access.noDiffText")}</span><br><a class="btn ghost" href="${pageUrl({ open: ["same"], col: sel })}#ac-same">${t("access.showMatrix")}</a></div>`;
   const form = nothing
@@ -396,7 +397,7 @@ export function accessBody({ m, error = "", open = [], only = "", log = [], logO
     ? `<p class="ac-one"><a class="back" href="${pageUrl({ open })}">${t("access.backAll")}</a> ${sel.startsWith("k:") ? `<span class="chip">${t("access.kindChip", { kind: esc(one.label) })} · ${one.n}</span>` : chip(look(one), one.name, { tag: "a", size: "md", attrs: ` href="${roleHref(one.id)}"` })}</p>`
     : "";
 
-  // журнал правок: кто, когда, какое право, было и стало; строку можно откатить
+  // the edits log: who, when, which right, before and after; a line can be rolled back
   const target = (e) =>
     e.level === "kind"
       ? `<span class="chip">${t("access.kindChip", { kind: esc(KIND_WORDS[e.target] || e.target) })}</span>`

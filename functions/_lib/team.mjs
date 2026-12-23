@@ -1,7 +1,7 @@
-// «Команда» в админке (решение Тёмы 23.11.2026): из задач доски — что для Тёмы, таймлайн (просрочено · сейчас · сегодня · завтра ·
-// на неделе · позже · сделано) и штат с числами за 30 дней, посчитанными системой, а не написанными в отчёте. Чистые функции
-// (bucketize, forOwner) — для тестов и команды team (MCP); на странице «Штат» ленты задач нет (решение 23.11.2026): задачи — на доске.
-// Роли и цепочка — воркер go (workers/go/src/team.mjs), регламент словами — docs/TEAM.md (ресурс MCP team://rules).
+// The Team page in the admin: from the board's tasks — what is for Tyoma, a timeline (overdue · now · today · tomorrow · this week ·
+// later · done) and staff with numbers over 30 days counted by the system, not written in a report. Pure functions (bucketize,
+// forOwner) — for tests and the team command (MCP); the staff page has no task feed: tasks are on the board.
+// Roles and the chain — the go worker (workers/go/src/team.mjs), the team rules in words — docs/TEAM.md (MCP resource team://rules).
 import { esc, when, fmtN, ARROW } from "./html.mjs";
 import { routineFor, routinePage, envName } from "../../shared/wake.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
@@ -9,7 +9,7 @@ import { TIME_ZONE } from "../../shared/i18n.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const TZ = TIME_ZONE;
-// Приоритет задачи (канбан): P1 срочно · P2 на неделе · P3 обычная · P4 когда-нибудь; у задач Тёме он же делит список «Для Тёмы»
+// Task priority (kanban): P1 urgent · P2 this week · P3 normal · P4 someday; for tasks for Tyoma it also splits the «For Tyoma» list
 export const LEVELS = ["urgent", "week", "normal", "someday"];
 // The names below are read in the language of the request each time they are asked for (getters): the objects keep their shape.
 export const LEVEL_NAMES = {
@@ -26,7 +26,7 @@ export const LEVEL_NAMES = {
     return t("team.levelSomeday");
   },
 };
-const OWNER_GROUPS = ["urgent", "week", "someday"]; // «обычная» и «на неделе» в списке Тёме — одна группа
+const OWNER_GROUPS = ["urgent", "week", "someday"]; // «normal» and «this week» are one group in Tyoma's list
 export const ROLE_KINDS = ["ceo", "lead", "worker", "controller", "service", "human"];
 export const KIND_NAMES = {
   get owner() {
@@ -79,7 +79,7 @@ export const BUCKETS = [
 ];
 const OPEN = new Set(["open", "doing"]);
 
-/** Календарная дата YYYY-MM-DD в Вене для момента ms. */
+/** Calendar date YYYY-MM-DD in Vienna for the moment ms. */
 export function dayIn(ms, tz = TZ) {
   const p = new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -103,8 +103,8 @@ const firstLine = (t, n = 100) => {
   return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s;
 };
 
-/** Задача доски → строка таймлайна. */
-export const STUCK_DAYS = 7; // в работе дольше — «застряла»: доска толкает, а не ждёт
+/** A board task → a timeline row. */
+export const STUCK_DAYS = 7; // in progress longer — «stuck»: the board pushes instead of waiting
 export const item = (n) => ({
   id: n.id,
   task_no: n.task_no ?? null,
@@ -127,9 +127,9 @@ export const item = (n) => ({
 });
 
 /**
- * Корзины таймлайна по задачам доски (kind=task, не в архиве). Открытые: просрочено (due < сегодня), сейчас (status doing),
- * сегодня, завтра, на этой неделе (до 7 дней), позже/без срока; сделанные (done, approved) за 14 дней — отдельно, отклонённые не
- * показываются. Задачи Тёме (assignee admin) в таймлайн не входят — у них свой список (forOwner).
+ * Timeline buckets from board tasks (kind=task, not archived). Open ones: overdue (due < today), now (status doing), today, tomorrow,
+ * this week (up to 7 days), later/no due; done ones (done, approved) over 14 days — separately; rejected ones are not shown. Tasks
+ * for Tyoma (assignee admin) are not in the timeline — they have their own list (forOwner).
  */
 export function bucketize(tasks, now = Date.now(), tz = TZ) {
   const today = dayIn(now, tz),
@@ -150,7 +150,7 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
       else if (n.due && n.due <= weekEnd) out.week.push(it);
       else out.later.push(it);
     } else if ((n.status === "done" || n.status === "approved") && n.updated_at >= doneSince) {
-      it.took_days = Math.max(0, Math.round((Date.parse(n.updated_at) - Date.parse(n.created_at)) / 86_400_000)); // факт против оценки
+      it.took_days = Math.max(0, Math.round((Date.parse(n.updated_at) - Date.parse(n.created_at)) / 86_400_000)); // actual against the estimate
       out.done.push(it);
     }
   }
@@ -162,7 +162,7 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
   return { today, buckets: out, counts };
 }
 
-/** Открытые задачи Тёме по уровню: срочно, на неделе, когда-нибудь; у каждой — возраст в днях («висит N дней» при 14+). */
+/** Tyoma's open tasks by level: urgent, this week, someday; each with its age in days («hanging N days» at 14+). */
 export function forOwner(tasks, now = Date.now()) {
   const groups = Object.fromEntries(OWNER_GROUPS.map((l) => [l, []]));
   for (const n of tasks || []) {
@@ -176,19 +176,19 @@ export function forOwner(tasks, now = Date.now()) {
   return { groups, counts: Object.fromEntries(OWNER_GROUPS.map((l) => [l, groups[l].length])) };
 }
 
-// ---------- штат: цифры роли и токен (граф штата и карточка роли — org.mjs) ----------
+// ---------- staff: role numbers and token (the staff graph and role card — org.mjs) ----------
 
-/** Цифры роли за окно (по доске, их не пишут руками): рейтинг, сдано, принято, возвращено, просрочено, очередь, задач Тёме, последний отчёт. У людей — пусто. */
+/** A role's numbers over the window (from the board, never written by hand): rating, handed in, accepted, returned, overdue, queue, tasks for Tyoma, last report. Empty for humans. */
 export const roleNumbers = (r, days) => {
   const s = r.stats || {};
-  // вход по токену: роль действительно ходит в MCP своим токеном; после выдачи нового токена входа ещё не было — секрет в окружении не тот
+  // token sign-in: the role really calls MCP with its token; no sign-in yet after a new token was issued — the secret in the environment is wrong
   const seen =
     r.kind === "human" || r.kind === "owner" || !r.has_token
       ? ""
       : r.last_seen_at
         ? `${t("team.seenAt", { at: esc(when(r.last_seen_at)) })} · `
         : `<span class="down">${t("team.noLoginSinceKey")}</span> · `;
-  // рейтинг (№346): место среди нанятых агентов, балл и из чего он сложен (формула — docs/BOARD.md, «Рейтинг ролей»)
+  // rating: the place among hired agents, the score and what it is made of (formula — docs/BOARD.md, «Рейтинг ролей»)
   const g = r.rating,
     rate = g
       ? `<div class="muted og-rate">${t("team.ratingHtml", {
@@ -206,32 +206,30 @@ export const roleNumbers = (r, days) => {
     : `${rate}<div class="muted">${seen}${t("team.window", { days, done: fmtN(s.done || 0), approved: fmtN(s.approved || 0) })}${s.first_time ? ` ${t("team.firstTime", { count: fmtN(s.first_time) })}` : ""} · ${t("team.returned", { count: fmtN(s.returned || 0) })}${s.returned_twice ? ` (<span class="down">${t("team.returnedTwice", { count: fmtN(s.returned_twice) })}</span>)` : ""}${s.overdue ? ` · <span class="down">${t("team.overdue", { count: fmtN(s.overdue) })}</span>` : ""} · ${t("team.queue", { count: fmtN(s.queue || 0) })}${s.queue_runs ? ` ${t("team.queueRuns", { n: s.queue_runs, count: fmtN(s.queue_runs) })}` : ""}${s.queue_hours ? ` ${t("team.queueHours", { h: s.queue_hours })}` : ""} · ${t("team.ownerTasks", { count: fmtN(s.tasks_for_owner || 0) })} · ${t("team.lastReport", { at: s.last_report ? esc(when(s.last_report)) : "—" })}</div>`;
 };
 
-// Версия шаблона промпта роли (№255): одна константа. Меняется текст tokenPrompt — номер +1; роль передаёт номер из первой строки
-// своего промпта в start (до v4 — в catchup), и ответ говорит «шаблон устарел: vX → vN», если рутина на старом тексте.
-// v3 (29.11.2026): сайт — родными инструментами MCP (mcp__daetotyoma__…), curl — только если их нет в сессии.
-// v4 (01.12.2026, №381): старт запуска — start вместо catchup (бриф и скиллы только при смене brief_hash, треды будильника сразу).
-// v5 (01.12.2026): start назван везде в тексте — в списке инструментов, в строке памятки с хешем регламента и в правиле про скиллы;
-// catchup в шаблоне больше нет.
-export const PROMPT_VERSION = 5;
+// Version of the role prompt template: one constant. When the tokenPrompt text changes, the number goes +1; the role passes the number
+// from the first line of its prompt to start, and the answer says «шаблон устарел: vX → vN» if the routine runs on an old text.
+// Since v5 the run starts with start (brief and skills only when brief_hash changes, wake threads at once), the site is used through
+// native MCP tools (mcp__daetotyoma__…) and curl only if they are missing in the session.
+export const PROMPT_VERSION = 6;
 
-/** Строка для скрипта настройки окружения рутины site:<id> — одна на все роли: скачивает с сайта сборку scripts/routine-setup.mjs
- *  (/routine-setup.mjs, её делает scripts/routine-assets.mjs при сборке) и запускает: сервер сайта в Claude Code на уровне
- *  пользователя, разрешение его инструментов и хук токенов (docs/MCP.md, «Рутины ролей»). Клон репозитория не нужен: у рутин
- *  (не кодинг-сессий) его нет, и прежняя строка с файлом из репозитория молча ничего не делала. Что настраивается, меняется
- *  в репозитории, без правки окружений. Сайт недоступен или сбой — сессия всё равно стартует, роль пойдёт curl'ом. */
+/** The line for the environment setup script of the site:<id> routine — one for all roles: downloads the build of
+ *  scripts/routine-setup.mjs from the site (/routine-setup.mjs, made by scripts/routine-assets.mjs at build) and runs it: the site
+ *  server in Claude Code at user level, permission for its tools and the token hook (docs/MCP.md, «Рутины ролей»). No repository
+ *  clone is needed: routines (not coding sessions) do not have one. What gets set up changes in the repository, without editing the
+ *  environments. The site is unavailable or fails — the session starts anyway, the role goes with curl. */
 export const ROUTINE_SETUP_LINE = `curl -fsS ${SITE_URL}/routine-setup.mjs | node --input-type=module || true`;
 
-/** Чем пришла роль, по User-Agent запроса: mcp — родной клиент Claude Code (сервер подключён к сессии), curl — curl'ом, иначе other. */
+/** How the role came, by the request User-Agent: mcp — the native Claude Code client (server connected to the session), curl — curl, else other. */
 export const transportOf = (ua) =>
   /^claude-code\//i.test(String(ua ?? "")) ? "mcp" : /^curl\//i.test(String(ua ?? "")) ? "curl" : "other";
 
-/** Номер версии шаблона из того, что передала роль: 3, "3", "v3", "шаблон v3"; не разобрать — null. */
+/** The template version from what the role passed: 3, "3", "v3", "шаблон v3"; not parsed — null. */
 export const parsePromptVersion = (v) => {
   const m = String(v ?? "").match(/(\d+)/);
   return m ? Number(m[1]) : null;
 };
 
-/** Сверка версии шаблона для ответа catchup: текущая версия и строка «шаблон устарел: vX → vN», если роль передала другую (иначе null). */
+/** Template version check for the catchup answer: the current version and the line «шаблон устарел: vX → vN» if the role passed another (else null). */
 export const promptCheck = (sent) => {
   const v = parsePromptVersion(sent);
   return {
@@ -241,17 +239,17 @@ export const promptCheck = (sent) => {
   };
 };
 
-/** Короткий хеш регламента (первые 8 знаков SHA-256 текста team://rules — того же, что отдаёт resources/read): меняется текст — меняется хеш. */
+/** Short hash of the rules (first 8 characters of SHA-256 of the team://rules text — the same resources/read returns): the text changes — the hash changes. */
 export async function rulesHash(text) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text ?? ""))));
   return [...bytes.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Инструкция запланированной задачи роли — одна на все роли (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они
- *  специализируются по роли»). Своё роль берёт с сайта: бриф (зона, метрика, расписание, особые правила) и скиллы приходят в start;
- *  кто запустился, сайт знает по токену окружения. Токен в текст не попадает. Первая строка — «шаблон vN» (PROMPT_VERSION); порядок
- *  старта: start (с v4; до того catchup) → названный тред. Сайт — родными инструментами MCP (сервер в сессии регистрирует
- *  ROUTINE_SETUP_LINE окружения), curl — запасной путь. role не нужен: оставлен для вызывающих, текст от него не зависит. */
+/** The instruction of a role's scheduled task — one for all roles, they specialise by role afterwards. The role takes its own from the
+ *  site: the brief (zone, metric, schedule, special rules) and skills come in start; the site knows who started by the environment
+ *  token. The token does not get into the text. The first line is «шаблон vN» (PROMPT_VERSION); the start order: start → the named
+ *  thread. The site through native MCP tools (the server is registered in the session by the environment's ROUTINE_SETUP_LINE), curl
+ *  is the fallback. role is not needed: kept for callers, the text does not depend on it. */
 // Not a phrase of the admin's catalogs (step M5): this is what agents receive, in the team's language whatever language the
 // admin is shown in; it names values the board stores (the tags «заявка», «для-<id>») and is versioned by PROMPT_VERSION.
 export function tokenPrompt({ origin = SITE_URL } = {}) {
@@ -276,10 +274,10 @@ export function tokenPrompt({ origin = SITE_URL } = {}) {
 - Позвать роль, которой ты не ставишь задач (начальника, коллегу, независимую проверку), — заметка kind=question с тегами заявка и для-<id роли>. «На всякий случай» никого не зови.
 - Наружу — брендам, площадкам, организаторам, людям — ничего не отправляй сам и ничего не обещай от имени Тёмы: ни денег, ни сроков, ни условий, если твой бриф прямо этого не разрешает.
 - Скиллы аккаунта Claude (anthropic-skills:…) не загружай: твои скиллы — только из start.
-- Свой бриф не правишь: его правит только Тёма. Предложить правку — задачей Тёме с готовым текстом и числом-основанием.`;
+- Бриф правишь по таблице «кто чей бриф правит» (team_brief / brief_propose): свой и прямого подчинённого — brief_propose с основанием-числом; чужой — заметкой его начальнику.`;
 }
 
-/** Страница после найма или смены токена: токен показывается один раз, с готовым текстом промпта для запланированной задачи. */
+/** The page after hiring or a token change: the token is shown once, with a ready prompt text for the scheduled task. */
 export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SITE_URL }) {
   if (role.kind === "service") return serviceTokenHtml({ role, token, base, origin });
   const prompt = tokenPrompt({ origin });
@@ -304,7 +302,7 @@ export function tokenHtml({ role, token, base = "/admin/dashboard", origin = SIT
 <pre class="card">${esc(prompt)}</pre>
 <p><a href="/admin/team/staff/">${ARROW} ${t("team.toStaff")}</a></p>`;
 }
-/** Токен служебной учётки (бот, скрипт): рутины, брифа и инструкции у неё нет — только куда положить токен и что ей можно. */
+/** The token of a service account (bot, script): it has no routine, brief or instruction — only where to put the token and what it may do. */
 function serviceTokenHtml({ role, token, base, origin }) {
   return `<h1>${t("team.serviceTitle", { name: esc(role.name) })}</h1>
 <p class="muted">${t("team.serviceId", { id: `<code class="og-id">${esc(role.id)}</code>` })}</p>

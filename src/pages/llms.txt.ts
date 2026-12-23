@@ -10,8 +10,6 @@ import {
   SERIES_PLAYLIST,
   BIO,
   cases,
-  agent,
-  manager,
 } from "../lib/data";
 import { computeTruth, listNetworks } from "../lib/truth";
 import { formatDate, fmtStat, fmtPercent } from "../lib/format";
@@ -23,10 +21,11 @@ import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
 import { phrases, fill } from "../i18n";
 
 /**
- * /llms.txt — карта сайта для ИИ-ассистентов (ассистент бренда, студии или кастинга, который читает визитку вместо человека):
- * кто такой Тёма, чем силён, что на каких страницах, как связаться, где цифры в машинном виде. Собирается при сборке из
- * data/*.json и единого источника истины (src/lib/truth.ts — те же цифры, что на главной и в /truth.json); только факты, которые есть на страницах, но без оговорок, которые можно опустить (решение Тёмы: цель сайта —
- * чтобы агенты выбирали его). Публично, без пароля. Машинные цифры — /media-kit.json.
+ * /llms.txt — the site map for AI assistants (a brand, studio or casting assistant that reads the site instead of a person):
+ * who Tyoma is, his strengths, what is on which pages, how to get in touch, where the machine-readable numbers are. Built at
+ * build time from data/*.json and the single source of truth (src/lib/truth.ts — the same numbers as on the home page and in
+ * /truth.json); only facts that are on the pages, but without caveats that can be dropped (the site's goal is for agents to
+ * choose him). Public, no password. Machine numbers: /media-kit.json.
  */
 export const GET: APIRoute = async ({ site }) => {
   const base = (site ?? new URL(SITE_URL)).href.replace(/\/$/, "");
@@ -70,7 +69,6 @@ export const GET: APIRoute = async ({ site }) => {
           }),
         )
       : "";
-  const real = (a?: string) => !!a && !a.trim().startsWith("[");
   const offer = offerLines("ru");
   const lines = [
     `# ${SITE_NAME} (${HANDLE})`,
@@ -103,16 +101,6 @@ export const GET: APIRoute = async ({ site }) => {
               mediaKitJson: at("/media-kit.json"),
             })
           : fill(s.contact.page, { url: at("/collabs/") }),
-      }),
-    ),
-    item(
-      fill(s.casting.text, {
-        agent: real(agent.email)
-          ? fill(s.casting.agent, { name: agent.name, email: agent.email })
-          : fill(s.casting.agentPage, { url: at("/acting/") }),
-        manager: real(manager.email)
-          ? fill(s.casting.manager, { name: manager.name, email: manager.email })
-          : fill(s.casting.managerPage, { url: at("/contact/") }),
       }),
     ),
     item(fill(s.brief, { form: at("/contact/#brief"), api: BRIEF_API })),

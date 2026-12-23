@@ -1,20 +1,20 @@
-// «Контент-план» (/admin/content/plan/, functions/_lib/plan-page.mjs): удобства поверх формы листа. Без скрипта страница работает
-// целиком: радио-кружки, поле «Новая бумажка», «Приклеить в…» отправляются одной кнопкой «Сохранить» (она видна только без скрипта). Скрипт добавляет:
-// закрашивание кружков нажатием (нажал на закрашенный последний — снял), счёт энергии недели вживую, бумажку в кучу по Enter;
-// карточки (темы) тасуются только перетаскиванием за точки (решение Тёмы 11.12.2026: «переложить — просто перетаскиванием»; мышью —
-// родное перетаскивание браузера, пальцем и пером — своё на указателях, с прокруткой у края экрана): бумажку — приклеить в ячейку
-// (занятая ячейка отдаёт своё в кучу — тема не пропадает) и переставить в куче; тему ячейки — поменять местами с другой ячейкой или
-// отложить в кучу. Кнопки «Приклеить в…», «Переложить в…», «отложить» со скриптом спрятаны с глаз (остаются для клавиатуры и
-// программ экрана — открываются в фокусе, а без скрипта работают как были). Кружки остаются на ячейке, как на бумажном листе:
-// двигается тема, не стоимость видео. «убрать» — выбросить бумажку. Любая правка остаётся в полях
-// формы; сохраняет их сам этот же скрипт — кнопки «Сохранить» нет (решение Тёмы 11.12.2026), см. «Автосохранение» ниже.
+// «Content plan» (/admin/content/plan/, functions/_lib/plan-page.mjs): conveniences over the sheet form. Without the script the page
+// works fully: radio circles, the «New card» field, «Stick into…» go with one «Save» button (shown only without the script). The script adds:
+// filling circles by click (a click on the last filled one clears it), a live weekly energy count, a card to the pile on Enter;
+// cards (topics) are shuffled only by dragging the dots handle (with a mouse —
+// native browser drag and drop, with finger and pen — our own on pointer events, scrolling at the screen edge): a card is stuck into a slot
+// (a taken slot returns its topic to the pile — nothing is lost) or reordered in the pile; a slot's topic is swapped with another slot or
+// put back to the pile. The «Stick into…», «Move to…», «put back» buttons are visually hidden with the script (they stay for keyboard and
+// screen readers — shown on focus, and without the script they work as before). Circles stay on the slot, as on a paper sheet:
+// the topic moves, not the video's cost. «remove» throws a card away. Every edit stays in the form's
+// fields; this script saves them itself — there is no «Save» button, see "autosave" below.
 (() => {
   "use strict";
   const phrase = typeof self.phrase === "function" ? self.phrase : (key) => key;
   const form = document.querySelector("form[data-plan]");
   if (!form) return;
   const BUDGET = 3;
-  form.classList.add("plan-dnd"); // со скриптом «Приклеить в…», «Переложить в…» и «отложить» прячутся: тасуем перетаскиванием (admin.css)
+  form.classList.add("plan-dnd"); // with the script «Stick into…», «Move to…» and «put back» are hidden: we shuffle by dragging (admin.css)
   const $ = (sel, root = form) => root.querySelector(sel);
   const $$ = (sel, root = form) => [...root.querySelectorAll(sel)];
   const list = $("[data-plan-notes]"),
@@ -22,12 +22,12 @@
     none = $("[data-plan-none]"),
     count = $("[data-plan-count]"),
     order = $("[name=pile_order]");
-  // общий скрипт оболочки следит за полями по событию input: программные правки сообщаем ему сами
+  // the shared shell script watches fields by the input event: programmatic edits we report to it ourselves
   const touch = (el) => el.dispatchEvent(new Event("input", { bubbles: true }));
   const cell = (key) => $(`[data-cell="${key}"]`);
   const textOf = (c) => $("textarea", c);
 
-  // ---------- кружки энергии ----------
+  // ---------- energy circles ----------
   const level = (fs) => Number($("input:checked", fs)?.value || 0);
   function sums() {
     for (const week of $$("[data-week]")) {
@@ -45,7 +45,7 @@
   form.addEventListener("click", (e) => {
     const lab = e.target instanceof Element ? e.target.closest(".plan-e label") : null;
     if (!lab) return;
-    // нажатие на кружок k делает энергию k; нажатие на кружок, которым уже закончилась энергия, снимает его
+    // a click on circle k sets energy k; a click on the circle the energy already ends at clears it
     e.preventDefault();
     const fs = lab.closest(".plan-e"),
       k = Number(lab.dataset.k),
@@ -60,9 +60,9 @@
     if (e.target instanceof Element && e.target.closest(".plan-e")) sums();
   });
 
-  // ---------- куча бумажек ----------
+  // ---------- the card pile ----------
   const notes = () => $$("[data-plan-note]", list).filter((li) => !li.hidden);
-  // порядок бумажек — скрытое поле формы: перестановка не меняет ни одного текста, и без него страница не узнала бы о правке
+  // the card order is a hidden form field: reordering changes no text, and without it the page would not know about the edit
   function syncOrder(announce = true) {
     if (!order) return;
     order.value = notes()
@@ -75,7 +75,7 @@
     if (count) count.textContent = String(n);
     if (none) none.hidden = n > 0;
   }
-  // at — куда встать: бумажка (перед ней), "end" (в конец кучи) или по умолчанию наверх
+  // at — where to go: a card (before it), "end" (end of the pile) or the top by default
   function addNote(text, at = "top") {
     const li = tpl.content.firstElementChild.cloneNode(true);
     $("textarea", li).value = text;
@@ -88,7 +88,7 @@
     syncOrder();
     return li;
   }
-  // убранная бумажка остаётся в форме с пустым текстом и спрятана: пустой текст сервер считает «убрать», а форма видит изменение
+  // a removed card stays in the form, hidden, with empty text: the server reads empty text as "remove", and the form sees a change
   function takeOut(li) {
     const ta = $("textarea", li);
     ta.value = "";
@@ -97,7 +97,7 @@
     refreshPile();
     syncOrder();
   }
-  // бумажка → ячейка: что было в ячейке, возвращается в кучу новой бумажкой
+  // card → slot: what was in the slot goes back to the pile as a new card
   function stick(li, key) {
     const target = textOf(cell(key) || document.createElement("div")),
       text = $("textarea", li).value.trim();
@@ -110,7 +110,7 @@
     syncCells();
     target.focus();
   }
-  // ячейка → куча («отложить»)
+  // slot → pile («put back»)
   function setAside(key, at = "top") {
     const ta = textOf(cell(key) || document.createElement("div")),
       text = ta?.value.trim();
@@ -120,7 +120,7 @@
     addNote(text, at);
     syncCells();
   }
-  // ячейка ↔ ячейка: темы меняются местами (в пустую — просто переезжает); кружки остаются на своих местах
+  // slot ↔ slot: topics swap (into an empty one it just moves); circles stay where they are
   function swapCells(a, b) {
     const ta = cell(a) && textOf(cell(a)),
       tb = cell(b) && textOf(cell(b));
@@ -131,7 +131,7 @@
     syncCells();
     tb.focus();
   }
-  // у ячейки без темы нет ни «отложить», ни «Переложить в…», ни ручки: двигать нечего
+  // a slot without a topic has no «put back», no «Move to…» and no handle: nothing to move
   function syncCells() {
     for (const c of $$("[data-cell]")) {
       const has = !!textOf(c).value.trim();
@@ -179,13 +179,13 @@
     if (e.target instanceof Element && e.target.closest("textarea.plan-lines")) syncCells();
   });
 
-  // ---------- перетаскивание за точки ----------
-  // бумажка → ячейка (приклеить) · бумажка → бумажка (переставить) · ячейка → ячейка (поменять темы) · ячейка → куча (отложить)
-  let drag = null; // { kind: "note", li } или { kind: "cell", key }
+  // ---------- dragging by the dots handle ----------
+  // card → slot (stick) · card → card (reorder) · slot → slot (swap topics) · slot → pile (put back)
+  let drag = null; // { kind: "note", li } or { kind: "cell", key }
   const marks = () => {
     for (const el of $$(".over, .before, .after")) el.classList.remove("over", "before", "after");
   };
-  // что тянут: бумажка или тема ячейки — по ручке, с которой начали
+  // what is dragged: a card or a slot's topic, by the handle the drag started from
   function grabbed(el) {
     const ng = el?.closest("[data-plan-grip]"),
       cg = el?.closest("[data-plan-cellgrip]");
@@ -194,7 +194,7 @@
     return null;
   }
   const source = (d) => (d.kind === "note" ? d.li : cell(d.key));
-  // куда упадёт: действие и цель по месту под указателем (элемент и высота); null — сюда нельзя
+  // where it drops: action and target by the place under the pointer (element and height); null — not allowed here
   function aim(target, y) {
     const el = drag && target instanceof Element ? target : null;
     if (!el) return null;
@@ -235,8 +235,8 @@
     drag = null;
   }
 
-  // мышью — родное перетаскивание браузера
-  let finger = null; // идёт перетаскивание пальцем: { id, grip, x, y, ghost, timer }
+  // mouse: native browser drag and drop
+  let finger = null; // a finger drag in progress: { id, grip, x, y, ghost, timer }
   form.addEventListener("dragstart", (e) => {
     const g = !finger && grabbed(e.target instanceof Element ? e.target : null);
     if (!g) {
@@ -268,9 +268,9 @@
     drop(to, from);
   });
 
-  // пальцем и пером — свои указатели: на телефоне родное перетаскивание начинается долгим нажатием и не прокручивает страницу, а
-  // ручка мелкая. Ручка не даёт странице прокручиваться (touch-action), у края экрана страница едет сама
-  const EDGE = 72; // у края экрана на такую ширину страница едет сама: чем ближе к краю, тем быстрее
+  // finger and pen use our own pointer handling: on a phone native drag starts with a long press and does not scroll the page, and
+  // the handle is small. The handle stops page scrolling (touch-action); at the screen edge the page scrolls itself
+  const EDGE = 72; // within this distance of the screen edge the page scrolls itself: the closer to the edge, the faster
   function over() {
     const el = document.elementFromPoint(finger.x, finger.y);
     show(el && form.contains(el) ? aim(el, finger.y) : null);
@@ -303,7 +303,7 @@
     try {
       f.grip.releasePointerCapture(f.id);
     } catch {
-      /* ручка уже отпущена */
+      /* the handle is already released */
     }
     marks();
     release();
@@ -322,7 +322,7 @@
     ghost.className = "plan-ghost";
     ghost.textContent = ($("textarea", src).value.trim() || "…").slice(0, 60);
     document.body.append(ghost);
-    grip.draggable = false; // родное перетаскивание не нужно: мешало бы указателям
+    grip.draggable = false; // native drag is not needed: it would interfere with pointer events
     grip.setPointerCapture(e.pointerId);
     finger = { id: e.pointerId, grip, x: e.clientX, y: e.clientY, ghost, timer: 0 };
     place();
@@ -347,12 +347,12 @@
     if (finger && e.pointerId === finger.id) finish(false);
   });
 
-  // ---------- автосохранение ----------
-  // Кнопки «Сохранить» нет: правка уходит на сервер сама — через 0,8 с после паузы в наборе, через 0,2 с после нажатия на кружок, дату или
-  // перетаскивания; при уходе со страницы и перед переходом по ссылке или другой форме страницы — сразу. Тело то же, что у кнопки без
-  // скрипта (форма целиком, кроме поля «Новая бумажка»: оно уходит по Enter и когда из него ушли), ответ — короткий JSON (?json=1):
-  // версия плана и куча с id — следующая правка идёт от них. Одновременно в пути одна правка, остальные ждут и уходят одной.
-  // Другое окно успело изменить план (409) — автосохранение останавливается и просит обновить страницу: затереть чужую правку нельзя.
+  // ---------- autosave ----------
+  // There is no «Save» button: an edit goes to the server by itself — 0.8 s after a typing pause, 0.2 s after a click on a circle, a date or
+  // a drag; when leaving the page and before following a link or another form of the page — at once. The body is the same as the button's
+  // without the script (the whole form except «New card»: that goes on Enter and on blur), the answer is a short JSON (?json=1):
+  // the plan version and the pile with ids — the next edit builds on them. One edit is in flight at a time; the rest wait and go as one.
+  // If another window changed the plan first (409), autosave stops and asks to reload the page: someone else's edit must not be overwritten.
   const status = $("[data-plan-status]"),
     revField = $("[name=rev]");
   let timer = 0,
@@ -394,7 +394,7 @@
     clearTimeout(timer);
     timer = setTimeout(flush, ms);
   }
-  // что ушло в этой правке: бумажки с текстом по порядку — им придут id; убранные (скрытые, пустые) — их можно выкинуть из формы
+  // what went in this edit: cards with text in order — they will get ids; removed ones (hidden, empty) can be dropped from the form
   function sentNotes() {
     return $$("[data-plan-note]", list).filter((li) => !li.hidden && $("textarea", li).value.trim());
   }
@@ -413,7 +413,7 @@
   async function flush() {
     clearTimeout(timer);
     if (stopped || !dirty) return;
-    if (sending) return sending; // ждём ответа; по его приходу, если правки были, уйдёт следующая
+    if (sending) return sending; // wait for the answer; when it comes, the next edit goes if there were any
     dirty = false;
     say(phrase("clientPlan.saving"), "busy");
     const body = new URLSearchParams(new FormData(form)),
@@ -432,7 +432,7 @@
         try {
           r = await res.json();
         } catch {
-          /* не JSON — ниже ошибка по коду */
+          /* not JSON: the error by status code below */
         }
         if (res.status === 409 || r?.conflict) return stop(phrase("clientPlan.conflict"));
         if (!res.ok || !r || r.ok === false)
@@ -463,7 +463,7 @@
     })();
     return sending;
   }
-  // что набирают — ждём паузы; что нажали, выбрали или перетащили — почти сразу
+  // typing waits for a pause; clicks, choices and drags go almost at once
   form.addEventListener("input", (e) => {
     const el = e.target instanceof Element ? e.target : null;
     if (!el || el.matches("#pile-new")) return;
@@ -479,15 +479,15 @@
         el.value = "";
       }
       return;
-    } // ушли из поля «Новая бумажка» — тема не пропадёт
+    } // leaving the «New card» field — the topic is not lost
     if (!el.matches("select[name=pile_to], select[data-plan-moveto]")) schedule(200);
   });
-  // Enter в «Надписи» и «Цели» отправил бы форму; вместо этого сохраняем на месте
+  // Enter in «Caption» and «Goal» would submit the form; we save in place instead
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     schedule(0);
   });
-  // уходим: ссылки и другие формы страницы (новый лист, архив) ждут, пока правка дойдёт
+  // leaving: links and other forms of the page (new sheet, archive) wait until the edit arrives
   const settle = () => {
     if (!dirty && !sending) return null;
     return (async () => {
@@ -540,15 +540,15 @@
       e.preventDefault();
       e.returnValue = "";
     }
-  }); // не сохранилось — спросим, прежде чем уйти
+  }); // not saved: ask before leaving
   if (status) {
     status.hidden = true;
   }
 
-  // ---------- якорь «+ Создать → Бумажка» ----------
+  // ---------- the «+ Create → Card» anchor ----------
   if (location.hash === "#pile-new" && input) input.focus();
 
-  // кнопки «убрать» и ручки работают только со скриптом — без него их нет
+  // the «remove» buttons and the handles work only with the script — without it they are absent
   for (const b of $$("[data-plan-drop]")) b.hidden = false;
   syncCells();
   sums();

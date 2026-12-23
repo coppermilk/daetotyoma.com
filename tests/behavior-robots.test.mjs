@@ -1,15 +1,16 @@
-// Роботы в маячке (№353): событие из сети дата-центра (hosting.mjs, тот же список, что у переходов) пишется с bot = 1, а сводка
-// behavior считает людей без роботов — и без кодов, у которых в те же сутки был переход-робот по короткой ссылке (так делятся и
-// строки до колонки bot). Роботы — отдельным полем robots.
+// Robots in the beacon: an event from a data-center network (hosting.mjs, the same list as for clicks) is written with bot = 1, and
+// the behavior summary counts people without robots — and without codes that had a robot click on a short link the same day
+// (rows from before the bot column are split this way too). Robots are a separate field, robots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
 import { handleEvents, behaviorStats } from "../workers/go/src/behavior.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
-const skip = sqlite ? false : "в этой версии Node нет node:sqlite";
+const skip = sqlite ? false : "this Node version has no node:sqlite";
 const HOSTING_ASN = 16509; // Amazon (AWS) — Boardman
-const HOME_ASN = 8447; // A1 Telekom Austria — домашний провайдер
+const HOME_ASN = 8447; // A1 Telekom Austria — a home provider
 
 const memoryCache = () => {
   const m = new Map();
@@ -55,24 +56,28 @@ async function beacon(env, { asn, org, ip, visitor }) {
   await Promise.all(pending);
 }
 
-test("событие из сети хостинга пишется с bot = 1, из домашней сети — с bot = 0", { skip }, async () => {
-  const env = await migratedEnv();
-  globalThis.fetch = async () => new Response("", { status: 404 });
-  await beacon(env, { asn: HOSTING_ASN, org: "Amazon.com, Inc.", ip: "3.1.1.1", visitor: "robot" });
-  await beacon(env, { asn: HOME_ASN, org: "A1 Telekom Austria AG", ip: "81.1.1.1", visitor: "human" });
-  const rows = env.DB.raw
-    .prepare("SELECT visitor, MAX(bot) AS bot FROM events GROUP BY visitor ORDER BY visitor")
-    .all();
-  assert.deepEqual(
-    rows.map((r) => [r.visitor, r.bot]),
-    [
-      ["human", 0],
-      ["robot", 1],
-    ],
-  );
-});
+test(
+  "an event from a hosting network is written with bot = 1, from a home network with bot = 0",
+  { skip },
+  async () => {
+    const env = await migratedEnv();
+    globalThis.fetch = async () => new Response("", { status: 404 });
+    await beacon(env, { asn: HOSTING_ASN, org: "Amazon.com, Inc.", ip: "3.1.1.1", visitor: "robot" });
+    await beacon(env, { asn: HOME_ASN, org: "A1 Telekom Austria AG", ip: "81.1.1.1", visitor: "human" });
+    const rows = env.DB.raw
+      .prepare("SELECT visitor, MAX(bot) AS bot FROM events GROUP BY visitor ORDER BY visitor")
+      .all();
+    assert.deepEqual(
+      rows.map((r) => [r.visitor, r.bot]),
+      [
+        ["human", 0],
+        ["robot", 1],
+      ],
+    );
+  },
+);
 
-test("сводка: люди и цели — без роботов, роботы — отдельным полем", { skip }, async () => {
+test("summary: people and goals without robots, robots as a separate field", { skip }, async () => {
   const env = await migratedEnv();
   globalThis.fetch = async () => new Response("", { status: 404 });
   await beacon(env, { asn: HOSTING_ASN, org: "Amazon.com, Inc.", ip: "3.1.1.1", visitor: "robot" });
@@ -86,12 +91,12 @@ test("сводка: люди и цели — без роботов, роботы
   );
   const mail = b.goals.find((g) => g.key === "contact");
   assert.equal(mail.visitors, 1);
-  assert.equal(mail.conversion, 1, "знаменатель конверсии — только люди");
+  assert.equal(mail.conversion, 1, "the conversion denominator is people only");
   assert.deepEqual(b.robots, { visitors: 1, views: 1, clicks: 1 });
 });
 
 test(
-  "строки без колонки bot: код с переходом-роботом в те же сутки — робот, код с обычным переходом — человек",
+  "rows without the bot column: a code with a robot click the same day is a robot, a code with an ordinary click is a person",
   { skip },
   async () => {
     const env = await migratedEnv();
@@ -102,7 +107,7 @@ test(
       "INSERT INTO links (slug, url, note, created_at) VALUES ('tg-post', 'https://daetotyoma.com/', '', ?)",
     ).run(now);
     const click = db.prepare("INSERT INTO clicks (ts, slug, bot, visitor, asn) VALUES (?, ?, ?, ?, ?)");
-    click.run(now, "tg-post", 1, "preview", 32934); // Meta — загрузчик предпросмотра
+    click.run(now, "tg-post", 1, "preview", 32934); // Meta — the preview fetcher
     click.run(now, "tg-post", 0, "reader", HOME_ASN);
     const event = db.prepare(
       "INSERT INTO events (ts, visitor, host, path, type, session) VALUES (?, ?, 'daetotyoma.com', '/', 'view', ?)",
@@ -116,11 +121,11 @@ test(
       ["reader"],
     );
     assert.deepEqual(b.robots, { visitors: 1, views: 1, clicks: 0 });
-    assert.equal(b.via_links.visitors, 1, "по короткой ссылке пришёл один человек");
+    assert.equal(b.via_links.visitors, 1, "one person came through a short link");
   },
 );
 
-// ---------- заходы владельца и цель «бриф отправлен» ----------
+// ---------- owner visits and the "brief sent" goal ----------
 
 async function beaconWith(env, { ip, visitor, o, events }) {
   globalThis.caches = globalThis.caches || { default: memoryCache() };
@@ -159,52 +164,56 @@ async function beaconWith(env, { ip, visitor, o, events }) {
   await Promise.all(pending);
 }
 
-test("заход с меткой владельца пишется с own = 1, не считается людьми и целями, а лежит в own", { skip }, async () => {
-  const env = await migratedEnv();
-  globalThis.fetch = async () => new Response("", { status: 404 });
-  await beaconWith(env, {
-    ip: "81.1.1.1",
-    visitor: "guest",
-    events: [{ t: "view" }, { t: "click", g: "бриф отправлен", u: "brief:sent" }],
-  });
-  await beaconWith(env, {
-    ip: "81.2.2.2",
-    visitor: "tyoma",
-    o: 1,
-    events: [{ t: "view" }, { t: "view" }, { t: "click", g: "бриф отправлен", u: "brief:sent" }],
-  });
-  const rows = env.DB.raw
-    .prepare("SELECT visitor, MAX(own) AS own, MAX(bot) AS bot FROM events GROUP BY visitor ORDER BY visitor")
-    .all();
-  assert.deepEqual(
-    rows.map((r) => [r.visitor, r.own, r.bot]),
-    [
-      ["guest", 0, 0],
-      ["tyoma", 1, 0],
-    ],
-  );
-  const b = await behaviorStats(env, 7);
-  assert.deepEqual(
-    b.people.map((p) => p.visitor),
-    ["guest"],
-  );
-  assert.equal(b.totals.visitors, 1);
-  assert.equal(b.totals.views, 1);
-  assert.deepEqual(b.own, { visitors: 1, views: 2, clicks: 1 });
-  assert.deepEqual(b.robots, { visitors: 0, views: 0, clicks: 0 }, "владелец — не робот");
-  const brief = b.goals.find((g) => g.key === "brief");
-  assert.ok(brief, "цель «бриф отправлен» есть в сводке");
-  assert.equal(brief.visitors, 1, "бриф владельца в цель не идёт, чужой — идёт");
-  assert.equal(brief.conversion, 1);
-  // a goal is its key in the worker's answer; the commands behavior and site name it (labels.mjs), the page shows the name
-  assert.equal("title" in brief, false, "названия цели в ответе воркера нет");
-  const { sitePage } = await import("../functions/_lib/site.mjs");
-  const { namedBehavior } = await import("../functions/_lib/labels.mjs");
-  const html = await sitePage({ s: { behavior: namedBehavior(b) }, days: 7 }).text();
-  assert.ok(html.includes("<b>Отправить бриф</b>"), "на странице «Сайт» цель названа словами");
-});
+test(
+  "a visit with the owner mark is written with own = 1, not counted as people or goals, and lies in own",
+  { skip },
+  async () => {
+    const env = await migratedEnv();
+    globalThis.fetch = async () => new Response("", { status: 404 });
+    await beaconWith(env, {
+      ip: "81.1.1.1",
+      visitor: "guest",
+      events: [{ t: "view" }, { t: "click", g: "бриф отправлен", u: "brief:sent" }],
+    });
+    await beaconWith(env, {
+      ip: "81.2.2.2",
+      visitor: "tyoma",
+      o: 1,
+      events: [{ t: "view" }, { t: "view" }, { t: "click", g: "бриф отправлен", u: "brief:sent" }],
+    });
+    const rows = env.DB.raw
+      .prepare("SELECT visitor, MAX(own) AS own, MAX(bot) AS bot FROM events GROUP BY visitor ORDER BY visitor")
+      .all();
+    assert.deepEqual(
+      rows.map((r) => [r.visitor, r.own, r.bot]),
+      [
+        ["guest", 0, 0],
+        ["tyoma", 1, 0],
+      ],
+    );
+    const b = await behaviorStats(env, 7);
+    assert.deepEqual(
+      b.people.map((p) => p.visitor),
+      ["guest"],
+    );
+    assert.equal(b.totals.visitors, 1);
+    assert.equal(b.totals.views, 1);
+    assert.deepEqual(b.own, { visitors: 1, views: 2, clicks: 1 });
+    assert.deepEqual(b.robots, { visitors: 0, views: 0, clicks: 0 }, "the owner is not a robot");
+    const brief = b.goals.find((g) => g.key === "brief");
+    assert.ok(brief, "the «brief sent» goal is in the summary");
+    assert.equal(brief.visitors, 1, "the owner's brief does not count to the goal, someone else's does");
+    assert.equal(brief.conversion, 1);
+    // a goal is its key in the worker's answer; the commands behavior and site name it (labels.mjs), the page shows the name
+    assert.equal("title" in brief, false, "the worker's answer has no goal title");
+    const { sitePage } = await import("../functions/_lib/site.mjs");
+    const { namedBehavior } = await import("../functions/_lib/labels.mjs");
+    const html = await sitePage({ s: { behavior: namedBehavior(b) }, days: 7 }).text();
+    assert.ok(html.includes(`<b>${t("labels.goalBrief")}</b>`), "the «Site» page names the goal in words");
+  },
+);
 
-test("цель «бриф отправлен»: событие brief:sent считается, обычное нажатие на кнопку — нет", { skip }, async () => {
+test("the «brief sent» goal: a brief:sent event counts, an ordinary button press does not", { skip }, async () => {
   const env = await migratedEnv();
   globalThis.fetch = async () => new Response("", { status: 404 });
   await beaconWith(env, {
@@ -215,7 +224,7 @@ test("цель «бриф отправлен»: событие brief:sent счи
   assert.equal(
     (await behaviorStats(env, 7)).goals.find((g) => g.key === "brief"),
     undefined,
-    "пока брифа нет, цель в сводке не показывается",
+    "until there is a brief, the goal is not shown in the summary",
   );
   await beaconWith(env, {
     ip: "81.3.3.3",

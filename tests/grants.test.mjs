@@ -1,4 +1,4 @@
-// Разрешения ролей (эпик №496, дизайн №2367): по умолчанию закрыто, роль не выдаёт себе, запретное не выдаётся, срок и отзыв.
+// Role permissions: closed by default, a role does not grant itself, forbidden rights are not granted, expiry and revoking.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkGrant, decide, refusal, liveGrants, ACTIONS } from "../shared/grants.mjs";
@@ -13,12 +13,12 @@ const NOW = Date.parse("2026-12-08T10:00:00Z");
 const future = "2026-12-20T00:00:00Z",
   past = "2026-12-01T00:00:00Z";
 
-test("закрыто по умолчанию: без строки нет права, новое действие не выдано никому", () => {
+test("closed by default: no row, no right; a new action is granted to nobody", () => {
   for (const action of Object.keys(ACTIONS))
     assert.deepEqual(decide({ role, action, grants: [] }), { ok: false, why: "no_grant" });
 });
 
-test("grant открывает действие в своей области и шире, но не уже нужной", () => {
+test("a grant opens an action in its scope and wider, but not narrower than needed", () => {
   const g = [{ action: "tgedit.edit", scope: "own" }];
   assert.equal(decide({ role, action: "tgedit.edit", scope: "own", grants: g }).ok, true);
   assert.equal(decide({ role, action: "tgedit.edit", scope: "all", grants: g }).why, "scope");
@@ -28,7 +28,7 @@ test("grant открывает действие в своей области и 
   );
 });
 
-test("пауза закрывает и grants; явный запрет Тёмы для роли сильнее grant; истёкший не действует", () => {
+test("a pause closes grants too; Tyoma's explicit ban for a role beats a grant; an expired one does not work", () => {
   const g = [{ action: "post_text", scope: "all" }];
   assert.equal(
     decide({ role: { ...role, state: "paused" }, action: "post_text", scope: "all", grants: g }).why,
@@ -56,7 +56,7 @@ test("пауза закрывает и grants; явный запрет Тёмы 
   );
 });
 
-test("запретное не выдаётся: ни при записи, ни при проверке", () => {
+test("the forbidden is not granted: neither on write nor on check", () => {
   for (const action of ["team_hire", "team_update", "grants", "tokens_report", "role_brief", "board_archive"]) {
     // a refusal is a code and parameters (shared/refusal.mjs); the site puts the phrase together
     const { error, params } = checkGrant({ roleId: "worker-1", action });
@@ -65,14 +65,18 @@ test("запретное не выдаётся: ни при записи, ни �
   }
   assert.equal(checkGrant({ roleId: "worker-1", action: "unknown_thing" }).error, "grants.action_unknown");
   assert.equal(checkGrant({ roleId: "worker-1", action: "post_text", scope: "own" }).error, "grants.scope_invalid");
-  assert.equal(checkGrant({ roleId: "worker-1", action: "tgedit.edit" }).scope, "own", "пустая область — самая узкая");
+  assert.equal(
+    checkGrant({ roleId: "worker-1", action: "tgedit.edit" }).scope,
+    "own",
+    "an empty scope is the narrowest",
+  );
   assert.equal(
     checkGrant({ roleId: "worker-1", action: "post_text", expiresAt: past }, { now: NOW }).error,
     "grants.expires_invalid",
   );
 });
 
-test("отказ называет причину и даёт готовую заявку", () => {
+test("the refusal names the reason and gives a ready request", () => {
   const r = refusal({ role, action: "tgedit.edit", scope: "own", why: "no_grant", boss: "site-lead" });
   // a refusal and the text of the request are codes with parameters (shared/refusal.mjs); the site puts the phrases together
   const values = { action: "tgedit.edit", scope: "own", role_id: "worker-1" };
@@ -113,7 +117,7 @@ test("отказ называет причину и даёт готовую за
   }
 });
 
-test("visible(): grant добавляет команду роли, у которой её нет по виду; запрет и пауза — нет", () => {
+test("visible(): a grant adds a command to a role that lacks it by kind; a ban and a pause do not", () => {
   const rules = { roles: {}, kinds: { worker: { post_text: false } } };
   const who = { ...role, right: "write", access: rules };
   assert.equal(
@@ -141,17 +145,17 @@ test("visible(): grant добавляет команду роли, у котор
   );
 });
 
-test("go: выдаёт только Тёма, выдача и журнал — вместе, отзыв мгновенный, срок при чтении", async () => {
+test("go: only Tyoma grants, the grant and the log go together, a revoke is instant, expiry on read", async () => {
   const env = await migratedEnv();
   const id = (
     await env.DB.prepare("SELECT id FROM team_roles WHERE kind != 'owner' AND state != 'fired' LIMIT 1").first()
   ).id;
   const base = { role_id: id, action: "post_text", scope: "all", reason: "нужен для канала" };
-  assert.equal((await grant(env, { ...base, by: id }, NOW)).status, 403, "роль не выдаёт себе");
+  assert.equal((await grant(env, { ...base, by: id }, NOW)).status, 403, "a role does not grant to itself");
   assert.equal(
     (await grant(env, { ...base, by: "admin", reason: "" }, NOW)).status,
     400,
-    "без причины журнал не пишется",
+    "without a reason the log is not written",
   );
   assert.equal((await grant(env, { ...base, by: "admin", action: "team_hire" }, NOW)).status, 400);
   assert.equal((await mayAct(env, id, "post_text", { now: NOW })).ok, false);
@@ -168,7 +172,7 @@ test("go: выдаёт только Тёма, выдача и журнал — �
   assert.equal((await revoke(env, { by: "admin", role_id: id, action: "post_text" }, NOW)).status, 404);
 });
 
-test("go: повторная выдача заменяет прежнюю — живая строка одна", async () => {
+test("go: a repeated grant replaces the old one — one live row", async () => {
   const env = await migratedEnv();
   const id = (
     await env.DB.prepare("SELECT id FROM team_roles WHERE kind != 'owner' AND state != 'fired' LIMIT 1").first()

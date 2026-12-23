@@ -7,27 +7,27 @@ import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const config = JSON.parse(read("tsconfig.check.json"));
 
-test("typecheck: checkJs включён, shared/ и реестр команд — в проверке", () => {
+test("typecheck: checkJs is on, shared/ and the command registry are checked", () => {
   assert.equal(config.compilerOptions.checkJs, true);
   assert.equal(config.compilerOptions.noEmit, true);
   for (const part of ["shared/**/*.mjs", "functions/_lib/commands.mjs", "functions/_lib/commands/*.mjs"])
-    assert.ok(config.include.includes(part), `${part} выпал из tsconfig.check.json`);
+    assert.ok(config.include.includes(part), `${part} dropped out of tsconfig.check.json`);
   assert.ok(
     !config.exclude?.length,
-    "исключений в проверке типов нет: папка либо в include, либо ещё не дошла очередь",
+    "no exclusions in the type check: a folder is either in include or not reached yet",
   );
 });
 
-test("typecheck: команда npm есть, ci её запускает, astro check в чужие объявления не заходит", () => {
+test("typecheck: the npm command exists, ci runs it, astro check does not enter foreign declarations", () => {
   assert.equal(JSON.parse(read("package.json")).scripts.typecheck, "tsc -p tsconfig.check.json");
   assert.match(read(".github/workflows/ci.yml"), /run: npm run typecheck/);
   assert.ok(
     JSON.parse(read("tsconfig.json")).exclude.includes("types"),
-    "types/ — объявления для tsc, не для astro check",
+    "types/ holds declarations for tsc, not for astro check",
   );
 });
 
-test("typecheck: в проверенных папках нет @ts-nocheck и @ts-ignore", () => {
+test("typecheck: no @ts-nocheck or @ts-ignore in checked folders", () => {
   const files = [
     ...fs.readdirSync(new URL("../shared/", import.meta.url)).map((f) => `shared/${f}`),
     ...fs
@@ -36,5 +36,5 @@ test("typecheck: в проверенных папках нет @ts-nocheck и @t
     "functions/_lib/commands.mjs",
   ].filter((f) => f.endsWith(".mjs"));
   const muted = files.filter((f) => /@ts-(nocheck|ignore|expect-error)/.test(read(f)));
-  assert.deepEqual(muted, [], "замечание tsc чинится типом, а не глушится");
+  assert.deepEqual(muted, [], "a tsc complaint is fixed with a type, not silenced");
 });

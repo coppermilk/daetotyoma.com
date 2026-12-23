@@ -1,33 +1,36 @@
-# События → роли
+# Events → roles
 
-Срочное не ждёт часового цикла: событие приходит в воркер go, и нужная роль просыпается сразу (эпик №595, задача №597). Реестр правил — один
-файл `shared/event-rules.mjs`; новое событие — строка конфига, а не код. Движок — `workers/go/src/events.mjs`, журнал — таблица D1 `event_log`.
+Something urgent does not wait for the hourly cycle: an event comes into the go worker, and the right role wakes at once (epic
+№595, task №597). The rules registry is one file, `shared/event-rules.mjs`; a new event is a config line, not code. The engine is
+`workers/go/src/events.mjs`, the log is the D1 table `event_log`.
 
-## Как это идёт
+## How it works
 
-1. Источник шлёт `POST /api/signals` с телом `{"event": "video_fresh", "payload": {"network", "id", "title", "published_at"}}` (воркер social, как только увидел ролик). Авторизация — общая для всего API go (пароль, которым сервисы узнают друг друга), нового секрета нет. Адрес не `/api/events`: он занят публичным маячком сайта. Второй источник — сам воркер go: когда во входящие приходит файл `tg-drafts` с сообщением, которого не было в прежнем (`newDraftEvents`, `workers/go/src/inbox.mjs`), он шлёт `tg_draft_new` по одному событию на черновик или альбом; сбой события входящие не роняет.
-2. Движок находит правила события, проверяет нагрузку (`when`), собирает ключ (`key`: сеть и id ролика), пишет строку в `event_log` и будит роли правила своим сигналом будильника (`signal` правила: `fresh_video`, `new_tg_draft`; тексты — `EVENT_NAMES` в `shared/wake.mjs`). Строку «о чём сигнал» роль видит из шаблона `info` правила; сверх потолка правила — `capped`: событие записано, никого не будит, а первое `capped` за сутки — заметка `note_to` на доске. Повтор того же ключа второй раз не будит. Событие о ролике старше `maxAgeMin` не будит (`stale`); потолок считает первые сигналы (повторные контроля не больше первых), потолок проверяется SELECT и INSERT, поэтому два параллельных события на границе могут пройти оба.
-3. Срочное правило: тихие часы его не держат, а пауза между запусками, «роль на связи» и потолки роли в час и в сутки не глушат. Остаются потолок платформы Claude Code, стоп по лимиту плана и потолок самого правила.
-4. Контроль: `POST /api/signals/tick` (social зовёт его в окне `*/5`) берёт строки, у которых наступил срок `followup.afterMin`. Дело сделано (`followup.unless`) — строка закрывается; нет — повторный сигнал `fresh_video_late` и заметка роли `note_to` на доске (текст — шаблон `followup.note`), строка уходит в `escalated`.
-5. Проверка `tg_post_published`: среди вышедших постов канала (`tg_posts.published_at`) есть пост со ссылкой на этот ролик или пост, вышедший после ролика.
+1. A source sends `POST /api/signals` with the body `{"event": "video_fresh", "payload": {"network", "id", "title", "published_at"}}` (the social worker, as soon as it has seen a video). Authorization is the same as for the whole go API (the password by which services recognise each other), there is no new secret. The address is not `/api/events`: that one is taken by the site's public beacon. The second source is the go worker itself: when a `tg-drafts` file comes into the inbox with a message that was not in the previous one (`newDraftEvents`, `workers/go/src/inbox.mjs`), it sends `tg_draft_new`, one event per draft or album; a failed event does not bring the inbox down.
+2. The engine finds the event's rules, checks the payload (`when`), builds the key (`key`: network and video id; with `sketch: true`, as in `video-fresh`, a copy of an already signalled sketch in another network takes the key of the earliest signalled copy: the sketch is found by the site's merge rule, `src/lib/cluster.ts`, over the last 3 days of the rule's journal rows, by title and time only, so a copy whose title does not merge keeps its own key and one more signal goes out), writes a row to `event_log` and wakes the rule's roles with its own wake signal (the rule's `signal`: `fresh_video`, `new_tg_draft`; texts — `EVENT_NAMES` in `shared/wake.mjs`). The role sees the "what the signal is about" line from the rule's `info` template; above the rule's cap — `capped`: the event is recorded, wakes nobody, and the first `capped` in a day is a `note_to` note on the board. A repeat of the same key does not wake a second time. An event about a video older than `maxAgeMin` does not wake (`stale`); the cap counts first signals (follow-up repeats are no more than the first ones), the cap is checked with SELECT and INSERT, so two parallel events at the boundary may both pass.
+3. An urgent rule: quiet hours do not hold it, and the pause between runs, "role online" and the role's hourly and daily caps do not mute it. What remains is the Claude Code platform cap, the stop at the plan limit and the rule's own cap.
+4. Follow-up: `POST /api/signals/tick` (social calls it in the `*/5` window) takes the rows whose `followup.afterMin` deadline has come. The job is done (`followup.unless`) — the row is closed; not done — a repeat signal `fresh_video_late` and a note to the role `note_to` on the board (text — the `followup.note` template), the row goes to `escalated`.
+5. The `tg_post_published` check: among the channel's published posts (`tg_posts.published_at`) there is a post with a link to this video, or a post published after the video.
 
-Правила, у которых `implemented: false`, заведены в схеме и проходят её проверку, но не срабатывают: вход отвечает `skipped`, в журнал ничего не пишется.
+Rules with `implemented: false` are set up in the schema and pass its check, but do not fire: the entry point answers `skipped`, nothing is written to the log.
 
-## Чистка журнала
+## Log cleanup
 
-Ночной крон (02:30 UTC, тот же `*/15`) удаляет из `event_log` строки `done`, `stale`, `capped` и `escalated` старше 90 дней (`purgeEventLog`, `workers/go/src/retention.mjs`). Строки `woken` не трогаются: их ждёт контроль. Объём мал — не больше 60 строк в сутки на правило.
+The nightly cron (02:30 UTC, the same `*/15`) deletes `done`, `stale`, `capped` and `escalated` rows older than 90 days from `event_log` (`purgeEventLog`, `workers/go/src/retention.mjs`). `woken` rows are not touched: the follow-up waits for them. The volume is small — no more than 60 rows a day per rule.
 
-## Правила
+## Rules
 
+<!-- prettier-ignore-start -->
 <!-- rules:start -->
-| Правило | Событие | Работает | Будит | Срочно | Срок реакции | Контроль | Потолок |
+| Rule | Event | Works | Wakes | Urgent | Reaction time | Follow-up | Cap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `video-fresh` | `video_fresh` | да | audience-head | да | 10 мин | через 10 мин, пока не выполнено `tg_post_published`: повтор audience-head, strateg, заметка site-lead | 6/ч, 60/сутки |
-| `tg-draft-new` | `tg_draft_new` | да | audience-head | нет | 1440 мин | нет | 4/ч, 20/сутки |
+| `video-fresh` | `video_fresh` | yes | audience-head | yes | 10 min | after 10 min, unless `tg_post_published` holds: repeat audience-head, strateg, note to site-lead | 6/h, 60/day |
+| `tg-draft-new` | `tg_draft_new` | yes | audience-head | no | 1440 min | no | 4/h, 20/day |
 <!-- rules:end -->
+<!-- prettier-ignore-end -->
 
-Таблица строится из конфига (`npm run events:doc`), руками её не правят; `npm test` сверяет её с `shared/event-rules.mjs`.
+The table is built from the config (`npm run events:doc`) and is not edited by hand; `npm test` compares it with `shared/event-rules.mjs`.
 
-## Где смотреть
+## Where to look
 
-Админка, «Команда» → «Штат», блок «Триггеры» (под графом, свёрнут): таблица правил из реестра и последние 50 строк журнала `event_log` — правило, ключ, состояние, время по Вене. Только чтение. Те же данные — команда `triggers` (MCP и `/admin/api/`); журнал отдаёт воркер go: `GET /api/signals`.
+The admin, «Команда» → «Штат» (Team → Staff), the «Триггеры» ("Triggers") block (under the graph, collapsed): the rules table from the registry and the last 50 rows of the `event_log` log — rule, key, state, time in Vienna. Read only. The same data — the `triggers` command (MCP and `/admin/api/`); the go worker serves the log: `GET /api/signals`.

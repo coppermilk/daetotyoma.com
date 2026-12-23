@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Снимки собранного сайта (dist/) на 1440 и 390 и автопроверки: нет горизонтальной прокрутки на 390, у всех <img> есть alt,
- * внутренние ссылки ведут на существующие файлы, на странице есть title, description и og:image, число [скобок] совпадает
- * с docs/TODO.md, шрифты собрались. Сервер — scripts/lib/server.mjs (отдаёт dist/ с заголовками из _headers).
+ * Screenshots of the built site (dist/) at 1440 and 390 and automatic checks: no horizontal scroll at 390, every <img> has
+ * alt, internal links lead to existing files, the page has title, description and og:image, the number of [brackets]
+ * matches docs/TODO.md, the fonts were built. The server is scripts/lib/server.mjs (serves dist/ with headers from
+ * _headers).
  *
- *   npm run build && npm run shots            все страницы
- *   npm run shots -- /content/ /events/       только указанные адреса
- *   SHOTS_DIR=/куда/сложить npm run shots     папка для снимков (по умолчанию .shots/)
+ *   npm run build && npm run shots            all pages
+ *   npm run shots -- /content/ /events/       only the given addresses
+ *   SHOTS_DIR=/where/to/put npm run shots     folder for the screenshots (default .shots/)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +46,7 @@ const VIEWPORTS = [
   { name: "390", width: 390, height: 844 },
 ];
 
-// Адреса функций Pages (их нет в dist/): админка, MCP, доска агентов
+// Pages function addresses (not in dist/): the admin, MCP, the agents' board
 const FUNCTIONS = /^\/(admin|mcp|dashboard)(\/|\.|$)/;
 const exists = (href) => {
   if (FUNCTIONS.test(href)) return true;
@@ -109,11 +110,11 @@ for (const route of routes) {
 await browser.close();
 close();
 
-// Сверка с docs/TODO.md: сумма скобок на страницах (на 1440) должна совпадать с числом в файле
+// Check against docs/TODO.md: the sum of brackets on the pages (at 1440) must match the number in the file
 const todoFile = path.join(root, "docs", "TODO.md");
 const totalBrackets = rows.filter((r) => r.vp === "1440").reduce((n, r) => n + r.brackets, 0);
 if (!only.length) {
-  const m = fs.existsSync(todoFile) && fs.readFileSync(todoFile, "utf8").match(/Всего мест в скобках: (\d+)/);
+  const m = fs.existsSync(todoFile) && fs.readFileSync(todoFile, "utf8").match(/Bracket places in total: (\d+)/);
   if (!m) report("docs/TODO.md не найден или без итога — запустите npm run todo");
   else if (Number(m[1]) !== totalBrackets)
     report(
@@ -121,7 +122,7 @@ if (!only.length) {
     );
 }
 
-// Шрифты: в dist должны быть woff2 и кириллические диапазоны в CSS
+// Fonts: dist must have woff2 and Cyrillic ranges in the CSS
 const astroDir = path.join(dist, "_astro");
 const files = fs.existsSync(astroDir) ? fs.readdirSync(astroDir) : [];
 const css = files

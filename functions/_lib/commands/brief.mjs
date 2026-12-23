@@ -6,13 +6,17 @@ import { DEFAULT_LOCALE } from "../../../shared/i18n.mjs";
 import { inLocale, t } from "../../../shared/phrases/admin.mjs";
 
 /**
- * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is everyone. Changing the list is a PR.
- * The rollout is an experiment with a metric (the board task names it): two workers first, then everyone, then the switch goes.
+ * Roles whose tool list is short: ids from the role card, "admin" is the owner, "*" is every role except the owner
+ * (the owner keeps the full list unless "admin" is named). Changing the list is a PR; rollback — name the roles again.
+ * The rollout was an experiment with a metric (board task 631): two workers first, now every role.
  */
-export const BRIEF_ROLES = ["senior-dev", "astro-dev"];
+export const BRIEF_ROLES = ["*"];
 
 /** Whether this caller gets the short tool list. */
-export const isBrief = (who) => BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
+export const isBrief = (who) => {
+  if (who?.kind === "owner" || who?.id === "admin") return BRIEF_ROLES.includes("admin");
+  return BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
+};
 
 /** What the caller reads as the tool description in tools/list. */
 export const listedDescription = (c, brief) => (brief ? c.brief : c.description);
@@ -20,8 +24,13 @@ export const listedDescription = (c, brief) => (brief ? c.brief : c.description)
 /** The longest a brief may be, in characters. */
 export const BRIEF_MAX = 200;
 
-/** Budget of the short list for the owner (every command), in tokens: docs/ARCHITECTURE.md, measurement A3. */
-export const TOOL_LIST_BUDGET = 14_000;
+/**
+ * Budget of the short list for the owner (every command), in tokens: docs/ARCHITECTURE.md, measurement A3 (14 000).
+ * +100 for the command autocomment_text (task 746): the list had 18 tokens of room, the command takes about 120.
+ * +200 for drive_search and drive_read and the folder field of doc_put and doc_list (task 754): the list had 7 tokens of room, the three take about 170.
+ * +100 for tg_dm (task 788): the list had 0 tokens of room, the command takes about 76.
+ */
+export const TOOL_LIST_BUDGET = 14_400;
 
 /** Token estimate by characters, the one measurement A3 used: Cyrillic 2.6 characters per token, the rest 3.6. Not a model counter. */
 export function estimateTokens(s) {

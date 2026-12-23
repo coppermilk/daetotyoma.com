@@ -1,5 +1,5 @@
-// Команды реестра — файлы переписки (задача №647): положить, прочитать, перечислить, удалить. Хранилище и правила — воркер go
-// (workers/go/src/files.mjs, R2 FILES + таблица files); здесь — вход, право и оформление ответа. Реестр и правила — ../commands.mjs.
+// Registry commands — correspondence files: put, read, list, delete. The store and rules are the go worker (workers/go/src/files.mjs,
+// R2 FILES + the files table); here — input, right and shaping the answer. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { FILE_MIMES, INLINE_TEXT_BYTES, MAX_FILE_BYTES } from "../../../shared/filemeta.mjs";

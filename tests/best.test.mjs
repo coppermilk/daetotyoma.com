@@ -1,7 +1,7 @@
-// Какую копию скетча показывать (задача №167): одна функция src/lib/best.ts → bestCopy у «Контента» (склейка shorts.ts →
-// cluster, дальше топ pickTop) и у «Коллабораций» (data/videos.json → collabs, findSketch, truth.ts). Фикстура — скетч
-// «Бедный дракончик» (TikTok + YouTube Shorts, id и время публикации как в фидах 26.11.2026) среди роликов снимка
-// tests/fixtures/feeds.json; склейка — общий модуль cluster.ts, как в сборке.
+// Which copy of a sketch to show: one function src/lib/best.ts → bestCopy for Content (merge shorts.ts →
+// cluster, then top pickTop) and for Collaborations (data/videos.json → collabs, findSketch, truth.ts). The fixture is the sketch
+// «Бедный дракончик» (TikTok + YouTube Shorts, ids and publish times as in the feeds) among the videos of the snapshot
+// tests/fixtures/feeds.json; the merge is the shared module cluster.ts, as in the build.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -36,7 +36,7 @@ const short = (platform, id, title, views, likes, published) => ({
   copies: [],
 });
 
-/** Как shorts.ts → cluster: представитель скетча — bestCopy, остальные в copies. */
+/** Like shorts.ts → cluster: the sketch's representative is bestCopy, the rest go to copies. */
 function sketchesOf(list) {
   const byId = new Map(list.map((s) => [`${s.platform}:${s.id}`, s]));
   const input = list.map((s) => ({
@@ -66,19 +66,19 @@ const yt = {
   likes: 400,
   published_at: "2025-08-21T16:01:13Z",
 };
-// Остальные ролики снимка — с малыми просмотрами, чтобы топ «Контента» был настоящим, а место скетча — первым
+// The other videos of the snapshot have small view counts, so the Content top is real and the sketch's place is first
 const others = [
   ...feeds.tiktok.videos.map((v) => short("tiktok", v.id, v.title, 1, null, v.created_at)),
   ...feeds.youtube.items.filter((v) => v.short).map((v) => short("youtube", v.id, v.title, 1, null, v.published_at)),
 ];
-/** Две копии одного скетча с заданными просмотрами (TikTok, YouTube) + ролики снимка. */
+/** Two copies of one sketch with the given views (TikTok, YouTube) + the snapshot's videos. */
 const fixture = (ttViews, ytViews, ttLikes = tt.likes, ytLikes = yt.likes) => [
   short("tiktok", tt.id, tt.title, ttViews, ttLikes, tt.created_at),
   short("youtube", yt.id, yt.title, ytViews, ytLikes, yt.published_at),
 ];
 const withOthers = (list) => [...list, ...others];
 const REF = collabs.find((c) => c.title === "Бедный дракончик").sketch;
-/** Сеть скетча на «Контенте» (топ из одного скетча) и на «Коллаборациях» (скетч по ключу из data/videos.json). */
+/** The sketch's network on Content (a top of one sketch) and on Collaborations (the sketch by key from data/videos.json). */
 function picked(list) {
   const sketches = sketchesOf(withOthers(list));
   const top = pickTop(sketches, ["tiktok", "youtube"], { ...platforms.shorts, limit: 10 }, []);
@@ -87,20 +87,20 @@ function picked(list) {
   return { content, collab };
 }
 
-test("фикстура: «Бедный дракончик» — одна склейка TikTok + YouTube, ключ совпадает с data/videos.json", () => {
+test("fixture: «Бедный дракончик» is one TikTok + YouTube merge, the key matches data/videos.json", () => {
   const sketches = sketchesOf(withOthers(fixture(146660, 25918)));
   const s = findSketch(sketches, REF);
-  assert.ok(s, `скетч ${REF} найден`);
+  assert.ok(s, `sketch ${REF} found`);
   assert.equal(sketchRef(s), REF);
   assert.equal(s.copies.length, 1);
 });
 
-test("меняются просмотры → меняется выбранная сеть и на «Контенте», и на «Коллаборациях»", () => {
+test("views change → the chosen network changes both on Content and on Collaborations", () => {
   assert.deepEqual(picked(fixture(1000, 100)), { content: "tiktok", collab: "tiktok" });
   assert.deepEqual(picked(fixture(100, 1000)), { content: "youtube", collab: "youtube" });
 });
 
-test("bestCopy: при равных просмотрах — больше лайков; без просмотров — только если цифр нет ни у кого", () => {
+test("bestCopy: on equal views — more likes; without views — only if nobody has numbers", () => {
   assert.equal(bestCopy(fixture(500, 500, 10, 20)).platform, "youtube");
   assert.equal(bestCopy(fixture(500, 500, 20, 10)).platform, "tiktok");
   const noViews = [
@@ -116,7 +116,7 @@ test("bestCopy: при равных просмотрах — больше лай
   assert.equal(bestCopy([]), undefined);
 });
 
-test("data/videos.json → collabs: ключ скетча «название|ГГГГ-ММ-ДД», без id сетей", () => {
+test("data/videos.json → collabs: the sketch key is «title|YYYY-MM-DD», without network ids", () => {
   assert.ok(collabs.length >= 3);
   for (const c of collabs) {
     assert.match(c.sketch, /^.+\|\d{4}-\d{2}-\d{2}$/, c.title);

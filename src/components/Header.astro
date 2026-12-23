@@ -5,15 +5,15 @@ import { switcher, linksIn, pageAt } from '../lib/routes';
 import { localeOf } from '../../shared/i18n.mjs';
 import { phrases } from '../i18n';
 /**
- * Шапка: маленький логотип слева, справа пять пунктов меню и переключатель RU · EN · DE (аудит 09.12.2026: было десять пунктов в два ряда).
- * Пункт подсвечен на любой странице своего раздела; страницы внутри раздела («Актёр» → Премьеры, Ивенты) — вкладками над заголовком
- * (SectionTabs). На телефоне (≤600) — одна строка: логотип и кнопка меню, пункты и язык раскрываются списком под ней (задача №362).
- * Сворачивает меню только `@media (scripting: enabled)`: без скрипта (или в браузере, который не знает этого условия)
- * кнопка не видна, а пункты видны как раньше — меню доступно всегда, и при загрузке ничего не прыгает.
+ * Header: a small logo on the left, five menu items and the RU · EN · DE switch on the right.
+ * An item is highlighted on any page of its section; pages inside a section («Actor» → Premieres, Events) are tabs above the
+ * heading (SectionTabs). On a phone (≤600) it is one row: logo and menu button, items and language open as a list below it.
+ * Only `@media (scripting: enabled)` collapses the menu: without the script (or in a browser that does not know the condition)
+ * the button is hidden and the items are visible — the menu is always reachable and nothing jumps on load.
  */
 const path = Astro.url.pathname;
-// Язык шапки — язык адреса страницы: названия пунктов — из каталога, ссылки ведут на страницу на этом языке, где она есть.
-// Разделы меню записаны русскими адресами, поэтому «где мы» сверяется по адресу без языка.
+// The header's language is the page address's: item names come from the catalog, links lead to the page in that language where it exists.
+// Menu sections are written as Russian addresses, so "where we are" is matched on the address without the language.
 const locale = localeOf(Astro.currentLocale);
 const page = pageAt(path);
 const to = linksIn(locale);

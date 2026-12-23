@@ -1,9 +1,9 @@
-// «Команда» → «Команды» (/admin/team/commands/, этап 1 плана реорганизации 08.12.2026): у каждой команды реестра есть форма,
-// собранная из её схемы входа, — без ручной вёрстки. Реестр (commands.mjs) уже даёт название, описание, право и JSON Schema входа;
-// из них строятся инструмент MCP и JSON на /admin/api/, форма — третье представление той же команды (правило 11 репозитория).
-// Что нарисовано продуманным экраном, помечено ui.page у команды (ссылка туда); ui.caller — команду зовут только агенты или машины;
-// ui.danger — необратимое: подтверждение и причина. Тест tests/commands-ui.test.mjs держит паритет: новая команда без интерфейса
-// не проходит сборку.
+// Team → Commands (/admin/team/commands/): every registry command has a form built from its input schema, without hand-made markup.
+// The registry (commands.mjs) already gives the name, description, right and input JSON Schema; the MCP tool and the JSON at
+// /admin/api/ are built from them, and the form is the third view of the same command (repository rule 11).
+// What is drawn as a dedicated screen is marked ui.page on the command (a link there); ui.caller — only agents or machines call the
+// command; ui.danger — irreversible: confirmation and a reason. tests/commands-ui.test.mjs keeps parity: a new command without an
+// interface fails the build.
 import { esc, page, when } from "./html.mjs";
 import { pageHead, alertBox, empty, st, jsonLink, block } from "./components.mjs";
 import { PAGES, SUBPAGE_NAMES, href } from "./nav.mjs";
@@ -16,7 +16,7 @@ import { t } from "../../shared/phrases/admin.mjs";
 export const LIST_HREF = "/admin/team/commands/";
 const ACCESS_HREF = "/admin/team/commands/access/";
 export const commandHref = (name) => `${LIST_HREF}${encodeURIComponent(name)}/`;
-/** Журнал необратимых действий из «Команд»: KV ADMIN_KV, последние DANGER_KEEP записей (причина — обязательная). */
+/** Log of irreversible actions from Commands: KV ADMIN_KV, the last DANGER_KEEP records (a reason is required). */
 export const DANGER_KEY = "commands:danger",
   DANGER_KEEP = 50;
 // words of the page are phrases of the catalog commandsPage, read when the page is drawn (so these are getters)
@@ -41,14 +41,14 @@ const CALLER_WORDS = {
   },
 };
 const AREA_NAMES = new Set(["text", "body", "caption", "question", "note", "reason", "description", "basis", "brief"]);
-// страница команды — пункт меню или страница внутри пункта (SUBPAGES): имя и адрес берём из карты разделов
+// a command's page is a menu item or a page inside an item (SUBPAGES): name and address come from the section map
 const pageName = (id) => PAGES.find((p) => p.id === id)?.name || SUBPAGE_NAMES[id] || id;
 const pageHref = (id) => href(id);
 
-// ---------- форма из схемы ----------
+// ---------- form from the schema ----------
 
 const typesOf = (def) => (Array.isArray(def?.type) ? def.type : def?.type ? [def.type] : []);
-/** Поле формы из свойства схемы: kind — enum · bool · int · num · list · json · text · area. */
+/** A form field from a schema property: kind — enum · bool · int · num · list · json · text · area. */
 function fieldOf(name, def = {}, required) {
   const types = typesOf(def);
   const base = {
@@ -70,27 +70,27 @@ function fieldOf(name, def = {}, required) {
     const it = typesOf(def.items)[0];
     if (it === "object" || it === "array") return { ...base, kind: "json" };
     return { ...base, kind: "list", items: it === "integer" || it === "number" ? "num" : "text" };
-  } // массив объектов в строки не раскладывается — JSON
+  } // an array of objects is not laid out as lines — JSON
   if (types.length === 1 && types[0] === "object") return { ...base, kind: "json" };
   return { ...base, kind: AREA_NAMES.has(name) || (def.maxLength || 0) > 200 ? "area" : "text" };
 }
-/** Поля формы команды: все свойства схемы входа по порядку. null — у команды нет схемы свойств (форма не строится). */
+/** The command's form fields: all properties of the input schema in order. null — the command has no property schema (no form). */
 export function fieldsOf(c) {
   const props = c?.input?.properties;
   if (!props || typeof props !== "object") return null;
   const required = new Set(c.input.required || []);
   return Object.entries(props).map(([name, def]) => fieldOf(name, def, required.has(name)));
 }
-/** Можно ли выполнить команду формой из схемы: у каждого поля есть вид, которым умеет рисовать эта страница. */
+/** Whether a command can be run by a form from its schema: every field has a kind this page can draw. */
 export const formable = (c) => {
   const f = fieldsOf(c);
   return !!f && f.every((x) => ["enum", "bool", "int", "num", "list", "json", "text", "area"].includes(x.kind));
 };
 
 /**
- * Вход команды из значений формы или запроса: entries — FormData или URLSearchParams. Возвращает { input, errors, raw, sent }:
- * пустое поле не попадает во вход (действует default команды), флажок «не отмечен» — false только если форма была отправлена
- * (скрытое поле _form), чтобы адрес ?days=30 не сбрасывал флажки; sent — пришло ли хоть что-то из полей.
+ * Command input from form or query values: entries — FormData or URLSearchParams. Returns { input, errors, raw, sent }: an empty
+ * field does not enter the input (the command's default applies), an unchecked checkbox is false only if the form was submitted
+ * (hidden field _form), so the address ?days=30 does not reset checkboxes; sent — whether any field arrived at all.
  */
 export function parseInput(c, entries) {
   const fields = fieldsOf(c) || [];
@@ -207,7 +207,7 @@ function control(f, value, invalid) {
     input = `<input id="${id}" type="text" name="${esc(f.name)}" value="${esc(value ?? "")}" maxlength="4000"${bad}${req}${aria}>`;
   return `<label class="fld" for="${id}">${label}${input}</label>`;
 }
-/** Форма команды: чтение — GET (выполняется сразу, поля уточняют), запись — POST «название действия». errors — по полям. */
+/** The command form: read — GET (runs at once, fields refine it), write — POST «action name». errors — per field. */
 export function formHtml(c, { raw = {}, errors = {}, label = "" } = {}) {
   const fields = fieldsOf(c) || [],
     read = c.scope === "read";
@@ -223,11 +223,11 @@ export function formHtml(c, { raw = {}, errors = {}, label = "" } = {}) {
   return `<form method="${read ? "get" : "post"}" action="${esc(commandHref(c.name))}" class="cmd-form"><input type="hidden" name="_form" value="1">${rows || `<p class="muted">${t("commandsPage.form.noFields")}</p>`}<p><button type="submit"${c.ui?.danger ? ' class="danger"' : ""}>${esc(action)}</button></p></form>`;
 }
 
-// ---------- результат ----------
+// ---------- result ----------
 
 const scalar = (v) => v == null || ["string", "number", "boolean"].includes(typeof v);
 const cell = (v) => esc(v == null ? "—" : String(v).slice(0, 160));
-/** Строки для таблицы: сам ответ-список или первое свойство ответа, где список однотипных объектов (две и больше записи или одна с полями). */
+/** Rows for a table: the answer itself if it is a list, or the first answer property holding a list of same-shaped objects (two or more records, or one with fields). */
 export function tableRows(data) {
   const lists = Array.isArray(data) ? [["", data]] : data && typeof data === "object" ? Object.entries(data) : [];
   for (const [key, v] of lists)
@@ -235,7 +235,7 @@ export function tableRows(data) {
       return { key, rows: v };
   return null;
 }
-/** Результат команды: строка summary, таблица (если ответ — список), свёрнутый JSON. */
+/** A command result: the summary line, a table (if the answer is a list), collapsed JSON. */
 export function resultHtml(c, r) {
   if (!r) return "";
   if (!r.ok)
@@ -260,7 +260,7 @@ export function resultHtml(c, r) {
   return `${alertBox("ok", t("commandsPage.result.done"), esc(r.summary || t("commandsPage.result.ran")))}${table}<details class="dev"><summary>${t("commandsPage.result.json")}</summary><div><pre>${esc(json.length > 100_000 ? `${json.slice(0, 100_000)}\n${t("commandsPage.result.cut", { name: c.name })}` : json)}</pre></div></details>`;
 }
 
-// ---------- страницы ----------
+// ---------- pages ----------
 
 const where = (c) =>
   c.ui?.page
@@ -268,9 +268,9 @@ const where = (c) =>
     : c.ui?.caller
       ? `<span class="muted">${c.ui.caller === "agent" ? t("commandsPage.where.agents") : t("commandsPage.where.machines")}</span>`
       : `<span class="muted">${t("commandsPage.where.form")}</span>`;
-/** Список всех команд: поиск ?q=, права, где нарисована, вызовы за период по MCP · админка · JSON. */
-/** access — Map «команда → сколько ролей может её вызвать» и total — сколько ролей всего (права — в строке команды, матрица — по
- *  кнопке: шаг 8 плана упрощения); calls — готовая разметка блока «Вызовы MCP» (бывшее «Использование»). */
+/** The list of all commands: search ?q=, rights, where it is drawn, calls over the period by MCP · admin · JSON. */
+/** access — a Map «command → how many roles may call it» and total — how many roles in all (rights are in the command row, the
+ *  matrix behind a button); calls — the ready markup of the «MCP calls» block. */
 export function commandsList({
   commands,
   q = "",
@@ -307,7 +307,7 @@ export function commandsList({
   return page(t("commandsPage.title"), `${body}${callsHtml}`, { current: LIST_HREF });
 }
 
-/** Описание: первые предложения сразу (до ~240 знаков), остальное — в свёрнутом «Полное описание»: у команд оно на целый абзац. */
+/** Description: the first sentences at once (up to ~240 characters), the rest in a collapsed «Full description»: some commands have a whole paragraph. */
 export function descHtml(text) {
   const s = String(text || "").trim();
   if (s.length <= 260) return `<p>${esc(s)}</p>`;
@@ -315,7 +315,7 @@ export function descHtml(text) {
     at = cut > 60 ? cut + 1 : 240;
   return `<p>${esc(s.slice(0, at).trim())}${cut > 60 ? "" : "…"}</p><details><summary>${t("commandsPage.fullDescription")}</summary><p>${esc(s)}</p></details>`;
 }
-/** Страница команды: описание, форма из схемы, результат. confirm — { question, raw } шаг подтверждения необратимого. */
+/** A command page: description, form from the schema, result. confirm — { question, raw } the confirmation step of an irreversible one. */
 export function commandPage({ c, raw = {}, errors = {}, result = null, confirm = null, msg = "" }) {
   const read = c.scope === "read",
     fields = fieldsOf(c);
@@ -330,7 +330,7 @@ export function commandPage({ c, raw = {}, errors = {}, result = null, confirm =
   const body = `${pageHead({ title: c.title, back: [LIST_HREF, t("commandsPage.all")], dev: t("commandsPage.command.devHtml", { name: esc(c.name), how: read ? `JSON — <a href="/admin/api/${esc(c.name)}">/admin/api/${esc(c.name)}</a>` : t("commandsPage.command.writeHtml", { name: esc(c.name) }) }) })}${desc}<div class="card">${main}</div>${resultHtml(c, result)}`;
   return page(c.title, body, { current: LIST_HREF, msg });
 }
-/** Нет такой команды. */
+/** No such command. */
 export const unknownCommand = (name) =>
   page(
     t("commandsPage.title"),
@@ -338,9 +338,9 @@ export const unknownCommand = (name) =>
     { current: LIST_HREF, status: 404 },
   );
 
-// ---------- маршруты ----------
+// ---------- routes ----------
 
-/** GET /admin/team/commands/ и /admin/team/commands/<имя>/: список с вызовами за 30 дней или страница команды (чтение выполняется сразу). */
+/** GET /admin/team/commands/ and /admin/team/commands/<name>/: the list with calls over 30 days or a command page (a read runs at once). */
 export async function commandsGet({ ctx, url, name }) {
   if (!name) {
     const days = 30;
@@ -364,7 +364,7 @@ export async function commandsGet({ ctx, url, name }) {
             COMMANDS.map((c) => ({ name: c.name, scope: c.scope })),
           )
         : null;
-    // кому команда доступна — та же проверка, что у сервера MCP (access.mjs, visible); штат и правки прав — короткой копией
+    // who may use the command — the same check as the MCP server (access.mjs, visible); staff and rights edits as a short copy
     const [team, rules] = await Promise.all([
       cached("team", ctx, {}, { ttl: 60 }),
       loadAccess(ctx.env).catch(() => null),
@@ -373,7 +373,7 @@ export async function commandsGet({ ctx, url, name }) {
     const access = team.ok ? new Map() : null;
     for (const r of roles)
       for (const c of visible(whoOfRole(r, rules))) access.set(c.name, (access.get(c.name) || 0) + 1);
-    // вызовы MCP (бывшее «Использование»): свёрнутый блок под списком, период — тот же, что у счётчика в строках
+    // MCP calls: a collapsed block under the list, the period is the same as the counter in the rows
     const us = url.searchParams.get("calls") === "1" ? await cached("usage", ctx, { days }, { ttl: 300 }) : null;
     const callsBlock = block(
       "calls",
@@ -404,7 +404,7 @@ export async function commandsGet({ ctx, url, name }) {
   return commandPage({ c, raw: p.raw, result: await run(c.name, ctx, p.input) });
 }
 
-/** Записи журнала необратимых действий (новые сверху); без KV или при сбое — пусто. */
+/** Records of the irreversible actions log (newest first); without KV or on failure — empty. */
 export async function readDanger(env) {
   try {
     return (await env?.ADMIN_KV?.get(DANGER_KEY, "json")) || [];
@@ -417,13 +417,13 @@ async function logDanger(env, entry) {
     if (env?.ADMIN_KV)
       await env.ADMIN_KV.put(DANGER_KEY, JSON.stringify([entry, ...(await readDanger(env))].slice(0, DANGER_KEEP)));
   } catch {
-    /* журнал не мешает действию */
+    /* the log does not get in the way of the action */
   }
 }
 
 /**
- * POST /admin/team/commands/<имя>: команда с формы. Необратимая (ui.danger) сперва спрашивает словами команды (confirm) и причину,
- * потом выполняется; причина идёт в журнал и — в поле note или reason команды, если оно есть и пусто.
+ * POST /admin/team/commands/<name>: a command from the form. An irreversible one (ui.danger) first asks in the command's words
+ * (confirm) and for a reason, then runs; the reason goes to the log and into the command's note or reason field if it exists and is empty.
  */
 export async function commandsPost({ ctx, form, name, now = Date.now() }) {
   const c = command(name);

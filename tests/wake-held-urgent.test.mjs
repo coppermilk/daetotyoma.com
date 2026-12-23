@@ -1,5 +1,5 @@
-// Отложенный срочный сигнал (№653): 14.12 ролик вышел в 17:00 UTC, стоп запусков держал роль до 22:30, а потом копилка теряла срочность
-// и упиралась в тихие часы — запуск ушёл в 06:00 UTC. Срочное в копилке остаётся срочным, пока не вышли сутки. Без сети и базы.
+// A deferred urgent signal: a video came out at 17:00 UTC, the run stop held the role until 22:30, and then the backlog lost
+// the urgency and ran into quiet hours — the run went at 06:00 UTC. Urgent stays urgent in the backlog until a day passes. No network or database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch, sweep, memoryStore } from "../workers/go/src/wake.mjs";
@@ -48,17 +48,17 @@ async function day({ stopUntilMin, order = 0 }) {
   return { first: first[0].state, sentAt: sentAt[0] ?? null };
 }
 
-test("14.12: стоп до 22:30 UTC — роль будится в первый обход после сброса, а не утром в 06:00", async () => {
+test("14.12: a stop until 22:30 UTC — the role is woken on the first sweep after the reset, not in the morning at 06:00", async () => {
   const r = await day({ stopUntilMin: 330 });
   assert.equal(r.first, "deferred");
-  assert.equal(r.sentAt, 330, "22:30 UTC = T0 + 330 мин");
+  assert.equal(r.sentAt, 330, "22:30 UTC = T0 + 330 min");
 });
 
-test("стоп короче тихих часов: роль будится в первый обход после сброса", async () => {
+test("a stop shorter than quiet hours: the role is woken on the first sweep after the reset", async () => {
   assert.equal((await day({ stopUntilMin: 30 })).sentAt, 30);
 });
 
-test("несрочное в копилке по-прежнему ждёт утра: тихие часы не отменены", async () => {
+test("a non-urgent signal in the backlog still waits for the morning: quiet hours are not cancelled", async () => {
   const store = memoryStore(),
     fires = [];
   const fetchFn = async () => (fires.push(1), { ok: true, status: 200 });
@@ -73,7 +73,7 @@ test("несрочное в копилке по-прежнему ждёт утр
   assert.equal(fires.length, 0);
 });
 
-test("срочным остаётся только сигнал срочного правила и только сутки", () => {
+test("only a signal of an urgent rule stays urgent, and only for a day", () => {
   assert.equal(urgentWindowMin("fresh_video"), URGENT_HELD_MIN);
   assert.equal(urgentWindowMin("fresh_video_late"), URGENT_HELD_MIN);
   assert.equal(urgentWindowMin("new_tg_draft"), 0);

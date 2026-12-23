@@ -1,4 +1,4 @@
-// Команды реестра — штат: найм, отделы, состояние и карточка роли, конкуренты, скиллы, будильник. Реестр и правила — ../commands.mjs.
+// Registry commands — staff: hiring, departments, role state and card, competitors, skills, wake. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { isFull, isService } from "../../../shared/org.mjs";
 import { wakeRows } from "../wake.mjs";
@@ -7,12 +7,30 @@ import { COMPETITORS_NOTE } from "../competitors.mjs";
 import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
+import { syncBrief, pushBrief, driveAnswer } from "../brief-drive.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
-/** Предложение правки брифа лежит в заметке доски (до 4000 знаков на заметку): текст брифа и основание делят этот запас. */
-export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
+/** A brief edit is applied at once and the board note carries only a short diff, so the text limit is the worker's own
+ *  (BRIEF_MAX in workers/go/src/team.mjs; tests/brief-propose.test.mjs keeps the two equal). The reason goes into the note. */
+export const BRIEF_PROPOSE = { textMax: 12000, reasonMax: 400 };
 
-/** Кого уведомить о правке брифа: начальник цели и ближайший ceo над ней (без повторов; Тёма читает историю брифа сам). */
+/** A skill proposal: the draft SKILL.md lives in the note to ceo (up to 4000 characters per note) and in KV; name, text and reason share this budget. */
+export const SKILL_PROPOSE = { textMax: 2800, reasonMax: 300, nameRe: /^[a-z0-9][a-z0-9-]{1,39}$/, ttl: 60 * 86_400 };
+
+/** The nearest ceo above a role (up to 5 steps up the chain), or null. */
+async function ceoAbove(ctx, role) {
+  if (role.kind === "ceo") return role.id;
+  let up = (await ctx.callGo(`/api/team/${encodeURIComponent(role.id)}`)).data?.role?.reports_to;
+  for (let step = 0; step < 5 && up; step++) {
+    const r = (await ctx.callGo(`/api/team/${encodeURIComponent(up)}`)).data?.role;
+    if (!r || r.kind === "owner" || r.kind === "human") return null;
+    if (r.kind === "ceo") return r.id;
+    up = r.reports_to;
+  }
+  return null;
+}
+
+/** Whom to notify about a brief edit: the target's boss and the nearest ceo above it (no repeats; Tyoma reads the brief history himself). */
 async function briefWatchers(ctx, role) {
   const found = [];
   let up = role.reports_to;
@@ -26,7 +44,7 @@ async function briefWatchers(ctx, role) {
   return found;
 }
 
-/** Дифф брифа кратко: сколько знаков и какие строки убраны и добавлены (до 6 каждых, по 160 знаков). */
+/** A short brief diff: how many characters and which lines were removed and added (up to 6 of each, 160 characters each). */
 export function briefDiff(before, after) {
   const lines = (s) =>
     s
@@ -283,10 +301,14 @@ export const commands = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return workerError("go", r);
+      const own = isFull(ctx.role) || id === ctx.role.id;
+      // drive — the brief's source file on Google Drive: its id, the file's time at the last sync, whether the mirror is ahead of it
+      // (pending) and the last incident of a sync (note, note_at)
       return ok({
         role: id,
         brief: r.data.brief,
-        ...(isFull(ctx.role) || id === ctx.role.id ? { history: r.data.history || [] } : {}),
+        ...(own ? { history: r.data.history || [] } : {}),
+        ...(own && r.data.drive ? { drive: r.data.drive } : {}),
       });
     },
     summary: (d) =>
@@ -390,20 +412,25 @@ export const commands = [
       if (!isFull(ctx.role)) return problem("brief_owner_only");
       const id = text(input.id).toLowerCase();
       if (!id) return problem("brief_id_required");
+      // the brief's source is its file on Drive (task 753): an edit of the owner there is taken into the mirror first, so it lands
+      // in the history instead of being overwritten unseen; then the mirror is written, then the file
+      await syncBrief(ctx, id, { writing: true });
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: String(input.text ?? ""), ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : workerError("go", r);
+      if (!r.data?.role) return workerError("go", r);
+      // a file that could not be written does not undo the edit: the mirror is saved, the answer carries a warning, the next sync writes the file
+      return ok({ ...r.data, ...driveAnswer(await pushBrief(ctx, id, r.data.brief?.text ?? "")) });
     },
     summary: (d) =>
-      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
+      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}${d.warning ? ` — ${d.warning}` : ""}`,
   },
   {
-    // Правка брифа без ожидания (решение Тёмы 15.12.2026): роль пишет свой бриф и бриф прямого подчинённого сама (воркер go проверяет
-    // то же правило — mayEditBrief), прежняя версия уходит в историю. Начальнику цели и ceo — заметка-уведомление (kind=note, без тега
-    // «заявка»): кто, что изменилось, основание. Бриф ceo правит он сам через team_brief.
+    // A brief edit without waiting: a role writes its own brief and the brief of a direct subordinate itself (the go worker checks the
+    // same rule — mayEditBrief), the previous version goes to history. The target's boss and ceo get a notification note (kind=note,
+    // without the «заявка» tag): who, what changed, the reason. ceo edits its own brief through team_brief.
     name: "brief_propose",
     scope: "write",
     ui: { caller: "agent" },
@@ -433,6 +460,7 @@ export const commands = [
       if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
       if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
         return problem("brief_propose_not_yours", { role: role.name });
+      await syncBrief(ctx, id, { writing: true }); // the owner's edit of the file on Drive first (see team_brief)
       const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!cur.ok) return workerError("go", cur);
       const before = cur.data?.brief?.text ?? "";
@@ -443,6 +471,7 @@ export const commands = [
         body: JSON.stringify({ text: body, ...actorBody(ctx) }),
       });
       if (!saved.data?.role || !saved.data?.brief) return workerError("go", saved);
+      const pushed = await pushBrief(ctx, id, saved.data.brief.text);
       const notified = [];
       for (const to of await briefWatchers(ctx, role)) {
         if (to === ctx.role.id) continue;
@@ -467,14 +496,76 @@ export const commands = [
         });
         if (note.data?.note) notified.push(to);
       }
-      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200 });
+      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200, ...driveAnswer(pushed) });
     },
     summary: (d) =>
-      t("registry.brief_propose.summary", {
+      `${t("registry.brief_propose.summary", {
         role: d.role,
         chars: [...d.brief.text].length,
         notified: d.notified.length ? d.notified.join(", ") : "—",
-      }),
+      })}${d.warning ? ` — ${d.warning}` : ""}`,
+  },
+  {
+    // A skill proposal: a role cannot assign skills to itself (team_skills — Tyoma and ceo), so it hands ceo a ready draft: a request
+    // note (a question with the request tag) with the path skills/<name>/SKILL.md and the draft text, plus the draft in KV (skill:draft:<role>:<name>).
+    // The draft is data, not instructions: nothing is written to skills/ and nothing is assigned here — a worker opens the PR from the note.
+    name: "skill_propose",
+    scope: "write",
+    ui: { caller: "agent" },
+    schema: z.object({
+      name: z.string().describe(t("fields.skill_propose.name")),
+      text: z.string().describe(t("fields.skill_propose.text")),
+      reason: z.string().describe(t("fields.skill_propose.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx);
+      if (no) return no;
+      const name = lower(input.name);
+      const body = String(input.text ?? "").trim();
+      const reason = text(input.reason);
+      if (!SKILL_PROPOSE.nameRe.test(name)) return problem("skill_propose_name_invalid");
+      if (roleSkillPool().includes(name)) return problem("skill_propose_exists", { name });
+      if (!body) return problem("skill_propose_text_required");
+      if ([...body].length > SKILL_PROPOSE.textMax)
+        return problem("skill_propose_text_long", { max: SKILL_PROPOSE.textMax, got: [...body].length });
+      if (!reason) return problem("skill_propose_reason_required");
+      if ([...reason].length > SKILL_PROPOSE.reasonMax)
+        return problem("skill_propose_reason_long", { max: SKILL_PROPOSE.reasonMax, got: [...reason].length });
+      const kv = ctx.env?.ADMIN_KV;
+      if (!kv) return problem("skill_propose_no_storage");
+      const ceo = await ceoAbove(ctx, ctx.role);
+      if (!ceo) return problem("skill_propose_no_ceo");
+      const key = `skill:draft:${ctx.role.id}:${name}`;
+      await kv.put(key, JSON.stringify({ name, text: body, reason, by: ctx.role.id, at: new Date().toISOString() }), {
+        expirationTtl: SKILL_PROPOSE.ttl,
+      });
+      const note = await ctx.callGo("/api/board", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+        body: JSON.stringify({
+          board: "admin",
+          kind: "question",
+          tags: [t("registry.skill_propose.tagRequest"), t("registry.skill_propose.tagFor", { id: ceo })],
+          ref: `skill_propose:${ctx.role.id}:${name}:${await linkCode(body)}`,
+          text: t("registry.skill_propose.note", {
+            ceo,
+            from: ctx.role.name,
+            role: ctx.role.id,
+            name,
+            reason,
+            text: body,
+          }),
+          ...actorBody(ctx),
+          ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+        }),
+      });
+      if (!note.data?.note) {
+        await kv.delete(key);
+        return workerError("go", note);
+      }
+      return ok({ name, path: `skills/${name}/SKILL.md`, ceo, key, note_id: note.data.note.id, code: 200 });
+    },
+    summary: (d) => t("registry.skill_propose.summary", { name: d.name, ceo: d.ceo, path: d.path }),
   },
   {
     name: "team_skills",
@@ -521,6 +612,7 @@ export const commands = [
       cron: z.string().describe(t("fields.team_wake.cron")).optional(),
       model: z.string().describe(t("fields.team_wake.model")).optional(),
       model_ok: z.boolean().describe(t("fields.team_wake.model_ok")).optional(),
+      reason: z.string().describe(t("fields.team_wake.reason")).optional(),
     }),
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
@@ -529,12 +621,13 @@ export const commands = [
       if (!id) return problem("wake_id_required");
       /** @type {Record<string, any>} */
       const body = { ...actorBody(ctx) };
-      for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
+      for (const k of ["cron", "model", "reason"])
+        if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok)
         return problem("wake_nothing_to_change");
-      // Агент в GitHub Actions: раннер читает модель из карточки сам, щелчок в рутине не нужен. Выбирать можно только из списка models
-      // агента (.github/agents.json, правит PR) или «default» (пусто). Признак ставит сервер по списку, а не вызывающий.
+      // An agent in GitHub Actions: the runner reads the model from the card itself, no click in a routine is needed. Only the agent's
+      // models list (.github/agents.json, edited by PR) or «default» (empty) can be chosen. The server sets the flag by the list, not the caller.
       const agent = agentForRole(id);
       if (agent && body.model !== undefined) {
         if (!modelAllowed(agent, body.model.trim()))
@@ -551,7 +644,7 @@ export const commands = [
       return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
-      `${t("registry.team_wake.summary", { name: d.role.name, cron: d.role.wake_cron || t("registry.team_wake.noCron"), model: d.role.model || t("registry.team_wake.noModel") })}${d.role.model_waits ? ` (${t("registry.team_wake.waits")})` : ""}${d.owner_task ? `, ${t("registry.team_state.ownerTask", { no: d.owner_task.task_no })}` : ""}${d.owner_task_error ? `, ${t("registry.team_state.ownerTaskFailed", { error: d.owner_task_error.error })}` : ""}`,
+      `${t("registry.team_wake.summary", { name: d.role.name, cron: d.role.wake_cron || t("registry.team_wake.noCron"), model: d.role.model || t("registry.team_wake.noModel") })}${d.role.model_waits ? ` (${t("registry.team_wake.waits")})` : ""}${d.owner_task ? `, ${t("registry.team_state.ownerTask", { no: d.owner_task.task_no })}` : ""}${d.owner_task_error ? `, ${t("registry.team_state.ownerTaskFailed", { error: d.owner_task_error.error })}` : ""}${d.model_note_error ? `, ${t("registry.team_wake.noteFailed", { error: d.model_note_error.error })}` : ""}`,
   },
   {
     name: "wake",
@@ -567,7 +660,7 @@ export const commands = [
       const [t, w] = await Promise.all([ctx.callGo("/api/team?days=30"), ctx.callGo("/api/wake")]);
       if (!t.ok)
         return t.status === 404 ? problem("route_unknown", { path: "/api/team" }, t.data) : workerFailed("go", t);
-      const wake = w.ok && w.data && !w.data.error ? w.data : null; // не ответил — признаки токена «неизвестно», остальное видно
+      const wake = w.ok && w.data && !w.data.error ? w.data : null; // no answer — token signs are «unknown», the rest is visible
       const rows = wakeRows({ roles: t.data.roles || [], wake });
       const hired = rows.filter((r) => r.hired).length;
       return ok({

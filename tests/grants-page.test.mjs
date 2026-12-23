@@ -1,10 +1,11 @@
-// Права в карточке роли (эпик №496, часть 3; с шага 8 плана 08.12.2026 «Права» и «Отдел и права» — одна вкладка ?tab=org): рендер, запись только со страницы под паролем, подпись «admin» ставит страница.
+// Rights in the role card (one tab ?tab=org): rendering, writes only from the page behind the password, the page sets the «admin» label.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { roleBody } from "../functions/_lib/role.mjs";
 import { rightsTab, writeGrant } from "../functions/_lib/grants-page.mjs";
 import { boardAdmin } from "../functions/_lib/board-http.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
+import { t as phrase } from "../shared/phrases/admin.mjs";
 
 const R = {
   id: "audience-head",
@@ -37,20 +38,23 @@ const LOG = [
   },
 ];
 
-test("вкладка «Права»: выданное, форма выдать, снять с причиной, журнал; чужой текст экранирован", () => {
+test("Rights tab: what is granted, the grant form, revoke with a reason, the log; foreign text is escaped", () => {
   const html = rightsTab({ r: R, base: "/admin/dashboard", data: { grants: [G], log: LOG }, now: NOW });
   assert.match(html, /post_text/);
   assert.match(html, /action="\/admin\/dashboard\/team\/audience-head\/grants\/revoke"/);
   assert.match(html, /action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/);
   assert.match(html, /name="reason"[^>]*required/);
-  assert.ok(!html.includes("<b>для</b>"), "причина из журнала — только экранированной");
+  assert.ok(!html.includes("<b>для</b>"), "a reason from the log only escaped");
   for (const id of ["tgedit.edit", "post_text", "post_own", "post_approve"])
-    assert.ok(html.includes(`value="${id}"`), `${id} есть в форме`);
-  assert.ok(!html.includes("team_hire") && !html.includes('value="grants"'), "запретного в форме нет");
+    assert.ok(html.includes(`value="${id}"`), `${id} is in the form`);
+  assert.ok(!html.includes("team_hire") && !html.includes('value="grants"'), "nothing forbidden in the form");
 });
 
-test("вкладка «Права»: пусто, истёкший с пометкой, ошибка воркера, роль на паузе", () => {
-  assert.match(rightsTab({ r: R, base: "/b", data: { grants: [], log: [] }, now: NOW }), /Ничего не выдано/);
+test("Rights tab: empty, expired with a mark, a worker error, a paused role", () => {
+  assert.match(
+    rightsTab({ r: R, base: "/b", data: { grants: [], log: [] }, now: NOW }),
+    new RegExp(phrase("grants.nothing")),
+  );
   assert.match(
     rightsTab({
       r: R,
@@ -60,15 +64,18 @@ test("вкладка «Права»: пусто, истёкший с помет�
     }),
     /истёк/,
   );
-  assert.match(rightsTab({ r: R, base: "/b", data: { error: "воркер молчит" } }), /Права не получены/);
+  assert.match(
+    rightsTab({ r: R, base: "/b", data: { error: "воркер молчит" } }),
+    new RegExp(phrase("grants.notLoaded")),
+  );
   assert.match(
     rightsTab({ r: { ...R, state: "paused" }, base: "/b", data: { grants: [], log: [] }, now: NOW }),
-    /Роль на паузе/,
+    new RegExp(phrase("grants.paused")),
   );
   assert.equal(rightsTab({ r: R, base: "/b", data: null }), "");
 });
 
-test("карточка роли: права у агента — на вкладке «Отдел и права» (прежний ?tab=rights открывает её же), на 390px без горизонтальной прокрутки — таблицы в .scroll", () => {
+test("role card: an agent's rights are on the department-and-rights tab (the old ?tab=rights opens it too); no horizontal scroll at 390px, tables in .scroll", () => {
   const roles = [{ id: "admin", name: "админ", kind: "owner", state: "active" }, R];
   const html = roleBody({
     t: { roles, departments: [], days: 30 },
@@ -82,18 +89,18 @@ test("карточка роли: права у агента — на вклад�
   assert.match(
     html,
     /<a href="\/admin\/team\/staff\/audience-head\/\?tab=org" class="cur" aria-current="page">Отдел и права<\/a>/,
-    "прежний адрес ?tab=rights открывает вкладку «Отдел и права»",
+    "the old ?tab=rights address opens the department-and-rights tab",
   );
-  assert.doesNotMatch(html, /tab=rights|>Права<\/a>/, "отдельной вкладки «Права» нет");
+  assert.doesNotMatch(html, /tab=rights|>Права<\/a>/, "no separate Rights tab");
   assert.ok(
     html.includes('По командам — <a href="/admin/team/commands/access/">матрица прав</a>.') &&
       !/Доступ(ы|ах)/.test(html),
-    "права по командам — ссылкой «матрица прав», а не «Доступы»",
+    "rights by command are a link to the rights matrix, not the old name",
   );
   assert.match(
     html,
     /<h2>Выдано сейчас<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/revoke"[^]*<h2>Выдать<\/h2>[^]*action="\/admin\/dashboard\/team\/audience-head\/grants\/grant"/,
-    "выданное и форма выдачи — на этой вкладке",
+    "granted rights and the grant form are on this tab",
   );
   assert.equal(
     roleBody({
@@ -106,12 +113,12 @@ test("карточка роли: права у агента — на вклад�
       now: NOW,
     }),
     html,
-    "по новому адресу — та же вкладка",
+    "the new address gives the same tab",
   );
   assert.match(html, /class="scroll"/);
 });
 
-test("запись: подпись admin ставит страница, а не форма; пустая область уходит пустой; дата без времени — до конца дня", async () => {
+test("write: the page sets the admin signature, not the form; an empty scope goes empty; a date without time means end of day", async () => {
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (u, init) => {
@@ -128,7 +135,7 @@ test("запись: подпись admin ставит страница, а не 
     });
     assert.equal(r.ok, true);
     assert.equal(sent[0].path, "/api/grants");
-    assert.equal(sent[0].body.actor_id, "admin", "actor_id из формы игнорируется");
+    assert.equal(sent[0].body.actor_id, "admin", "actor_id from the form is ignored");
     assert.equal(sent[0].body.scope, "");
     assert.match(sent[0].body.expires_at, /^2026-12-20T23:59:59/);
   } finally {
@@ -136,10 +143,13 @@ test("запись: подпись admin ставит страница, а не 
   }
 });
 
-test("запись: ошибка воркера — текстом, форма с чужого сайта — 403, команды реестра для выдачи нет", async () => {
-  assert.ok(
-    !COMMANDS.some((c) => /grant/i.test(c.name) && c.name !== "oauth_grants"),
-    "роль не выдаёт права себе: команды нет",
+test("write: a worker error as text, a form from another site is 403; the ladder commands bypass the page and grant only downward", async () => {
+  assert.deepEqual(
+    COMMANDS.filter((c) => /grant/i.test(c.name) && c.name !== "oauth_grants")
+      .map((c) => c.name)
+      .sort(),
+    ["grant_give", "grant_revoke"],
+    "no grant commands besides the ladder (shared/grants.mjs, ladderCheck)",
   );
   const env = { DASHBOARD_PASSWORD: "x", GO_URL: "https://go.test" };
   const real = globalThis.fetch;
@@ -173,7 +183,7 @@ test("запись: ошибка воркера — текстом, форма �
       "/team/audience-head/grants/grant",
     );
     assert.equal(res.status, 403);
-    assert.equal(calls, before, "до воркера запрос не дошёл");
+    assert.equal(calls, before, "the request did not reach the worker");
     const ok = await boardAdmin(
       new Request(url, {
         method: "POST",

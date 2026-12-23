@@ -1,6 +1,7 @@
-// Проверка кодировки сборки (postbuild — значит и на Cloudflare Pages: без правила сайт не деплоится; отдельно — npm run charset).
-// Каждый файл dist: текстовый получает ровно одно «Content-Type: …; charset=utf-8» из dist/_headers и читается как UTF-8 без
-// кракозябр; новое расширение без класса в scripts/lib/charset.mjs — ошибка. Правило и почему — docs/DEPLOY.md, «Кодировка ответов».
+// Charset check of the build (postbuild, so on Cloudflare Pages too: without the rule the site does not deploy; on its
+// own — npm run charset). Every file in dist: a text one gets exactly one "Content-Type: …; charset=utf-8" from
+// dist/_headers and reads as UTF-8 without mojibake; a new extension without a class in scripts/lib/charset.mjs is an
+// error. The rule and why — docs/DEPLOY.md, «Response charset».
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -19,7 +20,7 @@ const walk = (dir) =>
     .readdirSync(dir, { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
-/** Проблемы кодировки сборки в папке dist: [строка], пусто — всё в порядке. */
+/** Charset problems of the build in the dist folder: [line]; empty means all is well. */
 export function checkDist(dist) {
   const headersFile = path.join(dist, "_headers");
   if (!fs.existsSync(headersFile)) return ["_headers: файла в сборке нет — правила кодировки не дойдут до Pages"];

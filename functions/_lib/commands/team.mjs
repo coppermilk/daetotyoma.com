@@ -1,4 +1,4 @@
-// Команды реестра — команда: структура, запуск роли, памятка, расход, запуски, счётчики. Реестр и правила — ../commands.mjs.
+// Registry commands — the team: structure, role launch, memo, usage, runs, counters. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { workerProblem, GO_NAME } from "../html.mjs";
 import { bucketize, forOwner } from "../team.mjs";
@@ -51,14 +51,15 @@ export const commands = [
         }
       const me = ctx.role ? (t.data.roles || []).find((r) => r.id === ctx.role.id) || null : null;
       const roles = t.data.roles || [];
-      // отделы — только из базы воркера (решение Тёмы 24.11.2026: заводятся и правятся в «Штате», списка в коде нет)
+      // departments only from the worker database (created and edited in staff, no list in code)
       const departments = t.data.departments || [];
-      // rights — что может каждый вид роли словами (functions/_lib/labels.mjs; права проверяет воркер по виду роли — shared/org.mjs): структуру и права агенты берут отсюда, регламент их не перечисляет
-      // skill_pool — скиллы ролей из skills/ репозитория: их назначают ролям Тёма и ceo (team_skills), у роли они — roles[].skills
+      // rights — what each role kind may do, in words (functions/_lib/labels.mjs; the worker checks rights by role kind — shared/org.mjs): agents take structure and rights from here, the team rules do not list them
+      // skill_pool — role skills from the repository's skills/: Tyoma and ceo assign them to roles (team_skills), a role has them in roles[].skills
       return ok({
         days,
         generated_at: new Date().toISOString(),
         departments,
+        grants_week: t.data.grants_week ?? 0,
         roles,
         rights: { ...RIGHTS }, // read now, in the language of the request
         skill_pool: roleSkillPool(),
@@ -182,7 +183,7 @@ export const commands = [
       if (r.status === 404 && r.data?.error === "not found") return problem("route_unknown", { path: "/api/tokens" });
       const res = fromGo(r);
       if (!res.ok) return res;
-      // no_data — работающие агенты, от которых за период не пришло ни одной сессии: хук не сработал или токена в рутине нет. Числа им не придумываем.
+      // no_data — working agents that sent no session during the period: the hook did not fire or the routine has no token. We do not make up numbers for them.
       const sent = new Set((res.data.actors || []).map((a) => a.key));
       const no_data =
         t.ok && Array.isArray(t.data?.roles)
@@ -400,7 +401,7 @@ export const commands = [
           ? { generated_at: code.generated_at, files: code.files, exports: code.exports, candidates: code.candidates }
           : null,
         code_error: code ? null : t("registry.usage.noDeadcode"),
-        admin, // журнал использования админки (functions/_lib/admin-usage.mjs): страницы, телефон или компьютер, минут в день; elements — кнопки и ссылки
+        admin, // admin usage log (functions/_lib/admin-usage.mjs): pages, phone or computer, minutes per day; elements — buttons and links
       });
     },
     summary: (d) =>

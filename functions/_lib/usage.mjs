@@ -1,23 +1,22 @@
-// Блок «Вызовы MCP» в «Командах» и счётчики «Для разработчика» в «Состоянии» (бывш. «Табель» → «Вызовы»; задача №342, слова Тёмы в №269 п.6: «Счетчик статистики ВСЕГО, СТРАНИЦ кнопок, фидов, всех mcp
-// инсрументов, кто вызвал когда, автоматический поиск мертвых функций»). Три списка одной командой usage реестра:
-// вызовы каждого инструмента MCP за период (счётчик воркера go, workers/go/src/mcpcalls.mjs; инструменты без вызовов — нулями из
-// реестра), страницы и кнопки без нажатий за 30 дней (маячок, команда behavior: «знакомые» — те, что видели или нажимали хоть раз
-// за всё время, плюс страницы меню) и функции без вызовов (scripts/deadcode.mjs при сборке — только кандидаты, удалять задачей).
+// The «MCP calls» block in Commands and the «For developers» counters in Status. Three lists from one registry command usage:
+// calls of each MCP tool over the period (the go worker counter, workers/go/src/mcpcalls.mjs; tools without calls — zeros from the
+// registry), pages and buttons without clicks over 30 days (beacon, command behavior: «known» ones are those seen or clicked at least
+// once over all time, plus menu pages) and functions without calls (scripts/deadcode.mjs at build — candidates only, remove by a task).
 import { href } from "./nav.mjs";
 import { esc, when } from "./html.mjs";
 import { chip, look, guestLook } from "./tchip.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 import { PAGES as NAV_PAGES, SECTIONS as NAV_SECTIONS, SUBPAGES, SUBPAGE_NAMES } from "./nav.mjs";
-/** Периоды счётчика вызовов MCP в команде usage: «сегодня» нужен «Активности» (её переключатель: сегодня, 7, 30, 90 дней). */
+/** Periods of the MCP call counter in the usage command: «today» is needed by Activity (its switch: today, 7, 30, 90 days). */
 export const CALL_DAYS = [1, 7, 30, 90];
-/** Окно «без нажатий» для страниц и кнопок и с чем сравниваем: всё время маячка (события хранятся 48 месяцев). */
+/** The «no clicks» window for pages and buttons and what it is compared to: all beacon time (events are kept 48 months). */
 export const SITE_DAYS = 30;
 export const EVER_DAYS = 3660;
 
 const pageKey = (host, href) => `${host}${href}`.replace(/\/$/, "") || host;
 
-/** Счётчик воркера + список инструментов реестра → все инструменты (без вызовов — нулями), частые сверху; unused — имена без вызовов. */
+/** The worker counter + the registry tool list → all tools (without calls — zeros), frequent first; unused — names without calls. */
 export function mcpUsage(stats, names) {
   const seen = new Map((stats?.tools || []).map((t) => [t.tool, t]));
   const tools = [...new Set([...names, ...seen.keys()])]
@@ -44,10 +43,10 @@ export function mcpUsage(stats, names) {
 }
 
 /**
- * Каждая команда реестра — одной строкой «MCP · админка · JSON»: mcp — ответ mcpUsage (счётчик воркера go), surfaces — { имя: { form, api,
- * page, machine, errors } } из admin-usage.mjs (null — хранилища нет), list — [{ name, scope }] реестра. Админка = форма + страница (её
- * отрисовка), api — JSON /admin/api/, machine — NAS, IFTTT и открытые фиды. never — команды без вызовов ни с одной поверхности:
- * кандидаты на удаление задачей после 30 дней сбора (решать по ним раньше нельзя: счёт по поверхностям копится с 08.12.2026).
+ * Each registry command in one line «MCP · admin · JSON»: mcp — the mcpUsage answer (go worker counter), surfaces — { name: { form,
+ * api, page, machine, errors } } from admin-usage.mjs (null — no store), list — [{ name, scope }] of the registry. Admin = form + page
+ * (its rendering), api — JSON /admin/api/, machine — NAS, IFTTT and open feeds. never — commands without calls from any surface:
+ * candidates for removal by a task after 30 days of collection (do not decide on them earlier).
  */
 export function commandsUsage(mcp, surfaces, list) {
   const calls = new Map((mcp?.tools || []).map((t) => [t.tool, t]));
@@ -74,9 +73,9 @@ export function commandsUsage(mcp, surfaces, list) {
 }
 
 /**
- * Страницы и кнопки без нажатий за SITE_DAYS: recent и ever — ответы behavior за SITE_DAYS и за всё время, menu — пути меню сайта
- * (shared/pages.mjs), host — домен сайта. Страница «мёртвая», если в recent у неё нет просмотров; кнопка — если её (страница, подпись,
- * адрес) нет среди нажатий recent. Кнопки, которых не нажимали ни разу, маячок не знает: их здесь нет.
+ * Pages and buttons without clicks over SITE_DAYS: recent and ever — behavior answers over SITE_DAYS and over all time, menu — site
+ * menu paths (shared/pages.mjs), host — the site domain. A page is «dead» if it has no views in recent; a button — if it (page, label,
+ * address) is not among the clicks of recent. Buttons never clicked are unknown to the beacon: they are not here.
  */
 export function siteUsage(recent, ever, { menu = [], host = "" } = {}) {
   const viewed = new Set((recent?.pages || []).filter((p) => p.views > 0).map((p) => p.page));
@@ -97,8 +96,8 @@ export function siteUsage(recent, ever, { menu = [], host = "" } = {}) {
 }
 
 /**
- * Те же вызовы, но по ролям: кто сколько вызывал и чем чаще всего (для «Команда» → «Активность»). mcp — ответ mcpUsage.
- * Возвращает [{ actor, n, tools: [{ tool, n }] }], самые активные сверху; у роли инструменты — по убыванию.
+ * The same calls by role: who called how many and what most often (for Team → Activity). mcp — the mcpUsage answer.
+ * Returns [{ actor, n, tools: [{ tool, n }] }], the most active first; a role's tools in descending order.
  */
 export function callsByRole(mcp) {
   const by = new Map();
@@ -115,19 +114,19 @@ export function callsByRole(mcp) {
     .sort((x, y) => y.n - x.n || String(x.actor).localeCompare(String(y.actor)));
 }
 
-// ---------- разметка ----------
+// ---------- markup ----------
 
 const roleName = (roles, id) => roles.find((r) => r.id === id)?.name || id;
-/** Кто вызывал: чип роли (аватар, имя) и число — тот же блок, что на доске и в «Активности». */
+/** Who called: the role chip (avatar, name) and a number — the same block as on the board and in Activity. */
 const who = (roles, a) => {
   const r = roles.find((x) => x.id === a.actor);
   return `<span class="us-a">${chip(r ? look(r) : guestLook(roleName(roles, a.actor)), roleName(roles, a.actor))}<b>${a.n}</b></span>`;
 };
 const kpi = (n, label, cls = "") => `<div class="card kpi${cls}"><b>${n}</b><span>${label}</span></div>`;
 
-/** Разметка подраздела «Вызовы»: итоги, таблица инструментов MCP, страницы и кнопки без нажатий, кандидаты в мёртвый код. */
-/** part: "mcp" — только вызовы инструментов и команд (блок «Команд»), "dev" — что открывают в админке, страницы и кнопки сайта без
- *  нажатий, функции без вызовов (блок «Для разработчика» в «Состоянии»); без part — всё подряд. Своего периода у блока нет: его задаёт страница. */
+/** Markup of the calls subsection: totals, the MCP tool table, pages and buttons without clicks, dead code candidates. */
+/** part: "mcp" — only tool and command calls (the Commands block), "dev" — what is opened in the admin, site pages and buttons without
+ *  clicks, functions without calls (the «For developers» block in Status); without part — everything. The block has no period of its own: the page sets it. */
 export function usageBody({ d, roles = [], error = "", part = "" }) {
   const msg = error ? `<p class="msg">${esc(error)}</p>` : "";
   const intro = `<p class="muted tl-intro">${t("usage.introHtml", { href: href("team.spend") })}</p>`;
@@ -158,7 +157,7 @@ ${mcp.unused.length ? `<h3>${t("usage.unused", { count: mcp.unused.length })}</h
   return `${msg}${intro}${head}${adminBlock(d.admin)}${commandsBlock(d.commands, mcp.days)}${mcpTable}${siteBlock}${codeBlock}`;
 }
 
-/** Команды реестра по поверхностям: сколько раз вызвали по MCP, из админки (форма и страница) и JSON, одна строка на команду. */
+/** Registry commands by surface: how many times called by MCP, from the admin (form and page) and JSON, one line per command. */
 export function commandsBlock(c, days) {
   if (!c) return "";
   const cell = (n) => (n ? n : '<span class="muted">0</span>');
@@ -175,7 +174,7 @@ ${c.never.length ? `<details><summary>${t("usage.never", { count: c.never.length
 }
 const commandHref = (name) => `/admin/team/commands/${encodeURIComponent(name)}/`;
 
-/** Журнал использования самой админки (functions/_lib/admin-usage.mjs): страницы, с чего открывали, минут в день. */
+/** Usage log of the admin itself (functions/_lib/admin-usage.mjs): pages, from what device, minutes per day. */
 export function adminBlock(a) {
   if (a === undefined) return "";
   if (!a)
@@ -197,7 +196,7 @@ export function adminBlock(a) {
 const ZONE_NAMES = { top: "usage.zoneTop", sub: "usage.zoneSub", bar: "usage.zoneBar", pop: "usage.zonePop", main: "" };
 const KIND_NAMES = { a: "usage.kindLink", b: "usage.kindButton", s: "usage.kindDisclosure", x: "" };
 const said = (keys, id) => (Object.hasOwn(keys, id) && keys[id] ? t(keys[id]) : "");
-/** Куда ведёт цель элемента словами: страница админки по карте разделов, иначе сам маршрут; «ext:хост» — наружу. */
+/** Where an element target leads, in words: an admin page by the section map, otherwise the route itself; «ext:host» — outside. */
 export function targetName(target) {
   const s = String(target || "");
   if (!s) return "";
@@ -207,12 +206,12 @@ export function targetName(target) {
     tail = cut < 0 ? "" : s.slice(cut);
   const hit = NAV_PAGES.find((p) => p.href.replace(/\/$/, "") === path);
   if (hit) return `${pageName(hit.id)}${tail}`;
-  // страница внутри пункта меню: «Команда → Команды → Матрица прав»
+  // a page inside a menu item: «Team → Commands → Rights matrix»
   const subId = Object.keys(SUBPAGES).find((id) => SUBPAGES[id].replace(/\/$/, "") === path),
     parent = subId && NAV_PAGES.find((p) => SUBPAGES[subId].startsWith(p.href));
   return parent ? `${pageName(parent.id)} → ${SUBPAGE_NAMES[subId] || subId}${tail}` : s;
 }
-/** Элемент словами: «кнопка «Принять» → /admin/dashboard/*\/status/approved · шапка». */
+/** An element in words: «кнопка «Принять» → /admin/dashboard/*\/status/approved · шапка». */
 export function elementName(e) {
   const to = targetName(e.target);
   return [
@@ -225,7 +224,7 @@ export function elementName(e) {
     .join(" ");
 }
 export const ELEMENTS_TOP = 50;
-/** Кнопки и ссылки админки (счётчик у каждого элемента, admin-usage.mjs): что нажимают и что показывают, но не нажимают. */
+/** Admin buttons and links (a counter on every element, admin-usage.mjs): what is clicked and what is shown but not clicked. */
 export function elementsBlock(el, days) {
   if (el === undefined) return "";
   const head = `<section class="card" aria-label="${t("usage.elementsLabel")}"><h2>`;
@@ -249,7 +248,7 @@ ${top ? `<div class="tl-wrap"><table class="tl-table us-table"><thead><tr><th sc
 }
 // Pages of the admin's journal that are not in the menu: keys of phrases.
 const PAGE_EXTRA = { task: "usage.pageTask", search: "usage.pageSearch", other: "usage.pageOther" };
-/** The name of a page of the journal in the language of the request: «Раздел → Страница» (a section of one page — its name). */
+/** The name of a page of the journal in the language of the request: «Section → Page» (a section of one page — its name). */
 function pageName(id) {
   if (Object.hasOwn(PAGE_EXTRA, id)) return t(PAGE_EXTRA[id]);
   const p = NAV_PAGES.find((x) => x.id === id);

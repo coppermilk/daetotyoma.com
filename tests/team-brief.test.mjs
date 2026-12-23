@@ -1,7 +1,7 @@
-// Бриф роли вместо своего текста в каждой рутине (решение Тёмы 28.11.2026: «одинаковая инструкция всем ролям, дальше они
-// специализируются по роли»; бриф — в базе, правит только Тёма, Стратег предлагает): колонка brief и история team_briefs воркера go,
-// GET/POST /api/team/<id>/brief, бриф в catchup, команды
-// role_brief и team_brief, блок «Бриф роли» в «Штате». Запуск: npm test.
+// A role brief instead of each routine's own text (one instruction for all roles, then they specialise by role; the brief is in
+// the database, only Tyoma edits, the Strategist proposes): the brief column and the team_briefs history of the go worker,
+// GET/POST /api/team/<id>/brief, the brief in catchup, the commands
+// role_brief and team_brief, the role brief block in Staff. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -10,7 +10,7 @@ import { catchup } from "../workers/go/src/catchup.mjs";
 import { run, COMMANDS } from "../functions/_lib/commands.mjs";
 import { tokenPrompt } from "../functions/_lib/team.mjs";
 import { roleBody } from "../functions/_lib/role.mjs";
-/** Карточка роли — страница (role.mjs); в тестах — все вкладки подряд. */
+/** The role card is a page (role.mjs); in tests — all tabs in a row. */
 const rolePanel = (o) => roleBody({ tab: "all", tasks: [], ...o });
 
 const GO = "https://go.test";
@@ -45,7 +45,7 @@ const callGo = async (path, init = {}) => {
   return { ok: r.status < 400, status: r.status, data: r.body };
 };
 
-test("права: бриф правят Тёма и ceo (ceo и себе); роль — себе и прямому подчинённому; остальные — 403; владельцу, людям и уволенным брифа нет", async () => {
+test("rights: Tyoma and ceo edit briefs (ceo its own too); a role edits its own and a direct report's; others get 403; the owner, people and fired roles have no brief", async () => {
   const owner = { kind: "owner" };
   assert.ok(
     mayEditBrief(owner, { kind: "worker", state: "active" }) && mayEditBrief(owner, { kind: "ceo", state: "planned" }),
@@ -68,7 +68,7 @@ test("права: бриф правят Тёма и ceo (ceo и себе); ро�
     assert.equal(
       (await api("POST", "/api/team/analyst/brief", { text: "ЗОНА: x", actor_id: actor })).status,
       403,
-      actor || "без роли",
+      actor || "no role",
     );
   assert.equal(
     (await api("POST", "/api/team/analyst/brief", { text: "x", actor_id: "architect" })).body.error,
@@ -76,27 +76,27 @@ test("права: бриф правят Тёма и ceo (ceo и себе); ро�
   );
 });
 
-test("запись: текст целиком, кто и когда; прежняя версия — в историю (последние BRIEF_HISTORY); пустой снимает; предел длины", async () => {
+test("write: the whole text, who and when; the previous version goes to history (last BRIEF_HISTORY); empty clears; a length limit", async () => {
   const w1 = await api("POST", "/api/team/analyst/brief", {
     text: "ЗОНА: числа\r\n\r\n\r\nМЕТРИКА: 0  \n",
     actor_id: "admin",
   });
   assert.equal(w1.status, 200);
-  assert.equal(w1.body.brief.text, "ЗОНА: числа\n\nМЕТРИКА: 0", "переносы строк чистятся, как у заметок");
+  assert.equal(w1.body.brief.text, "ЗОНА: числа\n\nМЕТРИКА: 0", "line breaks are cleaned as for notes");
   assert.equal(w1.body.brief.by, "админ");
   assert.equal(w1.body.role.has_brief, true);
   assert.equal(
     (await api("POST", "/api/team/analyst/brief", { text: "ЗОНА: числа\n\nМЕТРИКА: 0", actor_id: "admin" })).body
       .unchanged,
     true,
-    "тот же текст — без новой версии",
+    "the same text makes no new version",
   );
   for (let i = 0; i < BRIEF_HISTORY + 3; i++)
     await api("POST", "/api/team/analyst/brief", { text: `версия ${i}`, actor_id: "admin" });
   const got = await api("GET", `/api/team/analyst/brief?history=${BRIEF_HISTORY}`);
   assert.equal(got.body.brief.text, `версия ${BRIEF_HISTORY + 2}`);
-  assert.equal(got.body.history.length, BRIEF_HISTORY, "история не растёт бесконечно");
-  assert.equal(got.body.history[0].text, `версия ${BRIEF_HISTORY + 1}`, "новые сверху");
+  assert.equal(got.body.history.length, BRIEF_HISTORY, "history does not grow forever");
+  assert.equal(got.body.history[0].text, `версия ${BRIEF_HISTORY + 1}`, "newest first");
   const cleared = await api("POST", "/api/team/analyst/brief", { text: "", actor_id: "admin" });
   assert.equal(cleared.body.brief, null);
   assert.equal(cleared.body.role.has_brief, false);
@@ -107,21 +107,21 @@ test("запись: текст целиком, кто и когда; прежн�
   assert.equal((await api("GET", "/api/team/nobody/brief")).status, 404);
 });
 
-test("catchup отдаёт бриф роли вне бюджета ответа", async () => {
+test("catchup returns the role brief outside the answer budget", async () => {
   await api("POST", "/api/team/analyst/brief", { text: "Ш".repeat(9000), actor_id: "admin" });
   const out = await catchup(env, "analyst");
-  assert.equal(out.brief.text.length, 9000, "длинный бриф не срезается лимитом 8 КБ");
+  assert.equal(out.brief.text.length, 9000, "a long brief is not cut by the 8 KB limit");
   assert.equal((await catchup(env, "strateg")).brief, null);
 });
 
-test("команды: role_brief — свой или любой роли, история только Тёме; team_brief — только Тёма; в MCP роли team_brief не видна", async () => {
+test("commands: role_brief for one's own or any role, history only for Tyoma; team_brief only Tyoma; a role's MCP does not see team_brief", async () => {
   await api("POST", "/api/team/analyst/brief", { text: "v1", actor_id: "admin" });
   await api("POST", "/api/team/analyst/brief", { text: "v2", actor_id: "admin" });
   const own = await run("role_brief", { role: { id: "analyst", kind: "worker" }, callGo }, {});
   assert.equal(own.data.brief.text, "v2");
-  assert.equal(own.data.history.length, 1, "роль видит историю своего брифа");
+  assert.equal(own.data.history.length, 1, "a role sees the history of its own brief");
   const ceo = await run("role_brief", { role: { id: "strateg", kind: "ceo" }, callGo }, { id: "analyst" });
-  assert.equal(ceo.data.brief.text, "v2", "ceo читает чужой бриф, чтобы предложить правку");
+  assert.equal(ceo.data.brief.text, "v2", "ceo reads another role's brief to propose an edit");
   const owner = await run("role_brief", { role: { id: "admin", kind: "owner" }, callGo }, { id: "analyst" });
   assert.deepEqual(
     owner.data.history.map((h) => h.text),
@@ -140,16 +140,16 @@ test("команды: role_brief — свой или любой роли, ист
   assert.equal(COMMANDS.find((c) => c.name === "role_brief").scope, "read");
 });
 
-test("инструкция рутины v2 — одна на все роли: роль берёт бриф и скиллы из start", () => {
+test("routine instruction v2 is one for all roles: a role takes its brief and skills from start", () => {
   const p = tokenPrompt();
   assert.equal(p, tokenPrompt({ role: { id: "x", name: "Икс", kind: "worker" } }));
   assert.ok(
-    p.includes("brief") && p.includes("skills") && p.includes("Брифа нет") && p.includes("Свой бриф не правишь"),
+    p.includes("brief") && p.includes("skills") && p.includes("Брифа нет") && p.includes("кто чей бриф правит"),
   );
-  assert.ok(!/ЗОНА —|МЕТРИКА:|РАСПИСАНИЕ:/.test(p), "своего у роли в инструкции нет");
+  assert.ok(!/ЗОНА —|МЕТРИКА:|РАСПИСАНИЕ:/.test(p), "the instruction has nothing role-specific");
 });
 
-test("«Штат»: блок «Бриф роли» — текст в поле, кто и когда, прежние версии; у людей блока нет", () => {
+test("Staff: the role brief block has the text in a field, who and when, previous versions; people have no block", () => {
   const roles = [
     { id: "admin", name: "админ", kind: "owner", state: "active" },
     { id: "analyst", name: "Аналитик", kind: "worker", reports_to: "admin", state: "active" },
@@ -165,13 +165,13 @@ test("«Штат»: блок «Бриф роли» — текст в поле, �
   assert.match(
     html,
     /action="\/admin\/dashboard\/team\/analyst\/save\/instructions"[^>]*data-guard/,
-    "бриф и скиллы — одной формой с одной кнопкой сохранения",
+    "brief and skills are one form with one save button",
   );
   assert.ok(
     html.includes('class="savebar" hidden') && html.split('class="savebar"').length - 1 === 3,
-    "по одной панели сохранения на вкладку, видна только при изменениях",
+    "one save bar per tab, shown only when something changed",
   );
-  assert.match(html, /<textarea name="text"[^>]*>ЗОНА: &lt;числа&gt;<\/textarea>/, "текст брифа экранирован");
+  assert.match(html, /<textarea name="text"[^>]*>ЗОНА: &lt;числа&gt;<\/textarea>/, "the brief text is escaped");
   assert.match(html, /Прежние версии \(1\)/);
   assert.ok(
     !rolePanel({ t: { roles, departments: [] }, roles, base: "/admin/dashboard", id: "mail", work }).includes(

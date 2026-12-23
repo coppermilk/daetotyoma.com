@@ -1,6 +1,6 @@
-// Скиллы MCP (расширение io.modelcontextprotocol/skills; functions/_lib/skills.mjs, functions/_lib/mcp-server.mjs; решение Тёмы 28.11.2026
-// «реализуй современный MCP»): список SKILLS из реестра, записи с хешами и размерами, чтение файлов, skills/get, обе эпохи протокола.
-// Запуск: npm test.
+// MCP skills (the io.modelcontextprotocol/skills extension; functions/_lib/skills.mjs, functions/_lib/mcp-server.mjs): the SKILLS
+// list from the registry, entries with hashes and sizes, reading files, skills/get, both protocol eras.
+// Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -27,13 +27,13 @@ import {
   SOURCE as SKILLS_DIR,
 } from "../scripts/skills-gen.mjs";
 
-/** Фронтматтер файла скилла так, как его проверяет и разбирает SDK (skillEntry: имя как папка, описание 1–1024). */
+/** A skill file's frontmatter as the SDK checks and parses it (skillEntry: name as the folder, description 1–1024). */
 const sdkFrontmatter = async (name, text) =>
   (await skillEntry(name, { "SKILL.md": text }, { baseUri: "skill://" })).frontmatter;
 import { OWNER } from "../functions/_lib/mcp-tokens.mjs";
 
 const OPEN = SKILLS.filter((s) => !s.file).map((s) => s.name);
-/** Скиллы ролей из skills/ — так, как их кладёт сборка (src/pages/admin/skills.json.ts). */
+/** Role skills from skills/ — as the build lays them out (src/pages/admin/skills.json.ts). */
 const roleSkills = {
   generated_at: "r1",
   skills: Object.fromEntries(
@@ -73,7 +73,7 @@ beforeEach(async () => {
   )
     .bind(await tokenHash("dt_analyst"), at)
     .run();
-  // скиллы роли — в её карточке (колонка skills), не в реестре: Стратегу назначен Тинькова, как в бою после переноса
+  // a role's skills are in its card (the skills column), not in the registry: the Strategist is assigned Tinkov, as in production
   await goEnv.DB.prepare(
     "INSERT INTO team_roles (id, name, kind, state, token_hash, skills, created_at, updated_at) VALUES ('strateg', 'Стратег-CEO', 'ceo', 'active', ?1, '[\"tinkov-management\"]', ?2, ?2)",
   )
@@ -129,10 +129,10 @@ async function legacy(method, params = {}, token = "dt_analyst") {
   return { status: res.status, body: await res.json() };
 }
 const sha = (text) => `sha256:${createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex")}`;
-/** Фронтматтер SKILL.md так, как его разберёт клиент: строки между «---», name — как есть, description — строка в двойных кавычках. */
+/** SKILL.md frontmatter as a client parses it: lines between "---", name as is, description — a double-quoted string. */
 function frontmatterOf(text) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
-  assert.ok(m, "SKILL.md начинается с фронтматтера");
+  assert.ok(m, "SKILL.md starts with front matter");
   return Object.fromEntries(
     m[1].split("\n").map((line) => {
       const i = line.indexOf(": ");
@@ -142,33 +142,33 @@ function frontmatterOf(text) {
   );
 }
 
-test("реестр SKILLS: имена по Agent Skills, без повторов, источники и справочники есть, описания не длиннее 1024", async () => {
+test("SKILLS registry: names per Agent Skills, no repeats, sources and references exist, descriptions no longer than 1024", async () => {
   assert.equal(new Set(SKILLS.map((s) => s.name)).size, SKILLS.length);
   const built = (await buildSkills(docs, roleSkills)).entries.map((e) => e.frontmatter.name);
   assert.deepEqual(
     built,
     SKILLS.map((s) => s.name),
-    "каждый скилл проходит проверки SDK (имя, фронтматтер, описание) и попадает в список",
+    "every skill passes the SDK checks (name, front matter, description) and gets into the list",
   );
   for (const s of SKILLS) {
     assert.equal(
       [s.prompt, s.resource, s.file].filter(Boolean).length,
       1,
-      `${s.name}: источник — промпт, ресурс или файл, один`,
+      `${s.name}: one source — a prompt, a resource or a file`,
     );
-    if (s.file) continue; // файлы skills/ проверяет следующий тест
+    if (s.file) continue; // the next test checks the skills/ files
     const src = s.prompt ? PROMPTS.find((p) => p.name === s.prompt) : RESOURCES.find((r) => r.key === s.resource);
-    assert.ok(src, `${s.name}: нет источника`);
-    assert.ok(src.description.length <= DESCRIPTION_MAX, `${s.name}: описание длиннее ${DESCRIPTION_MAX}`);
+    assert.ok(src, `${s.name}: no source`);
+    assert.ok(src.description.length <= DESCRIPTION_MAX, `${s.name}: description longer than ${DESCRIPTION_MAX}`);
     for (const k of s.refs || [])
       assert.ok(
         RESOURCES.some((r) => r.key === k),
-        `${s.name}: нет ресурса ${k}`,
+        `${s.name}: no resource ${k}`,
       );
   }
 });
 
-test("skills/list (новая эпоха): записи с фронтматтером и полным списком файлов; хеш и размер совпадают с тем, что отдаёт resources/read", async () => {
+test("skills/list (new era): entries with front matter and the full file list; hash and size match what resources/read gives", async () => {
   const r = await modern("skills/list");
   assert.equal(r.status, 200);
   const { skills, resultType, ttlMs, cacheScope } = r.body.result;
@@ -176,44 +176,40 @@ test("skills/list (новая эпоха): записи с фронтматте�
   assert.deepEqual(
     skills.map((s) => s.frontmatter.name),
     OPEN,
-    "роль без своих скиллов видит только общие",
+    "a role without its own skills sees only the shared ones",
   );
   assert.ok(
     skills.every((s) => !("for" in s)),
-    "кому виден скилл — наружу не уходит",
+    "who sees a skill does not leak out",
   );
   for (const s of skills) {
-    assert.equal(s.uri, `skill://${s.frontmatter.name}/SKILL.md`, "последний сегмент пути — имя скилла");
-    assert.equal(s.resources[0].uri, s.uri, "SKILL.md — в списке файлов");
+    assert.equal(s.uri, `skill://${s.frontmatter.name}/SKILL.md`, "the last path segment is the skill name");
+    assert.equal(s.resources[0].uri, s.uri, "SKILL.md is in the file list");
     for (const f of s.resources) {
       assert.ok(f.uri.startsWith(`skill://${s.frontmatter.name}/`), f.uri);
       const read = await modern("resources/read", { uri: f.uri });
       const text = read.body.result.contents[0].text;
-      assert.equal(f.digest, sha(text), `хеш ${f.uri}`);
-      assert.equal(f.size, Buffer.byteLength(text, "utf8"), `размер ${f.uri} — в байтах, не в знаках`);
+      assert.equal(f.digest, sha(text), `hash ${f.uri}`);
+      assert.equal(f.size, Buffer.byteLength(text, "utf8"), `size of ${f.uri} in bytes, not characters`);
       if (f.uri === s.uri)
-        assert.deepEqual(frontmatterOf(text), s.frontmatter, `фронтматтер ${s.uri} совпадает с записью`);
+        assert.deepEqual(frontmatterOf(text), s.frontmatter, `front matter of ${s.uri} matches the entry`);
     }
   }
 });
 
-test("тексты скиллов — из реестра и документов: ресурс как есть, промпт со справочниками", async () => {
+test("skill texts come from the registry and the documents: a resource as is, a prompt with references", async () => {
   const { files } = await buildSkills(docs);
   const team = files.get("skill://team-rules/SKILL.md").text;
-  assert.ok(team.endsWith(docs.docs.team.text), "регламент — текст документа как есть после фронтматтера");
+  assert.ok(team.endsWith(docs.docs.team.text), "team rules — the document text as is after the front matter");
   const weekly = files.get("skill://weekly-report/SKILL.md").text;
-  assert.ok(weekly.includes(PROMPTS.find((p) => p.name === "weekly_report").text({})), "текст промпта как есть");
-  assert.match(
-    weekly,
-    /\[references\/analytics\.md\]\(references\/analytics\.md\)/,
-    "справочник — относительной ссылкой",
-  );
+  assert.ok(weekly.includes(PROMPTS.find((p) => p.name === "weekly_report").text({})), "the prompt text as is");
+  assert.match(weekly, /\[references\/analytics\.md\]\(references\/analytics\.md\)/, "a reference as a relative link");
   assert.equal(files.get("skill://weekly-report/references/analytics.md").text, docs.docs.analytics.text);
   const video = files.get("skill://video-review/SKILL.md").text;
-  assert.match(video, /<Код короткой ссылки/, "обязательный параметр — заглушкой из его описания");
+  assert.match(video, /<Код короткой ссылки/, "a required parameter as a placeholder from its description");
 });
 
-test("skills/get: известный — та же запись, что в списке; неизвестный — -32602 в обеих эпохах", async () => {
+test("skills/get: a known one is the same entry as in the list; an unknown one is -32602 in both eras", async () => {
   const list = (await modern("skills/list")).body.result.skills;
   const got = await modern("skills/get", { uri: "skill://tg-emoji/SKILL.md" });
   assert.deepEqual(
@@ -224,11 +220,11 @@ test("skills/get: известный — та же запись, что в сп�
   assert.equal((await modern("skills/get", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
   assert.equal((await legacy("skills/get", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
   assert.equal((await modern("resources/read", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
-  // файлы скиллов отдаёт расширение SDK: «нет такого» — -32602 и в старой эпохе (общие ресурсы там — -32002, клиенты принимают оба)
+  // skill files are served by the SDK extension: "no such" is -32602 in the old era too (shared resources there — -32002, clients accept both)
   assert.equal((await legacy("resources/read", { uri: "skill://nope/SKILL.md" })).body.error.code, -32602);
 });
 
-test("расширение объявлено в обеих эпохах: server/discover и initialize; старая эпоха отдаёт тот же список без полей кэша", async () => {
+test("the extension is declared in both eras: server/discover and initialize; the old era gives the same list without cache fields", async () => {
   const d = (await modern("server/discover")).body.result;
   assert.deepEqual(d.capabilities.extensions[SKILLS_EXTENSION], {});
   assert.match(d.instructions, /Скиллы сервера.*weekly-report.*team-rules/);
@@ -245,7 +241,7 @@ test("расширение объявлено в обеих эпохах: server
   assert.equal(old.skills.length, OPEN.length);
 });
 
-test("ограничения спецификации: не больше 512 файлов и 16 МиБ на скилл", async () => {
+test("spec limits: no more than 512 files and 16 MiB per skill", async () => {
   const { entries } = await buildSkills(docs, roleSkills);
   for (const s of entries) {
     assert.ok(s.resources.length <= 512);
@@ -253,23 +249,23 @@ test("ограничения спецификации: не больше 512 ф�
   }
 });
 
-test("скиллы ролей в skills/: SKILL.md с фронтматтером name и description, имя — как папка и запись реестра; кому — не в реестре", async () => {
+test("role skills in skills/: SKILL.md with name and description front matter, the name matches the folder and the registry entry; who gets it is not in the registry", async () => {
   const files = SKILLS.filter((s) => s.file);
   assert.ok(files.length >= 6);
   for (const s of files) {
-    assert.equal(s.file, `skills/${s.name}/SKILL.md`, `${s.name}: файл — skills/<имя>/SKILL.md`);
-    const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // бросит, если файл не проходит проверки Agent Skills
+    assert.equal(s.file, `skills/${s.name}/SKILL.md`, `${s.name}: the file is skills/<name>/SKILL.md`);
+    const fm = await sdkFrontmatter(s.name, roleSkills.skills[s.name].text); // throws if the file does not pass the Agent Skills checks
     assert.equal(fm.name, s.name);
-    assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: описание`);
-    assert.equal(s.for, undefined, `${s.name}: кому виден — в карточке роли (team_skills), не в реестре`);
+    assert.ok(fm.description.length > 0 && fm.description.length <= DESCRIPTION_MAX, `${s.name}: description`);
+    assert.equal(s.for, undefined, `${s.name}: who sees it is in the role card (team_skills), not in the registry`);
   }
 });
 
-test("папка skills/ — единственный источник: shared/skills.gen.mjs не разошёлся с ней, каждая папка есть в реестре (лечится: npm run skills)", () => {
+test("the skills/ folder is the only source: shared/skills.gen.mjs has not drifted from it, every folder is in the registry (fix: npm run skills)", () => {
   assert.equal(
     fs.readFileSync(SKILLS_GEN, "utf8"),
     renderSkillsGen(scanSkills()),
-    "shared/skills.gen.mjs устарел: выполните npm run skills и закоммитьте файл",
+    "shared/skills.gen.mjs is stale: run npm run skills and commit the file",
   );
   const folders = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -281,11 +277,11 @@ test("папка skills/ — единственный источник: shared/s
       .map((s) => s.name)
       .sort(),
     folders,
-    "скиллы ролей в реестре — ровно папки skills/",
+    "role skills in the registry are exactly the skills/ folders",
   );
 });
 
-test("генератор списка скиллов роняет сборку на папке без SKILL.md и на имени, которое не совпало с папкой", () => {
+test("the skill list generator fails the build on a folder without SKILL.md and on a name that does not match the folder", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skills-"));
   const put = (name, text) => {
     fs.mkdirSync(path.join(dir, name), { recursive: true });
@@ -305,13 +301,17 @@ test("генератор списка скиллов роняет сборку �
   fs.rmSync(dir, { recursive: true });
 });
 
-test("изоляция по роли: скилл роли видит она и Тёма; другой роли он не виден ни в списке, ни в get, ни в чтении", async () => {
+test("isolation by role: a role's skill is seen by it and Tyoma; another role sees it neither in the list, nor in get, nor in a read", async () => {
   const mine = (await modern("skills/list", {}, "dt_strateg")).body.result.skills.map((s) => s.frontmatter.name);
-  assert.deepEqual(mine, [...OPEN, "tinkov-management"], "Стратегу — общие и Тинькова, чужих доктрин нет");
+  assert.deepEqual(
+    mine,
+    [...OPEN, "tinkov-management"],
+    "the Strategist gets the shared ones and Tinkov's, no foreign doctrines",
+  );
   const uri = "skill://tinkov-management/SKILL.md";
   const read = await modern("resources/read", { uri }, "dt_strateg");
   const entry = (await modern("skills/get", { uri }, "dt_strateg")).body.result.skill;
-  assert.equal(entry.resources[0].digest, sha(read.body.result.contents[0].text), "хеш — от текста файла как есть");
+  assert.equal(entry.resources[0].digest, sha(read.body.result.contents[0].text), "the hash is of the file text as is");
   assert.equal(read.body.result.contents[0].text, roleSkills.skills["tinkov-management"].text);
   assert.deepEqual(
     entry.frontmatter,
@@ -321,23 +321,23 @@ test("изоляция по роли: скилл роли видит она и �
     ["skills/get", { uri }],
     ["resources/read", { uri }],
   ]) {
-    assert.equal((await modern(method, params)).body.error.code, -32602, `чужой ${method} — как несуществующий`);
+    assert.equal((await modern(method, params)).body.error.code, -32602, `a foreign ${method} — as a nonexistent one`);
   }
   assert.equal((await legacy("resources/read", { uri })).body.error.code, -32602);
   const owner = visibleSkills(await buildSkills(docs, roleSkills), OWNER).entries.map((s) => s.frontmatter.name);
   assert.deepEqual(
     owner,
     SKILLS.map((s) => s.name),
-    "Тёма видит все",
+    "Tyoma sees all",
   );
 });
 
-test("инструкция сервера: роли — её скиллы и правило не грузить скиллы аккаунта; Тёме — все, без правила", async () => {
+test("server instruction: a role gets its skills and the rule not to load account skills; Tyoma gets all, without the rule", async () => {
   const strateg = (await modern("server/discover", {}, "dt_strateg")).body.result.instructions;
   assert.match(strateg, /Скилл твоей роли: tinkov-management\./);
   assert.match(strateg, /anthropic-skills.*не загружай/);
   const analyst = (await modern("server/discover")).body.result.instructions;
-  assert.ok(!analyst.includes("tinkov-management"), "чужой скилл в инструкции не назван");
+  assert.ok(!analyst.includes("tinkov-management"), "a foreign skill is not named in the instruction");
   assert.match(analyst, /не загружай/);
   const owner = skillsHint(OWNER);
   assert.ok(owner.includes("mitnick-privacy") && !owner.includes("не загружай"));

@@ -1,5 +1,5 @@
-// Окно «Рост по сетям» к инструменту growth: подписчики и просмотры всего и по сетям, прирост за 7 дней, мини-график подписчиков.
-// Числа — из итога инструмента как есть (одна истина: computeTruth на сайте), формат — fmtStat; точное число — в подсказке.
+// The growth-by-network window for the growth tool: followers and views in total and per network, 7-day growth, a followers sparkline.
+// Numbers come from the tool result as is (one truth: computeTruth on the site), formatted by fmtStat; the exact number is in the tooltip.
 import { start } from "./bridge.mjs";
 import { el, frame, kpi, spark, dataOf, date, errorBox, fmtStat } from "./ui.mjs";
 

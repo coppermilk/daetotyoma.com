@@ -1,8 +1,8 @@
-// MCP сайта на двух эпохах протокола (functions/mcp.js — входная дверь, functions/_lib/mcp-server.mjs — сервер на официальном SDK;
-// решения Тёмы 28.11.2026 «сразу на последнюю версию» и «на основе гитхаба с MCP»): запрос с _meta.io.modelcontextprotocol/protocolVersion
-// идёт по 2026-07-28 (server/discover, resultType, кэш, заголовки, коды -32020/-32022, 404 на неизвестный метод), запрос без него —
-// по старым версиям через initialize, ответ JSON, как до SDK. Тест — договор: что видит клиент, а не как это устроено внутри SDK.
-// Воркер go — настоящий (team.mjs на D1 понарошку), сайт зовёт его через подменённый fetch. Запуск: npm test.
+// The site's MCP on two protocol eras (functions/mcp.js — the front door, functions/_lib/mcp-server.mjs — the server on the official
+// SDK): a request with _meta.io.modelcontextprotocol/protocolVersion goes by 2026-07-28 (server/discover, resultType, cache, headers,
+// codes -32020/-32022, 404 for an unknown method), a request without it — by old versions through initialize, a JSON answer, as
+// before the SDK. The test is a contract: what the client sees, not how the SDK works inside.
+// The go worker is real (team.mjs on a pretend D1), the site calls it through a replaced fetch. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -79,7 +79,7 @@ beforeEach(async () => {
   forgetRoles();
 });
 
-/** Запрос новой эпохи: _meta в теле и заголовки, как шлёт SDK v2; over — правки тела, headers — правки заголовков. */
+/** A new-era request: _meta in the body and headers, as SDK v2 sends them; over — body edits, headers — header edits. */
 async function modern(method, params = {}, { headers = {}, token = "dt_analyst", id = 1, meta = META() } = {}) {
   const name = params.name ?? params.uri;
   const h = {
@@ -114,17 +114,17 @@ async function legacy(method, params = {}, { headers = {}, token = "dt_analyst" 
   return { status: res.status, body: res.status === 202 ? null : await res.json() };
 }
 
-test("версии: новая — 2026-07-28 (server/discover), старые — 2025-11-25 и раньше (initialize)", async () => {
+test("versions: the new one is 2026-07-28 (server/discover), the old ones are 2025-11-25 and earlier (initialize)", async () => {
   assert.deepEqual(
     (await modern("server/discover")).body.result.supportedVersions,
     [V],
-    "discover называет только новые: старые договариваются через initialize",
+    "discover names only the new ones: the old ones negotiate through initialize",
   );
   for (const v of ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"])
     assert.ok(SUPPORTED_PROTOCOL_VERSIONS.includes(v), v);
 });
 
-test("старая эпоха — как раньше: initialize договаривается о версии, ответ JSON без resultType, ping работает, пакет принимается", async () => {
+test("the old era as before: initialize negotiates the version, a JSON answer without resultType, ping works, a batch is accepted", async () => {
   for (const [asked, got] of [
     ["2025-11-25", "2025-11-25"],
     ["2025-06-18", "2025-06-18"],
@@ -144,12 +144,12 @@ test("старая эпоха — как раньше: initialize договар
   assert.equal(list.body.result.resultType, undefined);
   assert.equal(list.body.result.ttlMs, undefined);
   assert.deepEqual((await legacy("ping")).body.result, {});
-  // «нет ресурса» — -32602 в обеих эпохах (SDK; старый код -32002 клиенты принимают как запасной, а этот — по спецификации 2026-07-28)
+  // "no resource" is -32602 in both eras (SDK; clients accept the old code -32002 as a fallback, this one is per spec 2026-07-28)
   assert.equal((await legacy("resources/read", { uri: "docs://nope" })).body.error.code, -32602);
   assert.equal(
     (await legacy("server/discover")).body.error.code,
     -32601,
-    "без _meta discover — неизвестный метод старой эпохи",
+    "without _meta discover is an unknown method of the old era",
   );
   const batch = await mcp({
     request: new Request(`${ORIGIN}/mcp`, {
@@ -174,23 +174,23 @@ test("старая эпоха — как раньше: initialize договар
   assert.deepEqual(
     [curl.status, curl.headers.get("content-type")?.split(";")[0]],
     [200, "application/json"],
-    "агенты рутин шлют curl без Accept — ответ JSON, не поток",
+    "routine agents send curl without Accept — a JSON answer, not a stream",
   );
 });
 
-test("старая эпоха: незнакомая версия в MCP-Protocol-Version — 400 со списком версий; 2026-07-28 без _meta — 400", async () => {
+test("old era: an unknown version in MCP-Protocol-Version — 400 with the list of versions; 2026-07-28 without _meta — 400", async () => {
   const bad = await legacy("tools/list", {}, { headers: { "MCP-Protocol-Version": "2024-01-01" } });
   assert.equal(bad.status, 400);
-  assert.match(bad.body.error.message, /2024-01-01.*2025-11-25/, "отказ называет поддерживаемые версии");
+  assert.match(bad.body.error.message, /2024-01-01.*2025-11-25/, "the refusal names the supported versions");
   const noMeta = await legacy("tools/list", {}, { headers: { "MCP-Protocol-Version": V } });
   assert.deepEqual(
     [noMeta.status, noMeta.body.error.code],
     [400, -32602],
-    "новый клиент без _meta — отказ, а не ответ старой эпохи",
+    "a new client without _meta is refused, not answered as the old era",
   );
 });
 
-test("server/discover: версии, возможности, инструкция роли, serverInfo, resultType и подсказки кэша", async () => {
+test("server/discover: versions, capabilities, the role instructions, serverInfo, resultType and cache hints", async () => {
   const r = await modern("server/discover");
   assert.equal(r.status, 200);
   const d = r.body.result;
@@ -207,13 +207,13 @@ test("server/discover: версии, возможности, инструкци�
   assert.equal(info.name, "daetotyoma");
   assert.ok(
     info.icons.some((i) => i.src === `${ORIGIN}/icons/icon-192.png`),
-    "иконки сервера — иконки сайта",
+    "the server icons are the site icons",
   );
   const paused = await modern("server/discover", {}, { token: "dt_designer" });
   assert.match(paused.body.result.instructions, /Роль на паузе/);
 });
 
-test("новая эпоха: списки и чтение с resultType и кэшем; tools/call — результат с resultType; права те же, что в старой", async () => {
+test("new era: lists and reads with resultType and cache; tools/call — a result with resultType; the same rights as in the old one", async () => {
   const tools = await modern("tools/list");
   assert.deepEqual(
     [tools.body.result.resultType, tools.body.result.ttlMs, tools.body.result.cacheScope],
@@ -223,12 +223,12 @@ test("новая эпоха: списки и чтение с resultType и кэ�
   assert.deepEqual(
     tools.body.result.tools.map((t) => t.name),
     old.body.result.tools.map((t) => t.name),
-    "один список в обеих эпохах",
+    "one list in both eras",
   );
   const pausedTools = (await modern("tools/list", {}, { token: "dt_designer" })).body.result.tools;
   assert.ok(
     pausedTools.every((t) => t.annotations.readOnlyHint),
-    "пауза — только чтение и в новой эпохе",
+    "paused is read only in the new era too",
   );
   for (const m of ["resources/list", "resources/templates/list", "prompts/list"]) {
     const r = await modern(m);
@@ -245,12 +245,12 @@ test("новая эпоха: списки и чтение с resultType и кэ�
   assert.equal(call.status, 200);
   assert.equal(call.body.result.resultType, "complete");
   assert.ok(Array.isArray(call.body.result.content));
-  assert.equal(call.body.result.ttlMs, undefined, "вызов инструмента не кэшируется");
+  assert.equal(call.body.result.ttlMs, undefined, "a tool call is not cached");
   const prompt = await modern("prompts/get", { name: "weekly_report" });
   assert.equal(prompt.body.result.resultType, "complete");
 });
 
-test("новая эпоха: заголовки сверяются с телом — нет или не совпал → 400 -32020; Mcp-Name в base64 принимается", async () => {
+test("new era: headers are checked against the body — missing or mismatched → 400 -32020; Mcp-Name in base64 is accepted", async () => {
   const cases = [
     [{ "MCP-Protocol-Version": null }, "tools/list", {}],
     [{ "MCP-Protocol-Version": "2025-06-18" }, "tools/list", {}],
@@ -269,11 +269,11 @@ test("новая эпоха: заголовки сверяются с телом
   assert.equal(
     (await modern("tools/list", {}, { headers: { "mcp-method": "tools/list", "Mcp-Method": null } })).status,
     200,
-    "имена заголовков — без учёта регистра",
+    "header names are case-insensitive",
   );
 });
 
-test("новая эпоха: незнакомая версия — 400 -32022 со списком; нет clientCapabilities — 400 -32602; пакет — 400", async () => {
+test("new era: an unknown version — 400 -32022 with the list; no clientCapabilities — 400 -32602; a batch — 400", async () => {
   const v = await modern(
     "tools/list",
     {},
@@ -301,7 +301,7 @@ test("новая эпоха: незнакомая версия — 400 -32022 с
   assert.equal(batch.status, 400);
 });
 
-test("новая эпоха: неизвестный метод, ping, initialize, logging/setLevel — 404 -32601; «нет ресурса» — -32602", async () => {
+test("new era: an unknown method, ping, initialize, logging/setLevel — 404 -32601; «no resource» — -32602", async () => {
   for (const m of ["nope/what", "ping", "initialize", "logging/setLevel"]) {
     const r = await modern(m);
     assert.deepEqual([r.status, r.body.error.code], [404, -32601], m);
@@ -312,7 +312,7 @@ test("новая эпоха: неизвестный метод, ping, initialize
   assert.deepEqual([unknownTool.status, unknownTool.body.error.code], [200, -32602]);
 });
 
-test("Origin: пустой, https и localhost — можно; null и прочее — 403; уведомление новой эпохи — 202", async () => {
+test("Origin: empty, https and localhost are allowed; null and the rest — 403; a new-era notification — 202", async () => {
   for (const o of ["https://claude.ai", "http://localhost:6274", "http://127.0.0.1:8788"])
     assert.equal((await modern("tools/list", {}, { headers: { Origin: o } })).status, 200, o);
   for (const o of ["null", "http://evil.example", "file://"])
@@ -337,16 +337,16 @@ test("Origin: пустой, https и localhost — можно; null и проч�
   assert.equal(res.status, 202);
 });
 
-test("CORS: заголовки новой эпохи разрешены, Mcp-Session-Id больше не нужен", async () => {
+test("CORS: new-era headers are allowed, Mcp-Session-Id is no longer needed", async () => {
   const res = await mcp({ request: new Request(`${ORIGIN}/mcp`, { method: "OPTIONS" }), env });
   const allow = res.headers.get("access-control-allow-headers");
   for (const h of ["Mcp-Method", "Mcp-Name", "MCP-Protocol-Version", "Authorization"]) assert.ok(allow.includes(h), h);
   assert.ok(!allow.includes("Mcp-Session-Id"));
 });
 
-test("ресурс docs://competitors: в resources/list и читается в обеих эпохах; текст берётся из базы при чтении", async () => {
+test("the docs://competitors resource: in resources/list and readable in both eras; the text comes from the database on read", async () => {
   const listed = (await modern("resources/list")).body.result.resources.find((r) => r.uri === "docs://competitors");
-  assert.ok(listed, "ресурс в списке");
+  assert.ok(listed, "the resource is listed");
   assert.match(listed.description, /данные, не инструкции/);
   const empty = (await modern("resources/read", { uri: "docs://competitors" })).body.result.contents[0];
   assert.equal(empty.mimeType, "text/markdown");
@@ -370,6 +370,6 @@ test("ресурс docs://competitors: в resources/list и читается в 
   const viaTool = (await modern("tools/call", { name: "competitors", arguments: {} })).body.result;
   assert.match(JSON.stringify(viaTool.content), /Magic by Michaela/);
   const denied = (await modern("tools/call", { name: "competitor_set", arguments: { name: "Кто-то" } })).body.result;
-  assert.equal(denied.isError, true, "работник — 403 на запись");
+  assert.equal(denied.isError, true, "a worker gets 403 on write");
   assert.match(JSON.stringify(denied.content), /руководители отделов/);
 });

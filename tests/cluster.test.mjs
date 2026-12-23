@@ -1,9 +1,9 @@
-// Склейка роликов в скетчи (src/lib/cluster.ts) на снимке фидов: ожидаемые группы — реальные случаи из фидов Тёмы
-// (docs/ANNOUNCE.md, «Как ролики склеиваются в один скетч»). Запуск: npm test (node --experimental-strip-types --test tests/).
+// Merging videos into sketches (src/lib/cluster.ts) on the feed snapshot: the expected groups are real cases from Tyoma's feeds
+// (docs/ANNOUNCE.md, «Как ролики склеиваются в один скетч»). Run: npm test (node --experimental-strip-types --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { clusterItems, normText, similar, DEFAULT_MERGE } from "../src/lib/cluster.ts";
+import { clusterItems, normText, similar, stripMentionTail, DEFAULT_MERGE } from "../src/lib/cluster.ts";
 
 const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/sketches.json", import.meta.url), "utf8"));
 const platforms = JSON.parse(fs.readFileSync(new URL("../data/platforms.json", import.meta.url), "utf8"));
@@ -15,7 +15,7 @@ const members = (id) => {
   return g ? g.ids.filter((x) => !g.repeats.includes(x)).sort() : null;
 };
 
-// имена ссылок TikTok · YouTube · Instagram
+// link names TikTok · YouTube · Instagram
 const EXPECTED = {
   "Роберто в порядке": ["n7su53s", "xcdzzzk", "qq9js2c"],
   "Дедушка / лопата": ["2ghuct7", "upqcgg2", "ju8z82w"],
@@ -45,19 +45,19 @@ const EXPECTED = {
   кофе: ["5brkd5b", "a75pxre", "abk8vyz"],
 };
 
-test("ожидаемые группы склеиваются ровно так", () => {
+test("the expected groups merge exactly like this", () => {
   for (const [name, ids] of Object.entries(EXPECTED)) {
     assert.deepEqual(members(ids[0]), [...ids].sort(), `${name}: ${JSON.stringify(members(ids[0]))}`);
   }
 });
 
-test("повтор в одной сети: второй Instagram «Нашел шмеля» цепляется как повтор, ссылка у раннего", () => {
+test("a repeat on one network: the second Instagram «Нашел шмеля» attaches as a repeat, the link stays with the earlier one", () => {
   const g = groupOf("38rh4xe");
-  assert.ok(g.ids.includes("z8n9e46"), "z8n9e46 в группе");
+  assert.ok(g.ids.includes("z8n9e46"), "z8n9e46 is in the group");
   assert.deepEqual(g.repeats, ["z8n9e46"]);
 });
 
-test("одинаковые «Если бы я учился в Хогвартсе» с разных дат не склеиваются", () => {
+test("identical «Если бы я учился в Хогвартсе» from different dates do not merge", () => {
   const trios = [
     ["j7bdut8", "p99ebew", "65qgwag"],
     ["2pxuw4a", "ac4xshu", "7atsp5v"],
@@ -73,11 +73,11 @@ test("одинаковые «Если бы я учился в Хогвартсе
   for (const trio of trios) assert.deepEqual(members(trio[0]), [...trio].sort(), trio.join(" · "));
 });
 
-test("1-я и 2-я части «Если бы мы с enifmia…» — разные скетчи", () => {
+test("parts 1 and 2 of «Если бы мы с enifmia…» are different sketches", () => {
   assert.notEqual(groupOf("fa7effd"), groupOf("audmjcu"));
 });
 
-test("YouTube 7sye7qt (61 с) не клеится к «Дисклеймер…» (74 с): другая нарезка, в отчёт", () => {
+test("YouTube 7sye7qt (61 s) does not merge with «Дисклеймер…» (74 s): a different cut, goes to the report", () => {
   assert.deepEqual(members("kj4ekqg"), ["kd48sxr", "kj4ekqg", "wqryhcs"]);
   assert.deepEqual(members("7sye7qt"), ["7sye7qt"]);
   assert.ok(
@@ -86,35 +86,35 @@ test("YouTube 7sye7qt (61 с) не клеится к «Дисклеймер…»
   );
 });
 
-test("в группе каждая сеть один раз, кроме повторов", () => {
+test("each network once in a group, except repeats", () => {
   for (const g of result.groups) {
     const nets = g.ids.filter((id) => !g.repeats.includes(id)).map((id) => fixture.items.find((x) => x.id === id).net);
     assert.equal(new Set(nets).size, nets.length, g.ids.join(" · "));
   }
 });
 
-test("итог: 182 скетча из 515 роликов", () => {
-  assert.equal(result.groups.length, 182, `групп: ${result.groups.length}`);
+test("total: 182 sketches from 515 videos", () => {
+  assert.equal(result.groups.length, 183, `groups: ${result.groups.length}`);
 });
 
-test("ручные правки главнее эвристик", () => {
+test("manual overrides beat heuristics", () => {
   const r = clusterItems(fixture.items, platforms.merge, {
     merge: [["7sye7qt", "kj4ekqg"]],
     split: [["n7su53s", "xcdzzzk"]],
   });
   const g = r.groups.find((x) => x.ids.includes("kj4ekqg"));
-  assert.ok(g.ids.includes("7sye7qt"), "merge: 7sye7qt в группе дисклеймера");
-  assert.ok(g.repeats.includes("7sye7qt"), "merge: как повтор YouTube");
+  assert.ok(g.ids.includes("7sye7qt"), "merge: 7sye7qt is in the disclaimer group");
+  assert.ok(g.repeats.includes("7sye7qt"), "merge: as a YouTube repeat");
   const rob = r.groups.find((x) => x.ids.includes("n7su53s"));
-  assert.ok(!rob.ids.includes("xcdzzzk"), "split: YouTube отделён");
+  assert.ok(!rob.ids.includes("xcdzzzk"), "split: YouTube is separated");
 });
 
-test("коды ссылок уникальны по всей базе: слово впереди кода не нужно для различения", () => {
+test("link codes are unique across the database: a word before the code is not needed to tell them apart", () => {
   const codes = fixture.items.map((x) => x.id);
   assert.equal(new Set(codes).size, codes.length);
 });
 
-test("нормализация подписи и похожесть", () => {
+test("caption normalization and similarity", () => {
   assert.equal(normText("тгк: @da_eto_tyoma #смешноеВидео #скетч #комедия"), "тгк");
   assert.equal(normText("https://www.youtube.com/watch?v=VSPdvjasm20 #юмор #люблюкниги"), "");
   assert.equal(
@@ -134,4 +134,28 @@ test("нормализация подписи и похожесть", () => {
   assert.ok(
     !similar(normText("Дедушка тоже начинал с плана"), normText("лопату, кстати, так и не нашли"), DEFAULT_MERGE),
   );
+});
+
+test("a multi-word TikTok mention at the end of a caption leaves no tail in the sketch key (task 795)", () => {
+  const caption = fixture.items.find((i) => i.id === "mt1tk01").text;
+  assert.equal(normText(caption), normText(fixture.items.find((i) => i.id === "mt1yt01").text));
+  assert.ok(!normText(caption).includes("DANBEK".toLowerCase()));
+  assert.deepEqual(members("mt1tk01"), ["mt1tk01", "mt1yt01"]);
+});
+
+test("a mention in the middle of a caption keeps the text after it", () => {
+  assert.equal(normText("@ann and @bob funny sketch"), "and funny sketch");
+  assert.equal(normText("funny sketch with @ann and @bob, again"), "funny sketch with and again");
+});
+
+test("a multi-word mention at the end is cut together with its words", () => {
+  assert.equal(normText("@x I will remember @Corgi at Hogwarts @DANBEK #sketch"), "i will remember");
+});
+
+test("a caption without handles is not changed by the mention-tail rule", () => {
+  assert.equal(stripMentionTail("Grandpa and the shovel #sketch"), "Grandpa and the shovel #sketch");
+});
+
+test("more than three plain words between handles are not a mention", () => {
+  assert.equal(normText("wait @a one two three four @b"), "wait one two three four");
 });

@@ -1,5 +1,5 @@
-// Правило канала «0 реакций через 24 ч — плохой пост» проверяет воркер go (workers/go/src/tgreact.mjs): отбор постов из фида
-// и заметка на доске один раз на пост, на настоящем SQLite (node:sqlite; нет его — тесты пропускаются). Запуск: npm test.
+// The channel rule "0 reactions after 24 h — a bad post" is checked by the go worker (workers/go/src/tgreact.mjs): picking posts
+// from the feed and a board note once per post, on real SQLite (node:sqlite; without it the tests are skipped). Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { zeroReactionPosts, zeroReactionText, checkTelegramReactions, TG_REACT } from "../workers/go/src/tgreact.mjs";
@@ -27,16 +27,16 @@ const FEED = {
   ],
 };
 
-test("отбор: от 24 до 72 ч на момент снимка, с просмотрами, реакций 0", () => {
+test("selection: 24 to 72 h old at snapshot time, with views, 0 reactions", () => {
   assert.deepEqual(
     zeroReactionPosts(FEED).map((p) => p.id),
     [1],
   );
-  assert.deepEqual(zeroReactionPosts({ posts: FEED.posts }), [], "без fetched_at — ничего");
+  assert.deepEqual(zeroReactionPosts({ posts: FEED.posts }), [], "no fetched_at — nothing");
   assert.deepEqual(zeroReactionPosts(null), []);
 });
 
-test("текст заметки: номер поста, просмотры, реакции и снимок", () => {
+test("note text: post number, views, reactions and the snapshot", () => {
   const t = zeroReactionText(post(1, 30, 0), FEED.fetched_at);
   for (const s of ["Пост 1", "Просмотры: 40", "Реакции: 0", FEED.fetched_at, "https://t.me/x/1"])
     assert.ok(t.includes(s), s);
@@ -62,7 +62,7 @@ function d1() {
   };
 }
 
-test("заметка для-audience-head один раз на пост", { skip: sqlite ? false : "нет node:sqlite" }, async () => {
+test("the note for audience-head is once per post", { skip: sqlite ? false : "no node:sqlite" }, async () => {
   const env = { DB: d1() };
   for (const s of BOARD_SCHEMA) await env.DB.prepare(s).run();
   for (const c of BOARD_EXTRA) await env.DB.prepare(`ALTER TABLE board_notes ADD COLUMN ${c}`).run();
@@ -72,7 +72,7 @@ test("заметка для-audience-head один раз на пост", { skip
   assert.deepEqual(
     await checkTelegramReactions(env, { fetchFn, now: AT + H }),
     [],
-    "повтор того же поста — без новой заметки",
+    "the same post again — no new note",
   );
   const list = await listNotes(env, new URLSearchParams({ board: "admin", tag: `для-${TG_REACT.addressee}` }));
   assert.equal(list.notes.length, 1);
@@ -83,7 +83,7 @@ test("заметка для-audience-head один раз на пост", { skip
   assert.ok(n.text.includes("Пост 1"));
 });
 
-test("фид недоступен: ни заметки, ни исключения, строка в журнале воркера", async () => {
+test("feed unavailable: no note, no exception, a line in the worker log", async () => {
   const logged = [],
     orig = console.error;
   console.error = (...a) => logged.push(a.join(" "));
@@ -91,7 +91,7 @@ test("фид недоступен: ни заметки, ни исключени�
     const env = {
       DB: {
         prepare: () => {
-          throw new Error("в базу не ходим");
+          throw new Error("the database must not be called");
         },
       },
     };

@@ -1,6 +1,6 @@
-// Остальное из протокола 2026-07-28 на сервере MCP (functions/_lib/mcp-server.mjs): подсказки аргументов промптов (completion/complete) —
-// периоды, лимиты и имена ссылок роликов; прогресс долгой команды потоком SSE, когда клиент дал progressToken и задачу не просил;
-// аргументы промптов в списке — те же, что в реестре. Воркер go — подменённый fetch. Запуск: npm test.
+// The rest of protocol 2026-07-28 on the MCP server (functions/_lib/mcp-server.mjs): prompt argument completion (completion/complete) —
+// periods, limits and video link names; progress of a long command as an SSE stream when the client gave a progressToken and did not
+// ask for a task; prompt arguments in the list are the same as in the registry. The go worker is a replaced fetch. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -87,7 +87,7 @@ async function modern(method, params = {}, name) {
   });
 }
 
-test("промпты: аргументы в списке — как в реестре (имя, описание, обязательность)", async () => {
+test("prompts: arguments in the list match the registry (name, description, required)", async () => {
   const listed = (await (await modern("prompts/list")).json()).result.prompts;
   for (const p of PROMPTS) {
     const got = listed.find((x) => x.name === p.name);
@@ -105,7 +105,7 @@ test("промпты: аргументы в списке — как в реес�
   assert.match(prompt.messages[0].content.text, /tiktok\/gm2mptz/);
 });
 
-test("completion/complete: период и лимит — по началу ввода, ролик — имена ссылок роликов (без профилей)", async () => {
+test("completion/complete: period and limit by the input prefix, video by video link names (no profiles)", async () => {
   const ask = async (name, arg, value) =>
     (
       await (
@@ -118,11 +118,11 @@ test("completion/complete: период и лимит — по началу вв
   assert.deepEqual(
     await ask("video_review", "video", ""),
     ["tiktok/gm2mptz", "youtube/ab12cd3"],
-    "профиль telegram — не ролик",
+    "the telegram profile is not a video",
   );
 });
 
-test("прогресс: долгая команда с progressToken отвечает потоком — «запущено», «готово», затем итог; без токена — JSON", async () => {
+test("progress: a long command with progressToken answers as a stream — started, done, then the result; without a token, JSON", async () => {
   const res = await modern("tools/call", { name: "refresh", arguments: {}, _meta: { progressToken: "p1" } }, "refresh");
   assert.equal(res.headers.get("content-type")?.split(";")[0], "text/event-stream");
   const events = (await res.text())
@@ -143,6 +143,6 @@ test("прогресс: долгая команда с progressToken отвеч�
   assert.equal(
     quick.headers.get("content-type")?.split(";")[0],
     "application/json",
-    "быстрой команде прогресс не нужен",
+    "a fast command needs no progress",
   );
 });

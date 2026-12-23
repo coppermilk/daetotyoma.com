@@ -37,7 +37,7 @@ async function sync(env, { zone = "ok", rum = "ok" } = {}) {
   }
 }
 
-test("сбор не настроен — отказ кодом; фраза на краю та же, что была", async () => {
+test("collection not configured — a coded refusal; the phrase at the edge is the same as it was", async () => {
   const env = await migratedEnv();
   assert.deepEqual(await syncTraffic(env), { ok: false, ...refuse("traffic.not_configured") });
   assert.equal(
@@ -46,7 +46,7 @@ test("сбор не настроен — отказ кодом; фраза на 
   );
 });
 
-test("источник не ответил: код называет, какой, слова Cloudflare — параметры; статус сохраняется с кодом", async () => {
+test("the source did not answer: the code says which, Cloudflare's words are params; the status is kept with the code", async () => {
   const env = { ...(await migratedEnv()), ...CF, CF_SITE_TAG: "tag" };
   const words = (status) => `Cloudflare API ${status}: [{"message":"no access"}]`;
   for (const [how, code, params, phrase] of [
@@ -87,7 +87,7 @@ test("источник не ответил: код называет, какой,
   assert.deepEqual([fine.ok, fine.error, fine.warning, fine.zone, fine.rum], [true, undefined, undefined, 1, 1]);
 });
 
-test("предупреждение — отказ с кодом в поле warning (на краю — строка и warning_code): нет site tag; Web Analytics пуст при живой сети", async () => {
+test("a warning is a coded refusal in the warning field (at the edge — a string and warning_code): no site tag; Web Analytics empty while the network is alive", async () => {
   const base = { ...(await migratedEnv()), ...CF };
   const skipped = await sync(base);
   assert.deepEqual([skipped.ok, skipped.warning], [true, refuse("traffic.rum_skipped")]);

@@ -1,22 +1,35 @@
-// Фид редактора канала: пакеты правок постов Telegram (data/tgedit/*.json) → /tgedit.json.
-// Пакеты пишут агенты команды PR-ом в этот репозиторий; слияние в main — одобрение. Юзербот на NAS (minion2, движок tgedit)
-// читает фид, каждый пакет по id выполняет один раз и по своим правилам: сухая сверка old с постом, лимиты, журнал.
-// Схема — та же, что у движка (minions/userbot/core/tgedit.py): ошибка в пакете роняет сборку, а не доходит до канала.
+// The channel editor feed: packages of Telegram post edits (data/tgedit/*.json) → /tgedit.json.
+// Team agents write packages as a PR to this repository; the merge into main is the approval. The userbot on the NAS (minion2,
+// the tgedit engine) reads the feed and runs each package by id once, by its own rules: a dry check of old against the post,
+// limits, a log. The schema is the engine's (minions/userbot/core/tgedit.py): an error in a package fails the build instead
+// of reaching the channel.
+import { tagsInAuthorText } from "./tgmarkup.mjs";
 
-export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about"];
-export const CHANNEL_ACTIONS = ["desc", "pin_new", "about"];
-/** pin: new — on (закрепить существующий пост без уведомления) или off (снять закреп); about: описание канала целиком, до лимита Telegram. */
+export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about", "drop_emoji", "dm"];
+/** drop_emoji: old — the id of a premium emoji to remove from the post (with its glyph and the space before it). Only these ids: the same list as the
+ *  engine's DROPPABLE (minions/userbot/core/tgedit.py); widening it is a reviewed change in both repositories. 5413595874750148652 — no. 51, red speech bubbles. */
+export const DROPPABLE_EMOJI = ["5413595874750148652"];
+export const CHANNEL_ACTIONS = ["desc", "pin_new", "about", "dm"];
+/** pin: new — on (pin an existing post without notification) or off (unpin); about: the whole channel description, up to Telegram's limit. */
 export const PIN_STATES = ["on", "off"];
 export const ABOUT_LIMIT = 255;
+/** dm: one private message from the userbot account. old — the addressee (@username, 5–32 characters), new — plain text up to DM_LIMIT; post is 0 (no channel post). */
+export const DM_LIMIT = 1000;
+export const DM_PER_DAY = 3;
+export const DM_TO = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
 export const RULES = { max_deletes: 15, min_pause_sec: 10, apply_once: true, old_must_match_once: true };
 const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to"]);
-/** Адрес, на который правка ставит ссылку (link_to): один https-адрес без пробелов, кавычек и угловых скобок — та же проверка у движка (`_ADDRESS`). */
+/** The address an edit links to (link_to): one https address without spaces, quotes or angle brackets — the same check as the engine's (`_ADDRESS`). */
 export const LINK_TO = /^https:\/\/[^\s<>"'\u0000-\u001f\u007f]+$/;
 export const LINK_TO_LIMIT = 2000;
 const PKG_KEYS = new Set(["id", "author", "why", "edits"]);
+/** Packages applied before the tag check existed: 655-1189-vaza put <a href> into `new`, and the tags came out in the channel as
+ *  letters (defect 687). The package stays in the feed as it was applied (the engine runs a package once by id); the list is
+ *  closed — a new package with a tag fails the build. */
+export const LEGACY_TAG_PACKAGES = Object.freeze(["655-1189-vaza"]);
 const ID = /^\d+-[a-z0-9-]+$/;
 
-/** Проверяет один пакет; возвращает список ошибок (пустой — годен). */
+/** Checks one package; returns a list of errors (empty — valid). */
 export function checkPackage(pkg, file = "") {
   const errs = [];
   const at = (m) => errs.push(`${file || pkg?.id || "пакет"}: ${m}`);
@@ -47,19 +60,37 @@ export function checkPackage(pkg, file = "") {
       return;
     }
     for (const k of ["old", "new"]) if (k in e && typeof e[k] !== "string") at(`${n}: ${k} — текст`);
+    // The text of an edit is plain text plus checked <tg-emoji>: a tag or an entity typed into `new` reaches the channel as
+    // letters (defect 687). A link is link_to (an entity on the words) or the link action, never <a href> in the text.
+    if (typeof e.new === "string" && e.action !== "link" && !LEGACY_TAG_PACKAGES.includes(pkg.id)) {
+      const typed = tagsInAuthorText(e.new);
+      const found = [...typed.tags, ...typed.entities];
+      if (found.length)
+        at(`${n}: new holds markup that would show as text (${found.join(", ")}) — use link_to for a link`);
+    }
     if ("only_if_empty" in e && typeof e.only_if_empty !== "boolean") at(`${n}: only_if_empty — true/false`);
     if ("link_to" in e) {
       if (typeof e.link_to !== "string" || e.link_to.length > LINK_TO_LIMIT || !LINK_TO.test(e.link_to))
         at(`${n}: link_to — один https-адрес`);
       else if (e.action !== "edit" || !e.new) at(`${n}: link_to — у edit с непустым new`);
     }
+    if (e.action === "drop_emoji") {
+      if (e.new) at(`${n}: drop_emoji takes no new`);
+      if (e.old && !DROPPABLE_EMOJI.includes(e.old))
+        at(`${n}: drop_emoji — old must be one of ${DROPPABLE_EMOJI.join(", ")}`);
+    }
     const onChannel = CHANNEL_ACTIONS.includes(e.action);
     if (onChannel !== (e.post === 0)) at(`${n}: ${e.action} — post ${onChannel ? "0" : "> 0"}`);
-    if (["edit", "link", "about"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
-    if (["link", "desc", "pin_new", "pin", "about"].includes(e.action) && !e.new) at(`${n}: ${e.action} — нужен new`);
+    if (["edit", "link", "about", "drop_emoji", "dm"].includes(e.action) && !e.old) at(`${n}: ${e.action} — нужен old`);
+    if (["link", "desc", "pin_new", "pin", "about", "dm"].includes(e.action) && !e.new)
+      at(`${n}: ${e.action} — нужен new`);
     if (e.action === "pin" && !PIN_STATES.includes(e.new)) at(`${n}: pin — new это ${PIN_STATES.join(" или ")}`);
     if (e.action === "about" && (String(e.old ?? "").length > ABOUT_LIMIT || String(e.new ?? "").length > ABOUT_LIMIT))
       at(`${n}: about — old и new до ${ABOUT_LIMIT} знаков`);
+    if (e.action === "dm") {
+      if (!DM_TO.test(String(e.old ?? ""))) at(`${n}: dm — old must be an @username`);
+      if (String(e.new ?? "").length > DM_LIMIT) at(`${n}: dm — new up to ${DM_LIMIT} characters`);
+    }
     if (e.action === "delete") deletes++;
   });
   if (deletes > RULES.max_deletes) at(`удалений ${deletes}, можно не больше ${RULES.max_deletes}`);
@@ -67,7 +98,7 @@ export function checkPackage(pkg, file = "") {
   return errs;
 }
 
-/** Собирает фид из пакетов { файл: пакет }; бросает, если хоть один пакет плох или id повторяется. */
+/** Builds the feed from packages { file: package }; throws if any package is bad or an id repeats. */
 export function buildFeed(files) {
   const errs = [];
   const seen = new Set();
@@ -82,15 +113,16 @@ export function buildFeed(files) {
   return { version: 1, rules: RULES, packages };
 }
 
-// ---------- что движок уже сделал: итог из отчётов версий проекта REPORT_PROJECT ----------
-// Движок пишет на NAS tgedit_report.json (свёртка своего журнала, minions/userbot/core/tgedit.py → summary), nas-update пересылает
-// его, когда он изменился, в details отчёта версий этого проекта (relay_file в [report]). Пакет, пройденный в режиме on, движок
-// больше не тронет (apply_once), поэтому из фида он уходит целиком: выполненные правки — в архив админки, пропущенные и
-// упавшие — отдельным списком с причиной (поправить — новым пакетом).
+// ---------- what the engine has done: the summary from the version reports of project REPORT_PROJECT ----------
+// The engine writes tgedit_report.json on the NAS (a fold of its log, minions/userbot/core/tgedit.py → summary); nas-update
+// forwards it, when it changes, into the details of this project's version report (relay_file in [report]). A package run in
+// on mode is never touched by the engine again (apply_once), so it leaves the feed entirely: applied edits go to the admin
+// archive, skipped and failed ones to a separate list with the reason (to fix — a new package).
 
 export const REPORT_PROJECT = "minion2-tgedit";
-// Общий канал NAS → сайт (№170): движок кладёт тот же итог в outbox/tgedit-report.json, nas-update шлёт его во входящие
-// сайта (workers/go/src/inbox.mjs). Пока NAS не переключён, итог идёт и старым путём (отчёты версий REPORT_PROJECT); читаются оба.
+// The shared NAS → site channel: the engine puts the same summary into outbox/tgedit-report.json, nas-update sends it to the
+// site's inbox (workers/go/src/inbox.mjs). Until the NAS is switched over, the summary also goes the old way (REPORT_PROJECT
+// version reports); both are read.
 export const REPORT_KIND = "tgedit-report";
 export const STATUSES = ["applied", "skipped", "error", "dry_ok"];
 export const UNREPORTED = "нет в отчёте движка";
@@ -100,7 +132,7 @@ const short = (s, n = 200) =>
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .slice(0, n);
 
-/** Один пакет из отчёта движка или null, если он не по схеме (чужой ввод: всё проверяется, лишнее отбрасывается). */
+/** One package from the engine's report, or null if it does not fit the schema (foreign input: everything is checked, extras dropped). */
 function reportedPackage(p) {
   if (!p || typeof p !== "object" || typeof p.id !== "string" || !ID.test(p.id) || !["on", "dry"].includes(p.mode))
     return null;
@@ -118,16 +150,16 @@ function reportedPackage(p) {
   };
 }
 
-/** Обе истории итога в одну, новые сверху: строки входящих { body, received_at } — в вид строк отчётов версий { details, reported_at }. */
+/** Both summary histories in one, newest first: inbox rows { body, received_at } converted to version report rows { details, reported_at }. */
 export function mergeReportHistory(versions = [], inbox = []) {
   const rows = [...versions, ...inbox.map((m) => ({ details: m?.body, reported_at: m?.received_at ?? null }))];
   return rows.sort((a, b) => String(b?.reported_at ?? "").localeCompare(String(a?.reported_at ?? "")));
 }
 
-/** Итог движка из истории отчётов (новые сверху): по пакету берётся самый свежий отчёт, где он есть.
- *  Отчёт без нашей схемы пропускается. lost — сколько пакетов движок вытеснил из свежего итога (dropped: старые, чтобы
- *  влезть в 3900 знаков) и ни один отчёт в истории их уже не помнит: такой пакет молча вернулся бы в фид, поэтому
- *  потеря видна числом. → { reported_at, packages: Map id → пакет, lost } */
+/** The engine's summary from the report history (newest first): for each package the newest report that has it is taken.
+ *  A report without our schema is skipped. lost — how many packages the engine pushed out of the fresh summary (dropped: old
+ *  ones, to fit in 3900 characters) that no report in the history remembers any more: such a package would silently return
+ *  to the feed, so the loss is shown as a number. → { reported_at, packages: Map id → package, lost } */
 export function readReports(history = []) {
   const packages = new Map();
   let reportedAt = null,
@@ -144,12 +176,12 @@ export function readReports(history = []) {
       inLatest = packages.size;
     }
   }
-  // вытеснены всегда самые старые, значит пакеты, которые помнят только старые отчёты, — из числа вытесненных
+  // the oldest are always the ones pushed out, so packages remembered only by old reports are among those pushed out
   return { reported_at: reportedAt, packages, lost: Math.max(0, dropped - (packages.size - inLatest)) };
 }
 
-/** Сопоставить итоги с правками пакета по порядку: post и action совпадают, каждая правка — один раз (у поста бывает две
- *  правки одного вида, движок отчитывается о них в порядке пакета). Пакет, отвергнутый целиком, — все правки skipped. */
+/** Match results to a package's edits in order: post and action match, each edit once (a post may have two edits of one
+ *  kind; the engine reports them in package order). A package rejected as a whole — all edits skipped. */
 function matchEdits(pkg, rep) {
   if (rep.refused) return pkg.edits.map((e) => ({ edit: e, status: "skipped", reason: rep.refused }));
   const used = new Set();
@@ -160,15 +192,16 @@ function matchEdits(pkg, rep) {
     used.add(i);
     out.push({ edit: pkg.edits[i], status: it.status, reason: it.reason });
   }
-  // правки, о которых движок не отчитался (пакет правили после прохода, отчёт обрезан), — не теряются, а видны пропущенными
+  // edits the engine did not report on (the package was edited after the run, the report was cut) are not lost but shown as skipped
   pkg.edits.forEach((e, n) => {
     if (!used.has(n)) out.push({ edit: e, status: "skipped", reason: UNREPORTED });
   });
   return out;
 }
 
-/** Делит фид по итогу движка: пакеты, пройденные on, уходят из фида; их правки — в архив (applied) или в skipped (с причиной).
- *  → { feed, archive, skipped, dry, reported_at, lost }; feed — тот же формат version 1 плюс skipped, reported_at и lost. */
+/** Splits the feed by the engine's summary: packages run in on mode leave the feed; their edits go to the archive (applied) or
+ *  to skipped (with the reason). → { feed, archive, skipped, dry, reported_at, lost }; feed — the same version 1 format plus
+ *  skipped, reported_at and lost. */
 export function splitFeed(feed, reports) {
   const archive = [],
     skipped = [],
@@ -215,22 +248,22 @@ export function splitFeed(feed, reports) {
   };
 }
 
-// ---------- пакет В3: реплика из ролика и вопрос под названием автопоста (№204, docs/FEEDS.md) ----------
-// Расшифровки в момент поста нет, поэтому реплику и вопрос дописывает пакет, когда у ролика появился текст. Дописывают ПОСЛЕ
-// названия, а не вместо строки «👁‍🗨 … ⬇️»: эмодзи автопоста — премиум, движок их не трогает (PROTECTED), и правка, чей old
-// задевает эмодзи, пропускается. Поэтому old — только название, без эмодзи. Сверка реплики с расшифровкой — при сборке
-// (src/pages/tgedit.json.ts): тексты YouTube есть только там.
+// ---------- package V3 (В3): a line from the video and a question under the autopost title (docs/FEEDS.md) ----------
+// There is no transcript at posting time, so a package adds the line and the question once the video has text. They are added
+// AFTER the title, not instead of the «👁‍🗨 … ⬇️» line: autopost emoji are premium, the engine does not touch them (PROTECTED),
+// and an edit whose old touches emoji is skipped. So old is only the title, without emoji. The line is checked against the
+// transcript at build time (src/pages/tgedit.json.ts): YouTube texts exist only there.
 
-/** id пакета В3: номер поста и -v3. */
+/** V3 package id: the post number and -v3. */
 export const QUOTE_ID = /^\d+-v3$/;
 const QUOTE_WHY = /^В3 · ролик (\S+) · /;
 const QUOTE_TAIL = /^\n\n«([^«»\n]+)»\n(<tg-emoji emoji-id="\d{1,20}">[^<>]{1,16}<\/tg-emoji> [^\n<>]*\?[^\n<>]*)$/;
 const EMOJI_GLYPH = /\p{Extended_Pictographic}/u;
 const BUTTONS = /Посмотреть|сотрудничество|Смотреть видео|Смотреть:/;
-/** Сплошной текст для сверки «дословно»: пробелы и переносы — один пробел. */
+/** Continuous text for a verbatim check: spaces and line breaks become one space. */
 const flat = (s) => String(s).replace(/\s+/g, " ").trim();
 
-/** Что дописывает пакет В3: { video, quote, question } или null, если пакет не В3 или не по шаблону. */
+/** What a V3 package adds: { video, quote, question }, or null if the package is not V3 or does not fit the template. */
 export function quoteOf(pkg) {
   const video = QUOTE_ID.test(pkg?.id ?? "") && String(pkg?.why ?? "").match(QUOTE_WHY)?.[1];
   const e = pkg?.edits?.length === 1 ? pkg.edits[0] : null;
@@ -239,7 +272,7 @@ export function quoteOf(pkg) {
   return m ? { video, quote: m[1], question: m[2] } : null;
 }
 
-/** Проверяет пакет В3 по шаблону; transcript — сплошной текст расшифровки ролика (null — не сверять). → список ошибок.
+/** Checks a V3 package against the template; transcript — the video's continuous transcript (null — do not check). → errors.
  *  @param {any} pkg
  *  @param {string | null} [transcript] */
 export function checkQuotePackage(pkg, transcript = null) {

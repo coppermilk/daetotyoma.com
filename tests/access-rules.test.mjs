@@ -1,6 +1,6 @@
-// Правки прав ролей («Команда» → «Доступы», этап 6в плана рефакторинга админки): Тёма выключает команду виду ролей или одной роли,
-// сервер MCP решает по тем же правкам, каждое изменение — в журнале и откатывается. Писать правки может только страница админки из
-// сессии Тёмы: команды реестра для этого нет. Запуск: npm test.
+// Rights matrix edits (Team → Access): Tyoma turns a command off for a role kind or for one role, the MCP server decides
+// by the same edits, every change goes to the log and can be rolled back. Only the admin page in Tyoma's session may write
+// edits: the command registry has no command for it. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -15,6 +15,7 @@ import {
   ACCESS_LOG_MAX,
 } from "../shared/access.mjs";
 import { KIND_WORDS } from "../functions/_lib/labels.mjs";
+import { t } from "../shared/phrases/admin.mjs";
 import {
   accessModel,
   accessBody,
@@ -50,14 +51,14 @@ const who = (id, rules) =>
     rules,
   );
 
-/** Хранилище админки в памяти; fail — чтение падает (как сбой KV). */
+/** Admin storage in memory; fail — reads throw (like a KV failure). */
 function kvOf(init = {}) {
   const map = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)]));
   const kv = {
     fail: false,
     map,
     get: async (k, type) => {
-      if (kv.fail) throw new Error("KV недоступно");
+      if (kv.fail) throw new Error("KV unavailable");
       return map.has(k) ? (type === "json" ? JSON.parse(map.get(k)) : map.get(k)) : null;
     },
     put: async (k, v) => {
@@ -72,7 +73,7 @@ const formOf = (fields, checked = []) => {
   for (const c of checked) f.append("c", c);
   return f;
 };
-/** Все клетки, что страница показала отмеченными: так форма уходит, если ничего не трогать. */
+/** Every cell the page showed as checked: this is what the form sends if nothing is touched. */
 const checkedOf = (m, opts) =>
   shownCells(m, opts)
     .filter((x) => x.was)
@@ -83,7 +84,7 @@ beforeEach(() => {
   forgetRoles();
 });
 
-test("правки: чистка сохранённого — чужие ключи, неизвестные команды и не те значения не дают и не отнимают прав", () => {
+test("rules: cleaning what is stored — foreign keys, unknown commands and wrong values neither grant nor take away rights", () => {
   const names = COMMANDS.map((c) => c.name);
   const r = cleanRules(
     {
@@ -97,30 +98,34 @@ test("правки: чистка сохранённого — чужие клю�
   assert.deepEqual(
     r,
     { rev: 3, roles: { dev: { create_link: false } }, kinds: { worker: { refresh: false } } },
-    "вид хранит только запреты; владельца и чужих видов нет",
+    "a kind stores only denials; no owner and no foreign kinds",
   );
   assert.deepEqual(cleanRules(null), { rev: 0, roles: {}, kinds: {} });
   assert.deepEqual(cleanRules("мусор"), { rev: 0, roles: {}, kinds: {} });
   assert.deepEqual(cleanRules({ rev: -2, roles: [], kinds: 5 }), { rev: 0, roles: {}, kinds: {} });
   assert.ok(
     !ACCESS_KINDS.includes("owner") && !ACCESS_KINDS.includes("human"),
-    "у владельца и людей без токена переключателя вида нет",
+    "the owner and humans without a token have no kind switch",
   );
   for (const k of ACCESS_KINDS) assert.ok(KIND_WORDS[k] && !/контрол[её]р|тимлид|работник/i.test(KIND_WORDS[k]), k);
 });
 
-test("правки: решение — исключение роли, иначе её вид, иначе «можно»; исключение, что расходится с видом, отмечается", () => {
+test("rules: the decision is the role exception, else its kind, else «allowed»; an exception that differs from the kind is marked", () => {
   const rules = {
     rev: 1,
     kinds: { worker: { create_link: false } },
     roles: { dev: { create_link: true }, smm: { refresh: false, create_link: false } },
   };
   const c = (name) => ({ name, scope: "write" });
-  assert.equal(allows(rules, { id: "smm", kind: "worker" }, c("create_link")), false, "вид выключил");
-  assert.equal(allows(rules, { id: "dev", kind: "worker" }, c("create_link")), true, "исключение роли сильнее вида");
-  assert.equal(allows(rules, { id: "lead", kind: "lead" }, c("create_link")), true, "другого вида запрет не касается");
-  assert.equal(allows(rules, { id: "smm", kind: "worker" }, c("refresh")), false, "исключение-запрет одной роли");
-  assert.equal(allows(null, { id: "dev", kind: "worker" }, c("refresh")), true, "правок нет — можно");
+  assert.equal(allows(rules, { id: "smm", kind: "worker" }, c("create_link")), false, "the kind turned it off");
+  assert.equal(allows(rules, { id: "dev", kind: "worker" }, c("create_link")), true, "a role exception beats the kind");
+  assert.equal(
+    allows(rules, { id: "lead", kind: "lead" }, c("create_link")),
+    true,
+    "the denial does not touch another kind",
+  );
+  assert.equal(allows(rules, { id: "smm", kind: "worker" }, c("refresh")), false, "a denial exception for one role");
+  assert.equal(allows(null, { id: "dev", kind: "worker" }, c("refresh")), true, "no rules — allowed");
   assert.equal(kindAllows(rules, "worker", "create_link"), false);
   assert.deepEqual(
     [
@@ -130,7 +135,7 @@ test("правки: решение — исключение роли, иначе
       isException(rules, { id: "lead", kind: "lead" }, "refresh"),
     ],
     [true, false, true, false],
-    "точка — только там, где роль отличается от вида",
+    "the dot only where the role differs from its kind",
   );
   assert.deepEqual(
     [
@@ -138,11 +143,11 @@ test("правки: решение — исключение роли, иначе
       allows({ locked: true }, { id: "dev", kind: "worker" }, c("refresh")),
     ],
     [true, false],
-    "правки не прочитаны — только чтение",
+    "rules not read — read-only",
   );
 });
 
-test("правки: применение — сначала виды, потом роли; клетка, совпавшая с видом, исключением не становится; журнал только о настоящих изменениях", () => {
+test("rules: applying — kinds first, then roles; a cell that matches the kind does not become an exception; the log records only real changes", () => {
   const at = "2026-12-01T18:00:00.000Z";
   const a = applyChanges(
     cleanRules(null),
@@ -161,7 +166,7 @@ test("правки: применение — сначала виды, потом
       kinds: { worker: { create_link: false } },
       roles: { smm: { create_link: true }, lead: { refresh: false } },
     },
-    "dev пошёл за видом — исключения нет",
+    "dev follows the kind — no exception",
   );
   assert.deepEqual(
     a.entries.map((e) => [e.id, e.level, e.target, e.cmd, e.was, e.now]),
@@ -183,7 +188,7 @@ test("правки: применение — сначала виды, потом
   assert.deepEqual(
     b.rules,
     { rev: 2, kinds: {}, roles: { smm: { create_link: true } } },
-    "включение вида убирает запрет, а не пишет «да»",
+    "turning a kind on removes the denial instead of writing «yes»",
   );
   assert.ok(b.entries.every((e) => e.reason === "вернули"));
   const none = applyChanges(
@@ -198,7 +203,7 @@ test("правки: применение — сначала виды, потом
   assert.deepEqual(
     [none.entries.length, none.rules.rev],
     [0, 2],
-    "ничего не изменилось — версия та же; владельцу и чужому id правок не бывает",
+    "nothing changed — same version; the owner and a foreign id never get rules",
   );
   assert.deepEqual(
     needReason(
@@ -210,7 +215,7 @@ test("правки: применение — сначала виды, потом
       (n) => cmd(n).scope,
     ).map((x) => x.cmd),
     ["create_link"],
-    "причина нужна только включению записи",
+    "a reason is needed only to turn a write on",
   );
   const log = appendLog([{ id: "1.1" }, { id: "0.9" }], [{ id: "2.1", undo_of: "1.1" }, { id: "2.2" }]);
   assert.deepEqual(
@@ -221,7 +226,7 @@ test("правки: применение — сначала виды, потом
       ["1.1", true],
       ["0.9", false],
     ],
-    "новые сверху, откатанная строка помечена",
+    "newest first, a rolled-back row is marked",
   );
   assert.equal(
     appendLog(
@@ -232,17 +237,17 @@ test("правки: применение — сначала виды, потом
   );
 });
 
-test("сервер MCP решает по правкам: выключенное виду не видно и не вызывается, исключение роли возвращает, Тёму правки не касаются", () => {
+test("the MCP server decides by the rules: what is off for a kind is neither visible nor callable, a role exception brings it back, rules do not touch Tyoma", () => {
   const rules = {
     rev: 2,
     kinds: { worker: { create_link: false, board: false } },
     roles: { dev: { create_link: true }, lead: { refresh: false } },
   };
   const names = (id) => new Set(visible(who(id, rules)).map((c) => c.name));
-  assert.ok(!names("smm").has("create_link") && !names("smm").has("board"), "виду выключено — и запись, и чтение");
-  assert.ok(names("dev").has("create_link") && !names("dev").has("board"), "исключение возвращает одну команду");
+  assert.ok(!names("smm").has("create_link") && !names("smm").has("board"), "off for the kind — both write and read");
+  assert.ok(names("dev").has("create_link") && !names("dev").has("board"), "the exception brings back one command");
   assert.ok(names("lead").has("create_link") && !names("lead").has("refresh"));
-  assert.equal(visible(who("admin", rules)).length, COMMANDS.length, "Тёма может всё при любых правках");
+  assert.equal(visible(who("admin", rules)).length, COMMANDS.length, "Tyoma can do everything under any rules");
   assert.equal(visible({ ...who("admin"), access: { locked: true } }).length, COMMANDS.length);
   assert.match(
     refusal(cmd("create_link"), who("smm", rules), { paused: null }),
@@ -252,29 +257,29 @@ test("сервер MCP решает по правкам: выключенное 
   assert.match(
     refusal(cmd("create_link"), who("design", rules), { paused: "" }),
     /Роль на паузе/,
-    "пауза объясняется паузой, а не правкой",
+    "a pause is explained by the pause, not by a rule",
   );
   assert.match(
     refusal(cmd("team_hire"), who("dev", rules), { paused: null }),
     /только Тёме/,
-    "исключением команду Тёмы не выдать",
+    "an exception cannot grant a Tyoma-only command",
   );
   assert.ok(
     !visible(who("dev", { rev: 1, kinds: {}, roles: { dev: { team_hire: true, team_update: true } } })).some(
       (c) => c.scope === "admin",
     ),
-    "правка «да» на команду Тёмы ничего не даёт",
+    "a «yes» rule on a Tyoma-only command grants nothing",
   );
   const locked = { ...who("dev"), access: { locked: true } };
   assert.ok(
     visible(locked).every((c) => c.scope === "read"),
-    "правки не прочитаны — только чтение",
+    "rules not read — read-only",
   );
   assert.match(
     refusal(cmd("create_link"), locked, { paused: null }),
     /Права ролей сейчас не прочитаны — запись закрыта/,
   );
-  // матрица показывает ровно это решение
+  // the matrix shows exactly this decision
   const m = accessModel({ roles: ROLES, departments: DEPTS, rules });
   for (const [j, col] of m.cols.entries())
     for (const row of m.rows)
@@ -302,24 +307,24 @@ test("сервер MCP решает по правкам: выключенное 
   const html = accessBody({ m });
   assert.ok(
     html.includes(
-      '<td class="ac-c ac-x" title="исключение: отличается от вида роли"><input type="checkbox" name="c" value="r:dev:create_link" checked',
+      `<td class="ac-c ac-x" title="${t("access.exceptionTitle")}"><input type="checkbox" name="c" value="r:dev:create_link" checked`,
     ) && html.includes("data-exc"),
-    "исключение отмечено точкой",
+    "the exception is marked with a dot",
   );
   assert.ok(
     html.includes('value="k:worker:create_link" aria-label') && !html.includes('value="k:worker:create_link" checked'),
-    "вид выключен — флажок снят",
+    "kind off — the checkbox is cleared",
   );
-  assert.ok(html.includes("Различия · 3"));
+  assert.ok(html.includes(`${t("access.setDiff")} · 3`));
 });
 
-test("хранилище правок: нет записи — правок нет; сбой чтения — последняя копия, а без неё роли только читают", async () => {
-  assert.deepEqual(await loadAccess({}), { rev: 0, roles: {}, kinds: {} }, "хранилище не подключено");
+test("rules storage: no record — no rules; a read failure — the last copy, and without it roles only read", async () => {
+  assert.deepEqual(await loadAccess({}), { rev: 0, roles: {}, kinds: {} }, "storage not bound");
   const kv = kvOf();
   assert.deepEqual(await loadAccess({ ADMIN_KV: kv }), { rev: 0, roles: {}, kinds: {} });
   forgetAccess();
   kv.fail = true;
-  assert.equal((await loadAccess({ ADMIN_KV: kv })).locked, true, "копии нет и чтение упало — запись закрыта");
+  assert.equal((await loadAccess({ ADMIN_KV: kv })).locked, true, "no copy and the read failed — writes are closed");
   kv.fail = false;
   kv.map.set("access:rules", JSON.stringify({ rev: 5, kinds: { worker: { refresh: false } }, roles: {}, junk: 1 }));
   assert.equal((await loadAccess({ ADMIN_KV: kv }, { fresh: true })).rev, 5);
@@ -328,25 +333,25 @@ test("хранилище правок: нет записи — правок не
   assert.deepEqual(
     [kept.rev, kept.locked, kept.kinds.worker.refresh],
     [5, undefined, false],
-    "сбой — действует последняя прочитанная копия",
+    "on failure the last read copy applies",
   );
   assert.deepEqual(await readAccessLog({ ADMIN_KV: kv }), { log: [], ok: false });
 });
 
-test("сохранение матрицы: меняется только то, что отличается от показанного; чужая версия и включение записи без причины — отказ; откат строки", async () => {
+test("saving the matrix: only what differs from what was shown changes; a foreign version and turning a write on without a reason are refused; rolling back a row", async () => {
   const kv = kvOf(),
     env = { ADMIN_KV: kv };
   const base = accessModel({ roles: ROLES, departments: DEPTS, rules: cleanRules(null) });
   const opts = { shown: ["diff", "same"], only: "" };
   const all = checkedOf(base, opts);
   const now = new Date("2026-12-01T18:00:00Z");
-  // ничего не трогали
+  // nothing touched
   assert.deepEqual(
     await saveAccess({ env, form: formOf({ rev: 0, shown: "diff,same" }, all), roles: ROLES, departments: DEPTS, now }),
-    { ok: true, text: "Изменений нет" },
+    { ok: true, text: t("access.noChanges") },
   );
   assert.equal(kv.map.has("access:rules"), false);
-  // выключили виду и одной роли; клетки ролей вида скрипт снял вместе с видом — журнал о них молчит
+  // turned off for a kind and for one role; the script unchecked the kind's role cells with the kind — the log says nothing about them
   const off = all.filter(
     (k) => !["k:worker:create_link", "r:dev:create_link", "r:smm:create_link", "r:lead:refresh"].includes(k),
   );
@@ -357,7 +362,7 @@ test("сохранение матрицы: меняется только то, �
     departments: DEPTS,
     now,
   });
-  assert.deepEqual(r1, { ok: true, text: "Права сохранены: 2 изменения" });
+  assert.deepEqual(r1, { ok: true, text: t("access.saved", { n: 2 }) });
   assert.deepEqual(JSON.parse(kv.map.get("access:rules")), {
     rev: 1,
     kinds: { worker: { create_link: false } },
@@ -370,7 +375,7 @@ test("сохранение матрицы: меняется только то, �
       ["1.1", "kind", "worker", "create_link", false],
     ],
   );
-  // страница открыта со старой версией
+  // the page was opened with an old version
   const stale = await saveAccess({
     env,
     form: formOf({ rev: 0, shown: "diff,same" }, all),
@@ -380,7 +385,7 @@ test("сохранение матрицы: меняется только то, �
   });
   assert.equal(stale.ok, false);
   assert.match(stale.text, /успели измениться/);
-  // без скрипта: сняли только флажок вида — роли вида идут за ним сами, исключений не появляется
+  // without the script: only the kind's checkbox was cleared — the kind's roles follow it, no exceptions appear
   const rules1 = await loadAccess(env, { fresh: true });
   const m1 = accessModel({ roles: ROLES, departments: DEPTS, rules: rules1 });
   assert.deepEqual(
@@ -388,9 +393,9 @@ test("сохранение матрицы: меняется только то, �
       .filter((x) => x.cmd === "create_link" && !x.was)
       .map((x) => x.key),
     ["k:worker:create_link", "r:dev:create_link", "r:smm:create_link"],
-    "пауза и Тёма — не переключатели",
+    "a pause and Tyoma are not switches",
   );
-  // исключение: вернуть запись одной роли — нужна причина
+  // exception: giving write back to one role needs a reason
   const grant = [...checkedOf(m1, { shown: ["diff"] }), "r:dev:create_link"];
   const noReason = await saveAccess({
     env,
@@ -401,7 +406,7 @@ test("сохранение матрицы: меняется только то, �
   });
   assert.equal(noReason.ok, false);
   assert.match(noReason.text, /Нужна причина: включается запись — create_link для «Разработчик»/);
-  assert.equal(JSON.parse(kv.map.get("access:rules")).rev, 1, "без причины ничего не записано");
+  assert.equal(JSON.parse(kv.map.get("access:rules")).rev, 1, "nothing is written without a reason");
   const ok = await saveAccess({
     env,
     form: formOf({ rev: 1, shown: "diff", reason: "  ведёт ссылки   кампании " }, grant),
@@ -409,7 +414,7 @@ test("сохранение матрицы: меняется только то, �
     departments: DEPTS,
     now,
   });
-  assert.deepEqual(ok, { ok: true, text: "Права сохранены: 1 изменение" });
+  assert.deepEqual(ok, { ok: true, text: t("access.saved", { n: 1 }) });
   const rules2 = JSON.parse(kv.map.get("access:rules"));
   assert.deepEqual(rules2, {
     rev: 2,
@@ -417,7 +422,7 @@ test("сохранение матрицы: меняется только то, �
     roles: { lead: { refresh: false }, dev: { create_link: true } },
   });
   assert.equal(JSON.parse(kv.map.get("access:log"))[0].reason, "ведёт ссылки кампании");
-  // свёрнутые строки и чужие колонки не меняются: форма одной роли трогает только её клетки
+  // collapsed rows and other columns do not change: one role's form touches only its own cells
   const m2 = accessModel({ roles: ROLES, departments: DEPTS, rules: rules2 });
   const oneCol = checkedOf(m2, { shown: ["diff"], only: "r:smm" });
   await saveAccess({
@@ -430,9 +435,9 @@ test("сохранение матрицы: меняется только то, �
   assert.equal(
     JSON.parse(kv.map.get("access:rules")).rev,
     2,
-    "в списке одной роли ничего не трогали — прав других ролей это не задело",
+    "nothing touched in one role's list — other roles' rights are not affected",
   );
-  // выключение чтения причины не требует
+  // turning read off needs no reason
   const offRead = checkedOf(m2, { shown: ["diff", "same"], only: "r:smm" }).filter((k) => k !== "r:smm:growth");
   assert.equal(
     (
@@ -447,16 +452,19 @@ test("сохранение матрицы: меняется только то, �
     true,
   );
   assert.equal(JSON.parse(kv.map.get("access:rules")).roles.smm.growth, false);
-  // откат строки журнала
+  // rolling back a log row
   const undo = await undoAccess({ env, id: "1.1", roles: ROLES, now });
-  assert.deepEqual([undo.ok, undo.text], [true, "Откат: create_link для «исполнители» — снова можно"]);
+  assert.deepEqual(
+    [undo.ok, undo.text],
+    [true, t("access.undoneCan", { cmd: "create_link", name: KIND_WORDS.worker })],
+  );
   const after = JSON.parse(kv.map.get("access:rules"));
   assert.deepEqual([after.rev, after.kinds, after.roles.dev], [4, {}, { create_link: true }]);
   const log = JSON.parse(kv.map.get("access:log"));
   assert.deepEqual([log[0].undo_of, log[0].now, log.find((e) => e.id === "1.1").undone], ["1.1", true, true]);
   assert.match((await undoAccess({ env, id: "1.1", roles: ROLES })).text, /уже откатана/);
   assert.match((await undoAccess({ env, id: "9.9", roles: ROLES })).text, /нет/);
-  // хранилище не читается — не сохраняем вслепую
+  // storage cannot be read — do not save blindly
   forgetAccess();
   kv.fail = true;
   assert.equal(
@@ -466,14 +474,14 @@ test("сохранение матрицы: меняется только то, �
   assert.equal(
     (await saveAccess({ env: {}, form: formOf({ rev: 0 }, []), roles: ROLES })).ok,
     false,
-    "без хранилища права не меняются",
+    "without storage rights do not change",
   );
 });
 
-test("менять права может только страница админки под паролем: команды реестра для этого нет, форма с чужого сайта отклонена", async () => {
+test("only the password-protected admin page can change rights: no registry command for it, a form from a foreign site is rejected", async () => {
   assert.ok(
     !COMMANDS.some((c) => /access/.test(c.name)),
-    "роль не может выдать права себе: команды нет ни в MCP, ни в /admin/api/",
+    "a role cannot grant rights to itself: no command in MCP or in /admin/api/",
   );
   const kv = kvOf(),
     env = { DASHBOARD_PASSWORD: "x", GO_URL: "https://go.test", ADMIN_KV: kv };
@@ -504,7 +512,7 @@ test("менять права может только страница адми�
         "/access/save",
       );
     const foreign = await post({ "sec-fetch-site": "cross-site", origin: "https://evil.example" });
-    assert.equal(foreign.status, 403, "подделка запроса с чужого сайта");
+    assert.equal(foreign.status, 403, "a forged request from a foreign site");
     assert.equal(kv.map.has("access:rules"), false);
     const mine = await post({ "sec-fetch-site": "same-origin", origin: "https://daetotyoma.com" });
     assert.equal(mine.status, 303);
@@ -513,13 +521,13 @@ test("менять права может только страница адми�
       /^\/admin\/team\/commands\/access\/\?open=same&msg=Права\+сохранены:\+1\+изменение$/,
     );
     assert.deepEqual(JSON.parse(kv.map.get("access:rules")).roles, { dev: { growth: false } });
-    // страница показывает сохранённое и журнал
+    // the page shows what was saved and the log
     const page = new URL("https://daetotyoma.com/admin/team/commands/access/");
     const html = await (
       await boardAdmin(new Request(page, { headers: { accept: "text/html" } }), env, page, "", { view: "access" })
     ).text();
     assert.ok(
-      html.includes("Различия · 1") &&
+      html.includes(`${t("access.setDiff")} · 1`) &&
         html.includes('value="r:dev:growth" aria-label="Разработчик · growth"') &&
         html.includes('<input type="hidden" name="rev" value="1">'),
     );
@@ -532,7 +540,7 @@ test("менять права может только страница адми�
   }
 });
 
-test("вход MCP: роль с выключенной командой получает отказ словами, а не «нет инструмента»; остальные её команды работают", async () => {
+test("MCP entry: a role with a command turned off gets a refusal in words, not «no tool»; its other commands work", async () => {
   const kv = kvOf({ "access:rules": { rev: 1, kinds: {}, roles: { dev: { create_link: false } } } });
   const env = { DASHBOARD_PASSWORD: "pw", GO_URL: "https://go.test", SOCIAL_URL: "https://social.test", ADMIN_KV: kv };
   const real = globalThis.fetch;
