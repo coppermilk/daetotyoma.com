@@ -322,6 +322,38 @@ test(
 );
 
 test(
+  "tg_dm (№788): one private message is action=dm, post 0; needs the tg.dm grant, a valid @username, plain text up to 1000 characters, at most 3 per role per 24 hours",
+  { skip },
+  async () => {
+    const { ah, env, done } = await published();
+    try {
+      const base = { to: "@venue_booking", text: "Hello! Writing about a collaboration.", basis: BASIS };
+      assert.match((await run("tg_dm", ah, base)).error, /tg\.dm/, "without a grant: refused with a request");
+      await give(env, "audience-head", "all", "tgedit.edit");
+      assert.match((await run("tg_dm", ah, base)).error, /tg\.dm/, "tgedit.edit does not allow messaging");
+      await give(env, "audience-head", "all", "tg.dm");
+      assert.match((await run("tg_dm", ah, { ...base, to: "venue" })).error, /to:/);
+      assert.match((await run("tg_dm", ah, { ...base, to: "@ab" })).error, /to:/, "too short");
+      assert.match((await run("tg_dm", ah, { ...base, text: "  " })).error, /new/);
+      assert.match((await run("tg_dm", ah, { ...base, text: "x".repeat(1001) })).error, /1000/);
+      assert.match((await run("tg_dm", ah, { ...base, text: "see <a href='x'>here</a>" })).error, /text:/);
+      assert.match((await run("tg_dm", ah, { ...base, basis: "short" })).error, /basis/);
+      const exact = await run("tg_dm", ah, { ...base, text: "x".repeat(1000) });
+      assert.equal(exact.ok, true, "1000 characters is the edge and passes");
+      for (let i = 0; i < 2; i++) assert.equal((await run("tg_dm", ah, base)).ok, true);
+      assert.match((await run("tg_dm", ah, base)).error, /3/, "the fourth in 24 hours is refused");
+      const feed = (await run("tgedit", ah)).data.feed.packages;
+      const pkg = feed.find((p) => p.id === exact.data.edit.id);
+      assert.deepEqual(pkg.edits, [{ post: 0, action: "dm", old: "@venue_booking", new: "x".repeat(1000) }]);
+      assert.deepEqual(checkPackage(pkg), [], "the package follows the engine schema");
+      assert.match(pkg.why, /@venue_booking/);
+    } finally {
+      done();
+    }
+  },
+);
+
+test(
   "tg_about (№692): the whole channel description is action=about, post 0; needs the tg.about grant; old and new required, up to 255 characters, no premium emoji",
   { skip },
   async () => {
@@ -397,6 +429,39 @@ test("checkLinkTo (№672): only an https address of the site, the site itself o
     "tgedits.link_emoji",
   );
 });
+
+test(
+  "tgedit_edit italic: {i}…{/i} in new goes to the package as plain words plus an italic range, later edits see the plain text",
+  { skip },
+  async () => {
+    const { ah, env, state, done } = await published();
+    try {
+      await give(env, "audience-head", "all");
+      state.channel.posts.push({ id: 1191, date: "2026-12-03T19:00:00Z", text: "LOUD TITLE\n\nbody words" });
+      const r = await run("tgedit_edit", ah, {
+        post: 1191,
+        old: "LOUD TITLE",
+        new: "{i}quiet{/i} title",
+        basis: BASIS,
+      });
+      assert.equal(r.ok, true, r.error);
+      const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [
+        { post: 1191, action: "edit", old: "LOUD TITLE", new: "quiet title", italic: [[0, 5]] },
+      ]);
+      assert.deepEqual(checkPackage(pkg), []);
+      // an unpaired mark is refused, and marks never reach the package text
+      assert.match(
+        (await run("tgedit_edit", ah, { post: 1191, old: "body", new: "{i}body", basis: BASIS })).error,
+        /tgtext\.italic_unpaired|italic|\u043a\u0443\u0440\u0441\u0438\u0432/,
+      );
+      const next = await run("tgedit_edit", ah, { post: 1191, old: "quiet title", new: "x", basis: BASIS });
+      assert.equal(next.ok, true, "the first edit applied to the plain text: old without marks is found");
+    } finally {
+      done();
+    }
+  },
+);
 
 test(
   "tgedit_edit link_to (№672): the post words get a link, the package carries link_to, no visible tags",

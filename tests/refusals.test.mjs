@@ -331,6 +331,8 @@ const WORKER_EDGES = {
     "the warning of an Instagram sync about views, when the list of errors it quotes holds words of the worker",
   "workers/social/src/publish.mjs":
     "the summary of a failed record of the queue («network: reason; …») and the lines of a run for the journal",
+  "workers/go/src/team.mjs":
+    "the board note on a change of a role's model: was → now and the reason, read by the team as it is",
 };
 
 test("workers know no phrases: only a worker that writes to a person imports the catalog, and it is named in the list", () => {

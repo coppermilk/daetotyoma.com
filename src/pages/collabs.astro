@@ -105,7 +105,7 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
     {featured && (
       <figure class="sketch lead-sketch">
         <Player src={featured.embed} title={`${NETWORKS[featured.net as keyof typeof NETWORKS]?.name ?? featured.net}: ${featured.title}`} />
-        <figcaption><b>{featured.title}</b>{featured.views != null && <span>{fill(t.first.views, { views: fmtStat(featured.views, locale) })}</span>}</figcaption>
+        <figcaption><b>{featured.title}</b>{featured.views != null && <span>{fill(t.first.views, { views: fmtStat(featured.views, locale) })}</span>}<span>{t.product.paid}</span></figcaption>
       </figure>
     )}
   </section>
@@ -137,7 +137,7 @@ const otherLanguages = switcher(Astro.url.pathname, locale).filter((l) => !l.cur
         {moreVideos.map((v) => (
           <figure class="sketch">
             <Player src={v.embed} title={`${NETWORKS[v.net as keyof typeof NETWORKS]?.name ?? v.net}: ${v.title}`} />
-            <figcaption><b>{v.title}</b>{v.views != null && <span>{fill(t.product.views, { views: fmtStat(v.views, locale) })}</span>}</figcaption>
+            <figcaption><b>{v.title}</b>{v.views != null && <span>{fill(t.product.views, { views: fmtStat(v.views, locale) })}</span>}<span>{t.product.paid}</span></figcaption>
           </figure>
         ))}
       </div>

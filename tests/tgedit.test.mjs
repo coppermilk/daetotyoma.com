@@ -307,3 +307,11 @@ test('V3: the template is strict — only what is added after the title changes,
     "the V3 template only for -v3 packages",
   );
 });
+
+test("editor feed: italic — [offset, length] ranges inside new on an edit without link_to, anything else does not pass", () => {
+  const one = (edit) => checkPackage({ ...ok, edits: [{ post: 5, action: "edit", old: "a", ...edit }] });
+  assert.deepEqual(one({ new: "abcd", italic: [[1, 2]] }), []);
+  for (const bad of [[], [[0, 0]], [[3, 2]], [[-1, 1]], [[0.5, 1]], [[0]], "x"])
+    assert.match(one({ new: "abcd", italic: bad }).join(), /italic must be a list/, JSON.stringify(bad));
+  assert.match(one({ new: "abcd", italic: [[0, 1]], link_to: "https://a.b/" }).join(), /italic goes with an edit/);
+});

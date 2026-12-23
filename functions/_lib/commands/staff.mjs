@@ -612,6 +612,7 @@ export const commands = [
       cron: z.string().describe(t("fields.team_wake.cron")).optional(),
       model: z.string().describe(t("fields.team_wake.model")).optional(),
       model_ok: z.boolean().describe(t("fields.team_wake.model_ok")).optional(),
+      reason: z.string().describe(t("fields.team_wake.reason")).optional(),
     }),
     run: async (ctx, input = {}) => {
       const no = roleOk(ctx);
@@ -620,7 +621,8 @@ export const commands = [
       if (!id) return problem("wake_id_required");
       /** @type {Record<string, any>} */
       const body = { ...actorBody(ctx) };
-      for (const k of ["cron", "model"]) if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
+      for (const k of ["cron", "model", "reason"])
+        if (input[k] !== undefined && input[k] !== null) body[k] = String(input[k]);
       if (input.model_ok === true || input.model_ok === "true" || input.model_ok === "1") body.model_ok = true;
       if (body.cron === undefined && body.model === undefined && !body.model_ok)
         return problem("wake_nothing_to_change");
@@ -642,7 +644,7 @@ export const commands = [
       return r.data?.role ? ok(r.data) : workerError("go", r);
     },
     summary: (d) =>
-      `${t("registry.team_wake.summary", { name: d.role.name, cron: d.role.wake_cron || t("registry.team_wake.noCron"), model: d.role.model || t("registry.team_wake.noModel") })}${d.role.model_waits ? ` (${t("registry.team_wake.waits")})` : ""}${d.owner_task ? `, ${t("registry.team_state.ownerTask", { no: d.owner_task.task_no })}` : ""}${d.owner_task_error ? `, ${t("registry.team_state.ownerTaskFailed", { error: d.owner_task_error.error })}` : ""}`,
+      `${t("registry.team_wake.summary", { name: d.role.name, cron: d.role.wake_cron || t("registry.team_wake.noCron"), model: d.role.model || t("registry.team_wake.noModel") })}${d.role.model_waits ? ` (${t("registry.team_wake.waits")})` : ""}${d.owner_task ? `, ${t("registry.team_state.ownerTask", { no: d.owner_task.task_no })}` : ""}${d.owner_task_error ? `, ${t("registry.team_state.ownerTaskFailed", { error: d.owner_task_error.error })}` : ""}${d.model_note_error ? `, ${t("registry.team_wake.noteFailed", { error: d.model_note_error.error })}` : ""}`,
   },
   {
     name: "wake",

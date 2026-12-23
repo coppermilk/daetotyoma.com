@@ -9,6 +9,7 @@ import { insertSystemNote } from "./board.mjs";
 import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
 // The note to the head of a rule is written here for a person: its words come from the catalog (say); the reasons of the
 // journal event_log are codes (asText in the column detail, fromText in GET /api/signals).
+import { clusterItems } from "../../../src/lib/cluster.ts";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
 export const EVENT_LOG_SCHEMA = [
@@ -22,6 +23,7 @@ export const EVENT_LOG_SCHEMA = [
 
 // Journal row states: woken — the signal went out (or went to the wake queue), the follow-up waits; done — the work is done; escalated — the follow-up
 // fired; capped — the rule ceiling, not woken; stale — the event is older than maxAgeMin, not woken.
+const SKETCH_DAYS = 3; // the merge window of cluster.ts (platforms.merge.days)
 const MIN = 60_000,
   HOUR = 3_600_000,
   DAY = 86_400_000;
@@ -61,6 +63,41 @@ export const CHECKS = {
   },
 };
 
+/**
+ * Key of the sketch a copy belongs to. The site merges copies into sketches at build time (cluster.ts); the worker has no
+ * build, so it runs the same merge over the rule's journal rows of the last SKETCH_DAYS days plus the new copy. A copy in
+ * another network that merges with it lends its key (the earliest one), so the unique (rule, key) makes the second and third
+ * network a duplicate. A same-network repeat is not a duplicate: it is a new upload. Journal rows hold only title and time
+ * (no duration, no hashtags), and the worker uses the merge defaults (a test keeps them equal to data/platforms.json; manual
+ * overrides are not applied here), so a copy whose title does not merge by text keeps its own key — one more signal, never a lost one.
+ */
+async function sketchKey(env, rule, payload, key, now) {
+  const rows = (
+    await env.DB.prepare(
+      "SELECT key, payload FROM event_log WHERE rule = ?1 AND at >= ?2 ORDER BY at /* scan: event_log_rule_at, the rule's rows of the last days */",
+    )
+      .bind(rule.id, now - SKETCH_DAYS * DAY)
+      .all()
+  ).results;
+  const items = rows.map((r) => ({ ...parse(r.payload), key: r.key })).filter((p) => p.network && p.id);
+  if (!items.length) return key;
+  const byId = new Map(items.map((p) => [`${p.network}:${p.id}`, p]));
+  byId.set(`${payload.network}:${payload.id}`, { ...payload, key });
+  const toItem = (p) => ({
+    id: `${p.network}:${p.id}`,
+    net: p.network,
+    text: p.title ?? "",
+    tags: [],
+    published: p.published_at ?? null,
+    duration: null,
+  });
+  const { groups } = clusterItems([...byId.values()].map(toItem));
+  const self = `${payload.network}:${payload.id}`;
+  const group = groups.find((g) => g.ids.includes(self));
+  const other = group?.ids.map((id) => byId.get(id)).find((p) => p && p.network !== payload.network && p.key);
+  return other ? other.key : key;
+}
+
 const infoOf = (rule, p) => render(rule.info, p, (v) => oneLine(v, 80));
 const wakeEvents = (roles, signal, rule, key, p, now, extra = {}) =>
   roles.map((role) => ({
@@ -97,7 +134,8 @@ export async function emit(env, event, payload, o = {}) {
       results.push({ rule: rule.id, state: "rejected", detail: why });
       continue;
     }
-    const key = keyOf(rule, payload);
+    const own = keyOf(rule, payload);
+    const key = rule.sketch ? await sketchKey(env, rule, payload, own, now) : own;
     if (rule.maxAgeMin && now - Date.parse(payload[rule.fresh]) > rule.maxAgeMin * MIN) {
       await env.DB.prepare(
         "INSERT OR IGNORE INTO event_log (rule, event, key, at, state, payload, detail) VALUES (?1, ?2, ?3, ?4, 'stale', ?5, ?6)",

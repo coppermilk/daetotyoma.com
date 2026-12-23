@@ -6,7 +6,7 @@ import VideoFile from './VideoFile.astro';
 import { Image } from 'astro:assets';
 import { resolveAsset } from '../lib/images';
 import EmailOff from './EmailOff.astro';
-import { email, emailIn, agent, manager, mailHref, HANDLE } from '../lib/data';
+import { email, emailIn, HANDLE } from '../lib/data';
 import { mediaKit, kitNumbers, kitProfiles, type KitLocale } from '../lib/mediakit';
 import { switcher } from '../lib/routes';
 import { offerOf, OFFER_LABELS } from '../lib/offer';
@@ -47,7 +47,6 @@ const offer = offerOf(locale);
 const LB = OFFER_LABELS[locale];
 const offerRows = offer ? (Object.keys(offer) as (keyof typeof offer)[]).map((k) => { const v = offer[k]; return [LB[k], k === 'packages' ? (v as { name: string; text: string; price: string }[]).map((p) => [p.name, p.text, p.price].filter(Boolean).join(' — ')).join('; ') : Array.isArray(v) ? v.join(', ') : String(v)]; }) : [];
 const path = localePath(START, locale);
-const real = (s?: string) => !!s && !s.trim().startsWith('[');
 // What this page borrows from the Russian site stays in Russian until the catalogs `meta` and `chrome` exist in its
 // language (the texts of a new language are Tyoma's to approve): the words about the site for machines (BORROWED goes to
 // the layout as `identity` and to the Service node) and the fallback link inside the players.
@@ -136,8 +135,6 @@ const jsonLd = [serviceNode(site, { path, name: t.service, description, formats:
         <h2>{t.sections.contact}</h2>
         <ul class="reps">
           {email.filled && <li><EmailOff><a href={mail}>{email.display}</a></EmailOff></li>}
-          {real(agent.email) && <li><span>{t.casting} — {agent.name_latin || agent.name}</span> <EmailOff><a href={mailHref(agent.email, 'casting')}>{agent.email}</a></EmailOff></li>}
-          {real(manager.email) && <li><span>{t.pr} — {manager.name_latin || manager.name}</span> <EmailOff><a href={mailHref(manager.email, 'manager')}>{manager.email}</a></EmailOff></li>}
         </ul>
         <p class="built">{t.sections.more}: <a href="/media-kit/">{t.kit}</a> · <a href="/media-kit.json">{t.json}</a> · <a href="/llms.txt">llms.txt</a></p>
       </section>

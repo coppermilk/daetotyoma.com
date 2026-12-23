@@ -395,7 +395,8 @@ created_at)` — свои треды роли для catchup; план запр�
   `read_until` (catchup: когда роль спросила и до какого времени прочитала), `has_brief`, `brief_by` и `brief_at` (бриф роли и кто,
   когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из `skills/`, которые роль видит
   по MCP), `skills_by` и `skills_at` (кто и когда назначил последним), `wake_cron`, `wake_by`, `wake_at` (расписание роли и кто, когда
-  его задал), `model`, `model_ok`, `model_by`, `model_at` (модель, выбранная в карточке, и подтверждённая Тёмой в рутине) и
+  его задал), `model`, `model_ok`, `model_by`, `model_at`, `model_reason` (модель, выбранная в карточке, подтверждённая Тёмой в рутине,
+  и причина последней смены) и
   `model_waits` (`model` не совпадает с `model_ok` — «ждёт Тёму»).
 - `GET /api/team?days=30` (1–365) — `departments` (с `hired`, `planned`) и роли с `stats`: `done`, `approved`, `returned`,
   `returned_twice`, `queue`, `queue_runs`, `queue_hours`, `last_report`, `tasks_for_owner`. `GET /api/team/<id>` — карточка.
@@ -433,7 +434,10 @@ note, note_at }, unchanged? }`. Владельцу, людям, сервисны
   (`level: week`, `ref: model:<id>:<модель>` — одна на роль и модель). `model_ok: true` — только owner: `model_ok` = текущая `model`.
   `applied: true` — роль-агент GitHub Actions (признак ставит Pages по `.github/agents.json`, `functions/_lib/commands/staff.mjs`): раннер
   читает модель из карточки сам, поэтому `model_ok` = новая `model` сразу и задачи Тёме нет. `model` здесь может быть маршрутом шлюза
-  «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic.
+  «провайдер/модель» (допустима косая черта); пустая — `default`, работа по подписке Anthropic. Смена модели — с `reason` (до 500
+  знаков): не owner без причины от 10 знаков — `400`, в базе ничего не меняется; причина пишется в `model_reason`, а на доску команды
+  уходит заметка (`kind: note`) от имени менявшего «Модель роли …: было → стало. Причина: …» (`model_note` в ответе; у owner без
+  причины — «не указана»). Та же модель второй раз — без заметки.
 - `POST /api/team/whois { token }` — роль по токену (уволенная — `404`); удачный вход пишет `last_seen_at` не чаще раза в минуту,
   новый токен его сбрасывает. `POST /api/team/presence` без тела — отметка `last_seen_at` у роли owner (Тёма открыл админку по паролю;
   зовёт `functions/_lib/presence.mjs`), не чаще раза в минуту.

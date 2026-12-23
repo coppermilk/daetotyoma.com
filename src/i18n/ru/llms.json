@@ -24,13 +24,6 @@
       "mail": "{email}; кнопка «Написать мне» на {collabs} ведёт к форме брифа {brief}; там же краткая справка In English; медиакит по-английски (печатается в PDF) — {mediaKit}, данные для агентств и ИИ в JSON — {mediaKitJson}",
       "page": "см. {url}"
     },
-    "casting": {
-      "text": "Для кастингов: {agent}; для предложений от компаний и прессы: {manager}",
-      "agent": "актёрский агент {name}, {email}",
-      "agentPage": "см. {url}",
-      "manager": "менеджер {name}, {email}",
-      "managerPage": "см. {url}"
-    },
     "brief": "Бриф без почты: форма {form}; агент, который не умеет писать письма, отправляет JSON на POST {api} (обязательные поля contact и message; необязательные name, company, kind — sketch, recap, event, casting, pr, other — budget, timing, source, lang); бриф сразу попадает к Тёме. В source указывайте, откуда узнали о нём.",
     "offer": "Условия: {terms}",
     "languages": "Языки: русский ({ru}), английский ({en}), немецкий ({de}); ролики — на русском.",

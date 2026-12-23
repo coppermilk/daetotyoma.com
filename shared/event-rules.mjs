@@ -9,6 +9,9 @@
 //   implemented  — false: the rule is in the schema but cannot fire yet (the engine skips it until the code is written)
 //   when         — condition on the payload: require — required string fields; oneOf — field → allowed values
 //   key          — payload fields the idempotency key is built from (a repeat with the same key does not wake twice)
+//   sketch       — true: the key is the sketch, not the copy. A copy of an already signalled sketch in ANOTHER network (the same
+//                  merge rule as the site, src/lib/cluster.ts, over the rule's recent journal rows) takes the key of the earliest
+//                  signalled copy, so it is a duplicate and wakes nobody again; no match — the key above (workers/go/src/events.mjs)
 //   maxAgeMin    — an event about something older than this (the fresh field) does not wake: protection against an archive
 //                  being forwarded after a failure; null — no check
 //   fresh        — payload field with the time of the event itself (ISO)
@@ -46,6 +49,7 @@ export const EVENT_RULES = [
     implemented: true,
     when: { require: ["network", "id", "title", "published_at"], oneOf: { network: VIDEO_NETWORKS } },
     key: ["network", "id"],
+    sketch: true,
     fresh: "published_at",
     maxAgeMin: 180,
     wake: ["audience-head"],
@@ -139,6 +143,7 @@ export function validateRules(rules = EVENT_RULES) {
     for (const [f, list] of Object.entries(r.when?.oneOf ?? {}))
       if (!(r.when.require || []).includes(f) || !Array.isArray(list) || !list.length)
         bad(r, `when.oneOf.${f}: поле должно быть в require, значения — непустой список`);
+    if (r.sketch !== undefined && typeof r.sketch !== "boolean") bad(r, "sketch must be true or false");
     if (!fields(r.key) || !r.key.every((f) => (r.when?.require || []).includes(f)))
       bad(r, "key — поля из when.require");
     if (r.fresh !== null && !(FIELD.test(r.fresh ?? "") && (r.when?.require || []).includes(r.fresh)))

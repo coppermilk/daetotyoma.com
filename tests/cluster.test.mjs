@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { clusterItems, normText, similar, DEFAULT_MERGE } from "../src/lib/cluster.ts";
+import { clusterItems, normText, similar, stripMentionTail, DEFAULT_MERGE } from "../src/lib/cluster.ts";
 
 const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/sketches.json", import.meta.url), "utf8"));
 const platforms = JSON.parse(fs.readFileSync(new URL("../data/platforms.json", import.meta.url), "utf8"));
@@ -94,7 +94,7 @@ test("each network once in a group, except repeats", () => {
 });
 
 test("total: 182 sketches from 515 videos", () => {
-  assert.equal(result.groups.length, 182, `groups: ${result.groups.length}`);
+  assert.equal(result.groups.length, 183, `groups: ${result.groups.length}`);
 });
 
 test("manual overrides beat heuristics", () => {
@@ -134,4 +134,28 @@ test("caption normalization and similarity", () => {
   assert.ok(
     !similar(normText("Дедушка тоже начинал с плана"), normText("лопату, кстати, так и не нашли"), DEFAULT_MERGE),
   );
+});
+
+test("a multi-word TikTok mention at the end of a caption leaves no tail in the sketch key (task 795)", () => {
+  const caption = fixture.items.find((i) => i.id === "mt1tk01").text;
+  assert.equal(normText(caption), normText(fixture.items.find((i) => i.id === "mt1yt01").text));
+  assert.ok(!normText(caption).includes("DANBEK".toLowerCase()));
+  assert.deepEqual(members("mt1tk01"), ["mt1tk01", "mt1yt01"]);
+});
+
+test("a mention in the middle of a caption keeps the text after it", () => {
+  assert.equal(normText("@ann and @bob funny sketch"), "and funny sketch");
+  assert.equal(normText("funny sketch with @ann and @bob, again"), "funny sketch with and again");
+});
+
+test("a multi-word mention at the end is cut together with its words", () => {
+  assert.equal(normText("@x I will remember @Corgi at Hogwarts @DANBEK #sketch"), "i will remember");
+});
+
+test("a caption without handles is not changed by the mention-tail rule", () => {
+  assert.equal(stripMentionTail("Grandpa and the shovel #sketch"), "Grandpa and the shovel #sketch");
+});
+
+test("more than three plain words between handles are not a mention", () => {
+  assert.equal(normText("wait @a one two three four @b"), "wait one two three four");
 });
