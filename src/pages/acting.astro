@@ -10,14 +10,12 @@ import PhotoSlot from '../components/PhotoSlot.astro';
 import VideoFile from '../components/VideoFile.astro';
 import Button from '../components/Button.astro';
 import Cta from '../components/Cta.astro';
-import EmailOff from '../components/EmailOff.astro';
-import { film, email, agent, manager, mailHref, mailto, nameIn, HANDLE, BRIEF_HREF } from '../lib/data';
-import { linksIn } from '../lib/routes';
+import { film, BRIEF_HREF } from '../lib/data';
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
 import { SITE_URL } from '../../shared/site.mjs';
 
-// Layout as on magicbymikaila.com/acting: intro and representatives' contacts centered, the showreel below
+// Layout as on magicbymikaila.com/acting: intro centered, the showreel below
 // (our own file public/video/showreel.mp4, built by npm run showreel), then ours: the film with its poster and shots from the set.
 const poster = resolveAsset(film.poster);
 const posterUrl = (await getImage({ src: poster, width: 600 })).src;
@@ -26,7 +24,6 @@ const site = Astro.site ?? new URL(SITE_URL);
 const GALLERY_SIZES = '(max-width: 520px) 100vw, (max-width: 900px) 50vw, 400px';
 // {`\n    ${…}\n  `} in a slot: the line breaks the former template text had there — the built HTML stays byte for byte (phase 3, M2)
 const locale = localeOf(Astro.currentLocale);
-const to = linksIn(locale);
 const t = phrases('acting', locale);
 ---
 <BaseLayout
@@ -35,15 +32,6 @@ const t = phrases('acting', locale);
   description={t.description}
 >
   <PageIntro title={t.intro.title} note={t.intro.note}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
-
-  <section class="reps">
-    <p class="text">{t.reps.agent.text}</p>
-    <p class="rep"><span class="name">{fill(t.reps.agent.name, { name: nameIn(agent, locale) })}</span><EmailOff><a href={mailHref(agent.email, 'casting', locale)}>{agent.email}</a></EmailOff></p>
-    <p class="text second">{fill(t.reps.manager.text, { handle: HANDLE })}</p>
-    <p class="rep"><span class="name">{fill(t.reps.manager.name, { name: nameIn(manager, locale) })}</span><EmailOff><a href={mailHref(manager.email, 'manager', locale)}>{manager.email}</a></EmailOff></p>
-    <p class="text second">{t.reps.me.text}</p>
-    <p class="rep"><span class="name">{t.reps.me.name}</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch', locale) : to('/contact/')}>{email.filled ? email.display : t.reps.me.emailMissing}</a></EmailOff></p>
-  </section>
 
   <section class="block showreel" id="showreel">
     <SectionLabel title={t.showreel.title} />
@@ -78,21 +66,6 @@ const t = phrases('acting', locale);
 </BaseLayout>
 
 <style>
-  .reps {
-    max-width: 760px;
-    margin: 8px auto 48px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    text-align: center;
-  }
-  .text { font-size: 18px; line-height: 1.65; color: var(--body); }
-  .second { margin-top: 16px; }
-  .rep { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .name { font-family: var(--font-display); font-weight: 800; font-size: 17px; color: var(--ink); }
-  .rep a { display: inline-flex; align-items: center; min-height: 44px; font-size: 17px; color: var(--red); font-weight: 700; }
-  .rep a:hover { color: var(--ink); }
 
   .block { display: flex; flex-direction: column; gap: 28px; margin: 0 0 64px; }
   .showreel { align-items: center; }
@@ -117,8 +90,7 @@ const t = phrases('acting', locale);
   .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
   @media (max-width: 600px) {
-    .reps { margin-bottom: 40px; }
-    .text, .synopsis { font-size: 17px; }
+    .synopsis { font-size: 17px; }
     .block { gap: 20px; margin-bottom: 48px; }
     .film { gap: 24px; }
     .poster { max-width: 100%; }

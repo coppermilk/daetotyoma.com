@@ -10,8 +10,6 @@ import {
   SERIES_PLAYLIST,
   BIO,
   cases,
-  agent,
-  manager,
 } from "../lib/data";
 import { computeTruth, listNetworks } from "../lib/truth";
 import { formatDate, fmtStat, fmtPercent } from "../lib/format";
@@ -71,7 +69,6 @@ export const GET: APIRoute = async ({ site }) => {
           }),
         )
       : "";
-  const real = (a?: string) => !!a && !a.trim().startsWith("[");
   const offer = offerLines("ru");
   const lines = [
     `# ${SITE_NAME} (${HANDLE})`,
@@ -104,16 +101,6 @@ export const GET: APIRoute = async ({ site }) => {
               mediaKitJson: at("/media-kit.json"),
             })
           : fill(s.contact.page, { url: at("/collabs/") }),
-      }),
-    ),
-    item(
-      fill(s.casting.text, {
-        agent: real(agent.email)
-          ? fill(s.casting.agent, { name: agent.name, email: agent.email })
-          : fill(s.casting.agentPage, { url: at("/acting/") }),
-        manager: real(manager.email)
-          ? fill(s.casting.manager, { name: manager.name, email: manager.email })
-          : fill(s.casting.managerPage, { url: at("/contact/") }),
       }),
     ),
     item(fill(s.brief, { form: at("/contact/#brief"), api: BRIEF_API })),

@@ -5,9 +5,6 @@ import {
   audience,
   publicAudience,
   email,
-  agent,
-  manager,
-  mailto,
   playlistSizes,
   SERIES_PLAYLIST,
   videoById,
@@ -139,10 +136,6 @@ export async function mediaKit(base: string) {
   const profiles = t.profiles;
   const actor = film.role.match(/\(([^)]+)\)/)?.[1] ?? null;
   const premiere = film.release.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-  const contact = (c: { name: string; name_latin?: string; email: string }, kind: "casting" | "manager") =>
-    c.email && !c.email.startsWith("[")
-      ? { name: c.name_latin || c.name, email: c.email, mailto: mailto(c.email, kind) }
-      : null;
   const k = phrases("mediaKit");
   const h = k.highlights;
   const highlights = [
@@ -248,8 +241,6 @@ export async function mediaKit(base: string) {
     },
     contacts: {
       collaborations: email.filled ? { email: email.display, mailto: email.href } : null,
-      casting: contact(agent, "casting"),
-      pr: contact(manager, "manager"),
     },
     pages: {
       home: `${base}/`,
