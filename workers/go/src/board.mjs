@@ -13,7 +13,7 @@ import { refuse } from "../../../shared/refusal.mjs";
 import { catchup, saveMemo, markRead } from "./catchup.mjs";
 import { stopNow } from "./limit.mjs";
 import { handleAsk } from "./ask.mjs";
-import { pluralForm } from "../../../shared/i18n.mjs";
+import { pluralForm, dayParts } from "../../../shared/i18n.mjs";
 
 export const BOARD_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS board_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'public',
@@ -63,6 +63,8 @@ export const BOARD_EXTRA = [
   // (empty = an ordinary task), parent — task number №N. The thread (parent_id) is something else: where the task was assigned, not what it is part of
   "type TEXT",
   "parent_no INTEGER",
+  // Repeat: a task with repeat_days (1..60) spawns its next copy when it is closed (spawnRepeat); empty — does not repeat
+  "repeat_days INTEGER",
 ];
 /** Indexes on the board's late columns (schema.mjs → LATE_INDEXES, after ALTER): the task number is unique on the board; MAX+1 and lookup by № use it too. */
 export const BOARD_LATE_INDEXES = [
@@ -244,13 +246,23 @@ export function validate(input, board = "public") {
       source,
       ...(kind === "task"
         ? { ...plan.fields, ...links.fields }
-        : { assignee: null, due: null, start: null, level: null, expect: null, metric: null, estimate: null }),
+        : {
+            assignee: null,
+            due: null,
+            start: null,
+            level: null,
+            expect: null,
+            metric: null,
+            estimate: null,
+            repeat_days: null,
+          }),
     },
   };
 }
 /** A task without a due date, expectation and metric is not created (the board should push toward productivity).
  *  For a worker: due not earlier than today and not later than MAX_DUE_DAYS, expect and metric required. For Tyoma: expect required (level — urgency). */
 export const MAX_DUE_DAYS = 60;
+export const MAX_REPEAT_DAYS = 60;
 export function planNeeds(note, targetKind, today = new Date().toISOString().slice(0, 10)) {
   if (!note.expect) return refuse("board.expect_required");
   // the start of work is optional, but not later than the due date and not beyond the same horizon as the due date
@@ -287,6 +299,16 @@ export function planFields(input) {
     const d = dueOf(input.start);
     if (d === undefined) return bad("board.start_invalid");
     f.start = d;
+  }
+  if (input?.repeat_days !== undefined) {
+    const raw = input.repeat_days;
+    if (raw === null || raw === "") f.repeat_days = null;
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_REPEAT_DAYS)
+        return bad("board.repeat_days_invalid", { max: MAX_REPEAT_DAYS });
+      f.repeat_days = n;
+    }
   }
   if (input?.level !== undefined) {
     const l = String(input.level ?? "")
@@ -493,6 +515,7 @@ const shape = (r) => ({
   estimate: r.estimate ?? null,
   type: r.type ?? null,
   parent_no: r.parent_no ?? null,
+  repeat_days: r.repeat_days ?? null,
   archived: !!r.archived_at,
   archived_at: r.archived_at ?? null,
   archived_by: r.archived_by ?? null,
@@ -1014,6 +1037,7 @@ export async function createNote(env, input, client) {
       note.start ?? null,
       note.type ?? null,
       note.parent_no ?? null,
+      note.repeat_days ?? null,
     )
     .first();
   const id = row.id;
@@ -1025,9 +1049,9 @@ export async function createNote(env, input, client) {
 // The only write to board_notes (except the role memo, catchup.mjs): the task number is MAX+1 over the board in the same query
 // (one query — one D1 write, no race between two tasks); notes and replies have no number. Order of values — as the columns below.
 const NOTE_COLUMNS =
-  "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, task_no";
+  "board, parent_id, kind, status, author, text, tags, source, voter, ref, country, created_at, updated_at, role, human, assignee, due, level, expect, metric, estimate, start, type, parent_no, repeat_days, task_no";
 const NOTE_VALUES =
-  "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
+  "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, CASE WHEN ?3 = 'task' THEN (SELECT COALESCE(MAX(task_no), 0) + 1 FROM board_notes WHERE board = ?1) END";
 const insertSql = (verb) => `${verb} INTO board_notes (${NOTE_COLUMNS}) VALUES (${NOTE_VALUES})`;
 
 /**
@@ -1078,6 +1102,7 @@ export async function insertSystemNote(
       null,
       null,
       null,
+      null,
     )
     .run();
   return r.meta?.changes ? r.meta.last_row_id : null;
@@ -1121,7 +1146,7 @@ export async function vote(env, id, body, client) {
 /** Task status by the transition machine; who moved it goes into assignee / done_by / approved_by. */
 export async function setStatus(env, id, body, client) {
   const cur = await env.DB.prepare(
-    "SELECT id, board, kind, status, hidden, assignee, role, metric, parent_id, task_no FROM board_notes WHERE id = ?",
+    "SELECT id, board, kind, status, hidden, assignee, role, metric, parent_id, task_no, repeat_days, text, tags, expect, estimate, level, due, start, author FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
@@ -1172,8 +1197,62 @@ export async function setStatus(env, id, body, client) {
   await env.DB.prepare(`UPDATE board_notes SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...args, id)
     .run();
-  return { status: 200, body: { note: await getNote(env, id), from } };
+  const next = to === "done" && cur.repeat_days ? await spawnRepeat(env, cur, args[1]) : null;
+  return { status: 200, body: { note: await getNote(env, id), from, ...(next ? { next } : {}) } };
 }
+
+/** Day YYYY-MM-DD plus n days (calendar arithmetic in UTC, so it does not depend on the machine zone). */
+const addDays = (day, n) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The next copy of a repeating task, made when the task is closed: the same assignee, text, expectation, metric, estimate and level,
+ * open, start = closing day + repeat_days, due = start + the original due-start span (or + repeat_days), related to the closed one.
+ * The ref "repeat:<№>" is unique, so closing the same task again does not make a second copy.
+ * Returns the number of the new task, or null if the copy already exists.
+ */
+async function spawnRepeat(env, cur, closedAt) {
+  const day = viennaDay(closedAt);
+  const start = addDays(day, cur.repeat_days);
+  const span = cur.due && cur.start && cur.due >= cur.start ? daysBetween(cur.start, cur.due) : null;
+  const due = addDays(start, span ?? cur.repeat_days);
+  const ref = `repeat:${cur.task_no}`;
+  const r = await env.DB.prepare(`${insertSql("INSERT OR IGNORE")} RETURNING task_no`)
+    .bind(
+      cur.board,
+      null,
+      "task",
+      "open",
+      cur.author,
+      cur.text,
+      cur.tags ?? "",
+      "auto",
+      `repeat:${cur.task_no}`,
+      ref,
+      null,
+      closedAt,
+      cur.role,
+      0,
+      cur.assignee,
+      due,
+      cur.level,
+      cur.expect,
+      cur.metric,
+      cur.estimate,
+      start,
+      null,
+      cur.parent_no ?? null,
+      cur.repeat_days,
+    )
+    .first();
+  if (!r?.task_no) return null;
+  await saveRelated(env, cur.board, r.task_no, [cur.task_no], closedAt);
+  return r.task_no;
+}
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+const viennaDay = (isoTime) => {
+  const { year, month, day } = dayParts(new Date(isoTime));
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
 
 /** Task plan: assignee, due date, start, level, "done when", metric, estimate; type, parent and "related to". Changed by the owner, a team lead, ceo and the task author. */
 export async function setPlan(env, id, body) {
@@ -1214,7 +1293,7 @@ export async function setPlan(env, id, body) {
   }
   // the resulting plan after an edit must not lose the due date, expectation and metric
   const full = await env.DB.prepare(
-    "SELECT assignee, due, start, level, expect, metric, estimate, type, parent_no, task_no FROM board_notes WHERE id = ?",
+    "SELECT assignee, due, start, level, expect, metric, estimate, repeat_days, type, parent_no, task_no FROM board_notes WHERE id = ?",
   )
     .bind(id)
     .first();
@@ -1230,7 +1309,7 @@ export async function setPlan(env, id, body) {
   if (linkErr) return { status: 400, body: linkErr };
   const sets = [],
     args = [];
-  for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate"])
+  for (const k of ["assignee", "due", "start", "level", "expect", "metric", "estimate", "repeat_days"])
     if (f[k] !== undefined) {
       sets.push(`${k} = ?`);
       args.push(f[k]);
