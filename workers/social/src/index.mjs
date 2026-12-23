@@ -1540,6 +1540,7 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
       decision = { ...decision, action: "dry-run", reason: refuse("social.preview_no_post") };
     let error = null; // the network's own words, or our refusal: { error, params }
     let quiet = false; // a repeated wait is not written to the journal again
+    const catchup = source === "catchup"; // an hourly sweep: only post, wait and error are journaled, never dry-run or skip
     if (decision.action === "post") {
       try {
         const commentId = await postComment(env, platform, tokens, video.id, decision.text);
@@ -1560,6 +1561,7 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
       } else if (state.waiting?.[video.id]) await kvPut(env, key, clearWait(state, video.id));
     }
     const entry = logEntry({ network: platform, video, decision, at, error, source });
+    if (catchup && !error && !["post", "wait"].includes(decision.action)) quiet = true;
     if (log && !quiet) await logEvent(env, entry);
     out.push({
       video,
@@ -1582,6 +1584,22 @@ async function retryWaiting(env, platform, tokens) {
   const state = (await kvGet(env, `autocomment:${platform}`)) || {};
   const ids = Object.keys(state.waiting || {});
   if (ids.length) await autoComment(env, platform, tokens, ids, { source: "wait" });
+}
+
+const CATCHUP_HOURS = 24; // narrower than FRESH_MAX_HOURS: the sweep must not comment on old videos
+
+/**
+ * A video that got into the feed without passing the fresh check (a manual sync ran first) has no decision yet: give
+ * every feed video younger than CATCHUP_HOURS that is neither done nor waiting its decision. One comment per video stays
+ * (decide looks at state.done).
+ */
+async function catchupComments(env, platform, tokens) {
+  const state = (await kvGet(env, `autocomment:${platform}`)) || {};
+  const since = Date.now() - CATCHUP_HOURS * 3600_000;
+  const ids = commentVideos(platform, await kvGet(env, `${platform}:feed`))
+    .filter((v) => Date.parse(v.published_at || "") >= since && !state.done?.[v.id] && !state.waiting?.[v.id])
+    .map((v) => v.id);
+  if (ids.length) await autoComment(env, platform, tokens, ids, { source: "catchup" });
 }
 
 // ---------- "video came out" events for go (events.mjs): wake audience-head at once, not on the hourly cycle ----------
@@ -1627,6 +1645,9 @@ async function freshCheck(env, reason) {
       tokens = await adapters[p].refresh(env, tokens);
       // a video that waits for an own text is decided again before anything else
       await retryWaiting(env, p, tokens).catch((err) =>
+        errors.push(say("social.autocomment_failed", { network: PLATFORM_NAME[p], reason: said(refusalOf(err)) })),
+      );
+      await catchupComments(env, p, tokens).catch((err) =>
         errors.push(say("social.autocomment_failed", { network: PLATFORM_NAME[p], reason: said(refusalOf(err)) })),
       );
       const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
