@@ -80,9 +80,44 @@ const TAG_RE = /#[\p{L}\p{N}_]+/gu;
 const MENTION_RE = /@\S+/g; // @handle, @it's, @тгк:
 const NICK_WORD_RE = /\b(?=[a-z0-9_]*[a-z])(?=[a-z0-9_]*[0-9_])[a-z0-9_]+\b/g; // Latin with a digit or underscore: user797…, da_eto_tyoma
 
+const MAX_MENTION_WORDS = 3; // plain words in a row that may sit inside a multi-word TikTok mention
+const isHandle = (w: string) => w.startsWith("@");
+const isPlainWord = (w: string) => /^[\p{L}\p{N}_]+$/u.test(w);
+
+/**
+ * TikTok lets a mention span several words ("@Corgi at Hogwarts @DANBEK"), so at the end of a caption the handles
+ * are cut together with the words between them. Only a tail made of handles, hashtags and up to three plain words in a row
+ * that ends with a handle is cut: "@ann and @bob funny sketch" keeps its text. Leading handles are left to MENTION_RE.
+ */
+export function stripMentionTail(text: string): string {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  let start = 0;
+  while (start < tokens.length && isHandle(tokens[start]!)) start++;
+  for (let i = start; i < tokens.length; i++) {
+    if (!isHandle(tokens[i]!)) continue;
+    let plainRun = 0;
+    let lastHandle = i;
+    let ok = true;
+    for (let j = i + 1; j < tokens.length && ok; j++) {
+      const w = tokens[j]!;
+      if (isHandle(w)) {
+        lastHandle = j;
+        plainRun = 0;
+      } else if (w.startsWith("#")) continue;
+      else if (isPlainWord(w) && ++plainRun <= MAX_MENTION_WORDS) continue;
+      else ok = false;
+    }
+    if (!ok) continue;
+    const trailingTags = tokens.slice(lastHandle + 1);
+    if (trailingTags.some((w) => !w.startsWith("#"))) continue;
+    return [...tokens.slice(0, i), ...trailingTags].join(" ");
+  }
+  return tokens.join(" ");
+}
+
 /** A caption for comparison: lowercase, ё = е, without links, hashtags, handles, emoji, emoticons and punctuation. */
 export function normText(text: string | null | undefined): string {
-  return (text || "")
+  return stripMentionTail(text || "")
     .toLowerCase()
     .replace(/ё/g, "е")
     .replace(URL_RE, " ")

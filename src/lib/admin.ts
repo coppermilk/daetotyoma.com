@@ -3,6 +3,7 @@ import { shortLinks, sourceKey } from "./golinks";
 import { subtitleForSketch, summaryOf, type SubtitleSummary } from "./subtitles";
 import { loadPinterest, type Pin } from "./feeds";
 import { firstPublished, pinSketches, type PinSketch } from "./top";
+import { stripMentionTail } from "./cluster";
 import { pinViews } from "../../shared/metrics.mjs";
 import platformsJson from "../../data/platforms.json";
 
@@ -77,7 +78,7 @@ export interface SketchRow {
 }
 
 export const cleanTitle = (t: string) =>
-  t.replace(/#\S+/g, "").replace(/@\S+/g, "").replace(/\s+/g, " ").trim() || t.trim();
+  stripMentionTail(t).replace(/#\S+/g, "").replace(/@\S+/g, "").replace(/\s+/g, " ").trim() || t.trim();
 const add = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
 
 /** The most frequent value (on a tie, the shortest). */
