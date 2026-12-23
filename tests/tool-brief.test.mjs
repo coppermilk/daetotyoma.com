@@ -47,7 +47,7 @@ test('the "Tyoma only" mark in a short description is on the owner\'s commands a
     );
 });
 
-test("budget: the owner's short list is no more than 14k tokens and half the full one", () => {
+test("budget: the owner's short list is no more than 14.3k tokens and half the full one", () => {
   const full = listSize(COMMANDS, false),
     short = listSize(COMMANDS, true);
   assert.ok(short.tokens <= TOOL_LIST_BUDGET, `short list ${short.tokens} tokens, budget ${TOOL_LIST_BUDGET}`);
@@ -64,6 +64,15 @@ test("who gets the short list is decided by one role list", () => {
   if (!BRIEF_ROLES.includes("*")) {
     assert.equal(isBrief({ id: "нет-такой-роли" }), false);
     assert.equal(isBrief(null), false, "no role — the full list");
+  }
+});
+
+test('the owner keeps the full list unless the role list names "admin"; "*" is every role except the owner', () => {
+  const owner = { id: "admin", kind: "owner" };
+  assert.equal(isBrief(owner), BRIEF_ROLES.includes("admin"));
+  if (BRIEF_ROLES.includes("*") && !BRIEF_ROLES.includes("admin")) {
+    assert.equal(isBrief(owner), false, "the owner is not in the short mode under *");
+    assert.equal(isBrief({ id: "any-role", kind: "worker" }), true);
   }
 });
 

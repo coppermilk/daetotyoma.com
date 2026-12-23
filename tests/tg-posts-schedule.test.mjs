@@ -245,7 +245,7 @@ test(
       // a rejected post frees the day
       const rev = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).rev;
       const id = (await drafts(pages)).drafts.find((d) => d.publish_at.startsWith("2026-12-20")).id;
-      await run("post_approve", await as(pages, "admin"), { id, verdict: "no", reason: "передумали", rev });
+      await run("post_approve", await as(pages, "admin"), { id, verdict: "no", reason: "changed our minds", rev });
       assert.equal((await own(pages, "2026-12-20T09:00")).ok, true);
     });
   },
@@ -325,6 +325,41 @@ test(
     });
   },
 );
+
+test(
+  "the feed lists a post planned ahead under scheduled until its hour, then under posts; no plan — no key (task 784)",
+  { skip },
+  async () => {
+    const { go, pages, state } = await stack();
+    await withGo(go, async () => {
+      assert.equal("scheduled" in (await feed(pages)), false, "nothing planned: the feed is as it was");
+      const id = await approvedOwn(pages, "2026-12-05T18:00"); // 17:00Z
+      const f = await feed(pages);
+      assert.deepEqual(f.posts, []);
+      assert.deepEqual(
+        f.scheduled.map((p) => [p.id, p.publish_at]),
+        [[id, "2026-12-05T17:00:00.000Z"]],
+      );
+      state.now = Date.parse("2026-12-05T17:00:00.000Z");
+      const due = await feed(pages);
+      assert.deepEqual(
+        due.posts.map((p) => p.id),
+        [id],
+      );
+      assert.equal("scheduled" in due, false, "the hour came: the post moved to posts");
+    });
+  },
+);
+
+test("a withdrawn post leaves the planned list at once (task 784)", { skip }, async () => {
+  const { go, pages } = await stack();
+  await withGo(go, async () => {
+    const id = await approvedOwn(pages, "2026-12-05T18:00");
+    assert.equal((await feed(pages)).scheduled.length, 1);
+    await run("post_revoke", await as(pages, "admin"), { id, reason: "changed our minds" });
+    assert.equal("scheduled" in (await feed(pages)), false);
+  });
+});
 
 test("a post without publish_at is in the feed as before: an item without the publish_at field", { skip }, async () => {
   const st = await stack();
@@ -1064,6 +1099,45 @@ test(
       assert.deepEqual(off.data.changed, ["comment"]);
       assert.equal(off.data.draft.comment, undefined);
       assert.equal("comment" in JSON.parse(row(st2.env, id).picks), false);
+    });
+  },
+);
+
+test(
+  "№732: comment_draft_msg_id (a @draft_tg media message) reaches post_drafts and the feed beside comment; a message without media or a foreign id is refused; post_text sets and removes it",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    state.drafts = [
+      { msg_id: 20, at: null, text: "", media: true, grouped_id: null },
+      { msg_id: 21, at: null, text: "only words", media: false, grouped_id: null },
+    ];
+    await withGo(go, async () => {
+      const ah = await as(pages, "audience-head");
+      const base = { text: OWN, basis: BASIS, publish_at: "2026-12-22T17:00", draft_msg_id: 21 };
+      assert.equal((await run("post_own", ah, { ...base, comment_draft_msg_id: 99 })).code, "draft_msg_missing");
+      assert.equal((await run("post_own", ah, { ...base, comment_draft_msg_id: 21 })).code, "draft_msg_no_media");
+      const made = await run("post_own", ah, { ...base, comment: "caption", comment_draft_msg_id: 20 });
+      assert.equal(made.ok, true, made.error);
+      assert.equal(made.data.draft.comment_draft_msg_id, 20);
+      const { id, rev } = made.data.draft;
+      assert.equal((await drafts(pages)).drafts.find((d) => d.id === id).comment_draft_msg_id, 20);
+      assert.equal(JSON.parse(row(env, id).picks).comment_draft_msg_id, 20);
+      // the same id again: nothing to change; 0 removes the picture, the text comment stays
+      assert.equal((await run("post_text", ah, { id, rev, comment_draft_msg_id: 20 })).code, "posts.edit_nothing");
+      const off = await run("post_text", ah, { id, rev, comment_draft_msg_id: 0 });
+      assert.equal(off.ok, true, off.error);
+      assert.deepEqual(off.data.changed, ["comment_draft_msg_id"]);
+      assert.equal(off.data.draft.comment_draft_msg_id, undefined);
+      assert.equal(off.data.draft.comment, "caption");
+      const back = await run("post_text", ah, { id, rev, comment_draft_msg_id: 20 });
+      assert.deepEqual(back.data.changed, ["comment_draft_msg_id"]);
+      await run("post_approve", ah, { id, verdict: "yes", rev });
+      state.now = Date.parse("2026-12-22T17:00:00+01:00") + 1;
+      const out = (await feed(pages)).posts.find((p) => p.id === id);
+      assert.equal(out.comment_draft_msg_id, 20);
+      assert.equal(out.comment, "caption");
+      assert.equal(out.draft, undefined, "the post itself is text only: the picture goes only into the comment");
     });
   },
 );

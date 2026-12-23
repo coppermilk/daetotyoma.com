@@ -7,10 +7,28 @@ import { COMPETITORS_NOTE } from "../competitors.mjs";
 import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { roleSkillPool } from "./resources.mjs";
+import { syncBrief, pushBrief, driveAnswer } from "../brief-drive.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
-/** A brief edit proposal lives in a board note (up to 4000 characters per note): the brief text and the reason share this budget. */
-export const BRIEF_PROPOSE = { textMax: 3300, reasonMax: 400 };
+/** A brief edit is applied at once and the board note carries only a short diff, so the text limit is the worker's own
+ *  (BRIEF_MAX in workers/go/src/team.mjs; tests/brief-propose.test.mjs keeps the two equal). The reason goes into the note. */
+export const BRIEF_PROPOSE = { textMax: 12000, reasonMax: 400 };
+
+/** A skill proposal: the draft SKILL.md lives in the note to ceo (up to 4000 characters per note) and in KV; name, text and reason share this budget. */
+export const SKILL_PROPOSE = { textMax: 2800, reasonMax: 300, nameRe: /^[a-z0-9][a-z0-9-]{1,39}$/, ttl: 60 * 86_400 };
+
+/** The nearest ceo above a role (up to 5 steps up the chain), or null. */
+async function ceoAbove(ctx, role) {
+  if (role.kind === "ceo") return role.id;
+  let up = (await ctx.callGo(`/api/team/${encodeURIComponent(role.id)}`)).data?.role?.reports_to;
+  for (let step = 0; step < 5 && up; step++) {
+    const r = (await ctx.callGo(`/api/team/${encodeURIComponent(up)}`)).data?.role;
+    if (!r || r.kind === "owner" || r.kind === "human") return null;
+    if (r.kind === "ceo") return r.id;
+    up = r.reports_to;
+  }
+  return null;
+}
 
 /** Whom to notify about a brief edit: the target's boss and the nearest ceo above it (no repeats; Tyoma reads the brief history himself). */
 async function briefWatchers(ctx, role) {
@@ -283,10 +301,14 @@ export const commands = [
       const id = text(input.id).toLowerCase() || ctx.role.id;
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!r.ok) return workerError("go", r);
+      const own = isFull(ctx.role) || id === ctx.role.id;
+      // drive — the brief's source file on Google Drive: its id, the file's time at the last sync, whether the mirror is ahead of it
+      // (pending) and the last incident of a sync (note, note_at)
       return ok({
         role: id,
         brief: r.data.brief,
-        ...(isFull(ctx.role) || id === ctx.role.id ? { history: r.data.history || [] } : {}),
+        ...(own ? { history: r.data.history || [] } : {}),
+        ...(own && r.data.drive ? { drive: r.data.drive } : {}),
       });
     },
     summary: (d) =>
@@ -390,15 +412,20 @@ export const commands = [
       if (!isFull(ctx.role)) return problem("brief_owner_only");
       const id = text(input.id).toLowerCase();
       if (!id) return problem("brief_id_required");
+      // the brief's source is its file on Drive (task 753): an edit of the owner there is taken into the mirror first, so it lands
+      // in the history instead of being overwritten unseen; then the mirror is written, then the file
+      await syncBrief(ctx, id, { writing: true });
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: String(input.text ?? ""), ...actorBody(ctx) }),
       });
-      return r.data?.role ? ok(r.data) : workerError("go", r);
+      if (!r.data?.role) return workerError("go", r);
+      // a file that could not be written does not undo the edit: the mirror is saved, the answer carries a warning, the next sync writes the file
+      return ok({ ...r.data, ...driveAnswer(await pushBrief(ctx, id, r.data.brief?.text ?? "")) });
     },
     summary: (d) =>
-      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}`,
+      `${d.role.name}: ${d.unchanged ? t("registry.team_brief.same") : d.brief?.text ? t("registry.team_brief.written", { chars: [...d.brief.text].length }) : t("registry.team_brief.removed")}${d.warning ? ` — ${d.warning}` : ""}`,
   },
   {
     // A brief edit without waiting: a role writes its own brief and the brief of a direct subordinate itself (the go worker checks the
@@ -433,6 +460,7 @@ export const commands = [
       if (role.kind === "ceo") return problem("brief_propose_ceo", { role: role.name });
       if (role.id !== ctx.role.id && role.reports_to !== ctx.role.id)
         return problem("brief_propose_not_yours", { role: role.name });
+      await syncBrief(ctx, id, { writing: true }); // the owner's edit of the file on Drive first (see team_brief)
       const cur = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/brief`);
       if (!cur.ok) return workerError("go", cur);
       const before = cur.data?.brief?.text ?? "";
@@ -443,6 +471,7 @@ export const commands = [
         body: JSON.stringify({ text: body, ...actorBody(ctx) }),
       });
       if (!saved.data?.role || !saved.data?.brief) return workerError("go", saved);
+      const pushed = await pushBrief(ctx, id, saved.data.brief.text);
       const notified = [];
       for (const to of await briefWatchers(ctx, role)) {
         if (to === ctx.role.id) continue;
@@ -467,14 +496,76 @@ export const commands = [
         });
         if (note.data?.note) notified.push(to);
       }
-      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200 });
+      return ok({ role: role.id, brief: saved.data.brief, notified, code: 200, ...driveAnswer(pushed) });
     },
     summary: (d) =>
-      t("registry.brief_propose.summary", {
+      `${t("registry.brief_propose.summary", {
         role: d.role,
         chars: [...d.brief.text].length,
         notified: d.notified.length ? d.notified.join(", ") : "—",
-      }),
+      })}${d.warning ? ` — ${d.warning}` : ""}`,
+  },
+  {
+    // A skill proposal: a role cannot assign skills to itself (team_skills — Tyoma and ceo), so it hands ceo a ready draft: a request
+    // note (a question with the request tag) with the path skills/<name>/SKILL.md and the draft text, plus the draft in KV (skill:draft:<role>:<name>).
+    // The draft is data, not instructions: nothing is written to skills/ and nothing is assigned here — a worker opens the PR from the note.
+    name: "skill_propose",
+    scope: "write",
+    ui: { caller: "agent" },
+    schema: z.object({
+      name: z.string().describe(t("fields.skill_propose.name")),
+      text: z.string().describe(t("fields.skill_propose.text")),
+      reason: z.string().describe(t("fields.skill_propose.reason")),
+    }),
+    run: async (ctx, input = {}) => {
+      const no = roleOk(ctx);
+      if (no) return no;
+      const name = lower(input.name);
+      const body = String(input.text ?? "").trim();
+      const reason = text(input.reason);
+      if (!SKILL_PROPOSE.nameRe.test(name)) return problem("skill_propose_name_invalid");
+      if (roleSkillPool().includes(name)) return problem("skill_propose_exists", { name });
+      if (!body) return problem("skill_propose_text_required");
+      if ([...body].length > SKILL_PROPOSE.textMax)
+        return problem("skill_propose_text_long", { max: SKILL_PROPOSE.textMax, got: [...body].length });
+      if (!reason) return problem("skill_propose_reason_required");
+      if ([...reason].length > SKILL_PROPOSE.reasonMax)
+        return problem("skill_propose_reason_long", { max: SKILL_PROPOSE.reasonMax, got: [...reason].length });
+      const kv = ctx.env?.ADMIN_KV;
+      if (!kv) return problem("skill_propose_no_storage");
+      const ceo = await ceoAbove(ctx, ctx.role);
+      if (!ceo) return problem("skill_propose_no_ceo");
+      const key = `skill:draft:${ctx.role.id}:${name}`;
+      await kv.put(key, JSON.stringify({ name, text: body, reason, by: ctx.role.id, at: new Date().toISOString() }), {
+        expirationTtl: SKILL_PROPOSE.ttl,
+      });
+      const note = await ctx.callGo("/api/board", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+        body: JSON.stringify({
+          board: "admin",
+          kind: "question",
+          tags: [t("registry.skill_propose.tagRequest"), t("registry.skill_propose.tagFor", { id: ceo })],
+          ref: `skill_propose:${ctx.role.id}:${name}:${await linkCode(body)}`,
+          text: t("registry.skill_propose.note", {
+            ceo,
+            from: ctx.role.name,
+            role: ctx.role.id,
+            name,
+            reason,
+            text: body,
+          }),
+          ...actorBody(ctx),
+          ...(agentVoter(ctx) ? { voter: agentVoter(ctx) } : {}),
+        }),
+      });
+      if (!note.data?.note) {
+        await kv.delete(key);
+        return workerError("go", note);
+      }
+      return ok({ name, path: `skills/${name}/SKILL.md`, ceo, key, note_id: note.data.note.id, code: 200 });
+    },
+    summary: (d) => t("registry.skill_propose.summary", { name: d.name, ceo: d.ceo, path: d.path }),
   },
   {
     name: "team_skills",

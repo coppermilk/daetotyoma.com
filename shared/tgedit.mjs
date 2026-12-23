@@ -3,6 +3,7 @@
 // the tgedit engine) reads the feed and runs each package by id once, by its own rules: a dry check of old against the post,
 // limits, a log. The schema is the engine's (minions/userbot/core/tgedit.py): an error in a package fails the build instead
 // of reaching the channel.
+import { tagsInAuthorText } from "./tgmarkup.mjs";
 
 export const ACTIONS = ["edit", "link", "delete", "desc", "pin_new", "pin", "about", "drop_emoji"];
 /** drop_emoji: old — the id of a premium emoji to remove from the post (with its glyph and the space before it). Only these ids: the same list as the
@@ -18,6 +19,10 @@ const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "lin
 export const LINK_TO = /^https:\/\/[^\s<>"'\u0000-\u001f\u007f]+$/;
 export const LINK_TO_LIMIT = 2000;
 const PKG_KEYS = new Set(["id", "author", "why", "edits"]);
+/** Packages applied before the tag check existed: 655-1189-vaza put <a href> into `new`, and the tags came out in the channel as
+ *  letters (defect 687). The package stays in the feed as it was applied (the engine runs a package once by id); the list is
+ *  closed — a new package with a tag fails the build. */
+export const LEGACY_TAG_PACKAGES = Object.freeze(["655-1189-vaza"]);
 const ID = /^\d+-[a-z0-9-]+$/;
 
 /** Checks one package; returns a list of errors (empty — valid). */
@@ -51,6 +56,14 @@ export function checkPackage(pkg, file = "") {
       return;
     }
     for (const k of ["old", "new"]) if (k in e && typeof e[k] !== "string") at(`${n}: ${k} — текст`);
+    // The text of an edit is plain text plus checked <tg-emoji>: a tag or an entity typed into `new` reaches the channel as
+    // letters (defect 687). A link is link_to (an entity on the words) or the link action, never <a href> in the text.
+    if (typeof e.new === "string" && e.action !== "link" && !LEGACY_TAG_PACKAGES.includes(pkg.id)) {
+      const typed = tagsInAuthorText(e.new);
+      const found = [...typed.tags, ...typed.entities];
+      if (found.length)
+        at(`${n}: new holds markup that would show as text (${found.join(", ")}) — use link_to for a link`);
+    }
     if ("only_if_empty" in e && typeof e.only_if_empty !== "boolean") at(`${n}: only_if_empty — true/false`);
     if ("link_to" in e) {
       if (typeof e.link_to !== "string" || e.link_to.length > LINK_TO_LIMIT || !LINK_TO.test(e.link_to))

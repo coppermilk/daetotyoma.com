@@ -2,7 +2,7 @@
 // renewal and fresh feeds for the site build: /login/<platform>, /callback/<platform>, /<platform>/feed.json, /status.
 // Secrets live only in the worker's secrets (wrangler secret), see README.md next to it.
 
-import { handleDocs, DRIVE_FILE } from "./docs.mjs";
+import { handleDocs, DRIVE_FILE, DOCS_TOKENS_KEY } from "./docs.mjs";
 import {
   normalizeInstagram,
   normalizePinterest,
@@ -50,7 +50,17 @@ import {
   threadsExchange,
   threadsRefreshIfNeeded,
 } from "./threads.mjs";
-import { AUTOCOMMENT_NETWORKS, COMMENT_SCOPES, decide, remember, logEntry } from "./autocomment.mjs";
+import {
+  AUTOCOMMENT_NETWORKS,
+  COMMENT_SCOPES,
+  QUEUE_MAX,
+  addText,
+  clearWait,
+  decide,
+  logEntry,
+  markWait,
+  remember,
+} from "./autocomment.mjs";
 import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
 // The autocomment bank is data, not code: Tyoma edits and enables it through a PR to data/comment-bank.json
 import DOCS_DATA from "../../../data/docs.json";
@@ -752,9 +762,9 @@ const YT_DAYS = 90; // daily chart
 // /login/youtube?comments=1 — the same sign-in plus the right to comment as the channel (youtube.force-ssl, autocomment).
 // The feed does not require it: scopeOk checks only YT_SCOPES, and the autocomment checks the comment right itself.
 // /login/youtube?drive=1 — the same sign-in plus reading Google Drive (DRIVE_SCOPE): with it autoposting picks up new
-// videos from the video library folder itself (autopost.mjs, checkDrive), and the right to write the team documents the
-// app creates (DRIVE_FILE, docs.mjs). Also optional; Google keeps the rights granted
-// earlier itself (include_granted_scopes).
+// videos from the video library folder itself (autopost.mjs, checkDrive). Also optional; Google keeps the rights granted
+// earlier itself (include_granted_scopes). The team documents have their own sign-in, /login/drive (driveAuthorizeUrl):
+// Google refuses drive.file together with the granted YouTube rights (invalid_request, task 720).
 // /login/youtube?upload=1 — the same sign-in plus the right to upload videos (YT_UPLOAD_SCOPE): with it autoposting
 // publishes Shorts (publish.mjs). Optional, like the other two.
 function ytAuthorizeUrl(env, request, state) {
@@ -770,12 +780,32 @@ function ytAuthorizeUrl(env, request, state) {
     scope: [
       ...YT_SCOPES,
       ...(comments ? [COMMENT_SCOPES.youtube] : []),
-      ...(drive ? [DRIVE_SCOPE, DRIVE_FILE] : []),
+      ...(drive ? [DRIVE_SCOPE] : []),
       ...(upload ? [YT_UPLOAD_SCOPE] : []),
     ].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
+    state,
+  }).toString();
+  return url.toString();
+}
+
+/**
+ * /login/drive — the team documents' own Google sign-in: ONLY drive.file, nothing granted earlier is mixed in
+ * (include_granted_scopes=false: Google refuses drive.file together with the YouTube rights already granted, task 720).
+ * The token goes to KV DOCS_TOKENS_KEY, never to youtube:tokens, so this login cannot break the YouTube feed.
+ */
+function driveAuthorizeUrl(env, _request, state) {
+  const url = new URL(YT_AUTH);
+  url.search = new URLSearchParams({
+    client_id: env.YOUTUBE_CLIENT_ID,
+    redirect_uri: redirectUri("drive"),
+    response_type: "code",
+    scope: DRIVE_FILE,
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "false",
     state,
   }).toString();
   return url.toString();
@@ -824,6 +854,21 @@ async function ytRefreshIfNeeded(env, tokens) {
   }
   fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
   await kvPut(env, "youtube:tokens", fresh);
+  return fresh;
+}
+
+// Same as ytRefreshIfNeeded, but for the documents' token: the refresh result goes back to drive:tokens.
+async function driveRefreshIfNeeded(env, tokens) {
+  if (tokens.expires_at - Date.now() > 5 * 60_000) return tokens;
+  let fresh;
+  try {
+    fresh = await ytToken(env, { grant_type: "refresh_token", refresh_token: tokens.refresh_token });
+  } catch (err) {
+    if (/invalid_grant|expired|revoked/i.test(err.message)) throw new Refused("social.youtube_access_revoked");
+    throw err;
+  }
+  fresh = { ...tokens, ...fresh, refresh_token: fresh.refresh_token || tokens.refresh_token };
+  await kvPut(env, DOCS_TOKENS_KEY, fresh);
   return fresh;
 }
 
@@ -1158,7 +1203,11 @@ const NIGHTLY = ["tiktok", "instagram", "telegram", "pinterest", "youtube"];
 // FRESH_WATCH_HOURS after it) every five minutes, the rest of the time once an hour the worker looks at the first page of
 // each network; a new id → a full sync of the network and a site rebuild, so that the posts feed and «Контент» update a
 // few minutes after the video comes out.
-const FRESH_CRON = "*/5 15-20 * * 1,4"; // UTC with margin for winter and summer time; inSlot checks the exact window in Vienna time
+// Weekdays by name: Cloudflare counts them from 1 = Sunday, so "1,4" ran the five-minute check on Sundays and Wednesdays
+// and the Monday and Thursday videos were found only by the hourly run (task 595).
+const FRESH_CRON = "*/5 15-20 * * MON,THU"; // UTC with margin for winter and summer time; inSlot checks the exact window in Vienna time
+/** Whether a cron is the five-minute fresh check: by its minute and hour fields, however the weekdays are spelled back to us. */
+export const isFreshCron = (cron) => String(cron).startsWith("*/5 15-20 ");
 const HOURLY_CRON = "0 * * * *";
 
 // ---------- shared ----------
@@ -1467,46 +1516,72 @@ async function autoComment(env, platform, tokens, ids, { source = "fresh", dry =
   const feed = await kvGet(env, `${platform}:feed`);
   const byId = new Map(commentVideos(platform, feed).map((v) => [v.id, v]));
   const key = `autocomment:${platform}`;
-  let state = (await kvGet(env, key)) || {};
   const allowed = await canComment(env, platform, tokens).catch(() => false);
   const out = [];
-  for (const id of ids) {
-    const video = byId.get(String(id));
-    if (!video) continue; // not a video (photo, private video) — skip silently
+  // the oldest video first: the queue "the next video" goes to the one that came out first
+  const videos = ids
+    .map((id) => byId.get(String(id)))
+    .filter(Boolean) // not a video (photo, private video) — skip silently
+    .sort((a, b) => Date.parse(a.published_at || "") - Date.parse(b.published_at || ""));
+  for (const video of videos) {
     const at = new Date().toISOString();
-    // the preview decides on an old video too (age does not matter: it does not publish anyway)
+    // fresh memory for each video: a role may have put an own text in since the start of the run
+    let state = (await kvGet(env, key)) || {};
+    // the preview decides on an old video too (age does not matter: it does not publish anyway) and does not wait for a text
     let decision = decide({
       network: platform,
       bank: COMMENT_BANK,
       state,
       video,
       canComment: allowed,
-      ...(dry ? { maxAgeHours: Infinity } : {}),
+      ...(dry ? { maxAgeHours: Infinity, holdMinutes: 0 } : {}),
     });
     if (dry && decision.action === "post")
       decision = { ...decision, action: "dry-run", reason: refuse("social.preview_no_post") };
     let error = null; // the network's own words, or our refusal: { error, params }
+    let quiet = false; // a repeated wait is not written to the journal again
     if (decision.action === "post") {
       try {
         const commentId = await postComment(env, platform, tokens, video.id, decision.text);
-        state = remember(state, video.id, decision.question, at, { comment_id: commentId });
+        state = remember((await kvGet(env, key)) || state, video.id, decision, at, { comment_id: commentId });
         await kvPut(env, key, state);
       } catch (err) {
         error = refusalOf(err);
+        // a failed post is not retried by the waiting mark: the video is already in the feed, as before
+        const cur = (await kvGet(env, key)) || state;
+        if (cur.waiting?.[video.id]) await kvPut(env, key, clearWait(cur, video.id));
       }
+    } else if (!dry) {
+      // waiting for an own text: the first time is remembered (the retry of the check goes by this mark); any other
+      // decision ends the waiting
+      if (decision.action === "wait") {
+        quiet = Boolean(state.waiting?.[video.id]);
+        if (!quiet) await kvPut(env, key, markWait(state, video.id, at));
+      } else if (state.waiting?.[video.id]) await kvPut(env, key, clearWait(state, video.id));
     }
     const entry = logEntry({ network: platform, video, decision, at, error, source });
-    if (log) await logEvent(env, entry);
+    if (log && !quiet) await logEvent(env, entry);
     out.push({
       video,
       action: error ? "error" : decision.action,
       reason: decision.reason,
+      source: decision.source ?? null,
       question: decision.question?.n ?? null,
       text: decision.text ?? null,
       ...(error ?? {}),
     });
   }
   return out;
+}
+
+/**
+ * Videos that wait for an own text (state.waiting) get their decision again: the bank's text goes out when HOLD_MINUTES
+ * have passed, an own text — as soon as it is there. Called by every fresh check, so no cron of its own.
+ */
+async function retryWaiting(env, platform, tokens) {
+  const state = (await kvGet(env, `autocomment:${platform}`)) || {};
+  const ids = Object.keys(state.waiting || {});
+  if (ids.length) await autoComment(env, platform, tokens, ids, { source: "wait" });
 }
 
 // ---------- "video came out" events for go (events.mjs): wake audience-head at once, not on the hourly cycle ----------
@@ -1550,6 +1625,10 @@ async function freshCheck(env, reason) {
     if (!tokens) continue;
     try {
       tokens = await adapters[p].refresh(env, tokens);
+      // a video that waits for an own text is decided again before anything else
+      await retryWaiting(env, p, tokens).catch((err) =>
+        errors.push(say("social.autocomment_failed", { network: PLATFORM_NAME[p], reason: said(refusalOf(err)) })),
+      );
       const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
       const fresh = (await firstPageIds(env, p, tokens)).filter((id) => !known.has(id));
       if (!fresh.length) continue;
@@ -1600,6 +1679,13 @@ async function googleAccess(env) {
   const tokens = await kvGet(env, "youtube:tokens");
   if (!tokens) return null;
   const fresh = await ytRefreshIfNeeded(env, tokens);
+  return { token: fresh.access_token, scope: fresh.scope || "" };
+}
+/** The documents' Google sign-in (/login/drive, KV drive:tokens): a fresh token and its rights; not signed in — null. */
+async function docsAccess(env) {
+  const tokens = await kvGet(env, DOCS_TOKENS_KEY);
+  if (!tokens) return null;
+  const fresh = await driveRefreshIfNeeded(env, tokens);
   return { token: fresh.access_token, scope: fresh.scope || "" };
 }
 /** The Drive check goes to the journal (platform autopost) when something came or broke in a new way: the same error every hour does not clutter the journal. */
@@ -1832,6 +1918,33 @@ async function handleThreadsCallback(env, request) {
   );
 }
 
+/**
+ * The documents' Google sign-in callback: exchange the code, keep the token in drive:tokens (refresh included), say
+ * which rights Google granted. Nothing else is touched: youtube:tokens and the feed stay as they are.
+ */
+/** The result line of the /login/drive page: the right to write Drive files, by the scope in Google's answer. */
+const docsLine = (scope) =>
+  String(scope || "")
+    .split(/\s+/)
+    .includes(DRIVE_FILE)
+    ? say("docs.login_granted")
+    : say("docs.login_missing");
+
+async function handleDriveCallback(env, request) {
+  const { code, refused } = callbackCode(env, request, "drive");
+  if (refused) return refused;
+  let tokens;
+  try {
+    tokens = await ytToken(env, { grant_type: "authorization_code", code, redirect_uri: redirectUri("drive") });
+    if (!tokens.refresh_token) throw new Refused("social.google_no_refresh_token");
+  } catch (err) {
+    return page(500, say("social.login_failed_title"), esc(said(refusalOf(err))), env);
+  }
+  await kvPut(env, DOCS_TOKENS_KEY, tokens);
+  await setStatus(env, "drive", { ok: true, source: "login" });
+  return page(200, say("social.connected_title"), docsLine(tokens.scope), env);
+}
+
 async function handleCallback(env, request, platform, ctx) {
   const adapter = adapters[platform];
   const { code, refused } = callbackCode(env, request, platform);
@@ -1947,9 +2060,20 @@ async function serve(request, env, ctx, internal = false) {
       const results = [];
       let synced = false;
       for (const p of targets) {
+        // a manual sync that brings a new video tells go too: after it the fresh check sees no new id, and the «video is
+        // out» event would never be sent (17.12: TikTok synced by the button at 16:07, no event). Old videos are cut by age.
+        const known = new Set(feedIds(p, await kvGet(env, `${p}:feed`)));
         const st = await syncPlatform(env, p, "manual");
         const network = PLATFORM_NAME[p];
         if (st.ok) synced = true;
+        if (st.ok && known.size) {
+          const feed = await kvGet(env, `${p}:feed`);
+          const fresh = feedIds(p, feed).filter((id) => !known.has(id));
+          if (fresh.length)
+            await queueFresh(eventsKv(env), videoEvents(p, feed, fresh))
+              .then(() => sendFreshEvents(env, new Set()))
+              .catch((err) => console.log(`fresh events (manual): ${err.message}`));
+        }
         results.push(
           !st.ok
             ? `${network}: ${said(st)}`
@@ -1995,8 +2119,50 @@ async function serve(request, env, ctx, internal = false) {
     const gate = await closed({ machine: true });
     if (gate) return gate;
     return handleDocs(env, request, tail, json, fetch, {
-      google: () => googleAccess(env),
+      google: () => docsAccess(env),
+      reader: () => googleAccess(env),
       folderName: DOCS_DATA.folder_name,
+    });
+  }
+  // An own text of the channel's autocomment from a role (registry command autocomment_text, machine entry only): with
+  // video_id — for that video, without — in the queue "the next video of the network". Only a checked text is stored.
+  if (head === "autocomment" && tail === "text") {
+    if (request.method !== "POST") return json(refuse("socialcomment.text_method"), 405);
+    const gate = await closed({ machine: true });
+    if (gate) return gate;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return json(refuse("socialcomment.text_bad_body"), 400);
+    const network = String(body.network ?? "");
+    if (!AUTOCOMMENT_NETWORKS.includes(network))
+      return json(refuse("socialcomment.network_unsupported", { network }), 400);
+    if (!(await kvGet(env, `${network}:tokens`)))
+      return json(refuse("socialcomment.text_not_connected", { network }), 409);
+    const key = `autocomment:${network}`;
+    const at = new Date().toISOString();
+    const added = addText((await kvGet(env, key)) || {}, { network, text: body.text, video_id: body.video_id }, at);
+    if (!added.ok) return json(added.reason, 400);
+    await kvPut(env, key, added.state);
+    const text = added.where === "video" ? added.state.custom[body.video_id].text : added.state.queue.at(-1).text;
+    const where =
+      added.where === "video"
+        ? say("socialcomment.where_video", { video: body.video_id })
+        : say("socialcomment.where_queue", { queued: added.queued, max: QUEUE_MAX });
+    await logEvent(env, {
+      at,
+      platform: "autocomment",
+      source: "text",
+      ok: true,
+      items: 0,
+      note: say("socialcomment.text_added", { network, where, text }),
+    });
+    return json({
+      ok: true,
+      network,
+      where: added.where,
+      video_id: added.where === "video" ? body.video_id : null,
+      queued: added.queued,
+      max: QUEUE_MAX,
+      text,
     });
   }
   // The start of a login for the site (internal entry only, POST { network, query }): the admin, under its own login, asks
@@ -2015,6 +2181,7 @@ async function serve(request, env, ctx, internal = false) {
       return threadsConfigured(env)
         ? json(loginStart(env, asked, "threads", threadsAuthorize), 200, noStore)
         : json(refuse("social.threads_not_configured"), 409, noStore);
+    if (network === "drive") return json(loginStart(env, asked, "drive", driveAuthorizeUrl), 200, noStore);
     if (!PLATFORMS.includes(network)) return json(refuse("social.no_login_network"), 400, noStore);
     return json(loginStart(env, asked, network), 200, noStore);
   }
@@ -2082,7 +2249,7 @@ async function serve(request, env, ctx, internal = false) {
     if (gate) return gate;
     const out = {
       generated_at: new Date().toISOString(),
-      frame: COMMENT_BANK.frame,
+      frames: COMMENT_BANK.frames || [],
       questions: (COMMENT_BANK.questions || []).length,
       repeat_days: COMMENT_BANK.repeat_days,
       networks: {},
@@ -2103,6 +2270,9 @@ async function serve(request, env, ctx, internal = false) {
           can_comment: await canComment(env, p, tokens).catch(() => false),
           commented: Object.keys(state.done || {}).length,
           used: state.used || {},
+          queue: (state.queue || []).map((x) => x.text),
+          custom: Object.fromEntries(Object.entries(state.custom || {}).map(([id, x]) => [id, x.text])),
+          waiting: Object.keys(state.waiting || {}),
           preview: latest
             ? (
                 await autoComment(env, p, tokens, [latest.id], {
@@ -2155,6 +2325,13 @@ async function serve(request, env, ctx, internal = false) {
     return handleLogin(env, request, tail);
   }
   if (head === "callback" && PLATFORMS.includes(tail)) return handleCallback(env, request, tail, ctx);
+  // Google Drive for the team documents — its own sign-in (docs.mjs), no feed, so not in PLATFORMS
+  if (head === "login" && tail === "drive") {
+    const gate = await humanLogin("drive");
+    if (gate) return gate;
+    return handleLogin(env, request, "drive", driveAuthorizeUrl);
+  }
+  if (head === "callback" && tail === "drive") return handleDriveCallback(env, request);
   // Threads — sign-in only for publishing (threads.mjs): no feed, so not in PLATFORMS
   if (head === "login" && tail === "threads") {
     const gate = await humanLogin("threads");
@@ -2181,7 +2358,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
-        if (event.cron === FRESH_CRON) {
+        if (event.cron === FRESH_CRON || isFreshCron(event.cron)) {
           const slots = parseSlots(env.FRESH_SLOTS || "mon,thu 17:00-18:00");
           if (inSlot(slots, new Date(), env.FRESH_TZ || TIME_ZONE, Number(env.FRESH_WATCH_HOURS) || 3)) {
             await freshCheck(env, "slot");

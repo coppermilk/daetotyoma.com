@@ -22,14 +22,14 @@ const CATEGORIES = [
   "memes",
 ];
 
-test('core.json: 69 emoji in order, unique ids, each with a meaning and "when to use"', () => {
-  assert.equal(core.emoji.length, 69);
+test('core.json: 73 emoji in order, unique ids, each with a meaning and "when to use"', () => {
+  assert.equal(core.emoji.length, 73);
   assert.equal(core.count, core.emoji.length);
   assert.deepEqual(
     core.emoji.map((e) => e.n),
-    Array.from({ length: 69 }, (_, i) => i + 1),
+    Array.from({ length: 73 }, (_, i) => i + 1),
   );
-  assert.equal(new Set(core.emoji.map((e) => e.id)).size, 69, "ids do not repeat");
+  assert.equal(new Set(core.emoji.map((e) => e.id)).size, 73, "ids do not repeat");
   for (const e of core.emoji) {
     assert.match(e.id, /^\d{18,20}$/, `No.${e.n}: custom_emoji_id is a number`);
     assert.ok(e.fallback && e.name_ru, `No.${e.n}: fallback and name_ru are required`);

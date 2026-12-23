@@ -501,6 +501,20 @@ test("the social night is one run: the cron in wrangler.toml equals NIGHTLY_CRON
   assert.deepEqual([...nets].sort(), ["instagram", "pinterest", "telegram", "tiktok", "youtube"]);
 });
 
+test("the five-minute fresh check runs on Monday and Thursday: weekdays by name, as Cloudflare counts 1 = Sunday", async () => {
+  const { readFileSync } = await import("node:fs");
+  const code = readFileSync(new URL("../workers/social/src/index.mjs", import.meta.url), "utf8");
+  const toml = readFileSync(new URL("../workers/social/wrangler.toml", import.meta.url), "utf8");
+  const fresh = /const FRESH_CRON = "([^"]+)"/.exec(code)?.[1];
+  const crons = JSON.parse(/^crons = (\[.*\])$/m.exec(toml)[1]);
+  assert.ok(crons.includes(fresh), "the cron in wrangler.toml is the one the code waits for");
+  const weekdays = fresh.split(" ")[4];
+  assert.equal(weekdays, "MON,THU", "the publishing slots are FRESH_SLOTS mon,thu");
+  assert.ok(!/\d/.test(weekdays), "a number here means another day on Cloudflare (1 = Sunday)");
+  const slots = /^FRESH_SLOTS = "([^"]+)"/m.exec(toml)?.[1] ?? "";
+  assert.ok(slots.startsWith("mon,thu "), `FRESH_SLOTS is ${slots}`);
+});
+
 test("pin analytics: a run stops at the Pinterest API or subrequest limit, but not at a single pin's error (night of 29.11.2026)", () => {
   for (const m of [
     "/v5/pins/1/analytics: You have exceeded your rate limit. Try again later.",

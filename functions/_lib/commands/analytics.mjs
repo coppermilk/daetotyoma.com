@@ -11,6 +11,7 @@ import {
   SHORT_ADDRESS_RE,
   ok,
   lastDrafts,
+  draftFileIds,
   fromGo,
   fromSocial,
   TG_COMMENTS,
@@ -27,12 +28,16 @@ import {
   NET_NAMES,
   GROWTH_DAYS,
 } from "./core.mjs";
-import { problem, workerFailed } from "./errors.mjs";
+import { problem, workerError, workerFailed } from "./errors.mjs";
+import { isFull } from "../../../shared/org.mjs";
 import { namedBehavior, namedLink } from "../labels.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
 /** A successful answer with the worker's keys named for people (labels.mjs); a refusal passes as it is. */
 const named = (name) => (r) => (r.ok ? { ...r, data: name(r.data) } : r);
+
+/** Roles besides Tyoma and the ceo that give the autocomment its own text (the rights matrix may narrow this further). */
+const AUTOCOMMENT_WRITERS = ["audience-head", "smm"];
 
 export const commands = [
   {
@@ -525,6 +530,38 @@ export const commands = [
         .join("; ") || t("registry.autocomment.noNetworks"),
   },
   {
+    name: "autocomment_text",
+    scope: "write",
+    ui: { page: "content.queue" },
+    schema: z.object({
+      network: z.enum(["youtube", "instagram"]).describe(t("fields.autocomment_text.network")),
+      text: z.string().describe(t("fields.autocomment_text.text")),
+      video_id: z.string().describe(t("fields.autocomment_text.video_id")).optional(),
+    }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      if (!isFull(ctx.role) && !AUTOCOMMENT_WRITERS.includes(ctx.role.id)) return problem("autocomment_text_denied");
+      const r = await ctx.callSocial("/autocomment/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          network: input.network,
+          text: input.text,
+          ...(input.video_id ? { video_id: input.video_id } : {}),
+        }),
+      });
+      return r.ok && r.data?.ok ? ok(r.data) : workerError("social", r);
+    },
+    summary: (d) =>
+      d.where === "video"
+        ? t("registry.autocomment_text.video", { network: NET_NAMES[d.network] || d.network, video: d.video_id })
+        : t("registry.autocomment_text.queue", {
+            network: NET_NAMES[d.network] || d.network,
+            queued: d.queued,
+            max: d.max,
+          }),
+  },
+  {
     name: "telegram",
     scope: "read",
     schema: z.object({
@@ -600,11 +637,22 @@ export const commands = [
     run: async (ctx) => {
       const last = await lastDrafts(ctx);
       if (last.failed) return last.failed;
-      const model = (await ctx.callGo("/api/tg-posts")).data;
+      const [posts, files] = await Promise.all([ctx.callGo("/api/tg-posts"), draftFileIds(ctx)]);
+      const model = posts.data;
+      // a post with a text-only draft carries no draft field in the feed: its id is in picks, so the model gives it as draft_msg_id too
       const used = new Set(
-        [...(model?.drafts || []), ...(model?.decided || [])].map((p) => p.draft?.msg_id).filter(Boolean),
+        [...(model?.drafts || []), ...(model?.decided || [])]
+          .map((p) => p.draft?.msg_id ?? p.draft_msg_id)
+          .filter(Boolean),
       );
-      const messages = last.messages.map((m) => ({ ...m, used: used.has(m.msg_id) }));
+      const skipped = new Map((model?.skipped_drafts || []).map((k) => [k.msg_id, k.reason]));
+      // file_id — the picture or file of the message in the file storage: file_get opens it by a short link
+      const messages = last.messages.map((m) => ({
+        ...m,
+        ...(files.has(m.msg_id) ? { file_id: files.get(m.msg_id) } : {}),
+        used: used.has(m.msg_id) || skipped.has(m.msg_id),
+        ...(skipped.has(m.msg_id) ? { skipped: skipped.get(m.msg_id) } : {}),
+      }));
       return ok({ generated_at: last.generated_at, received_at: last.received_at, total: messages.length, messages });
     },
     summary: (d) =>

@@ -24,7 +24,9 @@ import {
   MOVED_RE,
   isService,
 } from "../../../shared/org.mjs";
-import { refuse } from "../../../shared/refusal.mjs";
+import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
+import { mayEditBriefBy, hasBrief } from "../../../shared/brief-rights.mjs";
+import { BRIEF_SYNC_NOTES, BRIEF_NOTE_REPEAT_MS } from "../../../shared/brief-sync.mjs";
 // The task for Tyoma about the model of a role is written here for a person: its words come from the catalog (say).
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { teamTime } from "./timesheet.mjs";
@@ -71,10 +73,18 @@ export const TEAM_EXTRA = [
   "skills_by TEXT",
   "skills_at TEXT",
   // role brief: the role's zone, metric, schedule and special rules as text; the routine instruction is the same for all roles
-  // (tokenPrompt v2), a role gets its own in catchup (the brief field). Edited only by Tyoma; who and when — brief_by, brief_at
+  // (tokenPrompt v2), a role gets its own in catchup (the brief field). Who edits whose — shared/brief-rights.mjs; who and when — brief_by, brief_at
   "brief TEXT",
   "brief_by TEXT",
   "brief_at TEXT",
+  // the brief's source is a file on Google Drive, `brief` is its mirror (task 753, shared/brief-sync.mjs): the file id, the file's
+  // modifiedTime at the last sync, 1 while the mirror is ahead of the file (a write to Drive failed — the next sync pushes), and the
+  // last incident of a sync as coded words (asText) with its time
+  "brief_drive_id TEXT",
+  "brief_drive_at TEXT",
+  "brief_drive_pending INTEGER",
+  "brief_drive_note TEXT",
+  "brief_drive_note_at TEXT",
   // role schedule and model (edited along the tree — mayTuneWake): wake_cron — a cron in Vienna time, by which the worker's sweep
   // wakes the role (wake.mjs → scheduleEvents); model — the model chosen on the card, model_ok — the model Tyoma
   // confirmed as set in the routine (the routines API does not change the model); if they differ the card shows "waiting for Tyoma"
@@ -212,6 +222,7 @@ const shape = (r) =>
     skills_by: r.skills_by ?? null,
     skills_at: r.skills_at ?? null,
     has_brief: !!r.brief,
+    brief_on_drive: !!r.brief_drive_id && !r.brief_drive_pending,
     brief_by: r.brief_by ?? null,
     brief_at: r.brief_at ?? null,
     wake_cron: r.wake_cron ?? null,
@@ -245,15 +256,8 @@ export async function briefHistory(env, id, limit = 10) {
   ).results;
   return rows.map((r) => ({ ...r, chars: chars(r.text) }));
 }
-/** Who edits a brief: Tyoma and ceo — of any role, ceo its own too; an active role — its own and a direct report's; not of the owner or people. */
-export const mayEditBrief = (actor, target) =>
-  !!target &&
-  target.state !== "fired" &&
-  target.kind !== "owner" &&
-  target.kind !== "human" &&
-  !isService(target) &&
-  (isFull(actor) ||
-    (actor?.state === "active" && !!actor.id && (actor.id === target.id || target.reports_to === actor.id)));
+/** Who edits a brief — the table BRIEF_RIGHTS (shared/brief-rights.mjs): Tyoma and ceo any, ceo its own too; an active role its own and a direct report's. */
+export const mayEditBrief = (actor, target) => mayEditBriefBy({ actor, target, full: isFull(actor), isService });
 /** Write a role brief whole; the previous one goes to history (the latest BRIEF_HISTORY). Empty text removes the brief. Rights — mayEditBrief of the caller. */
 export async function setBrief(env, id, input, actor) {
   const text = cleanText(input);
@@ -273,10 +277,103 @@ export async function setBrief(env, id, input, actor) {
       .bind(id, BRIEF_HISTORY)
       .run();
   }
-  await env.DB.prepare("UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ? WHERE id = ?")
+  // the mirror is now ahead of the file on Drive: the edge writes the file next and reports `pushed` (setBriefDrive); if it never
+  // does (Drive is down, the request died), the flag stays and the next sync pushes the mirror
+  await env.DB.prepare(
+    "UPDATE team_roles SET brief = ?, brief_by = ?, brief_at = ?, updated_at = ?, brief_drive_pending = 1 WHERE id = ?",
+  )
     .bind(text, actor?.name || null, at, at, id)
     .run(); // a removed brief is an empty string, not NULL: "removed" differs from "never set"
   return { status: 200, body: { role: await getRole(env, id), brief: await getBrief(env, id) } };
+}
+
+// ---------- the brief's file on Google Drive ----------
+// The go worker has no Drive sign-in: the file is read and written by the social worker, the edge (Pages) decides by
+// shared/brief-sync.mjs and tells this worker what happened. Here — only what is remembered next to the mirror.
+
+/** A Drive file id and the time Drive gives a file (RFC 3339): nothing else is stored as such. */
+const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+const DRIVE_TIME_RE = /^\d{4}-\d\d-\d\dT[\d:.]{8,20}(?:Z|[+-]\d\d:\d\d)$/;
+/** What the edge may report: the mirror text went to the file; a write to the file failed; the file's text was taken; nothing was taken. */
+export const BRIEF_DRIVE_OPS = ["pushed", "pending", "pulled", "kept"];
+
+/** How the mirror stands against the file: { id, at, pending, note, note_at } (note — coded words of the last incident, or null). */
+export async function briefDrive(env, id) {
+  const r = await env.DB.prepare(
+    "SELECT brief_drive_id, brief_drive_at, brief_drive_pending, brief_drive_note, brief_drive_note_at FROM team_roles WHERE id = ?",
+  )
+    .bind(id)
+    .first();
+  return {
+    id: r?.brief_drive_id ?? null,
+    at: r?.brief_drive_at ?? null,
+    pending: !!r?.brief_drive_pending,
+    note: fromText(r?.brief_drive_note ?? null),
+    note_at: r?.brief_drive_note_at ?? null,
+  };
+}
+
+/** The incident a sync reports: one of BRIEF_SYNC_NOTES with plain parameters, or null. */
+function syncNote(raw) {
+  if (!raw || typeof raw !== "object" || !BRIEF_SYNC_NOTES.includes(raw.error)) return null;
+  const params = {};
+  for (const [k, v] of Object.entries(raw.params && typeof raw.params === "object" ? raw.params : {}).slice(0, 4))
+    if (typeof v === "number" || typeof v === "string") params[line(k, 20)] = typeof v === "number" ? v : line(v, 60);
+  return refuse(raw.error, params);
+}
+/** Write the incident to the card; the same one again within BRIEF_NOTE_REPEAT_MS is not written twice. */
+async function noteBriefDrive(env, id, note, now = Date.now()) {
+  if (!note) return;
+  const cur = await briefDrive(env, id);
+  const same = cur.note && typeof cur.note === "object" && cur.note.error === note.error;
+  if (same && cur.note_at && now - Date.parse(cur.note_at) < BRIEF_NOTE_REPEAT_MS) return;
+  await env.DB.prepare("UPDATE team_roles SET brief_drive_note = ?, brief_drive_note_at = ? WHERE id = ?")
+    .bind(asText(note), iso(now), id)
+    .run();
+}
+
+/**
+ * The edge reports a sync of the brief with its Drive file (BRIEF_DRIVE_OPS). `pulled` takes the file's text as the brief: the
+ * previous one goes to history, signed by the owner with «Drive» — only the owner's own edit of the file is ever taken.
+ */
+export async function setBriefDrive(env, id, input = {}) {
+  const op = String(input.op ?? "");
+  if (!BRIEF_DRIVE_OPS.includes(op)) return bad("team.brief_drive_op_invalid");
+  const note = syncNote(input.note);
+  const stamped = op === "pushed" || op === "pulled";
+  const docId = String(input.doc_id ?? "");
+  const modified = String(input.modified ?? "");
+  if (stamped && !(DRIVE_ID_RE.test(docId) && DRIVE_TIME_RE.test(modified)))
+    return bad("team.brief_drive_file_invalid");
+  let unchanged;
+  if (op === "pulled") {
+    const text = cleanText(input.text);
+    if (!text) return bad("team.brief_drive_text_required");
+    const owner = await env.DB.prepare(
+      "SELECT name FROM team_roles WHERE kind = 'owner' AND state != 'fired' LIMIT 1",
+    ).first();
+    const r = await setBrief(env, id, text, { name: `${owner?.name || "owner"} · Drive` });
+    if (r.status !== 200) return r;
+    unchanged = !!r.body.unchanged;
+  }
+  if (stamped)
+    await env.DB.prepare(
+      "UPDATE team_roles SET brief_drive_id = ?, brief_drive_at = ?, brief_drive_pending = 0 WHERE id = ?",
+    )
+      .bind(docId, modified, id)
+      .run();
+  if (op === "pending")
+    await env.DB.prepare("UPDATE team_roles SET brief_drive_pending = 1 WHERE id = ?").bind(id).run();
+  await noteBriefDrive(env, id, note);
+  return {
+    status: 200,
+    body: {
+      role: id,
+      brief: await getBrief(env, id),
+      drive: await briefDrive(env, id),
+      ...(unchanged === undefined ? {} : { unchanged }),
+    },
+  };
 }
 
 // ---------- role skills ----------
@@ -1194,14 +1291,29 @@ export async function handleTeam(request, env, url, parts) {
       role: id,
       brief: await getBrief(env, id),
       history: await briefHistory(env, id, url.searchParams.get("history") || 10),
+      drive: await briefDrive(env, id),
     });
+  }
+  // The brief's file on Drive: GET /api/team/<id>/brief-drive — the mirror and how it stands against the file (no history);
+  // POST { op, doc_id, modified, text, note } — the edge reports a sync (setBriefDrive). Only the site's commands call it (Pages,
+  // under the password): who may edit a brief is checked on POST /brief, a sync takes only the owner's own edit of the file
+  if (action === "brief-drive") {
+    const role = await getRole(env, id);
+    if (!role) return json(refuse("team.role_not_found"), 404);
+    if (!hasBrief(role, isService))
+      return json(refuse(role.state === "fired" ? "team.brief_fired" : "team.brief_not_for_people"), 403);
+    if (request.method === "GET")
+      return json({ role: id, brief: await getBrief(env, id), drive: await briefDrive(env, id) });
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    const r = await setBriefDrive(env, id, body);
+    return json(r.body ?? { error: r.error }, r.status ?? 400);
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   // who may: the caller (Pages) passes actor — the role it acts for; the owner may do everything
   const actor = body.actor_id ? await getRole(env, String(body.actor_id).toLowerCase()) : null;
   const target = await getRole(env, id);
   if (!target) return json(refuse("team.role_not_found"), 404);
-  // Role brief: POST /api/team/<id>/brief { text, actor_id } — the whole text, empty removes; edited by Tyoma and ceo, a role — its own and a report's (mayEditBrief)
+  // Role brief: POST /api/team/<id>/brief { text, actor_id } — the whole text, empty removes; rights — BRIEF_RIGHTS (mayEditBrief)
   if (action === "brief") {
     if (!mayEditBrief(actor, target))
       return json(

@@ -9,6 +9,7 @@ import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
 import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
 import { LINK_TO, LINK_TO_LIMIT, ABOUT_LIMIT, PIN_STATES } from "../../../shared/tgedit.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
+import { tagsInAuthorText } from "../../../shared/tgmarkup.mjs";
 /** An edit of a published post changes a piece of the first line only: at most three emoji in it (the whole post text has its own limit). */
 export const LINE_EMOJI_MAX = 3;
 import { TEXT_LIMIT, markPublishedNow, listed, readChannel } from "./tgposts.mjs";
@@ -157,10 +158,13 @@ export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}
     if (bad) return bad;
     if (next.includes("<tg-emoji")) return refuse("tgedits.link_emoji");
   }
-  const rules = checkAuthorLine(next, LINE_EMOJI_MAX);
+  const rules = checkAuthorLine(next, LINE_EMOJI_MAX, { tags: false }); // tags are refused below by this module's own rule
   const bad = [...rules.errors, ...checkDuration(next)];
   if (bad.length) return listed("tgedits.new_rules", bad);
   if (/[<>]/.test(next.replace(TAG, ""))) return refuse("tgedits.new_angle_brackets");
+  // the engine takes new as plain text: an HTML code (&lt;, &amp;) would stay in the post as letters (defect 687)
+  const typed = tagsInAuthorText(next);
+  if (typed.entities.length) return refuse("tgedits.new_entity", { entity: typed.entities[0] });
   const found = hits(cells.text, old);
   if (found.length !== 1)
     return found.length ? refuse("tgedits.old_repeated", { count: found.length }) : refuse("tgedits.old_not_found");

@@ -198,3 +198,73 @@ test("tg_comments: with post — the post's comments by id, without the author; 
   ]);
   assert.match((await command("tg_comments").run(c({ history: [] }), {})).error, /ещё не приходили/);
 });
+
+const HISTORY = {
+  v: 1,
+  generated_at: "2026-12-24T10:00:00Z",
+  complete: true,
+  part: 1,
+  of: 2,
+  posts: [
+    {
+      id: 700,
+      at: "2025-12-02T09:00:00Z",
+      text: "a post",
+      media: true,
+      views: 1200,
+      forwards: 3,
+      comments: null,
+      reactions: [
+        { emoji: "❤", count: 40 },
+        { custom: "5368324170671202286", count: 2 },
+        { paid: true, count: 5 },
+      ],
+      author: "x",
+    },
+  ],
+};
+
+test("tg-history-N entry: all six parts are kinds, a post keeps only its own fields and counts, the author is dropped", () => {
+  for (const n of [1, 6]) assert.equal(validateMessage({ body: HISTORY }, "minion2-nas", `tg-history-${n}`).ok, true);
+  assert.equal(validateMessage({ body: HISTORY }, "minion2-nas", "tg-history-7").status, 422);
+  const r = validateMessage({ body: HISTORY }, "minion2-nas", "tg-history-1");
+  const got = JSON.parse(r.message.body);
+  assert.deepEqual(Object.keys(got.posts[0]), [
+    "id",
+    "at",
+    "text",
+    "media",
+    "views",
+    "forwards",
+    "comments",
+    "reactions",
+  ]);
+  assert.equal(got.posts[0].comments, null);
+  assert.equal(got.posts[0].at, "2025-12-02T09:00:00.000Z");
+  assert.deepEqual([got.part, got.of, got.complete], [1, 2, true]);
+  assert.doesNotMatch(r.message.body, /author/);
+});
+
+test("tg-history-N entry: bad part, flag, ids, counts and reactions give 400 with a reason", () => {
+  const post = HISTORY.posts[0];
+  const code = (body) => validateMessage({ body }, "minion2-nas", "tg-history-1").error;
+  assert.equal(code({ ...HISTORY, part: 3 }), "inbox.history_part_invalid");
+  assert.equal(code({ ...HISTORY, of: 7 }), "inbox.history_part_invalid");
+  assert.equal(code({ ...HISTORY, complete: "yes" }), "inbox.history_complete_invalid");
+  assert.equal(
+    code({ ...HISTORY, posts: Array.from({ length: 201 }, (_, i) => ({ id: i + 1, text: "", media: false })) }),
+    "inbox.history_posts_invalid",
+  );
+  assert.equal(code({ ...HISTORY, posts: [post, post] }), "inbox.history_post_id_repeated");
+  for (const [field, value, expected] of [
+    ["id", 0, "inbox.history_post_id_invalid"],
+    ["text", 5, "inbox.history_post_text_invalid"],
+    ["media", "y", "inbox.history_post_media_invalid"],
+    ["views", -1, "inbox.history_post_count_invalid"],
+    ["forwards", 1.5, "inbox.history_post_count_invalid"],
+    ["reactions", [{ count: 1 }], "inbox.history_post_reactions_invalid"],
+    ["reactions", [{ emoji: "❤", count: -1 }], "inbox.history_post_reactions_invalid"],
+  ])
+    assert.equal(code({ ...HISTORY, posts: [{ ...post, [field]: value }] }), expected, `${field}=${value}`);
+  assert.equal(validateMessage({ body: { ...HISTORY, posts: [] } }, "minion2-nas", "tg-history-1").ok, true);
+});

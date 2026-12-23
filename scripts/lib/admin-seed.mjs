@@ -2067,7 +2067,7 @@ export function seedSocial(kv, now = Date.now()) {
 /** The social worker's /autocomment.json answer: the real input asks the networks for the comment right; the preview has no network. */
 export const autocommentFixture = (now = Date.now()) => ({
   generated_at: iso(now),
-  frame: "{q}",
+  frames: ["{q}"],
   questions: 12,
   repeat_days: 30,
   networks: {

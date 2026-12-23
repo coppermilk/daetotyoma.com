@@ -44,15 +44,16 @@ import {
   viennaDay,
   weekdayName,
 } from "../../../shared/schedule.mjs";
-import { messageHistory } from "./inbox.mjs";
+import { draftFiles, messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
+import { PARSE_MODE, visibleTagsInHtml, visibleTagsInPlain } from "../../../shared/tgmarkup.mjs";
 import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
 /** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
 export const POST_APPROVERS = ["admin", "audience-head"];
-/** Who creates a poll: for now the same as those who decide; the shared model of command rights (grants) is separate and will replace this list. */
+/** Who creates a poll without a grant; any other role needs the `poll` action granted (shared/grants.mjs, scope all). */
 export const POLL_CREATORS = ["admin", "audience-head"];
 /** Who adds a text post without a video and how many such posts can be created per day (rejected ones do not count). */
 export const TEXT_CREATORS = ["admin", "audience-head"];
@@ -83,6 +84,8 @@ export const TG_POSTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tg_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, links TEXT NOT NULL, cover TEXT,
     picks TEXT, status TEXT NOT NULL, reason TEXT, by TEXT, created_at TEXT NOT NULL, decided_at TEXT, published_at TEXT, channel_posts TEXT, stuck_at TEXT)`,
   "CREATE INDEX IF NOT EXISTS tg_posts_status ON tg_posts (status, created_at)",
+  // A @draft_tg message Tyoma's drafts skip without a post (tg_draft_skip): it counts as processed and does not block personal posts.
+  `CREATE TABLE IF NOT EXISTS tg_draft_skips (msg_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, by TEXT NOT NULL, created_at TEXT NOT NULL)`,
 ];
 /** Late column (schema.mjs, LATE_COLUMNS): the row kind — 'post' (a post about a video), 'poll' or 'text' (a text post without a video). Old rows have 'post'. */
 export const TG_POSTS_EXTRA = ["kind TEXT NOT NULL DEFAULT 'post'", "publish_at TEXT"];
@@ -129,16 +132,65 @@ export function feedPost(p) {
 /** Draft photo: a post from @draft_tg carries the message id, the userbot sends the same media and takes the text from the feed. No id — an empty object. */
 export const DRAFT_CHAT = "draft_tg";
 const draftOf = (r) => {
-  const msg_id = parse(r.picks, {}).draft_msg_id;
-  return Number.isSafeInteger(msg_id) && msg_id > 0 ? { draft: { chat: DRAFT_CHAT, msg_id } } : {};
+  const picks = parse(r.picks, {});
+  // draft_media === false: the draft is text only (post_own took a message without a photo or file), the userbot has nothing to attach
+  return Number.isSafeInteger(picks.draft_msg_id) && picks.draft_msg_id > 0 && picks.draft_media !== false
+    ? { draft: { chat: DRAFT_CHAT, msg_id: picks.draft_msg_id } }
+    : {};
+};
+
+/** A post that went out with a tag showing as letters (the publication check, task 693): { markup_error: { posts, tag, at } } in the model, nothing otherwise. */
+const markupErrorOf = (r) => {
+  const e = parse(r.picks, {}).markup_error;
+  return e ? { markup_error: e } : {};
+};
+/** The publication check (task 693): the channel posts that carry the post hold a tag-like piece in their visible text (the snapshot text has no markup, so a tag
+ *  there was shown to readers as letters). The first time it is seen the post gets picks.markup_error and the approver a note (ref tg-post-markup:<id>);
+ *  → the note to send or null. Runs only on the pass that marks the publication, so a post is flagged once. */
+async function markupAlert(env, r, hits, now) {
+  const found = hits.flatMap((p) => visibleTagsInPlain(p.text).map((tag) => ({ post: p.id, tag })));
+  if (!found.length) return null;
+  const picks = parse(r.picks, {});
+  if (picks.markup_error) return null;
+  const error = { posts: [...new Set(found.map((f) => f.post))], tag: found[0].tag, at: new Date(now).toISOString() };
+  await env.DB.prepare("UPDATE tg_posts SET picks = ?2 WHERE id = ?1")
+    .bind(r.id, JSON.stringify({ ...picks, markup_error: error }))
+    .run();
+  return {
+    ref: `tg-post-markup:${r.id}`,
+    text: say("tgposts.note_markup", { title: r.title, id: r.id, post: found[0].post, tag: found[0].tag }),
+  };
+}
+
+/** A post taken from a text-only draft: the message id for the model (tg_drafts marks it used), not for the userbot feed — nothing to attach. */
+const textDraftOf = (r) => {
+  const picks = parse(r.picks, {});
+  return picks.draft_media === false && Number.isSafeInteger(picks.draft_msg_id)
+    ? { draft_msg_id: picks.draft_msg_id }
+    : {};
 };
 
 /** First comment under the post ("clean sheet", task 711): plain text set by the author role, stored in picks.comment; the userbot sends it
  *  as the first comment right after the post goes out. No comment — an empty object (the feed stays as before). */
 const commentOf = (r) => {
-  const comment = parse(r.picks, {}).comment;
-  return typeof comment === "string" && comment ? { comment } : {};
+  const picks = parse(r.picks, {});
+  return {
+    ...(typeof picks.comment === "string" && picks.comment ? { comment: picks.comment } : {}),
+    ...(Number.isSafeInteger(picks.comment_draft_msg_id) && picks.comment_draft_msg_id > 0
+      ? { comment_draft_msg_id: picks.comment_draft_msg_id }
+      : {}),
+  };
 };
+/** The picture of the first comment (task 732): a message id of the latest @draft_tg file; the userbot sends that media into the discussion thread
+ *  after the post goes out (the text comment, if any, is its caption). The file check is the edge's (findDraftMessage); here only the number.
+ *  undefined field — leave as is; 0 (edits only) — remove. */
+function readCommentDraft(input, { zeroOk = false } = {}) {
+  if (input?.comment_draft_msg_id == null) return { given: false, value: null };
+  const n = Number(input.comment_draft_msg_id);
+  if (!(Number.isSafeInteger(n) && n >= (zeroOk ? 0 : 1)))
+    return { error: { status: 400, ...refuse("tgposts.comment_draft_invalid") } };
+  return { given: true, value: n || null };
+}
 /** The comment from a request body: undefined — the field is absent (leave as is), "" — remove, a string — set. Not a string — { error }.
  *  Plain text: line breaks kept, control characters dropped, at most POST_PLAIN_LIMIT characters like the post itself. */
 function readComment(input) {
@@ -171,6 +223,8 @@ const rowOut = (r, now = Date.now()) => {
     rev: revOf(r.text),
     basis: parse(r.picks, {}).basis ?? null,
     ...draftOf(r),
+    ...textDraftOf(r),
+    ...markupErrorOf(r),
     ...commentOf(r),
     links: parse(r.links, {}),
     cover: r.cover,
@@ -207,6 +261,7 @@ export async function postsModel(env, now = Date.now()) {
   return {
     drafts: pending.map((r) => rowOut(r, now)),
     decided: out,
+    skipped_drafts: await skippedDrafts(env),
     counts: {
       pending: pending.length,
       waiting: out.filter((d) => d.status === "yes" || d.status === "scheduled").length,
@@ -261,6 +316,11 @@ export async function decide(env, input, now = Date.now()) {
       }),
     };
   if (verdict === "yes" && rev !== revOf(row.text)) return { status: 409, ...refuse("tgposts.rev_mismatch", { id }) };
+  // Last gate before the feed (defect 687): a post whose HTML holds an escaped tag (&lt;a href …) would show it to readers as letters
+  if (verdict === "yes" && row.kind !== "poll") {
+    const seen = visibleTagsInHtml(row.text);
+    if (seen.length) return { status: 409, ...refuse("tgposts.markup_visible", { id, tag: seen[0] }) };
+  }
   // A personal text post never goes out at once: "yes" needs a publish time (given now or already set by post_own) at least OWN_LEAD_MS
   // away, so the text can still be edited in that window (setText). Posts about videos and polls are not affected.
   if (verdict === "yes" && row.kind === "text") {
@@ -315,8 +375,11 @@ export async function setText(env, input, now = Date.now()) {
   // the first comment under the post (task 711): "" removes it, no field leaves it as is
   const cm = readComment(input);
   if (cm.error) return cm.error;
+  const cd = readCommentDraft(input, { zeroOk: true });
+  if (cd.error) return cd.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven && !cm.given) return { status: 400, ...refuse("tgposts.text_required") };
+  if (!textGiven && !when.at && !draftGiven && !cm.given && !cd.given)
+    return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
   let tokens = { text: "", errors: [] };
@@ -366,7 +429,8 @@ export async function setText(env, input, now = Date.now()) {
   const timeChanged = Boolean(when.at) && when.at !== row.publish_at;
   const photoChanged = draftGiven && (draftMsg || null) !== (picksNow.draft_msg_id || null);
   const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
-  if (!textGiven && !timeChanged && !photoChanged && !commentChanged)
+  const commentDraftChanged = cd.given && cd.value !== (picksNow.comment_draft_msg_id || null);
+  if (!textGiven && !timeChanged && !photoChanged && !commentChanged && !commentDraftChanged)
     return { status: 400, ...refuse("posts.edit_nothing", { id }) };
   // a personal post moves to a new time by the rules of its creation: the minimum lead, not a video slot day, the day limit without itself
   if (isOwn && timeChanged) {
@@ -393,10 +457,15 @@ export async function setText(env, input, now = Date.now()) {
   if (draftGiven) {
     if (draftMsg) next.draft_msg_id = draftMsg;
     else delete next.draft_msg_id;
+    delete next.draft_media; // a photo set or removed by post_text is a media message (or none): the text-only mark of post_own no longer applies
   }
   if (cm.given) {
     if (cm.value) next.comment = cm.value;
     else delete next.comment;
+  }
+  if (cd.given) {
+    if (cd.value) next.comment_draft_msg_id = cd.value;
+    else delete next.comment_draft_msg_id;
   }
   const picks = JSON.stringify(next);
   // WHERE status, text and time: a parallel decision or edit between read and write overwrites nothing; for "yes" also published_at and the window
@@ -421,6 +490,7 @@ export async function setText(env, input, now = Date.now()) {
       timeChanged && "publish_at",
       photoChanged && "draft_msg_id",
       commentChanged && "comment",
+      commentDraftChanged && "comment_draft_msg_id",
     ].filter(Boolean),
     ...(reopen ? { reopened: true } : {}),
   };
@@ -443,38 +513,70 @@ const unpublished = async (env, now) =>
       .all()
   ).results;
 
+/** Approved posts whose hour has not come: not for publishing yet, but listed so the userbot can queue them in Telegram's own scheduled
+ *  messages (task 784). The same elements as posts; PLAN_LIMIT of them, the nearest first. */
+const planned = async (env, now) =>
+  (
+    await env.DB.prepare(
+      "SELECT * FROM tg_posts WHERE status = 'yes' AND published_at IS NULL AND publish_at > ?1 ORDER BY publish_at LIMIT ?2",
+    )
+      .bind(new Date(now).toISOString(), PLAN_LIMIT)
+      .all()
+  ).results;
+
+/** Which @draft_tg messages already have their file on the site (inbox kind tg-draft-files), as message ids in ascending order: the
+ *  userbot sends the files one at a time and moves on to the next when it sees the id here. Not read — null: "unknown", never "none". */
+async function draftFileIds(env) {
+  try {
+    return [...(await draftFiles(env)).keys()].sort((a, b) => a - b);
+  } catch (e) {
+    console.warn(`go: tg-posts: draft_files not read: ${e?.message || e}`);
+    return null;
+  }
+}
+
 /** The public part: approved and not yet published posts in full — exactly what the userbot will publish. A published post leaves the feed:
- *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here. */
+ *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here.
+ *  draft_files — the receipt for the userbot's draft files (ids only); the key is absent when the list could not be read. */
 export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env, now);
+  const ahead = await planned(env, now);
+  const files = await draftFileIds(env);
   return {
     version: 2,
     generated_at: new Date(now).toISOString(),
-    // a poll — without text, title, links and cover: an older userbot skips such an element as "not a post"; publishing order is arbitrary
-    posts: rows.map((r) => {
-      const poll = r.kind === "poll" ? parsePoll(r.text) : null;
-      return poll
-        ? {
-            id: r.id,
-            kind: "poll",
-            question: poll.question,
-            options: poll.options,
-            approved_at: r.decided_at,
-            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
-          }
-        : {
-            id: r.id,
-            title: r.title,
-            text: r.text,
-            links: parse(r.links, {}),
-            cover: r.cover,
-            ...draftOf(r),
-            ...commentOf(r),
-            approved_at: r.decided_at,
-            ...(r.publish_at ? { publish_at: r.publish_at } : {}),
-          };
-    }),
+    ...(files ? { draft_files: files } : {}),
+    posts: rows.map(feedItem),
+    // the plan ahead (task 784): the key is absent when nothing is planned, so the feed stays as it was; an older userbot ignores it
+    ...(ahead.length ? { scheduled: ahead.map(feedItem) } : {}),
   };
+}
+
+/** One element of the feed. A poll — without text, title, links and cover: an older userbot skips such an element as "not a post";
+ *  publishing order is arbitrary. */
+function feedItem(r) {
+  const poll = r.kind === "poll" ? parsePoll(r.text) : null;
+  return poll
+    ? {
+        id: r.id,
+        kind: "poll",
+        question: poll.question,
+        options: poll.options,
+        approved_at: r.decided_at,
+        ...(r.publish_at ? { publish_at: r.publish_at } : {}),
+      }
+    : {
+        id: r.id,
+        title: r.title,
+        text: r.text,
+        parse_mode: PARSE_MODE,
+        links: parse(r.links, {}),
+        cover: r.cover,
+        ...draftOf(r),
+        ...commentOf(r),
+        approved_at: r.decided_at,
+        ...(r.publish_at ? { publish_at: r.publish_at } : {}),
+      };
 }
 
 /** The two feeds the worker reads: the code thrown when one answers, but not with 200 (the status is its parameter). */
@@ -633,11 +735,15 @@ export async function markPublishedNow(env, row, o = {}) {
       .filter(Boolean)
       .sort()[0] || new Date(o.now ?? Date.now()).toISOString();
   const posts = JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b));
-  await env.DB.prepare(
+  const marked = await env.DB.prepare(
     "UPDATE tg_posts SET published_at = ?2, channel_posts = ?3 WHERE id = ?1 AND published_at IS NULL",
   )
     .bind(row.id, first, posts)
     .run();
+  if (marked.meta?.changes) {
+    const alert = await markupAlert(env, row, hits, o.now ?? Date.now());
+    if (alert) await notify(env, [alert], { now: o.now ?? Date.now(), wake: o.wake || {} });
+  }
   return { ...row, published_at: first, channel_posts: posts };
 }
 
@@ -653,7 +759,8 @@ export async function checkPublished(env, o) {
   const channel = await readJson(o.fetchFn, `${SOCIAL_URL}/telegram/feed.json`, CHANNEL_FEED);
   const fetched = Date.parse(channel?.fetched_at ?? "");
   const published = [],
-    stuck = [];
+    stuck = [],
+    broken = [];
   for (const r of waiting) {
     // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
     const hits = inChannel(r, channel);
@@ -667,13 +774,15 @@ export async function checkPublished(env, o) {
         .bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b)))
         .run();
       published.push(r.id);
+      const alert = await markupAlert(env, r, hits, o.now);
+      if (alert) broken.push(alert);
     } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - readyAt(r) > STUCK_MS) {
       await env.DB.prepare("UPDATE tg_posts SET stuck_at = ?2 WHERE id = ?1").bind(r.id, channel.fetched_at).run();
       stuck.push({ ref: `tg-post-stuck:${r.id}`, text: stuckText(r, channel.fetched_at) });
     }
   }
-  await notify(env, stuck, o);
-  return { published, stuck: stuck.map((s) => s.ref) };
+  await notify(env, [...stuck, ...broken], o);
+  return { published, stuck: stuck.map((s) => s.ref), ...(broken.length ? { broken: broken.map((b) => b.ref) } : {}) };
 }
 
 /**
@@ -758,7 +867,7 @@ export async function revoke(env, input, o = {}) {
  */
 export async function createPoll(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
-  if (!POLL_CREATORS.includes(by))
+  if (!(POLL_CREATORS.includes(by) || (await mayAct(env, by, "poll", { scope: "all" })).ok))
     return { status: 403, ...refuse("tgposts.poll_denied", { first: POLL_CREATORS[0], second: POLL_CREATORS[1] }) };
   const checked = checkPoll(input);
   if (checked.errors.length) return { status: 400, ...listed("tgposts.poll_rules", checked.errors) };
@@ -882,6 +991,8 @@ export async function createTextPost(env, input, o = {}) {
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   const cm = readComment(input);
   if (cm.error) return cm.error;
+  const cd = readCommentDraft(input);
+  if (cd.error) return cd.error;
   const now = o.now ?? Date.now(),
     at = new Date(now).toISOString();
   const when = parsePublishAt(input?.publish_at, now);
@@ -912,7 +1023,9 @@ export async function createTextPost(env, input, o = {}) {
         basis: why.basis,
         by,
         ...(draftMsg ? { draft_msg_id: draftMsg } : {}),
+        ...(draftMsg && input?.draft_media === false ? { draft_media: false } : {}),
         ...(cm.value ? { comment: cm.value } : {}),
+        ...(cd.value ? { comment_draft_msg_id: cd.value } : {}),
       }),
       at,
       when.at,
@@ -938,6 +1051,54 @@ export async function createTextPost(env, input, o = {}) {
   };
 }
 
+/** Skipped @draft_tg messages, newest first: [{ msg_id, reason, by, at }]. The table is tiny (a skip is a rare manual decision), read whole up to SKIPS_LIMIT. */
+export const SKIPS_LIMIT = 200;
+export const SKIP_REASON_MAX = 200;
+export async function skippedDrafts(env) {
+  const rows = (
+    await env.DB.prepare(
+      "SELECT msg_id, reason, by, created_at FROM tg_draft_skips /* scan: skips are rare, read the latest SKIPS_LIMIT */ ORDER BY created_at DESC LIMIT ?1",
+    )
+      .bind(SKIPS_LIMIT)
+      .all()
+  ).results;
+  return rows.map((r) => ({ msg_id: r.msg_id, reason: r.reason, by: r.by, at: r.created_at }));
+}
+
+/**
+ * Skip a Tyoma draft without a post (the tg_draft_skip command): msg_id is marked processed with a one-line reason, no post is made. Who — as post_own
+ * (TEXT_CREATORS or a grant); the id must be in the latest @draft_tg file and not yet taken by a post or skipped. → { status: 201, skipped } or a refusal.
+ */
+export async function skipDraft(env, input, o = {}) {
+  const by = String(input?.actor_id ?? "");
+  if (!(TEXT_CREATORS.includes(by) || (await mayAct(env, by, "post_own", { scope: "all" })).ok))
+    return { status: 403, ...refuse("tgposts.own_denied", { first: TEXT_CREATORS[0], second: TEXT_CREATORS[1] }) };
+  const msgId = Number(input?.msg_id);
+  if (!(Number.isSafeInteger(msgId) && msgId > 0)) return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
+  const reason = oneLine(input?.reason, SKIP_REASON_MAX + 1);
+  if (!reason) return { status: 400, ...refuse("tgposts.skip_reason_required") };
+  if ([...reason].length > SKIP_REASON_MAX)
+    return { status: 400, ...refuse("tgposts.skip_reason_long", { max: SKIP_REASON_MAX }) };
+  const last = (await messageHistory(env, "tg-drafts", 1))[0];
+  if (!(last?.body?.messages || []).some((m) => m.msg_id === msgId))
+    return { status: 404, ...refuse("tgposts.skip_msg_missing", { id: msgId }) };
+  const rows = (
+    await env.DB.prepare(
+      "SELECT picks FROM tg_posts /* scan: own posts, at most one a day; reads the last 200 at most */ WHERE kind = 'text' ORDER BY created_at DESC LIMIT 200",
+    ).all()
+  ).results;
+  if (rows.some((r) => parse(r.picks, {}).draft_msg_id === msgId))
+    return { status: 409, ...refuse("tgposts.skip_taken", { id: msgId }) };
+  const at = new Date(o.now ?? Date.now()).toISOString();
+  const saved = await env.DB.prepare(
+    "INSERT INTO tg_draft_skips (msg_id, reason, by, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (msg_id) DO NOTHING RETURNING msg_id",
+  )
+    .bind(msgId, reason, by, at)
+    .first();
+  if (!saved) return { status: 409, ...refuse("tgposts.skip_taken", { id: msgId }) };
+  return { status: 201, skipped: { msg_id: msgId, reason, by, at } };
+}
+
 /**
  * Tyoma's unprocessed drafts: messages of the latest @draft_tg file (kind tg-drafts) whose msg_id is not in draft_msg_id of any
  * post (waiting or decided). An album (grouped_id) is one draft: processed if any of its frames was taken. Older than DRAFT_WATCH_DAYS days
@@ -952,6 +1113,7 @@ async function unprocessedDrafts(env, now) {
     ).all()
   ).results;
   const used = new Set(rows.map((r) => parse(r.picks, {}).draft_msg_id).filter(Boolean));
+  for (const k of await skippedDrafts(env)) used.add(k.msg_id);
   const since = now - DRAFT_WATCH_DAYS * 86_400_000;
   const groups = new Map();
   for (const m of last.body?.messages || []) {
@@ -1075,7 +1237,7 @@ export async function tgPostsTick(env, opts = {}) {
   return { sync: await safe(syncPosts, "фид постов"), channel: await safe(checkPublished, "сверка с каналом") };
 }
 
-/** Routes /api/tg-posts: GET — posts with status; GET ?feed=1 — the public part; POST { id, verdict, rev, reason, actor_id } — a decision; POST { revoke: true, id, reason, actor_id } — withdraw "yes" before the post goes out; POST { id, rev, text, basis, actor_id } — own post line; POST { own: true, text, basis, actor_id } — a text post without a video; POST { question, options, basis, actor_id } — a poll; POST { archive: true, id, basis, actor_id } — a draft from the archive (baseline → pending). Access — api(). */
+/** Routes /api/tg-posts: GET — posts with status; GET ?feed=1 — the public part; POST { id, verdict, rev, reason, actor_id } — a decision; POST { revoke: true, id, reason, actor_id } — withdraw "yes" before the post goes out; POST { id, rev, text, basis, actor_id } — own post line; POST { own: true, text, basis, actor_id } — a text post without a video; POST { skip_draft: true, msg_id, reason, actor_id } — skip a Tyoma draft without a post; POST { question, options, basis, actor_id } — a poll; POST { archive: true, id, basis, actor_id } — a draft from the archive (baseline → pending). Access — api(). */
 export async function handleTgPosts(request, env, url, opts = {}) {
   const now = opts.now ?? Date.now();
   if (request.method === "GET")
@@ -1089,6 +1251,10 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
     return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
+  }
+  if (body?.skip_draft === true) {
+    const k = await skipDraft(env, body, opts);
+    return k.skipped ? json({ ok: true, skipped: k.skipped }, k.status) : json(refused(k), k.status);
   }
   if (body?.own === true) {
     const t = await createTextPost(env, body, opts);

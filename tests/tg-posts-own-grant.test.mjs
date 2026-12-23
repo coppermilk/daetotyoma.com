@@ -202,3 +202,48 @@ test(
     });
   },
 );
+
+const POLL = {
+  question: "Which sketch to shoot next?",
+  options: ["The neighbour", "The courier", "The holiday"],
+  basis: BASIS,
+};
+
+test("poll is in ACTIONS next to post_own, scope «all» only, and has a title for the rights page", () => {
+  assert.deepEqual(ACTIONS.poll, ACTIONS.post_own);
+  assert.equal(checkGrant({ roleId: "smm", action: "poll" }).ok, true);
+  assert.equal(checkGrant({ roleId: "smm", action: "poll", scope: "own" }).error, "grants.scope_invalid");
+  assert.equal(isForbidden("poll"), false);
+  assert.ok(ACTION_TITLES.poll, "the action has a title for the rights page");
+});
+
+test(
+  "smm without a poll grant gets 403; with the grant it sets a poll that waits for the approver; its own «yes» is refused; revoking closes it at once",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack(WED);
+    hire(env, "smm");
+    await withGo(go, async () => {
+      const poll = async (who, extra = {}) => run("poll", await as(pages, who), { ...POLL, ...extra });
+      const no = await poll("smm");
+      assert.equal(no.code, "tgposts.poll_denied");
+      assert.equal(no.params.status, 403);
+      assert.match(no.error, /admin, audience-head .* poll$/, "the refusal names the grant");
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0);
+      await give(env, "smm", "poll");
+      const made = await poll("smm");
+      assert.equal(made.ok, true, made.error);
+      const { id, rev } = made.data.draft;
+      const row = env.DB.raw.prepare("SELECT status, kind, picks FROM tg_posts WHERE id = ?1").get(id);
+      assert.deepEqual([row.status, row.kind, JSON.parse(row.picks).by], ["pending", "poll", "smm"]);
+      const note = env.DB.raw.prepare("SELECT tags FROM board_notes WHERE ref = ?1").get(`tg-post:${id}`);
+      assert.ok(note.tags.includes("-audience-head"), "audience-head approves");
+      await give(env, "smm", "post_approve");
+      const own = await run("post_approve", await as(pages, "smm"), { id, verdict: "yes", rev });
+      assert.equal(own.code, "tgposts.approve_own");
+      assert.equal(env.DB.raw.prepare("SELECT status FROM tg_posts WHERE id = ?1").get(id).status, "pending");
+      await env.DB.prepare("UPDATE role_grants SET revoked_at = '2026-12-02T00:00:00Z'").run();
+      assert.equal((await poll("smm", { question: "Which sketch to reshoot?" })).params.status, 403);
+    });
+  },
+);

@@ -1,7 +1,7 @@
 ---
 import { STYLE_LINK } from '../../functions/_lib/html.mjs'; // the shared admin stylesheet (open without a password); no admin menu on the public page
 import { COMMANDS, RESOURCES, PROMPTS } from '../../functions/_lib/commands.mjs'; // the command registry: the table is built from it at build time
-import { mirrorDocs } from '../lib/docs'; // documents from RESOURCES: markdown → HTML (the shared mirror module)
+import { mirrorDocs, hidePublicNames as hide } from '../lib/docs'; // documents from RESOURCES: markdown → HTML (the shared mirror module)
 import DocMirror from '../components/DocMirror.astro';
 
 /**
@@ -45,17 +45,17 @@ const params = (c: { input?: { properties?: Record<string, unknown> } }) => Obje
         <thead><tr><th>Инструмент</th><th>Что делает</th><th class="m-hide">Параметры</th><th>Право</th></tr></thead>
         <tbody>
           {COMMANDS.map((c) => (
-            <tr><td><code>{c.name}</code></td><td><strong>{c.title}.</strong> {c.description}</td><td class="m-hide">{params(c).join(', ') || '—'}</td><td>{scopeName(c.scope)}</td></tr>
+            <tr><td><code>{c.name}</code></td><td><strong>{hide(c.title)}.</strong> {hide(c.description)}</td><td class="m-hide">{hide(params(c).join(', ')) || '—'}</td><td>{scopeName(c.scope)}</td></tr>
           ))}
         </tbody>
       </table></div>
       <h3>Ресурсы</h3>
       <ul>
-        {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{r.title}</a>: {r.description}</li>)}
+        {(RESOURCES as { uri: string; key: string; title: string; description: string; internal?: boolean }[]).filter((r) => !r.internal).map((r) => <li><code>{r.uri}</code> — <a href={`#${r.key}`}>{hide(r.title)}</a>: {hide(r.description)}</li>)}
       </ul>
       <h3>Промпты</h3>
       <ul>
-        {PROMPTS.map((p) => <li><code>{p.name}</code> — {p.title}: {p.description}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
+        {PROMPTS.map((p) => <li><code>{p.name}</code> — {hide(p.title)}: {hide(p.description)}{p.arguments?.length ? ` Аргументы: ${p.arguments.map((a) => a.name + (a.required ? '' : ' (необязательный)')).join(', ')}.` : ''}</li>)}
       </ul>
     </section>
   </DocMirror>

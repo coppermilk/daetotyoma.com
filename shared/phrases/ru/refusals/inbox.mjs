@@ -17,8 +17,16 @@ export default {
   message_text_invalid: "{at}.text: строка до {max} знаков (у фото без подписи — пустая)",
   message_media_invalid: "{at}.media: true или false — есть ли фото или файл",
   message_group_invalid: "{at}.grouped_id: номер альбома или null",
+  message_emoji_invalid:
+    "{at}.custom_emoji: список до {max} записей { offset, length, id }: offset и length внутри text (в знаках), id — цифры",
+  message_extras_invalid:
+    "{at}: reply_to_msg_id (целое от 1), reply_quote (строка), kind (photo, document, video, voice, round, sticker, poll, page, other), duration и size (целые), mime, file_name, raw (объект до {raw} знаков в JSON), transcript (строка) — либо поля нет, либо оно в таком виде",
   message_empty: "{at}: сообщение без текста и без медиа не передают",
   message_id_repeated: "body.messages: msg_id повторяется",
+  file_msg_id_invalid: "body.msg_id: id сообщения @draft_tg, к которому относится файл",
+  file_name_invalid: "body.name: имя файла с расширением, до {max} знаков",
+  file_mime_invalid: "body.mime: тип файла строкой (или без поля — тогда по расширению имени)",
+  file_content_invalid: "body.content_base64: файл целиком в base64",
   drafts_invalid: "body.drafts: список до {max} черновиков",
   draft_id_invalid: "{at}.id: «<id сообщения>-<номер черновика>»",
   draft_id_repeated: "{at}.id: {id} повторяется",
@@ -48,7 +56,29 @@ export default {
   about_tg_comment_texts:
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
   about_tg_drafts:
-    "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст и есть ли в нём фото или файл; читает команда tg_drafts, фото публикует юзербот по id сообщения",
+    "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст, есть ли в нём фото или файл, на какое сообщение это ответ, вид, длительность, сжатый raw и расшифровка голосового (transcript); читает команда tg_drafts, фото публикует юзербот по id сообщения",
+  about_tg_draft_files:
+    "картинка или файл одного сообщения @draft_tg (юзербот minion2, outbox/tg-draft-files.json): по одному файлу на сообщение, сжатая картинка или кадр видео; файл уходит в хранилище переписки, в базе остаётся, какому сообщению какой файл (file_id) — его показывает tg_drafts и открывает file_get",
+  about_tg_history:
+    "разовая выгрузка прошлых постов канала по файлу-запросу (юзербот minion2, outbox/tg-history-1…6.json): id, время, текст, просмотры, пересылки, комментарии и реакции; без фото и видео",
+  history_posts_invalid: "body.posts: список постов не длиннее {max}",
+  history_part_invalid: "body.part и body.of: целые, 1 ≤ part ≤ of ≤ {max}",
+  history_complete_invalid: "body.complete: true или false — дошло ли чтение до начала периода",
+  history_post_id_invalid: "{at}.id: целое число от 1",
+  history_post_id_repeated: "id постов не должны повторяться",
+  history_post_text_invalid: "{at}.text: строка до {max} знаков",
+  history_post_media_invalid: "{at}.media: true или false",
+  history_post_count_invalid: "{at}: views, forwards и comments — целые ≥ 0 или null",
+  history_post_reactions_invalid: "{at}.reactions: до {max} записей {emoji | custom | paid, count}",
+  about_schedule_probe:
+    "замер отложенных сообщений Telegram (юзербот minion2, outbox/schedule-probe.json): на сколько дней вперёд Telegram берёт сообщение с временем выхода, сколько сообщений уже стояло в очереди и что об этом пишет настройка клиента; последние пять замеров",
+  probe_field_invalid:
+    "body.{field}: число (целое ≥ 0, где не измерено — null) или, у limit_config, объект с числами, да/нет и короткими строками",
+  about_tg_scheduled:
+    "очередь родных отложенных сообщений канала (юзербот minion2, outbox/tg-scheduled.json): какие посты сайта стоят в Telegram с временем выхода, где очередь разошлась с планом сайта (удалено или изменено руками: missing, time, text) и сколько в ней чужих сообщений; последние пять отчётов",
+  scheduled_list_invalid: "body.{field}: список не длиннее {max} записей",
+  scheduled_field_invalid:
+    "{at}: key — латиница, цифры и дефис; msg_id — целое от 1; at — дата с поясом; drift.kind — missing, time или text; foreign — целое ≥ 0",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };

@@ -128,7 +128,7 @@ export default {
   postsHas: "Есть в {net}",
   postsWithout: "без {net}: {count}",
   postsRules:
-    "Правила из data/announce.json: сети {nets}; остальные сети ждём {hours} ч с первой публикации; {kinds} до {seconds} с; обложка по порядку: {cover}. Тот же ролик с разными подписями в разных сетях склеивается по дате и длительности (data/platforms.json, same_video_hours).",
+    "Правила из data/announce.json: сети {nets}; пост собирается, когда вышли {core} и прошло {minutes} мин с первой публикации, иначе остальные сети ждём {hours} ч; {kinds} до {seconds} с; обложка по порядку: {cover}. Тот же ролик с разными подписями в разных сетях склеивается по дате и длительности (data/platforms.json, same_video_hours).",
   postsShortsOnly: "только короткие",
   postsAllKinds: "короткие и длинные",
   reportTitle: "Отчёт склейки",

@@ -75,7 +75,7 @@ redirect are Pages Functions.
 
 - Custom domain `social.daetotyoma.com` (`routes` in `wrangler.toml`), `workers.dev` is off; binding KV `SOCIAL` →
   `daetotyoma-social` (tokens, feeds, history — **do not touch**).
-- Crons `0 3 * * *` (the night in one run), `*/5 15-20 * * 1,4`, `0 * * * *`. The account is on the paid Workers plan: up to 1000
+- Crons `0 3 * * *` (the night in one run), `*/5 15-20 * * MON,THU` (weekdays by name: Cloudflare counts them from 1 = Sunday), `0 * * * *`. The account is on the paid Workers plan: up to 1000
   crons per account, there are four now (go 1 + social 3).
 - Variables from `wrangler.toml`: `FRESH_SLOTS`, `FRESH_TZ`, `FRESH_WATCH_HOURS`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_USER_ID`,
   `TELEGRAM_PAGES`. Secrets: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`,

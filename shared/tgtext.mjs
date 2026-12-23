@@ -8,6 +8,7 @@
 // shared/phrases/ru/refusals/tgtext.mjs.
 import { TG_EMOJI_IDS, TG_EMOJI_POINTING_DOWN, TG_EMOJI_BY_N } from "./tg-emoji.gen.mjs";
 import { refuse } from "./refusal.mjs";
+import { tagsInAuthorText } from "./tgmarkup.mjs";
 
 /** How many set emoji the author text may hold: a long post per the personal-channel-style skill — up to 10–12. */
 export const AUTHOR_EMOJI_MAX = 12;
@@ -84,8 +85,8 @@ export function checkAddresses(text) {
 
 /** Author text → { errors, markup }: errors — coded refusals, markup — the same text if there are none. <tg-emoji> tags are
  *  recognized only in their exact form and only with a set id; any other emoji and ⬇ — a refusal with the reason. max — how
- *  many emoji are allowed (fewer for a one-line edit). */
-export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
+ *  many emoji are allowed (fewer for a one-line edit). `tags: false` — the caller refuses angle brackets by its own rule (tgedit new). */
+export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX, { tags: checkTags = true } = {}) {
   const text = String(line ?? "");
   const errors = [];
   const tags = [...text.matchAll(TAG)];
@@ -97,6 +98,10 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX) {
   const rest = text.replace(TAG, "");
   if (/<\/?tg-emoji/i.test(rest)) errors.push(refuse("tgtext.emoji_tag_malformed"));
   errors.push(...checkAddresses(rest));
+  // tags and HTML entities typed by hand would be escaped and shown as letters (defect 687): links are "[label](url)", emoji are {eN}
+  const typed = checkTags ? tagsInAuthorText(rest) : { tags: [], entities: [] };
+  if (typed.tags.length) errors.push(refuse("tgtext.html_tag", { tag: typed.tags[0], token: HINT_TOKEN }));
+  if (typed.entities.length) errors.push(refuse("tgtext.html_entity", { entity: typed.entities[0] }));
   if (ARROW_DOWN.test(rest)) errors.push(refuse("tgtext.arrow_down"));
   const plain = [...new Set(rest.match(EMOJI) ?? [])].filter((c) => c !== "️" || !ARROW_DOWN.test(rest));
   const shown = plain.filter((c) => c !== "️" && c !== "⬇");

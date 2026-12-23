@@ -10,6 +10,7 @@ import { hashName, sourceKey, SITE_URL } from "./golinks";
 import { readableVideoLink } from "./golinks";
 import { youtubeCover } from "../../shared/video-thumb.mjs";
 import { BUILD_OFFLINE } from "./snapshot.ts";
+import { postReady } from "../../shared/announce-ready.mjs";
 
 const offlineFetch = (async () => {
   throw new Error("offline");
@@ -20,7 +21,8 @@ import fs from "node:fs";
  * Feed of ready posts about new videos — for Telegram and any other outlet (docs/ANNOUNCE.md).
  * What "one video on several networks" means comes from allSketches() — the same as for «Контент» and «Видео»; here the
  * Pinterest pin is only attached to the sketch (by title and date), and link names and readiness are computed.
- * A post is ready when all networks from data/announce.json are collected or wait_hours have passed since the earliest upload.
+ * A post is ready by shared/announce-ready.mjs: all networks from data/announce.json collected, or the core networks (TikTok,
+ * YouTube, Instagram) collected and core_wait_minutes passed since the earliest upload, or wait_hours passed.
  * Links are the readable names the go worker issued and fixed (readableVideoLink); no answer from the worker — the hash code
  * (videoLink). The post id is a member's hash name (hashName), a pure function of network and id: the same on any rebuild and
  * without the shortener's database.
@@ -43,6 +45,8 @@ export interface Post {
 
 const cfg = announceJson as {
   platforms: Net[];
+  core_platforms: Net[];
+  core_wait_minutes: number;
   wait_hours: number;
   shorts_only: boolean;
   max_duration_sec: number;
@@ -145,8 +149,7 @@ async function build(): Promise<Post[]> {
       cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
     const nets = cfg.platforms.filter((n) => n in links);
     const missing = cfg.platforms.filter((n) => !(n in links));
-    const ready =
-      missing.length === 0 || (published != null && Date.now() - Date.parse(published) >= cfg.wait_hours * 3_600_000);
+    const ready = postReady({ nets, published, now: Date.now() }, cfg);
     posts.push({
       id: publishedIds[0] ?? ids[0]!, // an already published member (the earliest of them), else the earliest
       title: cleanTitle(primary.title),

@@ -18,6 +18,7 @@ import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t, inPseudo } from "../../../shared/phrases/admin.mjs";
 import { markContent } from "../../../shared/pseudo.mjs";
 import { EVENT_RULES } from "../../../shared/event-rules.mjs";
+import { syncBrief } from "../brief-drive.mjs";
 
 /** The assembled command list: the registry (../commands.mjs) fills it once all domains are loaded. Commands read it when called. */
 export const COMMANDS = [];
@@ -48,13 +49,26 @@ export async function lastDrafts(ctx) {
   };
 }
 
-/** A message with media in the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign or empty id must not occur. */
-export async function findDraftMessage(ctx, msgId) {
+/** Files of @draft_tg messages that lie in the file storage (inbox kind tg-draft-files, one file per message; the worker gives at most the
+ *  kind's history): msg_id → file_id of the latest one. The inbox did not answer — an empty map: tg_drafts still gives the messages. */
+export async function draftFileIds(ctx) {
+  const r = await ctx.callGo("/api/inbox/tg-draft-files?limit=100");
+  const out = new Map();
+  for (const m of (r.ok && r.data?.history) || []) {
+    const { msg_id, file_id } = m.body || {};
+    if (msg_id && file_id && !out.has(msg_id)) out.set(msg_id, file_id);
+  }
+  return out;
+}
+
+/** A message of the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign id must not occur. A message without media
+ *  is refused (the photo of a post needs one) unless `textOk` — post_own takes a text-only draft too: its text comes from the post, nothing is attached. */
+export async function findDraftMessage(ctx, msgId, { textOk = false } = {}) {
   const last = await lastDrafts(ctx);
   if (last.failed) return last;
   const m = last.messages.find((x) => x.msg_id === msgId);
   if (!m) return { failed: problem("draft_msg_missing", { id: msgId }) };
-  if (!m.media) return { failed: problem("draft_msg_no_media", { id: msgId }) };
+  if (!m.media && !textOk) return { failed: problem("draft_msg_no_media", { id: msgId }) };
   return { message: m };
 }
 
@@ -517,6 +531,10 @@ export async function startRun(ctx, input = {}) {
   });
   if (!c.ok) return c;
   const d = c.data;
+  // the brief's source is its file on Drive (task 753): an edit of the owner there reaches the mirror here, before the role reads
+  // it; Drive is down — the role works by the mirror as catchup gave it (syncBrief never throws and never fails a start)
+  const synced = await syncBrief(ctx, ctx.role.id);
+  if (synced.status === "pulled" && synced.brief) d.brief = synced.brief;
   const skills = d.skills || [];
   const bhash = await briefHash(d.brief, skills);
   const briefSame = text(input.brief_hash) === bhash;

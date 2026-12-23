@@ -2,11 +2,11 @@
 /**
  * Site icons share one line: a 2px outline at any size (non-scaling-stroke), square ends and corners,
  * like the burger, button borders and Arrow.astro; color is currentColor, the parent's token (--ink, --red, --white).
- * Outline 24×24: TikTok, Telegram, YouTube, Instagram, Pinterest, email, film, globe, person. Only the decorative star
+ * Outline 24×24: TikTok, Telegram, YouTube, Instagram, Pinterest, email, film, globe, person, heart. Only the decorative star
  * (home page) is filled. The outward arrow is not here but in Arrow.astro.
  */
 interface Props {
-  name: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe' | 'star' | 'person';
+  name: 'tiktok' | 'telegram' | 'youtube' | 'instagram' | 'pinterest' | 'mail' | 'film' | 'globe' | 'star' | 'person' | 'heart';
   size?: number;
   class?: string;
 }
@@ -40,5 +40,6 @@ const isOutline = name !== 'star';
   {name === 'film' && <><rect vector-effect="non-scaling-stroke" x="3.5" y="4.5" width="17" height="15" /><path vector-effect="non-scaling-stroke" d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4" /></>}
   {name === 'globe' && <><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="8.5" /><path vector-effect="non-scaling-stroke" d="M3.5 12h17" /><path vector-effect="non-scaling-stroke" d="M12 3.5c2.4 3 2.4 14 0 17" /><path vector-effect="non-scaling-stroke" d="M12 3.5c-2.4 3-2.4 14 0 17" /></>}
   {name === 'person' && <><circle vector-effect="non-scaling-stroke" cx="12" cy="8" r="4" /><path vector-effect="non-scaling-stroke" d="M4.5 20.5c1.5-3.7 4.3-5.5 7.5-5.5s6 1.8 7.5 5.5" /></>}
+  {name === 'heart' && <path vector-effect="non-scaling-stroke" d="M12 20 4.7 12.6a4.4 4.4 0 0 1 6.2-6.2l1.1 1.1 1.1-1.1a4.4 4.4 0 0 1 6.2 6.2z" />}
   {name === 'star' && <path d="M12 0 C 13 8, 16 11, 24 12 C 16 13, 13 16, 12 24 C 11 16, 8 13, 0 12 C 8 11, 11 8, 12 0 Z" />}
 </svg>
