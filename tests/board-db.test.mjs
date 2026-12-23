@@ -1671,3 +1671,55 @@ test("similar tasks over 30 days: creation takes a second call with dup_checked"
   await env.DB.prepare("UPDATE board_notes SET created_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'task'").run();
   assert.equal((await post("ЧТО: переписать описание профиля тикток снова\nЗАЧЕМ: переходы из профиля")).status, 201);
 });
+
+test(
+  "repeat_days: 1..60 or empty; closing a repeating task makes one open copy (start = closing day + N, same span, related), a second close makes none",
+  { skip },
+  async () => {
+    const env = await freshEnv();
+    const asAdmin = { ip: "", ua: "", country: null, voter: "agent:admin" };
+    const make = (extra = {}) =>
+      createNote(
+        env,
+        { board: "admin", actor_id: "admin", kind: "task", assignee: "admin", expect: "done", ...extra },
+        asAdmin,
+      );
+    for (const bad of [0, 61, 1.5, "abc", -3]) {
+      const r = await make({ text: `repeat ${bad}`, repeat_days: bad });
+      assert.deepEqual([r.status, r.body.error], [400, "board.repeat_days_invalid"], `repeat_days=${bad}`);
+    }
+    const plain = (await make({ text: "no repeat" })).body.note;
+    assert.equal(plain.repeat_days, null);
+    const t = (await make({ text: "competitor check", repeat_days: 5, start: day(0), due: day(2) })).body.note;
+    assert.equal(t.repeat_days, 5);
+    // a plan edit changes and clears the field
+    const edit = await setPlan(env, t.id, { board: "admin", actor_id: "admin", repeat_days: 7 });
+    assert.equal(edit.body.note.repeat_days, 7);
+    assert.deepEqual(edit.body.changed, ["repeat_days"]);
+    await setPlan(env, t.id, { board: "admin", actor_id: "admin", repeat_days: 5 });
+    // closing a task without repeat makes nothing
+    const noRepeat = await setStatus(env, plain.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(noRepeat.body.next, undefined);
+    const done = await setStatus(env, t.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const copy = await env.DB.prepare("SELECT * FROM board_notes WHERE task_no = ? AND board = 'admin'")
+      .bind(done.body.next)
+      .first();
+    const link = await env.DB.prepare("SELECT a, b FROM board_links WHERE board = 'admin'").first();
+    assert.deepEqual([link.a, link.b], [t.task_no, copy.task_no], "the copy is related to the closed task");
+    assert.equal(copy.status, "open");
+    assert.equal(copy.assignee, "admin");
+    assert.equal(copy.text, t.text);
+    assert.equal(copy.repeat_days, 5);
+    assert.equal(copy.start, day(5), "start = closing day + repeat_days");
+    assert.equal(copy.due, day(7), "the span between start and due of the original (2 days) is kept");
+    // closing the same task again (done → open → done) does not make a second copy
+    await setStatus(env, t.id, { status: "open", board: "admin", actor_id: "admin" }, asAdmin).catch(() => {});
+    const again = await setStatus(env, t.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
+    assert.equal(again.body.next, undefined, "no second copy");
+    const copies = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_notes WHERE ref = ?")
+      .bind(`repeat:${t.task_no}`)
+      .first();
+    assert.equal(copies.n, 1);
+  },
+);
