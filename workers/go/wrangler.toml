@@ -52,6 +52,9 @@ crons = ["*/15 * * * *"]
 # Id аккаунта и зоны (CF_ACCOUNT_ID, CF_ZONE_ID — Overview домена, справа) задаются в настройках воркера вместе с секретом
 # CF_API_TOKEN; keep_vars выше не даёт деплою их стереть.
 CF_SITE_TAG = "6d29808ecdb24557acfb0841c27219ef"
+# Trust boundaries, step 5 (docs/DEPLOY.md): the worker no longer accepts the password from outside; the site calls through
+# the binding, the build reads with BUILD_KEY. Rollback: delete this line and deploy.
+API_PASSWORD = "off"
 
 # База переходов: Cloudflare → Storage & Databases → D1 → Create → имя daetotyoma-go; id базы вписать сюда.
 # Таблицы воркер создаёт сам при первом запросе.
