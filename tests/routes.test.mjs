@@ -352,15 +352,13 @@ test("data in one language: on a page in another language the build names the fi
       ),
     );
   // a letter in a language the data does not have stops the build (src/lib/data.ts, mailto): the pages hand it their language
-  for (const page of ["acting", "contact"]) {
-    const src = read(`src/pages/${page}.astro`);
-    assert.equal(
-      src.match(/mailHref\(\w+\.email, '\w+', locale\)/g)?.length,
-      2,
-      `${page}: the letters to the agent and the manager are in the page's language`,
-    );
-    assert.doesNotMatch(src, /mailHref\(\w+\.email, '\w+'\)/, page);
-  }
+  const acting = read("src/pages/acting.astro");
+  assert.match(
+    acting,
+    /mailto\(email\.display, 'sketch', locale\)/,
+    "acting: the letter to Tyoma is in the page's language",
+  );
+  assert.doesNotMatch(acting, /mailHref\(\w+\.email, '\w+'\)/, "acting");
 });
 
 test("the shell takes the language from the page address: header, footer, tabs, buttons, photo and player", () => {

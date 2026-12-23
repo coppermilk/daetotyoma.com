@@ -87,7 +87,7 @@ const EMAIL_PLACEHOLDER = "[почта для сотрудничества]";
  * already in it — easier for brands to write and for Tyoma to reply. Spaces are encoded as %20 (mail clients do not
  * understand "+").
  */
-type MailKind = "collab" | "sketch" | "casting" | "manager";
+type MailKind = "collab" | "sketch";
 const mail = MailData.parse(links.mail);
 export const mailto = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) => {
   // emails per language ({ ru, en, de }): a missing language is a build error, not a silently substituted Russian one
@@ -114,19 +114,7 @@ export const videoById = (id: string): Video => {
   return v;
 };
 
-/** name_latin — the Latin spelling for English and German pages and media-kit.json (standard transliteration; correct it if
- *  the person spells it differently). */
-export interface Contact {
-  name: string;
-  name_latin?: string;
-  email: string;
-}
-export const agent: Contact = links.agent;
-export const manager: Contact = links.manager;
-/** The name of a representative on a page in a language: as it is written in Russian, in Latin letters elsewhere. */
-export const nameIn = (c: Contact, lang: Locale) => (lang === DEFAULT_LOCALE ? c.name : c.name_latin || c.name);
-
-/** Link to the representative's email: while the address is a placeholder it leads to «Контакты», as in the reference site. */
+/** Link to an email: while the address is a placeholder it leads to «Контакты», as in the reference site. */
 /** The brief form address: every «Написать мне» button leads here (email is the second link). */
 export const BRIEF_HREF = "/contact/#brief";
 export const mailHref = (addr: string, kind: MailKind = "collab", lang: Locale = DEFAULT_LOCALE) =>

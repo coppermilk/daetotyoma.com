@@ -11,7 +11,7 @@ import VideoFile from '../components/VideoFile.astro';
 import Button from '../components/Button.astro';
 import Cta from '../components/Cta.astro';
 import EmailOff from '../components/EmailOff.astro';
-import { film, email, agent, manager, mailHref, mailto, nameIn, HANDLE, BRIEF_HREF } from '../lib/data';
+import { film, email, mailto, BRIEF_HREF } from '../lib/data';
 import { linksIn } from '../lib/routes';
 import { resolveAsset } from '../lib/images';
 import { movieNode } from '../lib/seo';
@@ -37,11 +37,7 @@ const t = phrases('acting', locale);
   <PageIntro title={t.intro.title} note={t.intro.note}>{`\n    ${t.intro.lead}\n  `}</PageIntro>
 
   <section class="reps">
-    <p class="text">{t.reps.agent.text}</p>
-    <p class="rep"><span class="name">{fill(t.reps.agent.name, { name: nameIn(agent, locale) })}</span><EmailOff><a href={mailHref(agent.email, 'casting', locale)}>{agent.email}</a></EmailOff></p>
-    <p class="text second">{fill(t.reps.manager.text, { handle: HANDLE })}</p>
-    <p class="rep"><span class="name">{fill(t.reps.manager.name, { name: nameIn(manager, locale) })}</span><EmailOff><a href={mailHref(manager.email, 'manager', locale)}>{manager.email}</a></EmailOff></p>
-    <p class="text second">{t.reps.me.text}</p>
+    <p class="text">{t.reps.me.text}</p>
     <p class="rep"><span class="name">{t.reps.me.name}</span><EmailOff><a href={email.filled ? mailto(email.display, 'sketch', locale) : to('/contact/')}>{email.filled ? email.display : t.reps.me.emailMissing}</a></EmailOff></p>
   </section>
 

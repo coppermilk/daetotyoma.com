@@ -105,6 +105,4 @@ export const MailData = z.strictObject({
   _help: help,
   collab: localized(letter),
   sketch: translated(letter),
-  casting: translated(letter),
-  manager: translated(letter),
 });

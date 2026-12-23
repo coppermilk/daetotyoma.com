@@ -34,10 +34,10 @@ for (const file of FILES) {
   });
 }
 
-// Acting: the addresses of the agent, the manager and Tyoma are built by functions, not email.href
+// Acting: the address of Tyoma is built by a function, not email.href
 test("src/pages/acting.astro: all email links are inside <EmailOff>", () => {
   const src = readFileSync("src/pages/acting.astro", "utf8");
   const rows = src.split("\n").filter((l) => l.includes('class="rep"'));
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 1);
   for (const row of rows) assert.match(row, /<EmailOff><a .*<\/a><\/EmailOff>/, row);
 });

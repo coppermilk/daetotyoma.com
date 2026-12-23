@@ -1,5 +1,5 @@
 import { thumbOf, videoThumbnail } from "../../shared/video-thumb.mjs";
-import { HANDLE, links, film, email, agent, manager, nameIn } from "./data";
+import { HANDLE, links, film, email } from "./data";
 import { phrases, fill } from "../i18n";
 import { DEFAULT_LOCALE, type Locale } from "../../shared/i18n.mjs";
 
@@ -95,8 +95,7 @@ export function personNode(
   };
 }
 
-const real = (addr?: string) => !!addr && !addr.trim().startsWith("[");
-/** Contacts: collaborations — the site email, castings — the agent, company offers — the manager (data/links.json). */
+/** Contacts: collaborations — the site email (data/links.json). */
 function contactPoints(locale: Locale): Node[] {
   const list: Node[] = [];
   if (email.filled)
@@ -104,22 +103,6 @@ function contactPoints(locale: Locale): Node[] {
       "@type": "ContactPoint",
       contactType: "collaborations",
       email: email.display,
-      availableLanguage: ["ru", "en"],
-    });
-  if (real(agent?.email))
-    list.push({
-      "@type": "ContactPoint",
-      contactType: "casting",
-      name: nameIn(agent, locale),
-      email: agent.email,
-      availableLanguage: ["ru", "en"],
-    });
-  if (real(manager?.email))
-    list.push({
-      "@type": "ContactPoint",
-      contactType: "public relations",
-      name: nameIn(manager, locale),
-      email: manager.email,
       availableLanguage: ["ru", "en"],
     });
   return list;

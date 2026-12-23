@@ -16,7 +16,7 @@ const letters = Object.entries(mail)
 test("mail: every ready letter has a subject and a body", () => {
   assert.deepEqual(
     Object.keys(mail).filter((k) => !k.startsWith("_")),
-    ["collab", "sketch", "casting", "manager"],
+    ["collab", "sketch"],
   );
   for (const [kind, lang, letter] of letters) {
     assert.ok(LOCALES.includes(lang), `${kind}.${lang}: a site language`);
