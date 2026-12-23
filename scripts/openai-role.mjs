@@ -1,9 +1,9 @@
-// Запуск роли на модели OpenAI вне claude.ai (workflow .github/workflows/openai-role.yml, подзадача №683).
-// Responses API: инструмент type "mcp" ходит на сервер сайта сам (initialize → start → задачи → memo), промпт — шаблон роли
-// tokenPrompt() как есть, токен роли — в поле authorization каждого запроса (API его не хранит). Модель — параметр запуска, в коде
-// её нет. В лог идёт только usage ответа (токены входа, кэша, выхода) и счёт вызовов MCP: по нему считается цена запуска.
-// Ключ и токен — только из окружения (docs/SECRETS.md): ни в лог, ни в ошибки они не попадают.
-//   OPENAI_MODEL=<модель> OPENAI_API_KEY=… PILOT_ROLE_TOKEN=… node scripts/openai-role.mjs
+// Runs a role on an OpenAI model outside claude.ai (workflow .github/workflows/openai-role.yml, subtask 683).
+// Responses API: the type "mcp" tool calls the site server itself (initialize → start → tasks → memo), the prompt is the role template
+// tokenPrompt() as is, the role token goes in the authorization field of each request (the API does not keep it). The model is a run parameter,
+// not in the code. Only the response usage (input, cache, output tokens) and the MCP call count go to the log: the run price is counted from them.
+// The key and the token come only from the environment (docs/SECRETS.md): they never reach the log or the errors.
+//   OPENAI_MODEL=<model> OPENAI_API_KEY=… PILOT_ROLE_TOKEN=… node scripts/openai-role.mjs
 import { fileURLToPath } from "node:url";
 import { SITE_URL } from "../shared/site.mjs";
 import { tokenPrompt } from "../functions/_lib/team.mjs";
@@ -11,10 +11,10 @@ import { tokenPrompt } from "../functions/_lib/team.mjs";
 export const RESPONSES_URL = "https://api.openai.com/v1/responses";
 export const MCP_URL = `${SITE_URL}/mcp`;
 
-/** Тело запроса: модель, шаблон роли как input, MCP-сервер сайта без подтверждений вызовов. */
+/** Request body: the model, the role template as input, the site MCP server without call approvals. */
 export function buildRequest({ model, token, prompt }) {
-  if (!model) throw new Error("Не задана модель: OPENAI_MODEL");
-  if (!token) throw new Error("Нет токена роли: PILOT_ROLE_TOKEN");
+  if (!model) throw new Error("No model set: OPENAI_MODEL");
+  if (!token) throw new Error("No role token: PILOT_ROLE_TOKEN");
   return {
     model,
     input: prompt,
@@ -30,10 +30,10 @@ export function buildRequest({ model, token, prompt }) {
   };
 }
 
-/** Расход запуска из ответа: токены входа, кэша, выхода и число вызовов MCP; usage нет — ошибка, а не нули. */
+/** Run spend from the response: input, cache, output tokens and the MCP call count; no usage is an error, not zeros. */
 export function summarize(response) {
   const usage = response?.usage;
-  if (!usage) throw new Error(`В ответе ${response?.id ?? "?"} нет usage: цену запуска не посчитать`);
+  if (!usage) throw new Error(`Response ${response?.id ?? "?"} has no usage: the run price cannot be counted`);
   const items = response.output ?? [];
   return {
     id: response.id,
@@ -47,7 +47,7 @@ export function summarize(response) {
   };
 }
 
-/** Текст итоговой строки роли: последний ответ модели. */
+/** The role's final line: the model's last answer. */
 export function finalText(response) {
   const messages = (response.output ?? []).filter((i) => i.type === "message");
   return messages
@@ -64,12 +64,12 @@ export async function run(env = process.env, fetchImpl = fetch) {
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`OpenAI ответил ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  if (!res.ok) throw new Error(`OpenAI answered ${res.status}: ${(await res.text()).slice(0, 500)}`);
   const response = await res.json();
   const summary = summarize(response);
   console.log(`usage ${JSON.stringify(summary)}`);
   console.log(finalText(response));
-  if (summary.status !== "completed") throw new Error(`Запуск не завершён: статус ${summary.status}`);
+  if (summary.status !== "completed") throw new Error(`Run not completed: status ${summary.status}`);
   return summary;
 }
 
