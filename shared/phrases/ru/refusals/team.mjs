@@ -10,6 +10,9 @@ export default {
   model_ok_owner_only: "«Модель выставлена» отмечает Тёма: щелчок в рутине делает он",
   model_not_chosen: "Модель в карточке не выбрана — отмечать нечего",
   owner_task_failed: "ответ {status}",
+  model_reason_required:
+    "reason — почему меняете модель, от {min} знаков (число или наблюдение): причина уходит на доску",
+  model_note_failed: "ответ {status}",
   owner_hire_task_failed: "задача Тёме не поставлена ({status})",
   owner_missing: "нет роли владельца",
   dept_id_invalid: "id отдела: латиница, цифры, дефис, от 2 до 32 знаков, например sales",

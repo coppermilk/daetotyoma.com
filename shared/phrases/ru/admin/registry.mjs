@@ -249,6 +249,7 @@ export default {
   "team_wake.noCron": "нет (только события)",
   "team_wake.noModel": "не выбрана",
   "team_wake.waits": "ждёт Тёму",
+  "team_wake.noteFailed": "заметка о смене модели не записалась: {error}",
   "wake.summary": "подключено {ready} из {hired} нанятых ролей",
   "wake_test.confirm": "Запустить рутину роли {id} сейчас? Это настоящая сессия в Claude Code — расход.",
   "wake_test.sent":

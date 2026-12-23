@@ -5,6 +5,8 @@
 // (Tyoma under the password; old letters of the "mail" role) is marked human=1, an agent cannot write as a person or another role.
 // The team rules in words — docs/TEAM.md (MCP resource team://rules).
 
+import { fill } from "../../../shared/i18n.mjs";
+import NOTES from "../../../shared/phrases/ru/notes/team.mjs";
 import { estimateParts, cleanText, createNote } from "./board.mjs";
 // Staff graph rules (the boss is alive, not a person, no cycle) — the same as on the staff page: shared/org.mjs
 import { parseRoutine, parseWakeCron, parseModel, routineFor, routinePage, mentionsOf } from "../../../shared/wake.mjs";
@@ -93,6 +95,8 @@ export const TEAM_EXTRA = [
   "model_ok TEXT",
   "model_by TEXT",
   "model_at TEXT",
+  // why the model was changed (model_reason): a manager does not change the model without a reason, the reason goes to the board as a note (modelNote)
+  "model_reason TEXT",
 ];
 /** Data fixes on schema change (migrate, schema.mjs): repeatable, each only where there is nothing left to spoil.
  *  There is no trial period: roles hired "on trial" simply work; in old databases the trial_until column
@@ -228,6 +232,7 @@ const shape = (r) =>
     model_ok: r.model_ok ?? null,
     model_by: r.model_by ?? null,
     model_at: r.model_at ?? null,
+    model_reason: r.model_reason ?? null,
     model_waits: !!r.model && r.model !== (r.model_ok ?? null),
   };
 
@@ -442,8 +447,32 @@ function ownerModelTask(env, actor, role, model) {
   );
 }
 
-/** Role schedule and model: { cron, model, model_ok }. cron and model — along the tree (mayTuneWake); model_ok — Tyoma's mark "set
- *  in the routine" (clears "waiting for Tyoma"). A field not passed is not touched, an empty string removes it. */
+/** The reason for a model change: ceo and a department head must give it (at least MODEL_REASON_MIN characters), Tyoma may. */
+export const MODEL_REASON_MIN = 10,
+  MODEL_REASON_MAX = 500;
+/** A model change goes to the team board as a note from whoever changed it: "was -> now, reason". */
+function modelNote(env, actor, role, was, now, reason) {
+  return createNote(
+    env,
+    {
+      board: "admin",
+      kind: "note",
+      actor_id: actor.id,
+      text: fill(NOTES.model_changed, {
+        name: role.name,
+        id: role.id,
+        was: was || "default",
+        now: now || "default",
+        reason: reason || NOTES.reason_missing,
+      }),
+    },
+    { ip: "", ua: "", country: null, voter: `agent:${actor.name}` },
+  );
+}
+
+/** Role schedule and model: { cron, model, model_ok, reason }. cron and model — along the tree (mayTuneWake); model_ok — Tyoma's mark "set
+ *  in the routine" (clears "waiting for Tyoma"); reason — why the model changes (required from a manager). A field not passed is not touched,
+ *  an empty string removes it. */
 export async function setWake(env, id, input, actor, roles) {
   const target = (roles || []).find((r) => r.id === id) || (await getRole(env, id));
   if (!target) return bad("team.role_not_found", {}, 404);
@@ -467,9 +496,12 @@ export async function setWake(env, id, input, actor, roles) {
     const m = parseModel(input.model);
     if (m.error) return passOn(m);
     if (m.model !== model) {
-      sets.push("model = ?", "model_by = ?", "model_at = ?");
-      args.push(m.model, actor.name, at);
-      changed = m.model;
+      const reason = line(input.reason, MODEL_REASON_MAX);
+      if (actor.kind !== "owner" && chars(reason) < MODEL_REASON_MIN)
+        return bad("team.model_reason_required", { min: MODEL_REASON_MIN });
+      sets.push("model = ?", "model_by = ?", "model_at = ?", "model_reason = ?");
+      args.push(m.model, actor.name, at, reason || null);
+      changed = { was: model, now: m.model, reason };
     }
     model = m.model;
     // applied — an Actions agent role (Pages sets the flag from .github/agents.json): the runner reads the model from the card itself, there is
@@ -491,9 +523,17 @@ export async function setWake(env, id, input, actor, roles) {
     .bind(...args, id)
     .run();
   const out = { role: await getRole(env, id) };
+  if (changed) {
+    const n = await modelNote(env, actor, target, changed.was, changed.now, changed.reason);
+    if (n.status >= 200 && n.status < 300) out.model_note = { id: n.body.note.id };
+    else
+      out.model_note_error = n.body?.error
+        ? refuse(n.body.error, n.body.params)
+        : refuse("team.model_note_failed", { status: n.status });
+  }
   // a task for Tyoma to click, if he did not change the model himself and it is not set yet; the same model again — the same ref, no duplicate
-  if (changed && input?.applied !== true && !isFull(actor) && changed !== (target.model_ok ?? null)) {
-    const t = await ownerModelTask(env, actor, target, changed);
+  if (changed?.now && input?.applied !== true && !isFull(actor) && changed.now !== (target.model_ok ?? null)) {
+    const t = await ownerModelTask(env, actor, target, changed.now);
     if (t.status >= 200 && t.status < 300)
       out.owner_task = { id: t.body.note.id, task_no: t.body.note.task_no ?? null };
     // the reason the task for Tyoma was not set: a refusal of its own, under its own field
