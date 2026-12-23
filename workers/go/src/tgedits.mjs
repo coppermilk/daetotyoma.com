@@ -6,7 +6,7 @@
 // (a general solution, not a version history) is edited with the same action by channel post number: the text is taken from the
 // channel snapshot, the right is grant tgedit.edit in scope all.
 import { STYLE, plainOf } from "../../../shared/tgpost.mjs";
-import { checkAuthorLine, checkBasis, checkDuration } from "../../../shared/tgtext.mjs";
+import { checkAuthorLine, checkBasis, checkDuration, italicRanges } from "../../../shared/tgtext.mjs";
 import { LINK_TO, LINK_TO_LIMIT, ABOUT_LIMIT, PIN_STATES } from "../../../shared/tgedit.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { tagsInAuthorText } from "../../../shared/tgmarkup.mjs";
@@ -89,7 +89,7 @@ function hits(text, old) {
 function apply(cells, old, next) {
   const [i] = hits(cells.text, old);
   if (i === undefined || hits(cells.text, old).length !== 1) return cells; // an earlier edit did not apply: the engine will skip it too
-  const fresh = cellsOf(next, false);
+  const fresh = cellsOf(italicRanges(next).text, false); // {i}…{/i} marks are not post text
   return {
     text: cells.text.slice(0, i) + fresh.text + cells.text.slice(i + old.length),
     prot: [...cells.prot.slice(0, i), ...fresh.prot, ...cells.prot.slice(i + old.length)],
@@ -158,6 +158,9 @@ export function checkEdit(cells, old, next, { anywhere = false, link = "" } = {}
     if (bad) return bad;
     if (next.includes("<tg-emoji")) return refuse("tgedits.link_emoji");
   }
+  // italic is an entity over plain words: offsets would not agree with <tg-emoji> tags, and a link entity cannot share the words
+  if (italicRanges(next).ranges.length && (link || next.includes("<tg-emoji")))
+    return refuse("tgedits.italic_combined");
   const rules = checkAuthorLine(next, LINE_EMOJI_MAX, { tags: false }); // tags are refused below by this module's own rule
   const bad = [...rules.errors, ...checkDuration(next)];
   if (bad.length) return listed("tgedits.new_rules", bad);
@@ -389,7 +392,15 @@ const rowOut = (r) => ({
 function feedItem(r) {
   if (r.action === "pin") return { post: r.post, action: "pin", new: r.new };
   if (r.action === "about") return { post: 0, action: "about", old: r.old, new: r.new };
-  return { post: r.post, action: "edit", old: r.old, new: r.new, ...(r.link_to ? { link_to: r.link_to } : {}) };
+  const { text, ranges } = italicRanges(r.new); // the engine gets plain words plus italic entities, never marks
+  return {
+    post: r.post,
+    action: "edit",
+    old: r.old,
+    new: text,
+    ...(ranges.length ? { italic: ranges } : {}),
+    ...(r.link_to ? { link_to: r.link_to } : {}),
+  };
 }
 
 /** The "why" line of a package: pin and description have their own phrase, an edit of a channel post by number its own, an edit of our own announcement its own. */

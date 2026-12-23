@@ -399,6 +399,39 @@ test("checkLinkTo (№672): only an https address of the site, the site itself o
 });
 
 test(
+  "tgedit_edit italic: {i}…{/i} in new goes to the package as plain words plus an italic range, later edits see the plain text",
+  { skip },
+  async () => {
+    const { ah, env, state, done } = await published();
+    try {
+      await give(env, "audience-head", "all");
+      state.channel.posts.push({ id: 1191, date: "2026-12-03T19:00:00Z", text: "LOUD TITLE\n\nbody words" });
+      const r = await run("tgedit_edit", ah, {
+        post: 1191,
+        old: "LOUD TITLE",
+        new: "{i}quiet{/i} title",
+        basis: BASIS,
+      });
+      assert.equal(r.ok, true, r.error);
+      const pkg = (await run("tgedit", ah)).data.feed.packages.find((p) => p.id === r.data.edit.id);
+      assert.deepEqual(pkg.edits, [
+        { post: 1191, action: "edit", old: "LOUD TITLE", new: "quiet title", italic: [[0, 5]] },
+      ]);
+      assert.deepEqual(checkPackage(pkg), []);
+      // an unpaired mark is refused, and marks never reach the package text
+      assert.match(
+        (await run("tgedit_edit", ah, { post: 1191, old: "body", new: "{i}body", basis: BASIS })).error,
+        /tgtext\.italic_unpaired|italic|\u043a\u0443\u0440\u0441\u0438\u0432/,
+      );
+      const next = await run("tgedit_edit", ah, { post: 1191, old: "quiet title", new: "x", basis: BASIS });
+      assert.equal(next.ok, true, "the first edit applied to the plain text: old without marks is found");
+    } finally {
+      done();
+    }
+  },
+);
+
+test(
   "tgedit_edit link_to (№672): the post words get a link, the package carries link_to, no visible tags",
   { skip },
   async () => {

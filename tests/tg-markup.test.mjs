@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PARSE_MODE, tagsInAuthorText, visibleTagsInHtml, visibleTagsInPlain } from "../shared/tgmarkup.mjs";
-import { checkAuthorLine, renderAuthorLine } from "../shared/tgtext.mjs";
+import { checkAuthorLine, renderAuthorLine, visibleAuthorText, italicRanges } from "../shared/tgtext.mjs";
 import { revOf } from "../shared/tgpost.mjs";
 import { handleTgPosts, tgPostsTick, approvedFeed } from "../workers/go/src/tgposts.mjs";
 import { checkEdit, cellsOf } from "../workers/go/src/tgedits.mjs";
@@ -268,4 +268,49 @@ test("a build package cannot carry tags in new: the path of defect 687 is closed
     const tagged = p.edits.some((e) => typeof e.new === "string" && e.action !== "link" && /<a\s|&lt;/.test(e.new));
     assert.equal(tagged, LEGACY_TAG_PACKAGES.includes(p.id), `${file}: tags in new`);
   }
+});
+
+test("italic marks: a pair becomes <i>, unpaired or nested marks and a typed <i> are refused, marks do not count toward the limit", () => {
+  const ok = checkAuthorLine("{i}quiet{/i} in, loud out");
+  assert.equal(ok.errors.length, 0);
+  assert.equal(renderAuthorLine(ok.markup), "<i>quiet</i> in, loud out");
+  assert.equal(renderAuthorLine("a < b {i}x & y{/i}"), "a &lt; b <i>x &amp; y</i>", "words inside stay escaped");
+  assert.equal(
+    renderAuthorLine("{i}one{/i} and {i}two{/i} [link](https://tiktok.daetotyoma.com/x)"),
+    '<i>one</i> and <i>two</i> <a href="https://tiktok.daetotyoma.com/x">link</a>',
+  );
+  for (const bad of ["{i}no end", "no start{/i}", "{i}a {i}b{/i}{/i}", "{i}{/i}", "{/i}a{i}"])
+    assert.deepEqual(
+      checkAuthorLine(bad).errors.map((e) => e.error),
+      ["tgtext.italic_unpaired"],
+      bad,
+    );
+  assert.deepEqual(
+    checkAuthorLine("<i>by hand</i>").errors.map((e) => e.error),
+    ["tgtext.html_tag"],
+    "a hand-typed tag is still refused",
+  );
+  assert.equal(visibleAuthorText("{i}ab{/i} [cd](https://x.daetotyoma.com/y)"), "ab cd");
+});
+
+test("italicRanges: plain words and UTF-16 ranges, emoji before the pair shift the offset by two units", () => {
+  assert.deepEqual(italicRanges("a {i}bc{/i} d {i}e{/i}"), {
+    text: "a bc d e",
+    ranges: [
+      [2, 2],
+      [7, 1],
+    ],
+  });
+  assert.deepEqual(italicRanges("😀{i}x{/i}"), { text: "😀x", ranges: [[2, 1]] });
+  assert.deepEqual(italicRanges("no marks"), { text: "no marks", ranges: [] });
+});
+
+test("checkEdit: an italic pair in new is allowed alone, refused with a link or a premium emoji; the cells ignore the marks", () => {
+  const c = cellsOf("heading line", false);
+  assert.equal(checkEdit(c, "heading", "{i}heading{/i}", { anywhere: true }).ok, true);
+  assert.equal(checkEdit(c, "heading", "{i}heading", { anywhere: true }).error, "tgedits.new_rules");
+  const link = "https://tiktok.daetotyoma.com/x";
+  assert.equal(checkEdit(c, "heading", "{i}heading{/i}", { anywhere: true, link }).error, "tgedits.italic_combined");
+  const emoji = '<tg-emoji emoji-id="5413511100685658345">x</tg-emoji>';
+  assert.equal(checkEdit(c, "heading", `{i}heading{/i} ${emoji}`, { anywhere: true }).error, "tgedits.italic_combined");
 });

@@ -14,7 +14,7 @@ export const CHANNEL_ACTIONS = ["desc", "pin_new", "about"];
 export const PIN_STATES = ["on", "off"];
 export const ABOUT_LIMIT = 255;
 export const RULES = { max_deletes: 15, min_pause_sec: 10, apply_once: true, old_must_match_once: true };
-const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to"]);
+const ITEM_KEYS = new Set(["post", "action", "old", "new", "only_if_empty", "link_to", "italic"]);
 /** The address an edit links to (link_to): one https address without spaces, quotes or angle brackets — the same check as the engine's (`_ADDRESS`). */
 export const LINK_TO = /^https:\/\/[^\s<>"'\u0000-\u001f\u007f]+$/;
 export const LINK_TO_LIMIT = 2000;
@@ -69,6 +69,24 @@ export function checkPackage(pkg, file = "") {
       if (typeof e.link_to !== "string" || e.link_to.length > LINK_TO_LIMIT || !LINK_TO.test(e.link_to))
         at(`${n}: link_to — один https-адрес`);
       else if (e.action !== "edit" || !e.new) at(`${n}: link_to — у edit с непустым new`);
+    }
+    if ("italic" in e) {
+      const ok =
+        Array.isArray(e.italic) &&
+        e.italic.length > 0 &&
+        e.italic.every(
+          (r) =>
+            Array.isArray(r) &&
+            r.length === 2 &&
+            Number.isInteger(r[0]) &&
+            Number.isInteger(r[1]) &&
+            r[0] >= 0 &&
+            r[1] > 0 &&
+            typeof e.new === "string" &&
+            r[0] + r[1] <= e.new.length,
+        );
+      if (!ok) at(`${n}: italic must be a list of [offset, length] inside new (UTF-16 units)`);
+      else if (e.action !== "edit" || e.link_to) at(`${n}: italic goes with an edit that has new and no link_to`);
     }
     if (e.action === "drop_emoji") {
       if (e.new) at(`${n}: drop_emoji takes no new`);
@@ -216,6 +234,7 @@ export function splitFeed(feed, reports) {
         old: edit.old ?? null,
         new: edit.new ?? null,
         ...(edit.link_to ? { link_to: edit.link_to } : {}),
+        ...(edit.italic ? { italic: edit.italic } : {}),
       };
       (status === "applied" ? archive : skipped).push(row);
     }
