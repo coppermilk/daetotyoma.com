@@ -29,10 +29,14 @@ const IDS = new Set(TG_EMOJI_IDS),
 // the hint of the two emoji refusals names the token and an example of it: literal braces, so they travel as parameters
 const HINT_TOKEN = "{eN}",
   HINT_EXAMPLE = "{e3}",
-  HINT_ITALIC = "{i}…{/i}";
+  HINT_ITALIC = "{i}…{/i}",
+  HINT_BOLD = "{b}…{/b}";
 const TOKEN = /\{e(\d{1,3})\}/g;
-// Italic: a pair {i}words{/i}, no nesting, not empty. Not "_words_": underscores live in addresses and names (tg_dm).
+// Italic: a pair {i}words{/i}, bold: {b}words{/b}; no nesting (not even one inside the other), not empty. Not "_words_": underscores
+// live in addresses and names (tg_dm).
 const ITALIC_MARK = /\{(\/?)i\}/g;
+const STYLE_MARK = /\{(\/?)([ib])\}/g;
+const HINTS = { i: HINT_ITALIC, b: HINT_BOLD };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -86,17 +90,19 @@ export function checkAddresses(text) {
   return errors;
 }
 
-/** Whether the {i}…{/i} marks of a text are broken: a mark without its pair, a nested one, or an empty pair. */
-export function italicUnpaired(text) {
-  const src = String(text ?? "");
-  let open = -1;
-  for (const m of src.matchAll(ITALIC_MARK)) {
-    const closing = m[1] === "/";
-    if (closing === open < 0) return true; // "{/i}" with nothing open, or "{i}" inside an open pair
-    if (closing && m.index === open) return true; // "{i}{/i}": nothing to set in italic
-    open = closing ? -1 : m.index + m[0].length;
+/** The first style (i or b) whose {i}…{/i} / {b}…{/b} marks are broken: a mark without its pair, a nested one (also one style
+ *  inside the other), or an empty pair; null when all is well. */
+export function brokenStyle(text) {
+  let open = null;
+  for (const m of String(text ?? "").matchAll(STYLE_MARK)) {
+    const closing = m[1] === "/",
+      style = m[2];
+    if (closing !== (open !== null)) return style; // "{/i}" with nothing open, or a mark inside an open pair
+    if (closing && open.style !== style) return style; // "{i}…{/b}": the pair is not its own
+    if (closing && m.index === open.end) return style; // "{i}{/i}": nothing to set in the style
+    open = closing ? null : { style, end: m.index + m[0].length };
   }
-  return open >= 0;
+  return open?.style ?? null;
 }
 
 /** Text with {i}…{/i} → the plain text and the italic ranges [offset, length] in UTF-16 units of that plain text (an edit of a
@@ -132,7 +138,9 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX, { tags: checkTags 
   errors.push(...checkAddresses(rest));
   // tags and HTML entities typed by hand would be escaped and shown as letters (defect 687): links are "[label](url)", emoji are {eN}
   const typed = checkTags ? tagsInAuthorText(rest) : { tags: [], entities: [] };
-  if (italicUnpaired(rest)) errors.push(refuse("tgtext.italic_unpaired", { token: HINT_ITALIC }));
+  const broken = brokenStyle(rest);
+  if (broken)
+    errors.push(refuse(broken === "b" ? "tgtext.bold_unpaired" : "tgtext.italic_unpaired", { token: HINTS[broken] }));
   if (typed.tags.length) errors.push(refuse("tgtext.html_tag", { tag: typed.tags[0], token: HINT_TOKEN }));
   if (typed.entities.length) errors.push(refuse("tgtext.html_entity", { entity: typed.entities[0] }));
   if (ARROW_DOWN.test(rest)) errors.push(refuse("tgtext.arrow_down"));
@@ -149,11 +157,11 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX, { tags: checkTags 
 const LINK_MD = /\[([^\]\n]{1,80})\]\((https?:\/\/[^\s()<>]+)\)/g;
 const ANY_URL = /https?:\/\/[^\s()<>\[\]]+/g;
 
-/** Author text without link markup "[label](url)" and italic marks → as the reader sees it (for the character limit). */
+/** Author text without link markup "[label](url)" and style marks → as the reader sees it (for the character limit). */
 export const visibleAuthorText = (text) =>
   String(text ?? "")
     .replace(LINK_MD, "$1")
-    .replace(ITALIC_MARK, "");
+    .replace(STYLE_MARK, "");
 
 /** The author line for the post text: the text is escaped, checked <tg-emoji> tags stay tags, "[label](url)" becomes a hidden
  *  <a href> link. An address without a label stays plain text (Telegram makes it a link itself). */
@@ -178,8 +186,8 @@ export function renderAuthorLine(markup) {
     out += esc(src.slice(at, f.i)) + f.html;
     at = f.i + f.len;
   }
-  // {i}…{/i} survive escaping (braces are not escaped) and are paired by checkAuthorLine; a lone mark stays as letters
-  return (out + esc(src.slice(at))).replace(/\{i\}(.*?)\{\/i\}/gs, "<i>$1</i>");
+  // {i}…{/i} and {b}…{/b} survive escaping (braces are not escaped) and are paired by checkAuthorLine; a lone mark stays as letters
+  return (out + esc(src.slice(at))).replace(/\{([ib])\}(.*?)\{\/\1\}/gs, "<$1>$2</$1>");
 }
 
 /** Addresses in the author text about a video that are not among the allowed ones (this video's short links): a refusal with
