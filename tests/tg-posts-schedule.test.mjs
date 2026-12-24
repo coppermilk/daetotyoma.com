@@ -1141,3 +1141,43 @@ test(
     });
   },
 );
+
+test(
+  "task 844: a post edited in Telegram is marked, shown in the feed and drafts, and closed to site edits until Tyoma releases it",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const draft = () => drafts(pages).then((d) => d.drafts.concat(d.decided ?? []).find((p) => p.id === id));
+      const body = async (extra) => ({ id, rev: (await draft()).rev, ...extra });
+      const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+      const report = [{ key: id, kind: "media", detail: "", label: "edited_in_telegram" }];
+      await markEditedInTelegram(env, report, "2026-12-03T10:00:00.000Z");
+      await markEditedInTelegram(env, report, "2026-12-03T11:00:00.000Z"); // a later report never moves the mark
+      assert.equal((await feed(pages)).scheduled[0].edited_in_telegram, true);
+      assert.equal((await draft()).edited_in_telegram, "2026-12-03T10:00:00.000Z");
+      const edit = await run("post_text", await as(pages, "audience-head"), {
+        ...(await body({ text: "new text\n\nsecond line", basis: BASIS })),
+      });
+      assert.equal(edit.code, "tgposts.edited_in_telegram");
+      const post = (extra) =>
+        handleTgPosts(
+          new Request("https://go.test/api/tg-posts", {
+            method: "POST",
+            body: JSON.stringify({ release_tg_edit: true, id, ...extra }),
+          }),
+          env,
+          new URL("https://go.test/api/tg-posts"),
+        ).then((r) => r.json());
+      assert.equal((await post({ actor_id: "audience-head" })).error, "tgposts.release_denied");
+      assert.equal((await post({ actor_id: "admin" })).ok, true);
+      assert.equal((await post({ actor_id: "admin" })).error, "tgposts.not_edited_in_telegram");
+      assert.equal("edited_in_telegram" in (await feed(pages)).scheduled[0], false);
+      const again = await run("post_text", await as(pages, "audience-head"), {
+        ...(await body({ text: "new text\n\nsecond line", basis: BASIS })),
+      });
+      assert.equal(again.ok, true, again.error);
+    });
+  },
+);

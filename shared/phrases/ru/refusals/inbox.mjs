@@ -75,10 +75,10 @@ export default {
   probe_field_invalid:
     "body.{field}: число (целое ≥ 0, где не измерено — null) или, у limit_config, объект с числами, да/нет и короткими строками",
   about_tg_scheduled:
-    "очередь родных отложенных сообщений канала (юзербот minion2, outbox/tg-scheduled.json): какие посты сайта стоят в Telegram с временем выхода, где очередь разошлась с планом сайта (удалено или изменено руками: missing, time, text) и сколько в ней чужих сообщений; последние пять отчётов",
+    "очередь родных отложенных сообщений канала (юзербот minion2, outbox/tg-scheduled.json): какие посты сайта стоят в Telegram с временем выхода, где очередь разошлась с планом сайта (удалено или изменено руками: missing, time, text, caption, media, album; такой пост помечен «правлен в Telegram») и сколько в ней чужих сообщений; последние пять отчётов",
   scheduled_list_invalid: "body.{field}: список не длиннее {max} записей",
   scheduled_field_invalid:
-    "{at}: key — латиница, цифры и дефис; msg_id — целое от 1; at — дата с поясом; drift.kind — missing, time или text; foreign — целое ≥ 0",
+    "{at}: key — латиница, цифры и дефис; msg_id — целое от 1; at — дата с поясом; drift.kind — missing, time, text, caption, media или album; foreign — целое ≥ 0",
   about_post_drafts:
     "черновики автопоста юзербота minion2 (outbox/post-drafts.json): все, что сейчас ждут решения audience-head (команды post_drafts и post_approve), и вышедшие по согласованию",
 };

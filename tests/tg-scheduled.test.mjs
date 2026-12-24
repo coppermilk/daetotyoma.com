@@ -52,3 +52,20 @@ test("tg-scheduled: more than the limit of entries is refused", () => {
   const many = Array.from({ length: TG_SCHEDULED_MAX + 1 }, (_, i) => ({ ...BODY.items[0], key: `own-${i}` }));
   assert.equal(check({ ...BODY, items: many }).error, "inbox.scheduled_list_invalid");
 });
+
+test("tg-scheduled: caption, media and album drift is accepted; only the edited_in_telegram label is kept (task 844)", () => {
+  const drift = ["caption", "media", "album"].map((kind, i) => ({
+    key: `own-${i}`,
+    kind,
+    detail: "",
+    label: "edited_in_telegram",
+  }));
+  const r = check({ ...BODY, drift: [...drift, { key: "own-9", kind: "text", label: "<b>x</b>" }] });
+  assert.equal(r.ok, true);
+  const out = JSON.parse(r.message.body).drift;
+  assert.deepEqual(
+    out.slice(0, 3).map((d) => d.label),
+    ["edited_in_telegram", "edited_in_telegram", "edited_in_telegram"],
+  );
+  assert.equal("label" in out[3], false);
+});
