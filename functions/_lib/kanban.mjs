@@ -26,8 +26,9 @@ import {
   LIMITS,
 } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
-import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
+import { LEVELS, STUCK_DAYS } from "./team.mjs";
 import { ceoOf } from "../../shared/org.mjs";
+import { viennaDay } from "../../shared/days.mjs";
 import { MODE_NAMES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
@@ -270,7 +271,7 @@ export function kanban(
     const r = roles.find((x) => x.id === id);
     return dept === "none" ? !r?.dept : r?.dept === dept;
   };
-  const today = dayIn(now),
+  const today = viennaDay(now),
     doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
   const byStatus = (s) => cols.find((c) => c.statuses.includes(s));

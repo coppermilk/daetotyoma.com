@@ -36,14 +36,8 @@ import {
   plainPoll,
   pollId,
 } from "../../../shared/tgpoll.mjs";
-import {
-  EDIT_WINDOW_MS,
-  OWN_LEAD_MS,
-  isVideoSlotDay,
-  parsePublishAt,
-  viennaDay,
-  weekdayName,
-} from "../../../shared/schedule.mjs";
+import { EDIT_WINDOW_MS, OWN_LEAD_MS, isVideoSlotDay, parsePublishAt, weekdayName } from "../../../shared/schedule.mjs";
+import { viennaDay } from "../../../shared/days.mjs";
 import { draftFiles, messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
 import { PARSE_MODE, visibleTagsInHtml, visibleTagsInPlain } from "../../../shared/tgmarkup.mjs";

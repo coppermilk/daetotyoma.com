@@ -7,6 +7,7 @@
 // writer — the page behind Tyoma's password.
 
 import { refuse } from "./refusal.mjs";
+import { addDays } from "./days.mjs";
 
 import { t } from "./phrases/admin.mjs";
 export const PLAN_KEY = "content:plan";
@@ -48,13 +49,6 @@ const isDay = (s) => {
 };
 /** "YYYY-MM-DD" or null. */
 export const dayOf = (s) => (isDay(String(s ?? "").trim()) ? String(s).trim() : null);
-const pad = (n) => String(n).padStart(2, "0");
-/** A day plus n days (UTC calendar arithmetic, no time zones). */
-export function addDays(day, n) {
-  const [y, m, d] = day.split("-").map(Number),
-    t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
-}
 /** The Monday on or after this day: a sheet starts on it by default. */
 export function nextMonday(day) {
   const [y, m, d] = day.split("-").map(Number),

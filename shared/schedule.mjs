@@ -1,7 +1,8 @@
 // Publish time of a channel post: the optional publish_at of post_own, post_approve and post_text. Input is a Vienna date and
 // time ("2026-12-20T18:00" or "2026-12-20 18:00", seconds allowed) or one with an explicit zone ("…Z", "…+01:00"); stored and
 // returned in UTC (ISO). One parser for the go worker and tests; Vienna is named only in shared/i18n.mjs (TIME_ZONE).
-import { TIME_ZONE, dateFormat, isoDay } from "./i18n.mjs";
+import { TIME_ZONE, dateFormat } from "./i18n.mjs";
+import { viennaDay } from "./days.mjs";
 import { refuse } from "./refusal.mjs";
 
 /** How many days ahead a publish time may be set. */
@@ -83,13 +84,10 @@ export function parsePublishAt(value, now) {
   if (ms > now + PUBLISH_AHEAD_DAYS * DAY_MS)
     return refuse("posts.publish_at_far", {
       days: PUBLISH_AHEAD_DAYS,
-      until: isoDay(new Date(now + PUBLISH_AHEAD_DAYS * DAY_MS)),
+      until: viennaDay(now + PUBLISH_AHEAD_DAYS * DAY_MS),
     });
   return { at: new Date(ms).toISOString() };
 }
-
-/** Publish day in Vienna ("2026-12-20") for a UTC ISO string. @param {string} iso */
-export const viennaDay = (iso) => isoDay(new Date(iso));
 
 /** Weekdays (1 — Mon … 7 — Sun) of video post slots: Mon and Thu; other days are for personal posts. */
 export const VIDEO_SLOT_WEEKDAYS = [1, 4];
