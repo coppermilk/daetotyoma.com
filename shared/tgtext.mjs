@@ -30,13 +30,15 @@ const IDS = new Set(TG_EMOJI_IDS),
 const HINT_TOKEN = "{eN}",
   HINT_EXAMPLE = "{e3}",
   HINT_ITALIC = "{i}…{/i}",
-  HINT_BOLD = "{b}…{/b}";
+  HINT_BOLD = "{b}…{/b}",
+  HINT_QUOTE = "{q}…{/q}";
 const TOKEN = /\{e(\d{1,3})\}/g;
 // Italic: a pair {i}words{/i}, bold: {b}words{/b}; no nesting (not even one inside the other), not empty. Not "_words_": underscores
 // live in addresses and names (tg_dm).
 const ITALIC_MARK = /\{(\/?)i\}/g;
-const STYLE_MARK = /\{(\/?)([ib])\}/g;
-const HINTS = { i: HINT_ITALIC, b: HINT_BOLD };
+const STYLE_MARK = /\{(\/?)([ibq])\}/g;
+const HINTS = { i: HINT_ITALIC, b: HINT_BOLD, q: HINT_QUOTE };
+const UNPAIRED = { i: "tgtext.italic_unpaired", b: "tgtext.bold_unpaired", q: "tgtext.quote_unpaired" };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -90,7 +92,7 @@ export function checkAddresses(text) {
   return errors;
 }
 
-/** The first style (i or b) whose {i}…{/i} / {b}…{/b} marks are broken: a mark without its pair, a nested one (also one style
+/** The first style (i, b or q) whose {i}…{/i} / {b}…{/b} / {q}…{/q} marks are broken: a mark without its pair, a nested one (also one style
  *  inside the other), or an empty pair; null when all is well. */
 export function brokenStyle(text) {
   let open = null;
@@ -139,8 +141,7 @@ export function checkAuthorLine(line, max = AUTHOR_EMOJI_MAX, { tags: checkTags 
   // tags and HTML entities typed by hand would be escaped and shown as letters (defect 687): links are "[label](url)", emoji are {eN}
   const typed = checkTags ? tagsInAuthorText(rest) : { tags: [], entities: [] };
   const broken = brokenStyle(rest);
-  if (broken)
-    errors.push(refuse(broken === "b" ? "tgtext.bold_unpaired" : "tgtext.italic_unpaired", { token: HINTS[broken] }));
+  if (broken) errors.push(refuse(UNPAIRED[broken], { token: HINTS[broken] }));
   if (typed.tags.length) errors.push(refuse("tgtext.html_tag", { tag: typed.tags[0], token: HINT_TOKEN }));
   if (typed.entities.length) errors.push(refuse("tgtext.html_entity", { entity: typed.entities[0] }));
   if (ARROW_DOWN.test(rest)) errors.push(refuse("tgtext.arrow_down"));
@@ -186,8 +187,11 @@ export function renderAuthorLine(markup) {
     out += esc(src.slice(at, f.i)) + f.html;
     at = f.i + f.len;
   }
-  // {i}…{/i} and {b}…{/b} survive escaping (braces are not escaped) and are paired by checkAuthorLine; a lone mark stays as letters
-  return (out + esc(src.slice(at))).replace(/\{([ib])\}(.*?)\{\/\1\}/gs, "<$1>$2</$1>");
+  // {i}…{/i}, {b}…{/b} and {q}…{/q} survive escaping (braces are not escaped) and are paired by checkAuthorLine; a lone mark stays as letters
+  return (out + esc(src.slice(at))).replace(/\{([ibq])\}(.*?)\{\/\1\}/gs, (_, mark, words) => {
+    const tag = mark === "q" ? "blockquote" : mark;
+    return `<${tag}>${words}</${tag}>`;
+  });
 }
 
 /** Addresses in the author text about a video that are not among the allowed ones (this video's short links): a refusal with
