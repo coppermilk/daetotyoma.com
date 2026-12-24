@@ -809,7 +809,7 @@ cache_create } }`). Повтор той же сессии заменяет ст�
   `msg_id` — `200 { repeat: true }` с прежним `file_id`, строки и объекта не прибавляется; другие байты для того же `msg_id` (Тёма
   заменил картинку) — новая версия файла (`prev_id`) и новая строка, `tg_drafts` показывает последнюю. Строка не записалась — файл
   мягко удаляется. Какие `msg_id` уже с файлом, юзербот видит в `/post-approvals.json` (`draft_files`) и шлёт следующий.
-- **`tg-scheduled`** — `{"v": 1, "generated_at", "items": [{"key", "msg_id", "at", "head"}], "drift": [{"key", "kind", "detail"}], "foreign"}` (задача №784).
+- **`tg-scheduled`** — `{"v": 1, "generated_at", "items": [{"key", "msg_id", "at", "head"}], "drift": [{"key", "kind": missing|time|text|caption|media|album, "detail", "label": "edited_in_telegram"}], "foreign"}` (задача №784, №844: пост с меткой правлен Тёмой в Telegram — сайт не пишет в него, пока Тёма не снимет признак, `release_tg_edit` в `/api/tg-posts`, только actor admin).
   Что юзербот поставил в родные отложенные канала: `key` — id поста сайта, `msg_id` — первое сообщение в Telegram, `at` — время выхода, `head` — первые 60 знаков
   поста (публичный текст). `drift` — где очередь Telegram разошлась с тем, что поставил юзербот: `missing` (удалено руками), `time`, `text` (изменено руками);
   юзербот такой пост не перезаписывает, ждёт решения. `foreign` — сколько сообщений в очереди не его. До 100 записей в `items` и в `drift`, иначе `400`; не из

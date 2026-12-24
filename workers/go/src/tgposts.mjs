@@ -210,6 +210,8 @@ function readComment(input) {
 // "Not published" is only a fact of the check against the channel (checkPublished writes stuck_at), not the clock: the channel snapshot is nightly, and a post
 // that went out right after "yes" would count as an error by the clock until the next snapshot.
 // scheduled — there is a "yes", but the publish time (publish_at) has not come yet: the post is not given to the userbot feed.
+/** The moment Tyoma's hand edit in Telegram was noticed (task 844), or null: such a post is Telegram's, the site no longer writes to it. */
+const editedAt = (r) => parse(r.picks, {}).tg_edited ?? null;
 const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
@@ -226,6 +228,7 @@ const rowOut = (r, now = Date.now()) => {
     ...textDraftOf(r),
     ...markupErrorOf(r),
     ...commentOf(r),
+    ...(editedAt(r) ? { edited_in_telegram: editedAt(r) } : {}),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -409,6 +412,7 @@ export async function setText(env, input, now = Date.now()) {
   if (why.error) return { status: 400, ...why };
   if (!row || row.status === "baseline") return { status: 404, ...refuse("tgposts.not_pending", { id }) };
   if (row.kind === "poll") return { status: 409, ...refuse("tgposts.text_of_poll", { id }) };
+  if (editedAt(row)) return { status: 409, ...refuse("tgposts.edited_in_telegram", { id, at: editedAt(row) }) };
   // "yes" before the post goes out: editable only inside the window; every other way out is a coded refusal
   const reopen = row.status === "yes";
   if (reopen) {
@@ -574,6 +578,7 @@ function feedItem(r) {
         cover: r.cover,
         ...draftOf(r),
         ...commentOf(r),
+        ...(editedAt(r) ? { edited_in_telegram: true } : {}),
         approved_at: r.decided_at,
         ...(r.publish_at ? { publish_at: r.publish_at } : {}),
       };
@@ -856,6 +861,19 @@ export async function revoke(env, input, o = {}) {
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
   return { status: 201, review: { ...rowOut(saved, now), verdict: "revoked" } };
+}
+
+/** Tyoma lets the site write to a post again after his hand edit in Telegram (task 844): only actor_id admin, and only a marked post. */
+export async function releaseTgEdit(env, input) {
+  if (String(input?.actor_id ?? "") !== "admin") return { status: 403, ...refuse("tgposts.release_denied") };
+  const id = String(input?.id ?? "");
+  const saved = await env.DB.prepare(
+    "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_edited') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NOT NULL RETURNING *",
+  )
+    .bind(id)
+    .first();
+  if (!saved) return { status: 409, ...refuse("tgposts.not_edited_in_telegram", { id }) };
+  return { status: 200, draft: rowOut(saved) };
 }
 
 /**
@@ -1251,6 +1269,10 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
     return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
+  }
+  if (body?.release_tg_edit === true) {
+    const l = await releaseTgEdit(env, body);
+    return l.draft ? json({ ok: true, draft: l.draft }, l.status) : json(refused(l), l.status);
   }
   if (body?.skip_draft === true) {
     const k = await skipDraft(env, body, opts);

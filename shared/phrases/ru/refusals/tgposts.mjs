@@ -23,6 +23,10 @@ export default {
   posts_feed_status: "фид постов: ответ {status}",
   channel_feed_status: "фид канала: ответ {status}",
   revoke_denied: "отзывает «да» только {first} или {second} (или роль с выданным «post_approve»)",
+  edited_in_telegram:
+    "пост {id} правлен Тёмой в самом Telegram ({at}): правка на сайте в канал не уходит, пока Тёма сам не снимет признак",
+  release_denied: "признак «правлен в Telegram» снимает только Тёма",
+  not_edited_in_telegram: "у поста {id} нет признака «правлен в Telegram»",
   revoke_reason_required: "reason: почему отзываем — одной строкой",
   not_approved: "поста {id} нет среди согласованных",
   no_yes: "по посту {id} нет «да» (статус {status}): отзывать нечего",

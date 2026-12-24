@@ -428,10 +428,12 @@ function scheduleProbe(body) {
 }
 
 /** What stands in the channel's native scheduled queue and where it differs from the site's plan (task 784): the userbot reports the
- *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text, never silently written
+ *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text | caption | media | album, each labelled edited_in_telegram; never silently written
  *  over) and how many queued messages are not ours (foreign). Only these fields are kept; head is the first 60 characters of a public post; 100 entries fit the common body limit. */
 export const TG_SCHEDULED_MAX = 100;
-export const TG_SCHEDULED_DRIFT_KINDS = ["missing", "time", "text"];
+export const TG_SCHEDULED_DRIFT_KINDS = ["missing", "time", "text", "caption", "media", "album"];
+/** The mark the userbot puts on a drifted post (task 844): the owner edited it in Telegram, so Telegram wins over the site. */
+export const EDITED_IN_TELEGRAM = "edited_in_telegram";
 const KEY_RE = /^[a-z0-9-]{1,64}$/;
 function tgScheduled(body) {
   const items = Array.isArray(body.items) ? body.items : null;
@@ -456,7 +458,12 @@ function tgScheduled(body) {
     const at = `body.drift[${i}]`;
     if (!isPlainObject(d) || !KEY_RE.test(String(d.key ?? "")) || !TG_SCHEDULED_DRIFT_KINDS.includes(d.kind))
       return refuse("inbox.scheduled_field_invalid", { at });
-    outDrift.push({ key: d.key, kind: d.kind, detail: line(d.detail, 40) });
+    outDrift.push({
+      key: d.key,
+      kind: d.kind,
+      detail: line(d.detail, 40),
+      ...(d.label === EDITED_IN_TELEGRAM ? { label: EDITED_IN_TELEGRAM } : {}),
+    });
   }
   return {
     body: {
@@ -768,5 +775,26 @@ export async function handleInbox(request, env, url, parts) {
       console.warn(`go: inbox: tg_draft_new not sent: ${e?.message || e}`);
     }
   }
+  if (v.message.kind === "tg-scheduled") {
+    try {
+      await markEditedInTelegram(env, JSON.parse(v.message.body).drift, message.received_at);
+    } catch (e) {
+      console.warn(`go: inbox: edited_in_telegram not marked: ${e?.message || e}`);
+    }
+  }
   return json({ ok: true, message }, 201);
+}
+
+/** A post the owner changed in Telegram (a labelled drift entry) gets picks.tg_edited = when we learned it, while it is still approved and not out
+ *  (task 844). The mark is never overwritten by a later report and never cleared here: only a person releases it (tgposts.mjs, releaseTgEdit). */
+export async function markEditedInTelegram(env, drift, at) {
+  for (const d of drift) {
+    if (d.label !== EDITED_IN_TELEGRAM) continue;
+    await env.DB.prepare(
+      `UPDATE tg_posts SET picks = json_set(COALESCE(picks, '{}'), '$.tg_edited', ?2)
+       WHERE id = ?1 AND status = 'yes' AND published_at IS NULL AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NULL`,
+    )
+      .bind(d.key, at)
+      .run();
+  }
 }
