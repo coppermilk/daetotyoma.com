@@ -26,6 +26,10 @@ export default [
     "file": "skills/personal-channel-style/SKILL.md"
   },
   {
+    "name": "post-needs-live-detail",
+    "file": "skills/post-needs-live-detail/SKILL.md"
+  },
+  {
     "name": "tinkov-management",
     "file": "skills/tinkov-management/SKILL.md"
   },
