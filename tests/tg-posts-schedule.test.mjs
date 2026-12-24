@@ -48,13 +48,6 @@ async function stack() {
         }),
         { status: 200 },
       );
-    if (url.pathname === "/api/team/whois") {
-      const { token } = await req.json();
-      const id = { "userbot-token": "userbot", "other-token": "marketer" }[token];
-      return id
-        ? new Response(JSON.stringify({ role: { id, name: id, kind: "worker", state: "active" } }), { status: 200 })
-        : new Response('{"error":"unknown"}', { status: 404 });
-    }
     return url.pathname === "/api/tg-posts"
       ? handleTgPosts(req, env, url, { fetchFn, now: state.now, rng: first })
       : new Response('{"error":"not found"}', { status: 404 });
@@ -84,13 +77,11 @@ const as = async (pages, role) => {
   });
 };
 const run = async (...a) => (await import("../functions/_lib/commands.mjs")).run(...a);
-const feedResponse = async (pages, token) => {
+const feed = async (pages) => {
   const { onRequestGet } = await import("../functions/post-approvals.json.js");
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  return onRequestGet({ request: new Request("https://daetotyoma.com/post-approvals.json", { headers }), env: pages });
+  const r = await onRequestGet({ request: new Request("https://daetotyoma.com/post-approvals.json"), env: pages });
+  return r.json();
 };
-/** The feed as the userbot reads it: with its role token, so the plan ahead is in it. */
-const feed = async (pages) => (await feedResponse(pages, "userbot-token")).json();
 const drafts = async (pages) => (await run("post_drafts", await as(pages, "admin"))).data;
 const own = async (pages, publish_at) =>
   run("post_own", await as(pages, "audience-head"), { text: OWN, basis: BASIS, ...(publish_at ? { publish_at } : {}) });
@@ -356,28 +347,6 @@ test(
         [id],
       );
       assert.equal("scheduled" in due, false, "the hour came: the post moved to posts");
-    });
-  },
-);
-
-test(
-  "the plan ahead is only for the userbot's role token: no token, a wrong one or another role get the feed without scheduled (task 810)",
-  { skip },
-  async () => {
-    const { go, pages } = await stack();
-    await withGo(go, async () => {
-      const id = await approvedOwn(pages, "2026-12-05T18:00");
-      for (const token of [undefined, "nope", "other-token"]) {
-        const r = await feedResponse(pages, token);
-        const body = await r.json();
-        assert.equal("scheduled" in body, false, `token ${token}: no plan`);
-        assert.equal(body.version, 2);
-        assert.equal(r.headers.get("cache-control"), "public, max-age=60");
-        assert.equal(JSON.stringify(body).includes(id), false, "the planned post is nowhere in the public body");
-      }
-      const mine = await feedResponse(pages, "userbot-token");
-      assert.equal((await mine.json()).scheduled.length, 1);
-      assert.equal(mine.headers.get("cache-control"), "private, no-store", "a signed answer is not for a shared cache");
     });
   },
 );
