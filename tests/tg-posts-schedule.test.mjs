@@ -2,7 +2,8 @@
 // post_drafts with status scheduled, post_revoke of a scheduled one. The main set of channel posts — tg-posts.test.mjs. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUBLISH_AHEAD_DAYS, parsePublishAt, viennaDay } from "../shared/schedule.mjs";
+import { PUBLISH_AHEAD_DAYS, parsePublishAt } from "../shared/schedule.mjs";
+import { viennaDay } from "../shared/days.mjs";
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 import { handleTgPosts, tgPostsTick, STUCK_MS, FEED_LIMIT } from "../workers/go/src/tgposts.mjs";
 

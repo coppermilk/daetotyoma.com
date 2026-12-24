@@ -11,7 +11,8 @@
 // POST /api/board/ask/seen, GET /api/board/ask/pending?role=<id>.
 import { createNote, roleGate, getNote } from "./board.mjs";
 import { getRole, listRoles, unreachableProblem } from "./team.mjs";
-import { eventsFor, dispatch, canWake, viennaDate } from "./wake.mjs";
+import { eventsFor, dispatch, canWake } from "./wake.mjs";
+import { viennaDay } from "../../../shared/days.mjs";
 import { markRead } from "./catchup.mjs";
 import { refuse, asText } from "../../../shared/refusal.mjs";
 
@@ -229,7 +230,7 @@ export async function createAsk(env, body, client, { dispatchFn = dispatch, now 
         .bind(note.parent_id)
         .first()
     : null;
-  let events = eventsFor({ action: "create", note, root, actor: actor.id, today: viennaDate(now) }, byId);
+  let events = eventsFor({ action: "create", note, root, actor: actor.id, today: viennaDay(now) }, byId);
   // an ask gives the addressee one "ask" signal (the most important in the run text, without the pause between runs); others — as for any note
   if (live)
     events = [
