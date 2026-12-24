@@ -293,6 +293,50 @@ test("italic marks: a pair becomes <i>, unpaired or nested marks and a typed <i>
   assert.equal(visibleAuthorText("{i}ab{/i} [cd](https://x.daetotyoma.com/y)"), "ab cd");
 });
 
+test("bold marks: a pair becomes <b> by the italic rules, a style inside the other or a crossed pair is refused", () => {
+  const ok = checkAuthorLine("{b}loud{/b} in, {i}quiet{/i} out");
+  assert.equal(ok.errors.length, 0);
+  assert.equal(renderAuthorLine(ok.markup), "<b>loud</b> in, <i>quiet</i> out");
+  assert.equal(renderAuthorLine("a < b {b}x & y{/b}"), "a &lt; b <b>x &amp; y</b>", "words inside stay escaped");
+  for (const bad of ["{b}no end", "no start{/b}", "{b}a {b}b{/b}{/b}", "{b}{/b}", "{/b}a{b}"])
+    assert.deepEqual(
+      checkAuthorLine(bad).errors.map((e) => e.error),
+      ["tgtext.bold_unpaired"],
+      bad,
+    );
+  for (const mixed of ["{b}a {i}b{/i}{/b}", "{i}a {b}b{/b}{/i}", "{b}a{/i}"])
+    assert.equal(checkAuthorLine(mixed).errors.length, 1, mixed);
+  assert.deepEqual(
+    checkAuthorLine("<b>by hand</b>").errors.map((e) => e.error),
+    ["tgtext.html_tag"],
+  );
+  assert.equal(visibleAuthorText("{b}ab{/b} {i}cd{/i}"), "ab cd", "marks do not count toward the limit");
+});
+
+test("quote marks: a pair becomes <blockquote> by the same rules, inside or around italic and bold it is refused", () => {
+  const ok = checkAuthorLine("{q}said once{/q} and {b}more{/b}");
+  assert.equal(ok.errors.length, 0);
+  assert.equal(renderAuthorLine(ok.markup), "<blockquote>said once</blockquote> and <b>more</b>");
+  assert.equal(
+    renderAuthorLine("{q}a < b\nnext{/q}"),
+    "<blockquote>a &lt; b\nnext</blockquote>",
+    "words stay escaped, lines stay",
+  );
+  for (const bad of ["{q}no end", "no start{/q}", "{q}a {q}b{/q}{/q}", "{q}{/q}", "{/q}a{q}"])
+    assert.deepEqual(
+      checkAuthorLine(bad).errors.map((e) => e.error),
+      ["tgtext.quote_unpaired"],
+      bad,
+    );
+  for (const mixed of ["{q}a {i}b{/i}{/q}", "{b}a {q}b{/q}{/b}", "{i}a {q}b{/q}{/i}", "{q}a{/b}"])
+    assert.equal(checkAuthorLine(mixed).errors.length, 1, mixed);
+  assert.deepEqual(
+    checkAuthorLine("<blockquote>by hand</blockquote>").errors.map((e) => e.error),
+    ["tgtext.html_tag"],
+  );
+  assert.equal(visibleAuthorText("{q}ab{/q} cd"), "ab cd", "marks do not count toward the limit");
+});
+
 test("italicRanges: plain words and UTF-16 ranges, emoji before the pair shift the offset by two units", () => {
   assert.deepEqual(italicRanges("a {i}bc{/i} d {i}e{/i}"), {
     text: "a bc d e",
