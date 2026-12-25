@@ -22,7 +22,7 @@ import {
   taskNo,
   taskHref,
 } from "./board.mjs";
-import { tokenHtml, tokenPrompt, dayIn } from "./team.mjs";
+import { tokenHtml, tokenPrompt } from "./team.mjs";
 import { staffFilters, orgSection } from "./org.mjs";
 import { kanban, kanbanBody, archiveBody, headBar, viewSwitch, RULES_PATH, DONE_SHOWN } from "./kanban.mjs";
 import { loadGrants, writeGrant } from "./grants-page.mjs";
@@ -35,6 +35,7 @@ import { roleBody, saveRoleTab } from "./role.mjs";
 import { staleNote, alertBox } from "./components.mjs";
 import { triggersBlock } from "./triggers.mjs";
 import { filesBlock, FILES_SHOWN } from "./files-page.mjs";
+import { viennaDay } from "../../shared/days.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const BASE = {
@@ -193,7 +194,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
       );
     const staff = await team();
     const roles = staff?.roles || [],
-      today = staff?.timeline?.today || dayIn(Date.now());
+      today = staff?.timeline?.today || viennaDay(Date.now());
     const files = thread ? await filesOf({ note_id: thread.note.id }) : "";
     return respond(
       boardHtml({ thread, msg: url.searchParams.get("msg") || "", canArchive: true, roles, today, files }),

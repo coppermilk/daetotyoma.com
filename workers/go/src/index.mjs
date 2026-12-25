@@ -65,6 +65,7 @@ import { migrate } from "./schema.mjs";
 import { purgeOld, purgeEventLog, clickDaysBySlug, clickDaysOf, clickDaysSince, dayOf } from "./retention.mjs";
 import { postPlacement, inPost, syncPostLinks, checkLine, saveCheck, lastCheck } from "./postlinks.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+import { viennaDay } from "../../../shared/days.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
@@ -227,16 +228,6 @@ const weekdayIn = (iso) =>
   );
 const hourIn = (iso) =>
   Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso)));
-const dayIn = (iso) => {
-  const p = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: TZ,
-  }).formatToParts(new Date(iso));
-  const g = (t) => p.find((x) => x.type === t).value;
-  return `${g("year")}-${g("month")}-${g("day")}`;
-};
 
 const text = (body, status = 200, headers = {}) =>
   new Response(body, {
@@ -1045,14 +1036,14 @@ export async function linkRows(env) {
       : r;
   });
   // "today" in Vienna: the day boundary differs from UTC, so count over records of the last two days
-  const today = dayIn(new Date(now).toISOString());
+  const today = viennaDay(now);
   const recent = (
     await env.DB.prepare("SELECT slug, ts FROM clicks WHERE bot = 0 AND ts >= ?")
       .bind(new Date(now - 2 * 86_400_000).toISOString())
       .all()
   ).results;
   const byToday = {};
-  for (const r of recent) if (dayIn(r.ts) === today) byToday[r.slug] = (byToday[r.slug] || 0) + 1;
+  for (const r of recent) if (viennaDay(r.ts) === today) byToday[r.slug] = (byToday[r.slug] || 0) + 1;
   // accumulated link profile: top source, top country, share of phones — over all time
   const topOf = async (col) => {
     const out = {};
@@ -1123,12 +1114,12 @@ export async function linkSummary(env, slug) {
   const humans = sample.filter((r) => !r.bot);
   const byDay = {};
   for (const r of humans) {
-    const d = dayIn(r.ts);
+    const d = viennaDay(r.ts);
     byDay[d] = (byDay[d] || 0) + 1;
   }
   const by_day_vienna = [];
   for (let i = DAYS - 1; i >= 0; i--) {
-    const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString());
+    const d = viennaDay(Date.now() - i * 86_400_000);
     by_day_vienna.push({ d, n: byDay[d] || 0 });
   }
   const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));
@@ -1282,13 +1273,13 @@ export async function stats(env, days) {
   const byDay = {},
     uniqDay = {};
   for (const r of times) {
-    const d = dayIn(r.ts);
+    const d = viennaDay(r.ts);
     byDay[d] = (byDay[d] || 0) + 1;
     (uniqDay[d] ??= new Set()).add(r.visitor);
   }
   const by_day = [];
   for (let i = Math.min(days, 365) - 1; i >= 0; i--) {
-    const d = dayIn(new Date(Date.now() - i * 86_400_000).toISOString());
+    const d = viennaDay(Date.now() - i * 86_400_000);
     by_day.push({ d, n: byDay[d] || 0, u: uniqDay[d]?.size || 0 });
   }
   const by_hour = Array.from({ length: 24 }, (_, h) => ({ h, n: 0 }));

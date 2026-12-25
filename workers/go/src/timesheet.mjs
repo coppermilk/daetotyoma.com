@@ -3,6 +3,7 @@
 // The site has no shift plan: a role's schedule is its routine's cron and a line in the role brief; here is what came of it.
 import { listRoles } from "./team.mjs";
 import { TIME_ZONE } from "../../../shared/i18n.mjs";
+import { viennaDay } from "../../../shared/days.mjs";
 
 export const TZ = TIME_ZONE;
 /** Timesheet periods: today (since midnight in Vienna), week, month (days). */
@@ -11,10 +12,8 @@ const DAY = 86_400_000,
   HOUR = 3_600_000;
 const LIMIT = 20_000; // a month of the board with headroom: 3000 notes a day is the board ceiling, in practice it is dozens
 const hourFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ });
-const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
 /** Hour of day in Vienna (0–23) for a timestamp (ms or ISO). */
 export const viennaHourOf = (t) => Number(hourFmt.format(typeof t === "number" ? t : Date.parse(t)));
-const viennaDayOf = (t) => dayFmt.format(typeof t === "number" ? t : Date.parse(t));
 const zeros = () => Array(24).fill(0);
 const clockFmt = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
@@ -27,7 +26,7 @@ const clockFmt = new Intl.DateTimeFormat("en-GB", {
 export function viennaMidnight(now) {
   const [h, m, s] = clockFmt.format(now).split(":").map(Number);
   let t = now - ((h * 60 + m) * 60 + s) * 1000 - (now % 1000);
-  if (viennaDayOf(t) !== viennaDayOf(now))
+  if (viennaDay(t) !== viennaDay(now))
     t += HOUR; // in spring the day is shorter: we are an hour before midnight
   else if (viennaHourOf(t) !== 0) t -= HOUR; // in autumn it is longer: we are at 01:00
   return t;
@@ -69,7 +68,7 @@ export async function teamTime(env, days = 7, now = Date.now()) {
   )) {
     const a = of(r.role);
     a.notes[viennaHourOf(r.created_at)]++;
-    a.days.add(viennaDayOf(r.created_at));
+    a.days.add(viennaDay(r.created_at));
   }
   // a role's vote is signed agent:<role id> (Tyoma's — agent:admin)
   for (const r of await all(
@@ -79,7 +78,7 @@ export async function teamTime(env, days = 7, now = Date.now()) {
   )) {
     const a = of(String(r.voter).slice(6));
     a.votes[viennaHourOf(r.created_at)]++;
-    a.days.add(viennaDayOf(r.created_at));
+    a.days.add(viennaDay(r.created_at));
   }
   for (const r of await all(
     "SELECT role, at FROM board_wakes WHERE state = 'sent' AND at >= ? LIMIT ?",

@@ -11,7 +11,8 @@ import {
   ENERGY_MAX,
   LIMITS as PLAN_LIMITS,
 } from "../../../shared/plan.mjs";
-import { loadPlan, savePlan, viennaToday, followersNow, planView, planSummary } from "../plan.mjs";
+import { loadPlan, savePlan, followersNow, planView, planSummary } from "../plan.mjs";
+import { viennaDay } from "../../../shared/days.mjs";
 import { ok, text } from "./core.mjs";
 import { problem, ruleRefused } from "./errors.mjs";
 import { t, asContent } from "../../../shared/phrases/admin.mjs";
@@ -156,9 +157,9 @@ export const commands = [
       let done;
       try {
         done = applyEdit(current, input, {
-          today: viennaToday(),
+          today: viennaDay(Date.now()),
           snapshot: followers
-            ? { value: followers.value, at: String(followers.as_of || "").slice(0, 10) || viennaToday() }
+            ? { value: followers.value, at: String(followers.as_of || "").slice(0, 10) || viennaDay(Date.now()) }
             : null,
         });
       } catch (e) {

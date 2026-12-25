@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { hasCode } from "./setup/source.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { addDays } from "../shared/days.mjs";
 import {
   PLAN_KEY,
   WEEKS,
@@ -12,7 +13,6 @@ import {
   LIMITS,
   DEFAULT_TITLE,
   PlanError,
-  addDays,
   nextMonday,
   dayOf,
   cleanPlan,
