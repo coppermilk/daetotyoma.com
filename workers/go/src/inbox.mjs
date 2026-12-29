@@ -10,6 +10,14 @@ import { mayAct } from "./grants.mjs";
 import { emit } from "./events.mjs";
 import { deleteFile, prepareFile, putFile } from "./files.mjs";
 import { cleanRequest } from "../../../shared/collab.mjs";
+import {
+  SUBS_READY_KIND,
+  SUBS_BENCH_KIND,
+  SUBS_BODY_LIMIT,
+  SUBS_HISTORY,
+  cleanSubsReady,
+  cleanSubsBench,
+} from "../../../shared/nas-subs.mjs";
 
 /** How many numbered files a history export may have (one kind each, see historyKinds). */
 export const TG_HISTORY_PARTS = 6;
@@ -100,6 +108,21 @@ export const INBOX_KINDS = {
     history: 5,
     clean: tgScheduled,
   },
+  // the text of a video the NAS transcribed by itself (task 850): the outbox file holds the newest texts with their cues, so it has
+  // its own limit; nas-update checks the same number (report.py, OUTBOX_LIMITS). A text is behind the admin password like the rest
+  // of the inbox; the `subtitles` command ties it to a video once the video is out
+  [SUBS_READY_KIND]: {
+    about: refuse("inbox.about_subs_ready"),
+    history: SUBS_HISTORY,
+    limit: SUBS_BODY_LIMIT,
+    clean: subsBody(cleanSubsReady),
+  },
+  // what the NAS is and how fast it transcribes, and the folders it sees when the watched one is missing
+  [SUBS_BENCH_KIND]: {
+    about: refuse("inbox.about_subs_bench"),
+    history: 20,
+    clean: subsBody(cleanSubsBench),
+  },
 };
 /** The one-off export of the channel's past posts (task 741): minion2 cuts a period into at most TG_HISTORY_PARTS files
  *  tg-history-1 … tg-history-N, each within the body limit, so each part is a kind of its own. A rerun overwrites the parts, so a short history. */
@@ -110,6 +133,14 @@ function historyKinds() {
       { about: refuse("inbox.about_tg_history"), history: 3, clean: tgHistory },
     ]),
   );
+}
+/** The two kinds of the NAS subtitle bot: the bodies are described once for the worker and the edge (shared/nas-subs.mjs). */
+function subsBody(clean) {
+  return (body) => {
+    const r = clean(body);
+    if (!r.ok) return refuse("inbox.subs_field_invalid", { field: r.at ? `${r.at}.${r.field}` : r.field });
+    return { body: { v: BODY_VERSION, ...r.body } };
+  };
 }
 export const SENDERS = ["machine", "ifttt"];
 export const VIDEO_NETWORKS = ["tiktok", "youtube", "instagram"];

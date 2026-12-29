@@ -3,6 +3,7 @@ import * as z from "zod";
 import { sketchId, decisionsFor } from "../../../shared/sketch.mjs";
 import { workerProblem, SOCIAL_NAME } from "../html.mjs";
 import { linkMatches } from "../../../shared/linksearch.mjs";
+import { SUBS_READY_KIND, SUBS_READ, nasItems, withNasSubs } from "../../../shared/nas-subs.mjs";
 import {
   DAYS,
   clampDays,
@@ -291,11 +292,19 @@ export const commands = [
       limit: z.int().describe(t("fields.subtitles.limit")).default(50),
     }),
     run: async (ctx, input = {}) => {
-      const j = await ctx.assets("/admin/subtitles.json");
+      // the build's texts and, over them, the ones the NAS transcribed by itself (task 850): they come through the inbox with no
+      // build, so a fresh video is found here before the next deploy; the inbox not answering leaves the build's texts as they are
+      const [j, inbox] = await Promise.all([
+        ctx.assets("/admin/subtitles.json"),
+        Promise.resolve()
+          .then(() => ctx.callGo(`/api/inbox/${SUBS_READY_KIND}?limit=${SUBS_READ}`))
+          .catch(() => null),
+      ]);
       if (!j) return problem("build_file_missing", { path: "/admin/subtitles.json" });
+      const nas = withNasSubs(j.entries, inbox?.ok ? nasItems(inbox.data?.history) : []);
       const q = lower(input.q),
         id = lower(input.id);
-      let rows = (j.entries || []).filter(
+      let rows = nas.entries.filter(
         (e) =>
           (!id ||
             lower(e.id) === id ||
@@ -313,6 +322,7 @@ export const commands = [
       const full = input.text === true || input.text === "true";
       const card = (e) => {
         const tracks = (e.tracks || []).map(({ cues_list, text, ...t }) => t);
+        /** @type {Record<string, any>} */
         const base = {
           id: e.id,
           title: e.title,
@@ -330,6 +340,8 @@ export const commands = [
           vtt: e.vtt,
           srt: e.srt,
           tracks,
+          // a text of the NAS whose video is not among the build's yet: the file it was made from and that it waits
+          ...(e.pending ? { pending: true, path: e.path, model: e.model } : {}),
         };
         if (q) {
           const hit = (source, list) =>
@@ -358,6 +370,8 @@ export const commands = [
         with_text: j.with_text,
         words: j.words,
         matched: rows.length,
+        // texts the NAS made by itself: tied to a video of the build (a whisper-nas track) and waiting for theirs to come out
+        nas: inbox?.ok ? { linked: nas.linked, waiting: nas.waiting } : null,
         entries: rows.slice(0, limit).map(card),
       });
     },
