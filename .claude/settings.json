@@ -1,5 +1,20 @@
 {
   "effortLevel": "medium",
+  "permissions": {
+    "allow": ["mcp__daetotyoma", "mcp__daetotyoma_com"],
+    "ask": [
+      "mcp__daetotyoma__delete_link",
+      "mcp__daetotyoma__oauth_revoke",
+      "mcp__daetotyoma__team_dept",
+      "mcp__daetotyoma__team_state",
+      "mcp__daetotyoma__wake_test",
+      "mcp__daetotyoma_com__delete_link",
+      "mcp__daetotyoma_com__oauth_revoke",
+      "mcp__daetotyoma_com__team_dept",
+      "mcp__daetotyoma_com__team_state",
+      "mcp__daetotyoma_com__wake_test"
+    ]
+  },
   "hooks": {
     "Stop": [
       {
