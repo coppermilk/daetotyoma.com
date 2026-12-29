@@ -16,6 +16,9 @@ const postJson = (body) => ({
   body: JSON.stringify(body),
 });
 
+/** How long a request waits for the worker's answer about the folder (its own cache answers in milliseconds; a cold read of Drive — in a second or two). */
+const READ_WAIT_MS = 8_000;
+
 /** Whether a text is a skill file of that name by the Agent Skills checks (frontmatter, name as the folder, a description). */
 async function valid(name, text) {
   try {
@@ -32,7 +35,13 @@ async function valid(name, text) {
  */
 export async function driveSkills(ctx, fresh = false) {
   if (typeof ctx?.callSocial !== "function") return { failed: { status: 0, code: null, answer: null } };
-  const r = await ctx.callSocial("/docs/skills_list", postJson(fresh ? { fresh: true } : {})).catch(() => null);
+  // a read that hangs must not hold a role's start or the owner's every request: past the short wait the repository's texts are served
+  const r = await ctx
+    .callSocial("/docs/skills_list", {
+      ...postJson(fresh ? { fresh: true } : {}),
+      timeoutMs: fresh ? 25_000 : READ_WAIT_MS,
+    })
+    .catch(() => null);
   const d = r?.ok ? r.data : null;
   if (d && !d.error && d.skills && typeof d.skills === "object" && !Array.isArray(d.skills)) return { data: d };
   return { failed: { status: r?.status || 0, code: r?.data?.code ?? null, answer: r } };
