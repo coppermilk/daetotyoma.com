@@ -11,7 +11,7 @@ import DocMirror from '../components/DocMirror.astro';
  * written here by hand: the document changes, the page changes. Not in the site menu, closed to search engines; linked from the admin's documents section.
  */
 const docs = await mirrorDocs('public', '/developers/'); // internal documents (the team rules) are in the admin's «Team rules» tab
-const scopeName = (s: string) => (s === 'read' ? 'чтение' : s === 'write' ? 'запись' : 'только админка');
+const scopeName = (s: string) => (s === 'read' ? 'чтение' : s === 'write' ? 'запись' : s === 'public' ? 'без токена' : 'только админка');
 const params = (c: { input?: { properties?: Record<string, unknown> } }) => Object.keys(c.input?.properties || {});
 ---
 <html lang="ru">

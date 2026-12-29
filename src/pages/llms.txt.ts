@@ -132,6 +132,7 @@ export const GET: APIRoute = async ({ site }) => {
     page(t.machines.mediaKitJson, "/media-kit.json"),
     item(fill(t.machines.schema, { collabs: at("/collabs/"), content: at("/content/") })),
     page(t.machines.developers, "/developers/"),
+    page(t.machines.collabMcp, "/mcp/collab"),
     page(t.machines.sitemap, "/sitemap.xml"),
   ];
   const text = `${lines.join("\n")}\n`;

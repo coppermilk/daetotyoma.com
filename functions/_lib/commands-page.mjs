@@ -30,8 +30,11 @@ export const SCOPE_WORDS = {
   get admin() {
     return t("commandsPage.scope.admin");
   },
+  get public() {
+    return t("commandsPage.scope.public");
+  },
 };
-const SCOPE_TONE = { read: "info", write: "warn", admin: "bad" };
+const SCOPE_TONE = { read: "info", write: "warn", admin: "bad", public: "info" };
 const CALLER_WORDS = {
   get agent() {
     return t("commandsPage.caller.agent");

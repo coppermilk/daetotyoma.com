@@ -226,7 +226,7 @@ test("registry: every command has a title, a description, a scope and an input s
   for (const c of COMMANDS) {
     assert.match(c.name, /^[a-z_]+$/);
     assert.ok(c.title && c.description.length > 30, `${c.name}: title and description are needed`);
-    assert.ok(["read", "write", "admin"].includes(c.scope), `${c.name}: scope`);
+    assert.ok(["read", "write", "admin", "public"].includes(c.scope), `${c.name}: scope`);
     assert.equal(typeof c.run, "function");
   }
   assert.equal(new Set(COMMANDS.map((c) => c.name)).size, COMMANDS.length);

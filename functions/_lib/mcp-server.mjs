@@ -122,6 +122,7 @@ export function refusal(c, who, ctx) {
 export const instructionsFor = (ctx, who) => `${whoInstructions(ctx, who)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
 
 function whoInstructions(ctx, who) {
+  if (who?.public) return t("mcp.publicInstructions");
   if (who?.admin)
     return `${INSTRUCTIONS} ${skillsHint(who)} ${t("mcp.ownerHint", {
       app: who.oauth?.client ? t("mcp.ownerApp", { client: who.oauth.client }) : "",
@@ -520,6 +521,8 @@ export async function serverFor({ who, ctx }, era = "modern") {
       },
     );
   }
+  // the public entry gives tools only: no documents, prompts, skills or windows of the team
+  if (who.public) return server;
   if (codec) {
     // tasks only in the new era (the extension comes in the _meta of every request)
     server.server.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });

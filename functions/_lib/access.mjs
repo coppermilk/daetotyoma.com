@@ -46,8 +46,12 @@ export const grantedCommand = (who, c) => {
     decide({ role: who, action, scope: "all", grants: who.grants, rules: who.access, adminCommands: ADMIN_COMMANDS }).ok
   );
 };
+/** The public entry (/mcp/collab, task 883): no token, so no role — it sees the commands with scope "public" and nothing else; no signed-in caller sees them. */
+export const PUBLIC = Object.freeze({ id: null, name: "public", kind: "public", public: true, right: "public" });
 export const visible = (who) =>
-  COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c) || grantedCommand(who, c)));
+  who?.public
+    ? COMMANDS.filter((c) => c.scope === "public")
+    : COMMANDS.filter((c) => byScope(c, who) && (isFull(who) || allows(who?.access, who, c) || grantedCommand(who, c)));
 
 /** Who stands behind a staff role for the MCP server — as sign-in builds it (mcp-tokens.mjs): the owner with the admin flag, a role with the rightOf right. */
 export const whoOfRole = (role, rules = null) =>
@@ -145,7 +149,7 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
     label: KIND_WORDS[k],
     n: agents.filter((r) => r.kind === k).length,
   }));
-  const rows = COMMANDS.map((c) => {
+  const rows = COMMANDS.filter((c) => c.scope !== "public").map((c) => {
     const cells = cols.map((r, j) => {
       const lock =
         r.kind === "owner" || (r.kind === "ceo" && r.state === "active")
@@ -174,7 +178,7 @@ export function accessModel({ roles = [], departments = [], rules = null } = {})
     kinds,
     rows,
     groups,
-    tools: COMMANDS.length,
+    tools: rows.length,
     counts: sees.map((s) => s.size),
     rev: rules?.rev || 0,
     locked: !!rules?.locked,

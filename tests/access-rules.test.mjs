@@ -247,8 +247,15 @@ test("the MCP server decides by the rules: what is off for a kind is neither vis
   assert.ok(!names("smm").has("create_link") && !names("smm").has("board"), "off for the kind — both write and read");
   assert.ok(names("dev").has("create_link") && !names("dev").has("board"), "the exception brings back one command");
   assert.ok(names("lead").has("create_link") && !names("lead").has("refresh"));
-  assert.equal(visible(who("admin", rules)).length, COMMANDS.length, "Tyoma can do everything under any rules");
-  assert.equal(visible({ ...who("admin"), access: { locked: true } }).length, COMMANDS.length);
+  assert.equal(
+    visible(who("admin", rules)).length,
+    COMMANDS.filter((c) => c.scope !== "public").length,
+    "Tyoma can do everything under any rules",
+  );
+  assert.equal(
+    visible({ ...who("admin"), access: { locked: true } }).length,
+    COMMANDS.filter((c) => c.scope !== "public").length,
+  );
   assert.match(
     refusal(cmd("create_link"), who("smm", rules), { paused: null }),
     /create_link выключен для этой роли в «Доступах» админки — включить может только Тёма/,
@@ -303,7 +310,7 @@ test("the MCP server decides by the rules: what is off for a kind is neither vis
     [true, false, true],
   );
   assert.equal(row("create_link").cells[at("design")].lock, "pause");
-  assert.equal(m.counts[at("smm")], COMMANDS.filter((c) => c.scope !== "admin").length - 2);
+  assert.equal(m.counts[at("smm")], COMMANDS.filter((c) => c.scope !== "admin" && c.scope !== "public").length - 2);
   const html = accessBody({ m });
   assert.ok(
     html.includes(
