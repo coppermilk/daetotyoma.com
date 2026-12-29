@@ -70,6 +70,8 @@ export default {
   dueTitle: "срок проверки {date}",
   stuckTitle: "в работе без движения",
   stuck: "застряла {days} дн.",
+  stalledTitle: "повторяющаяся задача просрочена на срок своего повтора",
+  stalled: "стоит {days} дн.",
   openTaskTitle: "Открыть задачу и тред",
   actionsLabel: "Действия с задачей {label}",
   actionsTitle: "Править, приоритет, исполнитель, архив",

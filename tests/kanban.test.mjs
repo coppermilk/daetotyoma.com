@@ -291,6 +291,19 @@ test("move buttons are a subset of the worker's transition machine; every column
   assert.deepEqual(route("rejected", "done"), ["open", "done"]);
 });
 
+test("card of a repeating task: «every N days» badge; «stands» only once overdue by its own period", () => {
+  const fresh = task({ repeat_days: 7, due: "2026-11-20" }),
+    late = task({ repeat_days: 3, due: "2026-11-20" }),
+    plain = task({ due: "2026-11-01" });
+  const k = kanban([fresh, late, plain], { now: NOW, roles: ROLES });
+  const html = kanbanInner({ k, roles: ROLES });
+  assert.equal(html.split(kbWord("stalled", { days: 3 })).length - 1, 1, "stands: due 20.11 + 3 days <= 23.11");
+  assert.equal(html.split(kbWord("stalled", { days: 7 })).length - 1, 0, "due 20.11 + 7 days is still ahead");
+  assert.equal(html.split(t("board.repeatEvery", { days: 7 })).length - 1, 1);
+  assert.equal(html.split(t("board.repeatEvery", { days: 3 })).length - 1, 1);
+  assert.equal(html.split("kb-badge").filter((p) => p.startsWith(' bad" title="' + kbWord("stalledTitle"))).length, 1);
+});
+
 test("card of a task set in a thread: from whom, to whom and a link to the thread (#110 → #111)", () => {
   const sub = task({ parent_id: 110, author: "директор", role: "director", assignee: "marketer" });
   const k = kanban([sub, task({ author: "", role: "admin" })], { now: NOW, roles: ROLES });

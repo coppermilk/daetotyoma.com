@@ -103,6 +103,12 @@ const firstLine = (t, n = 100) => {
   return [...s].length > n ? `${[...s].slice(0, n).join("")}…` : s;
 };
 
+/** An open copy of a repeating task is overdue by its own repeat period: «stands» (the repetition is not being done). */
+export const stalledRepeat = (n, today) => {
+  if (!n.repeat_days || !n.due || !OPEN.has(n.status || "open")) return false;
+  return today >= addDays(n.due, n.repeat_days);
+};
+
 /** A board task → a timeline row. */
 export const STUCK_DAYS = 7; // in progress longer — «stuck»: the board pushes instead of waiting
 export const item = (n) => ({
@@ -120,6 +126,7 @@ export const item = (n) => ({
   expect: n.expect ?? null,
   metric: n.metric ?? null,
   estimate: n.estimate ?? null,
+  repeat_days: n.repeat_days ?? null,
   returns: n.returns || 0,
   created_at: n.created_at,
   updated_at: n.updated_at,
@@ -143,6 +150,7 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
     if (OPEN.has(n.status || "open")) {
       it.age_days = Math.max(0, Math.floor((now - Date.parse(n.updated_at || n.created_at)) / 86_400_000));
       it.stuck = n.status === "doing" && it.age_days >= STUCK_DAYS;
+      it.stalled = stalledRepeat(n, today);
       if (n.due && n.due < today) out.overdue.push(it);
       else if (n.status === "doing") out.now.push(it);
       else if (n.due === today) out.today.push(it);
@@ -159,6 +167,7 @@ export function bucketize(tasks, now = Date.now(), tz = TZ) {
   out.done.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   const counts = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
   counts.stuck = out.now.filter((x) => x.stuck).length;
+  counts.stalled = out.overdue.filter((x) => x.stalled).length;
   return { today, buckets: out, counts };
 }
 

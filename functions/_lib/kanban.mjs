@@ -26,8 +26,9 @@ import {
   LIMITS,
 } from "./board.mjs";
 import { av, chip as tcChip, guestLook, look, lookForAuthor } from "./tchip.mjs";
-import { LEVELS, STUCK_DAYS, dayIn } from "./team.mjs";
+import { LEVELS, STUCK_DAYS, stalledRepeat } from "./team.mjs";
 import { ceoOf } from "../../shared/org.mjs";
+import { viennaDay } from "../../shared/days.mjs";
 import { MODE_NAMES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
@@ -270,7 +271,7 @@ export function kanban(
     const r = roles.find((x) => x.id === id);
     return dept === "none" ? !r?.dept : r?.dept === dept;
   };
-  const today = dayIn(now),
+  const today = viennaDay(now),
     doneSince = new Date(now - DONE_DAYS * 86_400_000).toISOString();
   const cols = COLUMNS.map((c) => ({ ...c, cards: [] }));
   const byStatus = (s) => cols.find((c) => c.statuses.includes(s));
@@ -405,6 +406,8 @@ export function kanban(
       from_role: n.role || null,
       parent: Number(n.parent_id) > 0 ? Number(n.parent_id) : null,
       stuck: status === "doing" && age >= STUCK_DAYS,
+      repeat_days: n.repeat_days || null,
+      stalled: stalledRepeat(n, today),
       updated_at: n.updated_at || n.created_at,
     });
   }
@@ -680,7 +683,7 @@ ${c.expect || c.details || plan.length ? `<details class="kb-long"><summary>${t(
           ),
         })}">${esc(c.due_text)}</span>`
       : ""
-  }${c.status === "rejected" ? `<span class="kb-badge bad">${t("board.statusRejected")}</span>` : ""}${c.returns ? `<span class="kb-badge bad">${t("board.returns", { count: c.returns })}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="${t("kanban.stuckTitle")}">${t("kanban.stuck", { days: c.age_days })}</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="${t("kanban.openTaskTitle")}">${t("board.repliesCount", { count: c.replies })}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="${t("kanban.actionsLabel", { label })}" title="${t("kanban.actionsTitle")}">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((tag) => `#${esc(tag)}`).join(" ")}</div>` : ""}</div>
+  }${c.status === "rejected" ? `<span class="kb-badge bad">${t("board.statusRejected")}</span>` : ""}${c.returns ? `<span class="kb-badge bad">${t("board.returns", { count: c.returns })}</span>` : ""}${c.stuck ? `<span class="kb-badge bad" title="${t("kanban.stuckTitle")}">${t("kanban.stuck", { days: c.age_days })}</span>` : ""}${c.stalled ? `<span class="kb-badge bad" title="${t("kanban.stalledTitle")}">${t("kanban.stalled", { days: c.repeat_days })}</span>` : ""}${c.repeat_days ? `<span class="kb-badge" title="${t("board.repeatTitle", { days: c.repeat_days })}">${t("board.repeatEvery", { days: c.repeat_days })}</span>` : ""}${c.replies ? `<a class="kb-badge" href="${view}" data-open="thread" title="${t("kanban.openTaskTitle")}">${t("board.repliesCount", { count: c.replies })}</a>` : ""}${arch}<button type="button" class="kb-more-btn" aria-label="${t("kanban.actionsLabel", { label })}" title="${t("kanban.actionsTitle")}">⋯</button>${c.tags.length ? `<div class="kb-tags">${c.tags.map((tag) => `#${esc(tag)}`).join(" ")}</div>` : ""}</div>
 <div class="kb-act">${moves}</div></li>`;
 }
 

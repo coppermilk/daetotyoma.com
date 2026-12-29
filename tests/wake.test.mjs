@@ -18,7 +18,7 @@ import {
   cooldownOf,
   DEFERRED,
 } from "../workers/go/src/wake.mjs";
-import { ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from "../shared/wake.mjs";
+import { eventName, ROUTINES, fireUrl, parseTokens, TOKENS_VAR, routineMap } from "../shared/wake.mjs";
 import { refusalPhrase } from "../shared/phrases/refusals.mjs";
 
 const TOK = (c = "a") => "sk-ant-oat01-" + c.repeat(24);
@@ -550,6 +550,27 @@ test("sweep: overdue, handed in without acceptance, stuck — wakes; about the s
     0,
     "after a successful run there is no tail",
   );
+});
+
+test("sweep: the start day of a repeating copy wakes with «repeating: today», a plain start keeps task_started", async () => {
+  const now = Date.parse("2026-11-24T10:00:00Z");
+  const base = { role: "ceo", assignee: "dev", status: "open", start: "2026-11-24", due: "2026-11-30", level: null };
+  const tasks = [
+    { ...base, id: 1, repeat_days: 7, created_at: "2026-11-17T09:00:00Z", updated_at: "2026-11-17T09:00:00Z" },
+    {
+      ...base,
+      id: 2,
+      assignee: "lead-site",
+      repeat_days: null,
+      created_at: "2026-11-17T09:00:00Z",
+      updated_at: "2026-11-17T09:00:00Z",
+    },
+  ];
+  const f = fakeFetch();
+  await sweep(env(), { store: memoryStore(), fetchFn: f, now, roles: [...roles.values()], tasks });
+  const textOf = (trig) => JSON.parse(f.calls.find((c) => c.url.includes(trig)).init.body).text;
+  assert.ok(textOf("trig_bbbbbb").includes(eventName("task_repeat", "ru")));
+  assert.ok(textOf("trig_aaaaaa").includes(eventName("task_started", "ru")));
 });
 
 test("sweep: deferred does not multiply rows — one «deferred» record until the role gets the signal", async () => {
