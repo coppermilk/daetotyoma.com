@@ -23,7 +23,7 @@ import { ROUTINE_SETUP_LINE, tokenPrompt, tokenHtml, transportOf, PROMPT_VERSION
 import { SITE_URL } from "../shared/site.mjs";
 import { routineSetupBundle, hookBundle } from "../scripts/routine-assets.mjs";
 import { esc } from "../functions/_lib/html.mjs";
-import { run } from "../functions/_lib/commands.mjs";
+import { run, COMMANDS } from "../functions/_lib/commands.mjs";
 
 const home = () => mkdtempSync(join(tmpdir(), "routine-setup-"));
 const HOOK = new URL("../scripts/usage-hook.mjs", import.meta.url).pathname;
@@ -203,6 +203,29 @@ test("the tokens hook is in the user settings: a routine starts above the reposi
   assert.ok(json(join(h, ".claude", "settings.json")).hooks.PreToolUse, "other events untouched");
   const project = json(new URL("../.claude/settings.json", import.meta.url).pathname).hooks.Stop[0].hooks[0].command;
   assert.match(project, /^NODE_USE_ENV_PROXY=1 node .*usage-hook\.mjs/, "the same prefix on the project hook");
+});
+
+test("a session in the repository calls the site tools without a prompt, the irreversible ones still ask", () => {
+  // The project file is the routine's ALLOW_RULE for people's sessions: one rule per name the site server has there
+  // (the routine's own and the claude.ai connector's). An allow rule covers every tool of a server, so the commands the
+  // registry marks with confirm stay on ask: a client that cannot answer the server's own question would otherwise run
+  // them at once.
+  const { allow, ask } = json(new URL("../.claude/settings.json", import.meta.url).pathname).permissions;
+  const servers = [SERVER_NAME, `${SERVER_NAME}_com`];
+  assert.deepEqual(
+    allow,
+    servers.map((s) => `mcp__${s}`),
+  );
+  assert.ok(allow.includes(ALLOW_RULE));
+  const irreversible = COMMANDS.filter((c) => c.confirm)
+    .map((c) => c.name)
+    .sort();
+  assert.ok(irreversible.length > 0);
+  assert.deepEqual(
+    [...ask].sort(),
+    servers.flatMap((s) => irreversible.map((name) => `mcp__${s}__${name}`)).sort(),
+    "a new command with confirm goes on the ask list of both server names",
+  );
 });
 
 test("the built-in routine hook reaches the site: reads the transcript from disk and sends tokens_report (№476)", async () => {
