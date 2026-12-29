@@ -26,6 +26,10 @@ export default [
     "file": "skills/personal-channel-style/SKILL.md"
   },
   {
+    "name": "post-needs-live-detail",
+    "file": "skills/post-needs-live-detail/SKILL.md"
+  },
+  {
     "name": "tg-post-format",
     "file": "skills/tg-post-format/SKILL.md"
   },

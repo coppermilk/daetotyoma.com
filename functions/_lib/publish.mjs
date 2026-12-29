@@ -17,6 +17,7 @@ import { PUBLISH_NETWORKS, PUBLISH_IDS, networkName, captionLimit } from "../../
 import { DEFAULT_SCHEDULE, zonedParts, zonedMs, nextSlotStart } from "../../shared/slots.mjs";
 import { TELEGRAM_CHANNEL } from "../../shared/site.mjs";
 import { loginUrl } from "../../shared/connections.mjs";
+import { addDays } from "../../shared/days.mjs";
 import { isHidden } from "./acks.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
@@ -110,11 +111,6 @@ const pad = (n) => String(n).padStart(2, "0");
 export const viennaDay = (ms) => {
   const p = parts(ms);
   return { ...p, day: `${p.y}-${pad(p.mo)}-${pad(p.d)}` };
-};
-const addDays = (day, n) => {
-  const [y, mo, d] = day.split("-").map(Number);
-  const t = new Date(Date.UTC(y, mo - 1, d + n));
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 };
 const dayMs = (day, h = 0, mi = 0) => {
   const [y, mo, d] = day.split("-").map(Number);

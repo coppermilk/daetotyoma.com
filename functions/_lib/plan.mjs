@@ -2,7 +2,6 @@
 // content_plan_set (commands.mjs). Plan rules — shared/plan.mjs; here only the store. The module does not know the command registry
 // (otherwise an import cycle): both the registry and the page (plan-page.mjs) use it.
 import { PLAN_KEY, cleanPlan, sheetsOf, sheetView, planNote, BUDGET, SLOTS, ENERGY_MAX } from "../../shared/plan.mjs";
-import { TZ } from "./html.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const NO_STORAGE = "У сайта нет привязки KV ADMIN_KV: контент-плану негде жить (docs/DEPLOY.md)";
@@ -15,9 +14,6 @@ export async function loadPlan(env) {
 export async function savePlan(env, plan) {
   await env.ADMIN_KV.put(PLAN_KEY, JSON.stringify(plan));
 }
-/** Today in Vienna, «YYYY-MM-DD». */
-export const viennaToday = (now = Date.now()) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
 /** Followers now — from the build's single source of truth (truth in /admin/data.json, repository rule 2); no data — null. */
 export async function followersNow(ctx) {
