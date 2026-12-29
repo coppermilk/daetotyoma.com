@@ -9,6 +9,8 @@ import {
   pickQuestion,
   pickFrame,
   remember,
+  recent,
+  RECENT_MAX,
   logEntry,
   commentText,
   checkText,
@@ -380,6 +382,27 @@ test("remember: an own text leaves the queue or the video, the bank text moves t
   const viaBank = remember(state, "b", { source: "bank", question: { n: 7 }, frame: 2 }, iso(NOW));
   assert.deepEqual([viaBank.used[7], viaBank.last_frame, viaBank.done.b.n, viaBank.done.b.frame], [iso(NOW), 2, 7, 2]);
   assert.equal(viaBank.queue.length, 2, "the bank text does not touch the queue");
+});
+
+test("recent: the latest commented videos newest first, each with where its text came from; the comment id stays inside", () => {
+  let state = {};
+  state = remember(state, "old", { source: "bank", question: { n: 7 }, frame: 2 }, iso(NOW - 2 * DAY), {
+    comment_id: "c0",
+  });
+  state = remember(state, "mid", { source: "queue", text: "first" }, iso(NOW - DAY), { comment_id: "c1" });
+  state = remember(state, "new", { source: "video", text: "own" }, iso(NOW), { comment_id: "c2" });
+  assert.deepEqual(recent(state), [
+    { id: "new", at: iso(NOW), source: "video" },
+    { id: "mid", at: iso(NOW - DAY), source: "queue" },
+    { id: "old", at: iso(NOW - 2 * DAY), source: "bank", n: 7, frame: 2 },
+  ]);
+  assert.deepEqual(recent({ done: { legacy: { at: iso(NOW) } } }), [{ id: "legacy", at: iso(NOW), source: "bank" }]);
+  assert.deepEqual(recent({}), []);
+  for (let i = 0; i < RECENT_MAX + 5; i++)
+    state = remember(state, `v${i}`, { source: "bank", question: { n: 1 } }, iso(NOW + (i + 1) * 60_000));
+  const shown = recent(state);
+  assert.equal(shown.length, RECENT_MAX);
+  assert.equal(shown[0].id, `v${RECENT_MAX + 4}`);
 });
 
 test("frames: they go round, one never comes twice in a row, and the bank frame has no promise to pin", () => {

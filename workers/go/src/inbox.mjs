@@ -898,15 +898,22 @@ export async function handleInbox(request, env, url, parts) {
 }
 
 /** A post the owner changed in Telegram (a labelled drift entry) gets picks.tg_edited = when we learned it, while it is still approved and not out
- *  (task 844). The mark is never overwritten by a later report and never cleared here: only a person releases it (tgposts.mjs, releaseTgEdit). */
+ *  (task 844). That first moment is never moved by a later report and never cleared here: only a person releases it (tgposts.mjs, releaseTgEdit).
+ *  What the owner changed follows the latest report (task 841): picks.tg_change = the drift kind, and for a moved hour picks.tg_at = where it
+ *  stands in Telegram now, so the site shows Telegram's version instead of its own plan. */
 export async function markEditedInTelegram(env, drift, at) {
   for (const d of drift) {
     if (d.label !== EDITED_IN_TELEGRAM) continue;
+    const moved = d.kind === "time" && /^\d{9,11}$/.test(String(d.detail ?? "")) ? Number(d.detail) * 1000 : NaN;
+    const hour = Number.isFinite(moved) ? new Date(moved).toISOString() : null;
+    const marked = `json_set(json_set(COALESCE(picks, '{}'), '$.tg_edited', COALESCE(json_extract(picks, '$.tg_edited'), ?2)), '$.tg_change', ?3)`;
+    // the same report comes again and again: a row that already says this is not written
     await env.DB.prepare(
-      `UPDATE tg_posts SET picks = json_set(COALESCE(picks, '{}'), '$.tg_edited', ?2)
-       WHERE id = ?1 AND status = 'yes' AND published_at IS NULL AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NULL`,
+      `UPDATE tg_posts SET picks = ${hour ? `json_set(${marked}, '$.tg_at', ?4)` : `json_remove(${marked}, '$.tg_at')`}
+       WHERE id = ?1 AND status = 'yes' AND published_at IS NULL
+         AND (json_extract(picks, '$.tg_change') IS NOT ?3 OR json_extract(picks, '$.tg_at') IS NOT ?4)`,
     )
-      .bind(d.key, at)
+      .bind(d.key, at, d.kind, hour)
       .run();
   }
 }

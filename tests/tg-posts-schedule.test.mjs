@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PUBLISH_AHEAD_DAYS, parsePublishAt } from "../shared/schedule.mjs";
 import { viennaDay } from "../shared/days.mjs";
-import { refusalPhrase } from "../shared/phrases/refusals.mjs";
-import { handleTgPosts, tgPostsTick, STUCK_MS, FEED_LIMIT } from "../workers/go/src/tgposts.mjs";
+import { refusalPhrase, say } from "../shared/phrases/refusals.mjs";
+import { handleTgPosts, tgPostsTick, STUCK_MS, FEED_LIMIT, EDITED_MATCH_MS } from "../workers/go/src/tgposts.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "this Node version has no node:sqlite";
@@ -1179,6 +1179,204 @@ test(
         ...(await body({ text: "new text\n\nsecond line", basis: BASIS })),
       });
       assert.equal(again.ok, true, again.error);
+    });
+  },
+);
+
+const LABEL = "edited_in_telegram";
+const stuckNotes = (env) =>
+  env.DB.raw.prepare("SELECT ref, text FROM board_notes WHERE ref LIKE 'tg-post-stuck:%' ORDER BY id").all();
+
+test(
+  "task 841: what Tyoma changed in Telegram follows the userbot's latest report, the first moment of the mark stays",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const draft = () => drafts(pages).then((d) => d.decided.find((p) => p.id === id));
+      const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+      await markEditedInTelegram(env, [{ key: id, kind: "text", detail: "" }], "2026-12-03T09:00:00.000Z");
+      assert.equal("edited_in_telegram" in (await draft()), false, "a drift without the label is not Tyoma's edit");
+      const moved = Date.parse("2026-12-06T19:30:00Z") / 1000;
+      await markEditedInTelegram(
+        env,
+        [{ key: id, kind: "time", detail: String(moved), label: LABEL }],
+        "2026-12-03T10:00:00.000Z",
+      );
+      let d = await draft();
+      assert.deepEqual(
+        [d.edited_in_telegram, d.telegram_change, d.telegram_at],
+        ["2026-12-03T10:00:00.000Z", "time", "2026-12-06T19:30:00.000Z"],
+      );
+      await markEditedInTelegram(
+        env,
+        [{ key: id, kind: "missing", detail: "", label: LABEL }],
+        "2026-12-04T10:00:00.000Z",
+      );
+      d = await draft();
+      assert.deepEqual([d.edited_in_telegram, d.telegram_change], ["2026-12-03T10:00:00.000Z", "missing"]);
+      assert.equal("telegram_at" in d, false, "a deleted message has no hour");
+      const released = await handleTgPosts(
+        new Request("https://go.test/api/tg-posts", {
+          method: "POST",
+          body: JSON.stringify({ release_tg_edit: true, id, actor_id: "admin" }),
+        }),
+        env,
+        new URL("https://go.test/api/tg-posts"),
+      ).then((r) => r.json());
+      assert.equal(released.ok, true);
+      assert.equal("telegram_change" in (await draft()), false);
+    });
+  },
+);
+
+test(
+  "task 841: a post Tyoma rewrote in Telegram is found in the channel by its hour; the same snapshot leaves an untouched post «not published»",
+  { skip },
+  async () => {
+    const at = Date.parse("2026-12-11T17:00:00Z");
+    const late = {
+      fetched_at: new Date(at + STUCK_MS + 60_000).toISOString(),
+      posts: [
+        { id: 900, date: new Date(at + 20_000).toISOString(), text: "Tyoma's own words, nothing of the site's text" },
+        { id: 901, date: new Date(at + EDITED_MATCH_MS + 60_000).toISOString(), text: "another post, later" },
+      ],
+    };
+    const pass = (env) =>
+      tgPostsTick(env, {
+        fetchFn: async () => new Response(JSON.stringify(late)),
+        now: at + STUCK_MS + 2 * 60_000,
+        rng: first,
+      });
+    const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+    const edited = await stack();
+    await edited.tick(T0);
+    await withGo(edited.go, async () => {
+      const id = await approvedOwn(edited.pages, "2026-12-11T18:00");
+      await markEditedInTelegram(
+        edited.env,
+        [{ key: id, kind: "text", detail: "", label: LABEL }],
+        "2026-12-05T10:00:00.000Z",
+      );
+      await pass(edited.env);
+      const row = edited.env.DB.raw
+        .prepare("SELECT published_at, channel_posts, stuck_at FROM tg_posts WHERE id = ?")
+        .get(id);
+      assert.deepEqual([row.published_at, row.channel_posts, row.stuck_at], [late.posts[0].date, "[900]", null]);
+      assert.equal((await drafts(edited.pages)).decided[0].status, "published");
+      assert.equal(stuckNotes(edited.env).length, 0);
+    });
+    // a channel post that already belongs to another site post is never taken by the hour
+    const busy = await stack();
+    await busy.tick(T0);
+    await withGo(busy.go, async () => {
+      const id = await approvedOwn(busy.pages, "2026-12-11T18:00");
+      await markEditedInTelegram(
+        busy.env,
+        [{ key: id, kind: "text", detail: "", label: LABEL }],
+        "2026-12-05T10:00:00.000Z",
+      );
+      busy.env.DB.raw
+        .prepare(
+          "INSERT INTO tg_posts (id, title, text, links, status, created_at, decided_at, published_at, channel_posts) VALUES ('other', 't', 'x', '{}', 'yes', ?1, ?1, ?1, '[900]')",
+        )
+        .run(late.posts[0].date);
+      await pass(busy.env);
+      assert.equal(
+        busy.env.DB.raw.prepare("SELECT published_at FROM tg_posts WHERE id = ?").get(id).published_at,
+        null,
+      );
+    });
+    const plain = await stack();
+    await plain.tick(T0);
+    await withGo(plain.go, async () => {
+      const id = await approvedOwn(plain.pages, "2026-12-11T18:00");
+      await pass(plain.env);
+      assert.equal(
+        plain.env.DB.raw.prepare("SELECT published_at FROM tg_posts WHERE id = ?").get(id).published_at,
+        null,
+      );
+      const [note] = stuckNotes(plain.env);
+      const row = plain.env.DB.raw.prepare("SELECT title, decided_at FROM tg_posts WHERE id = ?").get(id);
+      assert.equal(
+        note.text,
+        say("tgposts.note_stuck", { title: row.title, id, decided_at: row.decided_at, fetched_at: late.fetched_at }),
+      );
+    });
+  },
+);
+
+test(
+  "task 841: a post Tyoma deleted from Telegram's queue is not a userbot failure, and a post he moved waits for his hour",
+  { skip },
+  async () => {
+    const at = Date.parse("2026-12-11T17:00:00Z");
+    const snapshot = (when, posts) => ({ fetched_at: new Date(when).toISOString(), posts });
+    const pass = (env, shot, now) =>
+      tgPostsTick(env, { fetchFn: async () => new Response(JSON.stringify(shot)), now, rng: first });
+    const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+    const gone = await stack();
+    await gone.tick(T0);
+    await withGo(gone.go, async () => {
+      const id = await approvedOwn(gone.pages, "2026-12-11T18:00");
+      await markEditedInTelegram(
+        gone.env,
+        [{ key: id, kind: "missing", detail: "", label: LABEL }],
+        "2026-12-05T10:00:00.000Z",
+      );
+      // somebody's post stands at that very minute: it is not taken for the deleted one
+      const shot = snapshot(at + STUCK_MS + 60_000, [{ id: 900, date: new Date(at).toISOString(), text: "not ours" }]);
+      await pass(gone.env, shot, at + STUCK_MS + 2 * 60_000);
+      assert.equal(
+        gone.env.DB.raw.prepare("SELECT published_at FROM tg_posts WHERE id = ?").get(id).published_at,
+        null,
+      );
+      assert.equal((await drafts(gone.pages)).decided[0].status, "stuck");
+      const [note] = stuckNotes(gone.env);
+      const { title } = gone.env.DB.raw.prepare("SELECT title FROM tg_posts WHERE id = ?").get(id);
+      const said = { title, id, edited_at: "2026-12-05T10:00:00.000Z", fetched_at: shot.fetched_at };
+      assert.equal(note.text, say("tgposts.note_stuck_removed", said), "its own words, not the userbot-failure note");
+    });
+    const moved = await stack();
+    await moved.tick(T0);
+    await withGo(moved.go, async () => {
+      const id = await approvedOwn(moved.pages, "2026-12-11T18:00");
+      const hour = at + 2 * DAY; // Tyoma moved it two days later
+      await markEditedInTelegram(
+        moved.env,
+        [{ key: id, kind: "time", detail: String(hour / 1000), label: LABEL }],
+        "2026-12-05T10:00:00.000Z",
+      );
+      const row = () => moved.env.DB.raw.prepare("SELECT published_at, stuck_at FROM tg_posts WHERE id = ?").get(id);
+      await pass(moved.env, snapshot(at + STUCK_MS + 60_000, []), at + STUCK_MS + 2 * 60_000);
+      assert.deepEqual([row().published_at, row().stuck_at], [null, null], "the site's own hour passed, his has not");
+      const out = [{ id: 910, date: new Date(hour + 5_000).toISOString(), text: OWN.split("\n")[0] }];
+      await pass(moved.env, snapshot(hour + H, out), hour + H + 60_000);
+      assert.equal(row().published_at, out[0].date);
+      // silent past his hour — now it is said, in the words of an edited post
+      const silent = await stack();
+      await silent.tick(T0);
+      await withGo(silent.go, async () => {
+        const other = await approvedOwn(silent.pages, "2026-12-11T18:00");
+        await markEditedInTelegram(
+          silent.env,
+          [{ key: other, kind: "time", detail: String(hour / 1000), label: LABEL }],
+          "2026-12-05T10:00:00.000Z",
+        );
+        await pass(silent.env, snapshot(hour + STUCK_MS + 60_000, []), hour + STUCK_MS + 2 * 60_000);
+        const { title } = silent.env.DB.raw.prepare("SELECT title FROM tg_posts WHERE id = ?").get(other);
+        assert.equal(
+          stuckNotes(silent.env)[0].text,
+          say("tgposts.note_stuck_edited", {
+            title,
+            id: other,
+            edited_at: "2026-12-05T10:00:00.000Z",
+            fetched_at: new Date(hour + STUCK_MS + 60_000).toISOString(),
+            hour: new Date(hour).toISOString(),
+          }),
+        );
+      });
     });
   },
 );
