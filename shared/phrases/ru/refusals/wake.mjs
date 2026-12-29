@@ -79,6 +79,7 @@ export default {
   event_manual: "ручной запуск из админки",
   event_task_assigned: "тебе поставили задачу",
   event_task_started: "сегодня начало работы по твоей задаче",
+  event_task_repeat: "повторяющаяся: сегодня",
   event_task_rejected: "твою задачу вернули",
   event_task_done: "задача сдана, ждёт твоей приёмки",
   event_task_approved: "задача, которую ты ставил, принята",

@@ -31,6 +31,21 @@ const task = (id, over) => ({
   ...over,
 });
 
+test("bucketize: an open copy of a repeating task overdue by its own period stalls; a shorter delay does not", () => {
+  const mk = (id, due, repeat_days) => task(id, { status: "open", due, repeat_days });
+  const r = bucketize([mk(1, "2026-11-16", 7), mk(2, "2026-11-17", 7), mk(3, "2026-11-01", null)], NOW);
+  assert.deepEqual(
+    r.buckets.overdue.map((x) => [x.id, x.stalled, x.repeat_days]),
+    [
+      [3, false, null],
+      [1, true, 7],
+      [2, false, 7],
+    ],
+    "due 16.11 + 7 days = 23.11 (today) stalls; due 17.11 does not yet",
+  );
+  assert.equal(r.counts.stalled, 1);
+});
+
 test("dayIn: the calendar day in Vienna", () => {
   assert.equal(dayIn(NOW), "2026-11-23");
   assert.equal(
@@ -68,7 +83,17 @@ test("bucketize: overdue, now, today, tomorrow, week, later, done; Tyoma's and a
     later: [6, 7],
     done: [8],
   });
-  assert.deepEqual(t.counts, { overdue: 2, now: 1, today: 1, tomorrow: 1, week: 1, later: 2, done: 1, stuck: 0 });
+  assert.deepEqual(t.counts, {
+    overdue: 2,
+    now: 1,
+    today: 1,
+    tomorrow: 1,
+    week: 1,
+    later: 2,
+    done: 1,
+    stuck: 0,
+    stalled: 0,
+  });
   const stuck = bucketize([task(2, { status: "doing", due: "2026-11-25", updated_at: "2026-11-10T10:00:00Z" })], NOW);
   assert.deepEqual(
     [stuck.counts.stuck, stuck.buckets.now[0].stuck, stuck.buckets.now[0].age_days >= STUCK_DAYS],

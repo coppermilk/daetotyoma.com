@@ -86,6 +86,8 @@ export default {
   metric: "метрика: {text}",
   estimate: "оценка: {text}",
   estimateTxt: "оценка {text}",
+  repeatEvery: "каждые {days} дн.",
+  repeatTitle: "Повторяющаяся задача: после закрытия сервер ставит такую же через {days} дн.",
   score: "рейтинг {score}",
   repliesCount: "ответов {count}",
   repliesShort: "{count} отв.",

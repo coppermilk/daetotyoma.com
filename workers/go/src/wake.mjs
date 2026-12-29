@@ -847,7 +847,7 @@ export function wakeAfter(ctx, env, info) {
 
 /** Board tasks for workable: the roles' own tasks and their subtasks in threads (the sweep reads the same columns). */
 const TASKS_SQL =
-  "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no, parent_no FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
+  "SELECT id, parent_id, role, assignee, status, due, start, level, created_at, updated_at, task_no, parent_no, repeat_days FROM board_notes WHERE board = 'admin' AND kind = 'task' AND hidden = 0 AND archived_at IS NULL";
 
 /** The role wrote its memo — the last step of a run: if there is a workable task, wake again at once; an empty queue — no. The answer does not wait. */
 export function wakeAfterRun(ctx, env, roleId, o = {}) {
@@ -913,7 +913,13 @@ export async function sweep(env, o = {}) {
         found.push({ role: t.assignee, event: "overdue", note: t.id, ...no, urgent });
       // the start is today for a task assigned before this day (it was "assigned" silently then) and not yet taken into work
       if (t.status === "open" && t.start === today && t.created_at && viennaDate(Date.parse(t.created_at)) < today)
-        found.push({ role: t.assignee, event: "task_started", note: t.id, ...no, urgent });
+        found.push({
+          role: t.assignee,
+          event: t.repeat_days ? "task_repeat" : "task_started",
+          note: t.id,
+          ...no,
+          urgent,
+        });
     }
     found.push(...hireChecks(roles, byId, now)); // 14 days after an agent was hired — the hirer checks the METRIC (hiring.mjs)
     const events = await scheduleEvents(roles, store, now);
@@ -922,7 +928,10 @@ export async function sweep(env, o = {}) {
       const since = now - (e.event === "hire_check" ? HIRE_RULES.checkWindowMs : POLICY.repeatMs);
       if (!canWake(byId.get(e.role)) || (await store.sentFor(e.role, e.event, e.note, since))) continue;
       // the start moved to today by a plan edit — the assignee was already woken with "a task was assigned to you", no second signal needed
-      if (e.event === "task_started" && (await store.sentFor(e.role, "task_assigned", e.note, now - POLICY.repeatMs)))
+      if (
+        (e.event === "task_started" || e.event === "task_repeat") &&
+        (await store.sentFor(e.role, "task_assigned", e.note, now - POLICY.repeatMs))
+      )
         continue;
       events.push({ ...e, from: null });
     }
