@@ -494,6 +494,9 @@ function noteCard(
         : t("board.start", { day: esc(whenDay(n.start)) })
       : "",
     due,
+    n.repeat_days
+      ? `<span title="${t("board.repeatTitle", { days: n.repeat_days })}">${t("board.repeatEvery", { days: n.repeat_days })}</span>`
+      : "",
     n.returns ? `<span class="down">${t("board.returns", { count: n.returns })}</span>` : "",
     n.tags?.length ? n.tags.map((tag) => `<span class="chip">#${esc(tag)}</span>`).join(" ") : "",
     n.done_by ? t("board.doneBy", { who: esc(n.done_by) }) : "",
