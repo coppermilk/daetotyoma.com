@@ -97,6 +97,7 @@ export default {
   "visitor.codes": "Несколько кодов сразу, до {batch}: ответ — { visitors: { код: события } }",
   "telegram.limit": "Сколько последних постов отдать",
   "telegram.links": "Только посты с нетрекабельными ссылками",
+  "tg_dm_replies.from": "Один адресат: @username (без него — все)",
   "tg_comments.post": "id поста канала (поле id в команде telegram)",
   "video_merge.kind": "Для remove: какое решение убрать",
   "video_merge.names": "Коды коротких ссылок копий, не меньше двух",

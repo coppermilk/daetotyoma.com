@@ -40,7 +40,7 @@ import { botOf, acceptLanguages } from "./bots.mjs";
 import { hostingNet } from "./hosting.mjs";
 import { overRate } from "./rate.mjs";
 import { handleVersions, handleUpstream } from "./versions.mjs";
-import { handleInbox } from "./inbox.mjs";
+import { dmReplies, handleInbox } from "./inbox.mjs";
 import { handleTgPosts, tgPostsTick } from "./tgposts.mjs";
 import { handleTgEdits } from "./tgedits.mjs";
 import { handleCompetitors } from "./competitors.mjs";
@@ -1488,6 +1488,11 @@ async function api(request, env, url, ctx = null, internal = false) {
   if (parts[1] === "upstream" && parts.length === 2) return handleUpstream(request, env, url);
   // Inbox from machines: GET /api/inbox (kinds and latest), GET /api/inbox/<kind> (history), PUT /api/inbox/<project>/<kind> (message) — inbox.mjs
   if (parts[1] === "inbox") return handleInbox(request, env, url, parts);
+  // Replies of the people we wrote to with tg_dm: GET /api/dm-replies?actor_id=<role> — the tg.dm_read grant is checked in dmReplies (inbox.mjs)
+  if (parts[1] === "dm-replies" && parts.length === 2) {
+    const { status, ...body } = await dmReplies(env, url.searchParams.get("actor_id") || "");
+    return json(body, status);
+  }
   // Channel autopost: GET /api/tg-posts (posts with status; ?feed=1 — approved), POST /api/tg-posts (decision) — tgposts.mjs
   if (parts[1] === "tg-posts" && parts.length === 2) return handleTgPosts(request, env, url);
   // Edits of our own published announcements: GET /api/tg-edits (batches for /tgedit.json and the log), POST /api/tg-edits (edit) — tgedits.mjs

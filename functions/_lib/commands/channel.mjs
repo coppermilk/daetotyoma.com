@@ -434,6 +434,23 @@ export const commands = [
     summary: (d) => t("registry.tg_dm.summary", { id: d.edit.id, to: d.edit.old }),
   },
   {
+    name: "tg_dm_replies",
+    scope: "read",
+    grant: "tg.dm_read",
+    schema: z.object({ from: z.string().describe(t("fields.tg_dm_replies.from")).optional() }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo(`/api/dm-replies?actor_id=${encodeURIComponent(actorBody(ctx).actor_id)}`);
+      if (!r.ok || !r.data?.replies) return workerError("go", r);
+      const from = String(input.from ?? "")
+        .trim()
+        .toLowerCase();
+      const replies = r.data.replies.filter((x) => !from || x.from === from);
+      return ok({ generated_at: r.data.generated_at, received_at: r.data.received_at, total: replies.length, replies });
+    },
+    summary: (d) => t("registry.tg_dm_replies.summary", { total: d.total }),
+  },
+  {
     name: "tg_about",
     scope: "write",
     grant: "tg.about",

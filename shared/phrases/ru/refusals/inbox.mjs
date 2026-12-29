@@ -55,6 +55,13 @@ export default {
     "комментарии под последними постами канала (юзербот minion2, outbox/tg-comments.json): discussion — есть ли у канала чат обсуждения, posts — id поста → число комментариев",
   about_tg_comment_texts:
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
+  about_tg_dm_replies:
+    "ответы тех, кому писали через tg_dm (юзербот minion2, outbox/tg-dm-replies.json): @username, время, текст до 1000 знаков; читает только команда tg_dm_replies под grant tg.dm_read, общим чтением вида не отдаётся",
+  dm_replies_invalid: "body.replies: список до {max} ответов",
+  dm_from_invalid: "{at}.from: @username",
+  dm_text_empty: "{at}.text: непустой текст (ответ без текста не передают)",
+  dm_replies_missing:
+    "ответы на личные сообщения с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-dm-replies.json), пересылает nas-update",
   about_tg_drafts:
     "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст, есть ли в нём фото или файл, на какое сообщение это ответ, вид, длительность, сжатый raw и расшифровка голосового (transcript); читает команда tg_drafts, фото публикует юзербот по id сообщения",
   about_tg_draft_files:

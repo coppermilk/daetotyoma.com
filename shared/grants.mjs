@@ -19,6 +19,7 @@ export const ACTIONS = Object.freeze({
   "tg.pin": { scopes: ["all"] },
   "tg.about": { scopes: ["all"] },
   "tg.dm": { scopes: ["all"] },
+  "tg.dm_read": { scopes: ["all"] },
   post_text: { scopes: ["all"] },
   post_own: { scopes: ["all"] },
   post_approve: { scopes: ["all"] },
