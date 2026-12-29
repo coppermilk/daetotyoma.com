@@ -1,4 +1,4 @@
-// Registry commands — granting and revoking a role's rights along the ladder. Rules — shared/grants.mjs (ladderCheck); the write,
+// Registry commands — granting and revoking a role's rights along the ladder, and reading who holds what. Rules — shared/grants.mjs (ladderCheck); the write,
 // the log and the note to the boss — the go worker (workers/go/src/grants.mjs). Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
@@ -14,6 +14,20 @@ const post = (ctx, body) =>
   });
 
 export const commands = [
+  {
+    name: "grant_list",
+    scope: "read",
+    ui: { caller: "agent" },
+    schema: z.object({ role_id: z.string().describe(t("fields.grant_list.roleId")).optional() }),
+    run: async (ctx, input = {}) => {
+      const id = text(input.role_id).toLowerCase();
+      const r = await ctx.callGo(`/api/grants?map=1${id ? `&role=${encodeURIComponent(id)}` : ""}`);
+      return r.ok && Array.isArray(r.data?.roles)
+        ? ok({ roles: r.data.roles, rows: r.data.rows, blocked: r.data.blocked })
+        : workerError("go", r);
+    },
+    summary: (d) => t("registry.grant_list.summary", { roles: d.roles.length, rows: d.rows, blocked: d.blocked }),
+  },
   {
     name: "grant_give",
     scope: "write",

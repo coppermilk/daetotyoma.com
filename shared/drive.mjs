@@ -7,7 +7,7 @@
 //   anyone else (worker, controller, service) — their own folder only (own).
 // A grant (ACTIONS drive_read, drive_search) can only widen reading beyond that, and is given by grant_give — ceo to anyone
 // below, a lead only what the lead holds (ladderCheck). Writing is never widened by a grant, and nobody writes outside the team folder.
-import { liveGrants, SCOPES, subtreeOf } from "./grants.mjs";
+import { liveGrants, SCOPES, subtreeOf, heldByRule } from "./grants.mjs";
 
 /** Granted actions of the Drive: the read of any file (by the reach) and the search. */
 export const DRIVE_READ = "drive_read";
@@ -16,11 +16,8 @@ export const DRIVE_SEARCH = "drive_search";
 const rank = (scope) => SCOPES.indexOf(scope);
 const wider = (a, b) => (rank(a) >= rank(b) ? a : b);
 
-/** The reach a role has without any grant, from its kind. */
-export function defaultReach(role) {
-  if (role?.kind === "owner" || role?.kind === "ceo") return "all";
-  return role?.kind === "lead" ? "dept" : "own";
-}
+/** The reach a role has without any grant, from its kind (heldByRule in shared/grants.mjs — the same rule the grant ladder reads). */
+export const defaultReach = (role) => heldByRule(role, "drive_read") ?? "own";
 
 /** The widest of the default reach and the role's live grants for `action`. A paused role keeps only the default. */
 export function reachOf({ role, grants = [], action = DRIVE_READ, now = Date.now() }) {

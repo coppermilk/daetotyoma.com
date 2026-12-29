@@ -30,6 +30,17 @@ export const ACTIONS = Object.freeze({
   drive_search: { scopes: ["own", "dept", "all"] },
 });
 
+/**
+ * Roles that hold an action without a row, by id: the channel's editor decides on posts and writes them. The go worker's lists
+ * (POST_APPROVERS, POLL_CREATORS, TEXT_CREATORS) are these ids plus Tyoma.
+ */
+export const DEFAULT_HOLDERS = Object.freeze({
+  post_text: ["audience-head"],
+  post_approve: ["audience-head"],
+  post_own: ["audience-head"],
+  poll: ["audience-head"],
+});
+
 /** Can never be granted to anyone: such a grant is rejected on write. A match is by the whole id or its prefix up to the dot. */
 export const FORBIDDEN = Object.freeze([
   "grants",
@@ -99,6 +110,7 @@ const DENIED = {
   no_grant: ["grants.denied_no_grant", "grants.request_no_grant"],
   scope: ["grants.denied_scope", "grants.request_scope"],
   expired: ["grants.denied_expired", "grants.request_expired"],
+  boss: ["grants.denied_boss", "grants.request_boss"],
   no_role: ["grants.denied_no_role", "grants.request_no_role"],
 };
 
@@ -159,8 +171,121 @@ export const GIVE_ACTION = "grant_give";
 /** Default and maximum grant duration, in days. */
 export const GIVE_DAYS = Object.freeze({ default: 90, max: 365 });
 const DAY = 86_400_000;
-/** Roles that hold all ACTIONS without rows: the owner and ceo. */
-const holdsAll = (role) => role?.kind === "owner" || role?.kind === "ceo";
+/** Roles that hold all ACTIONS without rows and without a term: the owner and ceo. */
+export const holdsAll = (role) => role?.kind === "owner" || role?.kind === "ceo";
+
+const widest = (action) => ACTIONS[action].scopes.at(-1);
+const narrower = (a, b) => (SCOPES.indexOf(a) <= SCOPES.indexOf(b) ? a : b);
+/** The earlier of two terms; null — no term. */
+const sooner = (a, b) => (!a ? b || null : !b ? a : Date.parse(a) <= Date.parse(b) ? a : b);
+
+/**
+ * The scope a role holds without a row, or null: ceo and the owner — the widest of every action; the default holders by id;
+ * a department lead passes rights on and reads its department's Drive folders; everyone reads its own folder.
+ */
+export function heldByRule(role, action) {
+  if (!role || !ACTIONS[action]) return null;
+  if (holdsAll(role) || DEFAULT_HOLDERS[action]?.includes(role.id)) return widest(action);
+  if (action === GIVE_ACTION) return role.kind === "lead" ? "all" : null;
+  if (action === "drive_read" || action === "drive_search") return role.kind === "lead" ? "dept" : "own";
+  return null;
+}
+
+/**
+ * What the chain above lets a role hold: its boss's own holding. A role without a boss (the top of the chain) has no limit; the
+ * boss lacks the action, is not in the roster (fired) or the chain loops — null: nothing passes through a broken chain.
+ */
+function ceiling(ctx, seen) {
+  if (!ctx.role?.reports_to) return { scope: widest(ctx.action), expires_at: null };
+  const boss = ctx.roles.find((r) => r.id === ctx.role.reports_to);
+  if (!boss || seen.has(boss.id)) return null;
+  return holding({ ...ctx, role: boss }, new Set([...seen, ctx.role.id]));
+}
+
+/**
+ * Whether a role holds an action and how: { scope, expires_at, via: "rule" | "grant" } or null. Its own part is the wider of the
+ * rule (heldByRule) and its live row; the chain above narrows it — no wider and no longer than the boss holds, and nothing at
+ * all when the boss lacks the action. So a role below never holds what a role above it does not. rows — the live rows of the
+ * whole team (a row of another role is read only for the chain). A paused boss still holds: a pause stops acting, not holding.
+ * @param {{ role: object, action: string, roles?: object[], rows?: object[], now?: number }} ctx
+ * @returns {{ scope: string, expires_at: string | null, via: string } | null}
+ */
+export function holding(ctx, seen = new Set()) {
+  const { role, action, roles = [], rows = [], now = Date.now() } = ctx;
+  if (!role || !ACTIONS[action]) return null;
+  if (holdsAll(role)) return { scope: widest(action), expires_at: null, via: "rule" };
+  const rule = heldByRule(role, action);
+  const row = liveGrants(rows, now).find((g) => g.role_id === role.id && g.action === action);
+  const own =
+    rule && (!row || covers(rule, row.scope))
+      ? { scope: rule, expires_at: null, via: "rule" }
+      : row
+        ? { scope: row.scope, expires_at: row.expires_at || null, via: "grant" }
+        : null;
+  if (!own) return null;
+  const top = ceiling({ role, action, roles, rows, now }, seen);
+  if (!top) return null;
+  return { scope: narrower(own.scope, top.scope), expires_at: sooner(own.expires_at, top.expires_at), via: own.via };
+}
+
+/**
+ * A role's grants as they work now: ceo and the owner — every action in its widest scope, without a row (rule: true); others —
+ * their live rows narrowed by the chain above (scope and term), a row whose action the boss lacks is left out.
+ * @param {{ role: object, roles?: object[], rows?: object[], now?: number }} o
+ */
+export function effectiveGrants({ role, roles = [], rows = [], now = Date.now() }) {
+  if (!role) return [];
+  if (holdsAll(role))
+    return Object.keys(ACTIONS).map((action) => ({
+      id: null,
+      role_id: role.id,
+      action,
+      scope: widest(action),
+      granted_at: null,
+      granted_by: null,
+      expires_at: null,
+      note: "",
+      revoked_at: null,
+      rule: true,
+    }));
+  return liveGrants(rows, now)
+    .filter((g) => g.role_id === role.id)
+    .flatMap((g) => {
+      const top = ceiling({ role, action: g.action, roles, rows, now }, new Set());
+      return top
+        ? [{ ...g, scope: narrower(g.scope, top.scope), expires_at: sooner(g.expires_at || null, top.expires_at) }]
+        : [];
+    });
+}
+
+/**
+ * Whether a role may be given `action` in `scope` until `expiresAt` (null — no term) by the chain above it: its boss must hold
+ * the action, no narrower and no shorter. { ok: true } or a coded refusal that names the boss — the right goes to the boss first.
+ * @param {{ target: object, roles: object[], rows?: object[], action: string, scope: string, expiresAt?: string | null, now?: number }} o
+ * @returns {{ ok: boolean, until?: string | null, error?: string, params?: Record<string, string | number> }}
+ */
+export function bossCheck({ target, roles, rows = [], action, scope, expiresAt = null, now = Date.now() }) {
+  if (!target?.reports_to) return { ok: true, until: null };
+  const boss = roles.find((r) => r.id === target.reports_to);
+  const above = boss ? holding({ role: boss, action, roles, rows, now }) : null;
+  if (!above || !covers(above.scope, scope))
+    return {
+      ok: false,
+      ...refuse("grants.boss_lacks", {
+        boss: String(target.reports_to),
+        role_id: String(target.id),
+        action: String(action),
+        scope: String(scope),
+      }),
+    };
+  if (above.expires_at && (!expiresAt || Date.parse(expiresAt) > Date.parse(above.expires_at)))
+    return {
+      ok: false,
+      until: above.expires_at,
+      ...refuse("grants.boss_shorter", { boss: boss.id, action: String(action), until: above.expires_at }),
+    };
+  return { ok: true, until: above.expires_at };
+}
 
 /** Everyone below the role along the reports_to chain (excluding itself); a cycle in the data does not loop the walk. */
 export function subtreeOf(roles, id) {
@@ -184,14 +309,17 @@ export function bossesOf(roles, id) {
 /**
  * Whether giver may grant `action` to target: { ok: true, scope, expiresAt } or a coded refusal. In order: the giver is active;
  * not to itself; the target is below in the chain (up and sideways — refused); ceo, a department lead or a role with
- * grant_give may pass rights on; ceo and the owner hold all ACTIONS without expiry, others only what they hold (held — the
- * giver's live rows): scope no wider, duration no longer. days not set — 90 days, but no longer than the giver's own term.
- * @param {{ giver: object, target: object, roles: object[], held?: object[], action: string, scope?: string, days?: number|null, now?: number, adminCommands?: string[] }} o
+ * grant_give may pass rights on; the giver gives only what it holds (holding: ceo and the owner — everything, without a term):
+ * scope no wider, duration no longer; and the target's own boss must hold the action too (bossCheck) — rights go down level by
+ * level, so a giver higher up gives to the boss first. days not set — 90 days, but no longer than the chain above holds it.
+ * rows — the live rows of the whole team; held (the giver's rows) is read when rows is not given.
+ * @param {{ giver: object, target: object, roles: object[], rows?: object[], held?: object[], action: string, scope?: string, days?: number|null, now?: number, adminCommands?: string[] }} o
  */
 export function ladderCheck({
   giver,
   target,
   roles,
+  rows,
   held = [],
   action,
   scope,
@@ -209,18 +337,26 @@ export function ladderCheck({
   if (!shape.ok) return shape;
   if (!subtreeOf(roles, giver.id).has(target.id))
     return { ok: false, ...refuse("grants.give_not_below", { role_id: target.id }) };
-  if (!holdsAll(giver) && giver.kind !== "lead" && !liveGrants(held, now).some((g) => g.action === GIVE_ACTION))
-    return { ok: false, ...refuse("grants.give_no_regrant") };
-  if (holdsAll(giver)) return { ok: true, scope: shape.scope, expiresAt: asked };
-  const own = liveGrants(held, now).find((g) => g.action === action);
+  if (holdsAll(target)) return { ok: false, ...refuse("grants.ceo_has_all") };
+  const ctx = { roles, rows: rows ?? held, now };
+  if (!holding({ ...ctx, role: giver, action: GIVE_ACTION })) return { ok: false, ...refuse("grants.give_no_regrant") };
+  const own = holding({ ...ctx, role: giver, action });
   if (!own) return { ok: false, ...refuse("grants.give_not_held", { action: String(action) }) };
   if (!covers(own.scope, shape.scope))
     return { ok: false, ...refuse("grants.give_wider", { action: String(action), scope: own.scope }) };
   if (own.expires_at && Date.parse(own.expires_at) < Date.parse(asked)) {
     if (span !== null) return { ok: false, ...refuse("grants.give_longer", { until: own.expires_at }) };
-    return { ok: true, scope: shape.scope, expiresAt: own.expires_at };
+    return ladderBoss({ ...ctx, target, action, scope: shape.scope, expiresAt: own.expires_at, clip: true });
   }
-  return { ok: true, scope: shape.scope, expiresAt: asked };
+  return ladderBoss({ ...ctx, target, action, scope: shape.scope, expiresAt: asked, clip: span === null });
+}
+
+/** The last step of ladderCheck: the target's boss holds the action; a term the boss holds shorter is cut to it when days was not set. */
+function ladderBoss({ target, roles, rows, action, scope, expiresAt, clip, now }) {
+  const top = bossCheck({ target, roles, rows, action, scope, expiresAt, now });
+  if (top.ok) return { ok: true, scope, expiresAt };
+  if (clip && top.error === "grants.boss_shorter") return { ok: true, scope, expiresAt: top.until };
+  return { ok: false, error: top.error, params: top.params };
 }
 
 /** A row may be revoked by its giver, any boss above the giver and the owner; Tyoma's row (granted_by admin) — only by him. */
@@ -250,4 +386,61 @@ export function cascadeOf(rows, row) {
         (seen.add(r.id), out.push(r), queue.push(r));
   }
   return out;
+}
+
+/**
+ * The rows that lose their ground when `row` is revoked: once its role no longer holds the action (no rule gives it), nobody
+ * below may hold it either — every live row of that action in the role's subtree. The role still holds it by rule — nothing.
+ */
+export function orphansOf(rows, row, roles, now = Date.now()) {
+  const role = roles.find((r) => r.id === row.role_id);
+  if (!role) return [];
+  const rest = rows.filter((r) => r.id !== row.id);
+  if (holding({ role, action: row.action, roles, rows: rest, now })) return [];
+  const below = subtreeOf(roles, role.id);
+  return rest.filter((r) => !r.revoked_at && r.action === row.action && below.has(r.role_id));
+}
+
+/**
+ * The rows the bosses lack for what the roles below them hold — the one-time fix that brings old rows under the top-down rule
+ * without taking a working right away: for each live row, every boss up to ceo that does not hold the action as widely and as
+ * long gets it, [{ role_id, action, scope, expires_at, granted_by }] (one entry per boss and action: the widest scope, the
+ * longest term; granted_by — who gave the row being widened, null for a new one).
+ */
+export function liftPlan({ roles, rows, now = Date.now() }) {
+  const byId = new Map(roles.map((r) => [r.id, r]));
+  const want = new Map();
+  const later = (a, b) => (!a || !b ? null : Date.parse(a) >= Date.parse(b) ? a : b);
+  const wider = (a, b) => (SCOPES.indexOf(a) >= SCOPES.indexOf(b) ? a : b);
+  const fresh = liveGrants(rows, now);
+  for (const g of fresh) {
+    const seen = new Set([g.role_id]);
+    for (
+      let boss = byId.get(byId.get(g.role_id)?.reports_to);
+      boss && !seen.has(boss.id);
+      boss = byId.get(boss.reports_to)
+    ) {
+      seen.add(boss.id);
+      if (holdsAll(boss)) break;
+      const rule = heldByRule(boss, g.action);
+      if (rule && covers(rule, g.scope)) continue;
+      const key = `${boss.id}\n${g.action}`;
+      const row = want.get(key) ?? fresh.find((r) => r.role_id === boss.id && r.action === g.action);
+      const term = g.expires_at || null;
+      if (
+        row &&
+        covers(row.scope, g.scope) &&
+        (!row.expires_at || (term && Date.parse(row.expires_at) >= Date.parse(term)))
+      )
+        continue;
+      want.set(key, {
+        role_id: boss.id,
+        action: g.action,
+        scope: row ? wider(row.scope, g.scope) : g.scope,
+        expires_at: row ? later(row.expires_at || null, term) : term,
+        granted_by: row?.granted_by ?? null, // a widened row stays with whoever gave it
+      });
+    }
+  }
+  return [...want.values()];
 }

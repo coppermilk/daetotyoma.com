@@ -93,6 +93,7 @@ test("parity: 10 commands without a page run through a form from the schema (4 w
       "file_list:agent",
       "file_put:agent",
       "grant_give:agent",
+      "grant_list:agent",
       "grant_revoke:agent",
       "inbox_report:machine",
       "memo:agent",

@@ -4,7 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCHEMA, LATE_COLUMNS, LATE_INDEXES, SCHEMA_VERSION, fingerprint, migrate } from "../workers/go/src/schema.mjs";
+import {
+  SCHEMA,
+  LATE_COLUMNS,
+  LATE_INDEXES,
+  DATA_FIXES,
+  SCHEMA_VERSION,
+  fingerprint,
+  migrate,
+} from "../workers/go/src/schema.mjs";
 import { TEAM_FIXUPS } from "../workers/go/src/team.mjs";
 import worker from "../workers/go/src/index.mjs";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -72,29 +80,16 @@ test(
 );
 
 test("the fingerprint is computed from the schema definitions and changes with them", () => {
-  assert.equal(SCHEMA_VERSION, fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]));
+  const parts = [SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, DATA_FIXES];
+  const base = fingerprint(parts);
+  assert.equal(SCHEMA_VERSION, base);
   assert.match(SCHEMA_VERSION, /^[0-9a-f]{8}-\d+$/);
-  const base = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
-  assert.notEqual(
-    fingerprint([[...SCHEMA, "CREATE TABLE x (a)"], LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]),
-    base,
-    "new table",
-  );
-  assert.notEqual(
-    fingerprint([SCHEMA, { ...LATE_COLUMNS, links: [...LATE_COLUMNS.links, "z TEXT"] }, LATE_INDEXES, TEAM_FIXUPS]),
-    base,
-    "new column",
-  );
-  assert.notEqual(
-    fingerprint([SCHEMA, LATE_COLUMNS, [...LATE_INDEXES, "CREATE INDEX i ON links (url)"], TEAM_FIXUPS]),
-    base,
-    "new index",
-  );
-  assert.notEqual(
-    fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, [...TEAM_FIXUPS, "UPDATE team_roles SET state = state"]]),
-    base,
-    "new data fixup",
-  );
+  const changed = (at, value) => fingerprint(parts.map((part, i) => (i === at ? value : part)));
+  assert.notEqual(changed(0, [...SCHEMA, "CREATE TABLE x (a)"]), base, "new table");
+  assert.notEqual(changed(1, { ...LATE_COLUMNS, links: [...LATE_COLUMNS.links, "z TEXT"] }), base, "new column");
+  assert.notEqual(changed(2, [...LATE_INDEXES, "CREATE INDEX i ON links (url)"]), base, "new index");
+  assert.notEqual(changed(3, [...TEAM_FIXUPS, "UPDATE team_roles SET state = state"]), base, "new data fixup");
+  assert.notEqual(changed(4, [...DATA_FIXES, "another-fix"]), base, "new data fix in code");
 });
 
 test("a D1 failure during the fingerprint check does not turn into a full migration: the error goes up after one query", async () => {

@@ -6,6 +6,7 @@
 // is built on request by the post_archive command (archivePost): baseline → pending, then the usual path.
 // Whether a post went out the worker finds out itself — from the channel (the social worker feed): the userbot sends the site nothing.
 import { mayAct } from "./grants.mjs";
+import { DEFAULT_HOLDERS } from "../../../shared/grants.mjs";
 // Poll: the same table and the same "yes"/rev, a row with kind = 'poll' and id poll-<8 chars>; created by the poll command
 // (createPoll), not by the video feed; in the public feed it is {id, kind: "poll", question, options, approved_at}; whether it went out — by the
 // question text in the channel snapshot (a poll has no links). The site writes nothing to the channel: the minion2 userbot publishes the poll (a separate PR in its repository).
@@ -45,12 +46,12 @@ import { insertSystemNote } from "./board.mjs";
 import { refuse, Refused } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 
-/** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
-export const POST_APPROVERS = ["admin", "audience-head"];
+/** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma; the role ids — DEFAULT_HOLDERS in shared/grants.mjs. */
+export const POST_APPROVERS = ["admin", ...DEFAULT_HOLDERS.post_approve];
 /** Who creates a poll without a grant; any other role needs the `poll` action granted (shared/grants.mjs, scope all). */
-export const POLL_CREATORS = ["admin", "audience-head"];
+export const POLL_CREATORS = ["admin", ...DEFAULT_HOLDERS.poll];
 /** Who adds a text post without a video and how many such posts can be created per day (rejected ones do not count). */
-export const TEXT_CREATORS = ["admin", "audience-head"];
+export const TEXT_CREATORS = ["admin", ...DEFAULT_HOLDERS.post_own];
 export const TEXT_POSTS_PER_DAY = 1;
 /** Who may: a role from POST_APPROVERS or one Tyoma granted this action (grants.mjs, scope all; pause and ban are there too). */
 const maySign = async (env, by, action) =>

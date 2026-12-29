@@ -260,5 +260,6 @@ export default {
   "drive_search.query": "Что искать",
   "drive_read.doc_id": "id из drive_search",
   "doc_list.limit": "Сколько вернуть (1–100)",
+  "grant_list.roleId": "id роли; пусто — все",
   "grant_revoke.grant": "id строки (вместо role_id и action)",
 };

@@ -5,11 +5,12 @@
 // gives the userbot the approved texts; the userbot publishes its draft only if the text in the feed matches its own character for character.
 import { messageHistory } from "./inbox.mjs";
 import { mayAct } from "./grants.mjs";
+import { DEFAULT_HOLDERS } from "../../../shared/grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 
 export const DRAFTS_KIND = "post-drafts";
 /** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
-export const POST_APPROVERS = ["admin", "audience-head"];
+export const POST_APPROVERS = ["admin", ...DEFAULT_HOLDERS.post_approve];
 export const VERDICTS = ["yes", "no"];
 export const REASON_LIMIT = 300;
 /** How many latest decisions a read returns: the file holds at most DRAFTS_MAX drafts, the headroom is for a late feed. */
