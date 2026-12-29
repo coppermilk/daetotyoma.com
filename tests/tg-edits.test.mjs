@@ -45,13 +45,18 @@ const as = async (pages, role) => {
   });
 };
 
-/** Tyoma's grant: the tgedit.edit action for a role in an area (this is how the rights page writes it through the go worker). */
-const give = (env, role, scope = "own", action = "tgedit.edit") =>
-  env.DB.prepare(
-    "INSERT INTO role_grants (role_id, action, scope, granted_at, granted_by) VALUES (?1, ?3, ?2, '2026-12-01T00:00:00Z', 'admin')",
-  )
-    .bind(role, scope, action)
-    .run();
+/** Tyoma's grant: the tgedit.edit action for a role in an area (this is how the rights page writes it through the go worker).
+ *  Rights go top-down, so the role's lead (site-lead in this roster) holds the action first, in the widest scope. */
+const give = async (env, role, scope = "own", action = "tgedit.edit") => {
+  const put = (id, area) =>
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO role_grants (role_id, action, scope, granted_at, granted_by) VALUES (?1, ?3, ?2, '2026-12-01T00:00:00Z', 'admin')",
+    )
+      .bind(id, area, action)
+      .run();
+  if (role !== "site-lead") await put("site-lead", "all");
+  return put(role, scope);
+};
 
 /** A pretend go worker and site: the post is approved ("yes"), published in the channel as number 1182. */
 async function published() {
@@ -140,7 +145,11 @@ test(
     try {
       await give(env, "audience-head");
       const base = { id: NEW.id, post: 1182, old: "ну правда", new: "честно-честно", basis: BASIS };
-      assert.match((await run("tgedit_edit", await as(pages, "site-lead"), base)).error, /не может tgedit\.edit/);
+      // another role of the same lead has no row of its own (the lead itself holds the action: rights go top-down)
+      await env.DB.prepare(
+        "INSERT INTO team_roles (id, name, kind, reports_to, state, created_at, updated_at) VALUES ('peer', 'peer', 'worker', 'site-lead', 'active', '2026-12-01', '2026-12-01')",
+      ).run();
+      assert.match((await run("tgedit_edit", await as(pages, "peer"), base)).error, /не может tgedit\.edit/);
       assert.match((await run("tgedit_edit", ah, { ...base, id: OLD.id })).error, /нет среди согласованных/);
       assert.match((await run("tgedit_edit", ah, { ...base, post: 5 })).error, /post: номер поста канала/);
       assert.match((await run("tgedit_edit", ah, { ...base, basis: "коротко" })).error, /basis/);

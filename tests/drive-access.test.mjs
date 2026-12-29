@@ -108,12 +108,12 @@ test("go: a revocation takes effect at once; ceo gives, a lead passes on no more
   assert.equal((await g("boss", "lead-a", "drive_read", "all")).status, 201);
   assert.equal((await driveReach(env, "lead-a", NOW)).read, "*");
   assert.equal((await driveReach(env, "lead-a", NOW)).search.join(), "lead-a,w1,w2");
-  // the lead passes on dept (narrower) but not all-search it does not hold, and not to oneself or sideways
+  // the lead passes on dept (narrower) but not all-search: it holds search for its department only; not to oneself or sideways
   assert.equal((await g("lead-a", "w1", "drive_read", "dept")).status, 201);
   assert.equal((await driveReach(env, "w1", NOW)).read.join(), "w1");
   const widerSearch = await g("lead-a", "w1", "drive_search", "all");
   assert.equal(widerSearch.status, 403);
-  assert.equal(widerSearch.error, "grants.give_not_held");
+  assert.equal(widerSearch.error, "grants.give_wider");
   assert.equal((await g("lead-a", "w3", "drive_read", "own")).error, "grants.give_not_below");
   assert.equal((await g("lead-a", "lead-a", "drive_read", "own")).error, "grants.give_self");
   // ceo narrows the lead to dept: it cannot hand out `all` any more

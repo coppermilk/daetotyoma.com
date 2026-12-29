@@ -75,6 +75,26 @@ test("Rights tab: empty, expired with a mark, a worker error, a paused role", ()
   assert.equal(rightsTab({ r: R, base: "/b", data: null }), "");
 });
 
+test("Rights tab, top-down: a row the boss blocks is marked and can be revoked; ceo holds by rule — no revoke, no form", () => {
+  const blocked = rightsTab({
+    r: R,
+    base: "/b",
+    data: { grants: [{ ...G, blocked: "boss" }], log: [] },
+    now: NOW,
+  });
+  assert.ok(blocked.includes(phrase("grants.blocked")), "the row says it does not work");
+  assert.match(blocked, /grants\/revoke/, "and can still be revoked");
+  assert.ok(blocked.includes(phrase("grants.grantText")));
+  const ceo = rightsTab({
+    r: { ...R, id: "strateg", kind: "ceo" },
+    base: "/b",
+    data: { grants: [{ ...G, id: null, granted_by: null, granted_at: null, expires_at: null, rule: true }], log: [] },
+    now: NOW,
+  });
+  assert.ok(ceo.includes(phrase("grants.byRule")) && ceo.includes(phrase("grants.holdsAllText")));
+  assert.ok(!ceo.includes("grants/revoke") && !ceo.includes("grants/grant"), "nothing to revoke or grant");
+});
+
 test("role card: an agent's rights are on the department-and-rights tab (the old ?tab=rights opens it too); no horizontal scroll at 390px, tables in .scroll", () => {
   const roles = [{ id: "admin", name: "админ", kind: "owner", state: "active" }, R];
   const html = roleBody({
@@ -148,8 +168,8 @@ test("write: a worker error as text, a form from another site is 403; the ladder
     COMMANDS.filter((c) => /grant/i.test(c.name) && c.name !== "oauth_grants")
       .map((c) => c.name)
       .sort(),
-    ["grant_give", "grant_revoke"],
-    "no grant commands besides the ladder (shared/grants.mjs, ladderCheck)",
+    ["grant_give", "grant_list", "grant_revoke"],
+    "no grant commands besides the ladder (shared/grants.mjs, ladderCheck) and the read of who holds what",
   );
   const env = { DASHBOARD_PASSWORD: "x", GO_URL: "https://go.test" };
   const real = globalThis.fetch;

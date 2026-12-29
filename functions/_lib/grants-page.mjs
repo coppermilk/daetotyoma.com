@@ -5,7 +5,7 @@
 import { esc, when, call, goUrl, workerProblem, GO_NAME } from "./html.mjs";
 import { st, alertBox, empty } from "./components.mjs";
 import { fld, select } from "./org.mjs";
-import { ACTIONS, SCOPES } from "../../shared/grants.mjs";
+import { ACTIONS, SCOPES, holdsAll } from "../../shared/grants.mjs";
 import { ACTION_TITLES } from "./labels.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
@@ -57,14 +57,19 @@ export async function writeGrant(env, roleId, op, f) {
 }
 
 const live = (g, now) => !g.expires_at || Date.parse(g.expires_at) > now;
-const stamp = (g, now) =>
+const term = (g, now) =>
   live(g, now)
     ? g.expires_at
       ? t("grants.until", { date: esc(gmt(g.expires_at)) })
       : t("grants.noTerm")
     : st(t("grants.expired"), "warn");
+/** The term cell: a row the chain above blocks says so (the role's boss lacks the action), the rest — the term. */
+const stamp = (g, now) => (g.blocked ? `${st(t("grants.blocked"), "warn")}<br>${term(g, now)}` : term(g, now));
 
 function grantRow(g, roleId, base, now) {
+  // held by rule (ceo): there is no row behind it — nothing to revoke, nobody gave it
+  if (g.rule)
+    return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(Object.hasOwn(ACTION_TITLES, g.action) ? ACTION_TITLES[g.action] : "")}</span></td><td>${esc(scopeWord(g.scope))}</td><td>${t("grants.noTerm")}</td><td class="m-hide">${t("grants.byRule")}</td><td></td></tr>`;
   const revoke = `<form method="post" action="${esc(base)}/team/${esc(roleId)}/grants/revoke" class="gr-revoke"><input type="hidden" name="action" value="${esc(g.action)}"><input name="reason" required maxlength="300" placeholder="${t("grants.reason")}" aria-label="${t("grants.revokeReason", { action: esc(g.action) })}"><button type="submit" class="danger">${t("grants.revoke")}</button></form>`;
   return `<tr><td><b class="mono">${esc(g.action)}</b><br><span class="muted">${esc(Object.hasOwn(ACTION_TITLES, g.action) ? ACTION_TITLES[g.action] : "")}</span></td><td>${esc(scopeWord(g.scope))}</td><td>${stamp(g, now)}</td><td class="m-hide">${esc(g.granted_by)} · ${esc(gmt(g.granted_at))}${g.note ? `<br><span class="muted">${esc(g.note)}</span>` : ""}</td><td>${revoke}</td></tr>`;
 }
@@ -94,7 +99,11 @@ export function rightsTab({ r, base, data, now = Date.now() }) {
         ? `<div class="scroll"><table class="md"><thead><tr><th>${t("grants.when")}</th><th>${t("grants.what")}</th><th>${t("grants.action")}</th><th>${t("grants.reason")}</th></tr></thead><tbody>${data.log.map((l) => `<tr><td>${esc(gmt(l.ts))}</td><td>${l.op === "grant" ? t("grants.opGranted") : t("grants.opRevoked")} · ${esc(scopeWord(l.scope))}</td><td class="mono">${esc(l.action)}</td><td>${esc(l.reason)}</td></tr>`).join("")}</tbody></table></div>`
         : `<p class="muted">${t("grants.logEmpty")}</p>`;
   const paused = r.state === "paused" ? alertBox("warn", t("grants.paused"), t("grants.pausedText")) : "";
+  // ceo holds every action by rule: there is nothing to grant it, the form would only be refused
+  const form = holdsAll(r)
+    ? `<p class="muted">${t("grants.holdsAllText")}</p>`
+    : `${grantForm(r.id, base)}<p class="muted">${t("grants.grantText")}</p>`;
   return `${paused}<section><h2>${t("grants.grantedNow")}</h2>${list}<p class="muted">${t("grants.grantedNowText")}</p></section>
-<section><h2>${t("grants.grant")}</h2>${grantForm(r.id, base)}<p class="muted">${t("grants.grantText")}</p></section>
+<section><h2>${t("grants.grant")}</h2>${form}</section>
 <section><h2>${t("grants.log")}</h2>${log}</section>`;
 }

@@ -24,7 +24,7 @@ import { FILES_SCHEMA } from "./files.mjs";
 import { POST_LINKS_SCHEMA } from "./postlinks.mjs";
 import { TOKENS_SCHEMA } from "./tokens.mjs";
 import { COMPETITORS_SCHEMA } from "./competitors.mjs";
-import { GRANTS_SCHEMA } from "./grants.mjs";
+import { GRANTS_SCHEMA, liftGrants } from "./grants.mjs";
 
 export const CLICK_EXTRA = [
   "visitor TEXT",
@@ -95,8 +95,10 @@ export function fingerprint(parts) {
   for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
   return `${h.toString(16).padStart(8, "0")}-${text.length}`;
 }
+/** One-time data fixes that are code, not SQL: a name here re-runs the migration once, the fix itself is repeatable (migrate()). */
+export const DATA_FIXES = ["grants-top-down"];
 /** Everything migrate() does with tables: tables and indexes, late columns, their indexes, data fixes. */
-export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS]);
+export const SCHEMA_VERSION = fingerprint([SCHEMA, LATE_COLUMNS, LATE_INDEXES, TEAM_FIXUPS, DATA_FIXES]);
 const VERSION_KEY = "schema:version"; // a row of the meta table (created in SCHEMA, traffic.mjs)
 
 const DUPLICATE_COLUMN = /duplicate column name/i;
@@ -133,6 +135,7 @@ export async function migrate(env) {
       for (const column of columns) await addColumn(env.DB, table, column);
     for (const sql of LATE_INDEXES) await env.DB.prepare(sql).run();
     for (const sql of TEAM_FIXUPS) await env.DB.prepare(sql).run(); // there is no trial period any more: "on trial" → "working"
+    await liftGrants(env); // grants-top-down: a boss gets what a role below it already holds, so no working right stops
     // last: if it failed halfway there is no fingerprint, and the next run starts over
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2")
       .bind(VERSION_KEY, SCHEMA_VERSION)

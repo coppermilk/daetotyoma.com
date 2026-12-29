@@ -260,8 +260,9 @@ export async function catchup(env, roleId, { mark = false, now = Date.now() } = 
   out.note = noteFor(now, until);
   // the role brief is its instruction (zone, metric, schedule): outside the answer budget, it replaces the routine text
   out.brief = await getBrief(env, roleId);
-  // grants given by Tyoma: the role sees what it has beyond the default rights; outside the budget, there are only a few
-  const grants = await grantsForRole(env, roleId, now);
+  // grants as they work now: the role sees what it has beyond the default rights (ceo — one line "every action"); outside the
+  // budget, there are only a few
+  const grants = await grantsForRole(env, roleId, now, { brief: true });
   if (grants.length) out.grants = grants;
   // unanswered asks to this role (ask.mjs): the asker waits — answer first; outside the budget, at most twenty of them
   const asks = await pendingAsks(env, roleId, now);

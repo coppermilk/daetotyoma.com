@@ -2,6 +2,7 @@
 // (workers/go/src/board.mjs). The database is in memory, through node:sqlite; without it in this Node version the tests are skipped. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { viennaDay, addDays } from "../shared/days.mjs";
 import {
   BOARD_SCHEMA,
   BOARD_EXTRA,
@@ -1711,8 +1712,10 @@ test(
     assert.equal(copy.assignee, "admin");
     assert.equal(copy.text, t.text);
     assert.equal(copy.repeat_days, 5);
-    assert.equal(copy.start, day(5), "start = closing day + repeat_days");
-    assert.equal(copy.due, day(7), "the span between start and due of the original (2 days) is kept");
+    // the closing day is a day in Vienna (shared/days.mjs), not a UTC day: the two differ for an hour or two before midnight UTC
+    const closed = viennaDay(Date.now());
+    assert.equal(copy.start, addDays(closed, 5), "start = closing day + repeat_days");
+    assert.equal(copy.due, addDays(closed, 7), "the span between start and due of the original (2 days) is kept");
     // closing the same task again (done → open → done) does not make a second copy
     await setStatus(env, t.id, { status: "open", board: "admin", actor_id: "admin" }, asAdmin).catch(() => {});
     const again = await setStatus(env, t.id, { status: "done", board: "admin", actor_id: "admin" }, asAdmin);
