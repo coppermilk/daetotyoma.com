@@ -6,7 +6,7 @@ import { agentForRole, modelAllowed } from "../../../shared/agent-registry.mjs";
 import { COMPETITORS_NOTE } from "../competitors.mjs";
 import { ok, fromGo, text, viennaIso, lower, clientHeaders, actorBody, roleOk, linkCode, agentVoter } from "./core.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
-import { roleSkillPool } from "./resources.mjs";
+import { skillPool } from "../role-skills.mjs";
 import { syncBrief, pushBrief, driveAnswer } from "../brief-drive.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 
@@ -524,7 +524,7 @@ export const commands = [
       const body = String(input.text ?? "").trim();
       const reason = text(input.reason);
       if (!SKILL_PROPOSE.nameRe.test(name)) return problem("skill_propose_name_invalid");
-      if (roleSkillPool().includes(name)) return problem("skill_propose_exists", { name });
+      if ((await skillPool(ctx)).includes(name)) return problem("skill_propose_exists", { name });
       if (!body) return problem("skill_propose_text_required");
       if ([...body].length > SKILL_PROPOSE.textMax)
         return problem("skill_propose_text_long", { max: SKILL_PROPOSE.textMax, got: [...body].length });
@@ -587,7 +587,7 @@ export const commands = [
             .filter(Boolean),
         ),
       ];
-      const pool = roleSkillPool(),
+      const pool = await skillPool(ctx),
         unknown = names.filter((n) => !pool.includes(n));
       if (unknown.length) return problem("skills_unknown", { unknown: unknown.join(", "), pool: pool.join(", ") });
       const r = await ctx.callGo(`/api/team/${encodeURIComponent(id)}/skills`, {

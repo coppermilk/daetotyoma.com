@@ -11,7 +11,7 @@ import { mcpUsage, siteUsage, commandsUsage, CALL_DAYS, SITE_DAYS, EVER_DAYS } f
 import { readUsage, readElements, readCommands } from "../admin-usage.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { ok, fromGo, text, actorBody, roleOk, catchupRun, startRun, COMMANDS } from "./core.mjs";
-import { roleSkillPool } from "./resources.mjs";
+import { skillPool } from "../role-skills.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 import { toolDocUri } from "./brief.mjs";
 import { rulesView, logView } from "../triggers.mjs";
@@ -54,7 +54,7 @@ export const commands = [
       // departments only from the worker database (created and edited in staff, no list in code)
       const departments = t.data.departments || [];
       // rights — what each role kind may do, in words (functions/_lib/labels.mjs; the worker checks rights by role kind — shared/org.mjs): agents take structure and rights from here, the team rules do not list them
-      // skill_pool — role skills from the repository's skills/: Tyoma and ceo assign them to roles (team_skills), a role has them in roles[].skills
+      // skill_pool — role skills by name, from the «Skills» folder on Drive and the repository's skills/ (role-skills.mjs): Tyoma and ceo assign them to roles (team_skills), a role has them in roles[].skills
       return ok({
         days,
         generated_at: new Date().toISOString(),
@@ -62,7 +62,7 @@ export const commands = [
         grants_week: t.data.grants_week ?? 0,
         roles,
         rights: { ...RIGHTS }, // read now, in the language of the request
-        skill_pool: roleSkillPool(),
+        skill_pool: await skillPool(ctx),
         timeline: bucketize(tasks),
         owner: forOwner(tasks),
         me,

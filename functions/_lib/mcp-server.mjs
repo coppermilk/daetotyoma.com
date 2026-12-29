@@ -41,6 +41,7 @@ import {
   TOOL_DOC_TEMPLATE,
 } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
+import { roleSkillTexts, skillPool } from "./role-skills.mjs";
 import { visible, byScope } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { isFull } from "../../shared/org.mjs";
@@ -119,12 +120,14 @@ export function refusal(c, who, ctx) {
  * Server instructions (initialize and server/discover): the shared part of the registry and who signed in — a role (its signature and
  * pause) or Tyoma the owner; for a caller with a short tool list — where to get the full description (commands/brief.mjs).
  */
-export const instructionsFor = (ctx, who) => `${whoInstructions(ctx, who)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
+export const instructionsFor = (ctx, who, pool = null) =>
+  `${whoInstructions(ctx, who, pool)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
 
-function whoInstructions(ctx, who) {
+/** pool — every role skill by name, Drive's included (skillPool): only Tyoma's instructions list them all; a role's come from its card. */
+function whoInstructions(ctx, who, pool) {
   if (who?.public) return t("mcp.publicInstructions");
   if (who?.admin)
-    return `${INSTRUCTIONS} ${skillsHint(who)} ${t("mcp.ownerHint", {
+    return `${INSTRUCTIONS} ${skillsHint(who, pool)} ${t("mcp.ownerHint", {
       app: who.oauth?.client ? t("mcp.ownerApp", { client: who.oauth.client }) : "",
       name: ctx.role.name,
     })}`;
@@ -309,7 +312,7 @@ function taskView(task, ctx) {
 function skillSource(ctx, who) {
   let loaded = null;
   const load = () =>
-    (loaded ||= Promise.all([ctx.assets("/admin/docs.json"), ctx.assets("/admin/skills.json")])
+    (loaded ||= Promise.all([ctx.assets("/admin/docs.json"), roleSkillTexts(ctx)])
       .then(([docs, roles]) => buildSkills(docs, roles))
       .then((built) => visibleSkills(built, who)));
   return {
@@ -468,7 +471,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
         })
       : null;
   const server = new McpServer(SERVER, {
-    instructions: instructionsFor(ctx, who),
+    instructions: instructionsFor(ctx, who, who?.admin ? await skillPool(ctx) : null),
     cacheHints: CACHE,
     ...(codec ? { requestState: { verify: codec.verify } } : {}),
     inputRequired: { legacyShim: false },

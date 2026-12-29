@@ -36,6 +36,7 @@ import { staleNote, alertBox } from "./components.mjs";
 import { triggersBlock } from "./triggers.mjs";
 import { filesBlock, FILES_SHOWN } from "./files-page.mjs";
 import { viennaDay } from "../../shared/days.mjs";
+import { roleSkillTexts } from "./role-skills.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const BASE = {
@@ -245,7 +246,7 @@ export async function boardAdmin(request, env, url, sub = "", { view: fixedView 
         need(["instructions"]) ? soft("role_brief", { id: rid }, 60, t("board.copyBrief")) : null,
         need(["launch"]) || rid === "admin" ? soft("oauth_grants", { principal: rid }, 60, t("board.copyOauth")) : null,
         soft("board", { kind: "task", assignee: rid, limit: 200, all: true }, 30, t("board.copyTasks")),
-        need(["instructions"]) ? ctx.assets("/admin/skills.json") : null,
+        need(["instructions"]) ? roleSkillTexts(ctx) : null,
         need(["now"]) ? soft("tokens", { days: 7 }, 60, t("board.copyTokens")) : null,
         need(["rights", "org"]) ? loadGrants(env, rid) : null,
       ]);

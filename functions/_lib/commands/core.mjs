@@ -19,6 +19,7 @@ import { t, inPseudo } from "../../../shared/phrases/admin.mjs";
 import { markContent } from "../../../shared/pseudo.mjs";
 import { EVENT_RULES } from "../../../shared/event-rules.mjs";
 import { syncBrief } from "../brief-drive.mjs";
+import { roleSkillTexts } from "../role-skills.mjs";
 
 /** The assembled command list: the registry (../commands.mjs) fills it once all domains are loaded. Commands read it when called. */
 export const COMMANDS = [];
@@ -470,9 +471,18 @@ const lean = (n, max, me) => {
   o.text = clip(n.text, max);
   return o;
 };
-/** Hash of the role's brief and skills: the same short SHA-256 as for the rules. The brief or the skill list changes — the hash changes. */
-export const briefHash = (brief, skills) =>
-  rulesHash(JSON.stringify([brief?.text ?? null, [...(skills || [])].sort()]));
+/**
+ * Hash of the role's brief and skills: the same short SHA-256 as for the rules. The brief, the skill list or the text of one of
+ * the skills changes — the hash changes, so an edit of a skill's file on Drive reaches the role at its next start, with no deploy
+ * (task 845). texts — the served texts by name (roleSkillTexts); a skill with no text counts by its name alone.
+ */
+export const briefHash = async (brief, skills, texts = null) => {
+  const names = [...(skills || [])].sort();
+  const marks = await Promise.all(
+    names.map(async (n) => [n, typeof texts?.[n]?.text === "string" ? await rulesHash(texts[n].text) : null]),
+  );
+  return rulesHash(JSON.stringify([brief?.text ?? null, marks]));
+};
 
 /** The thread of one event: the note (usually a task), its parent and the last replies — one worker call per thread and one for the parent. */
 async function eventThread(ctx, id) {
@@ -536,7 +546,8 @@ export async function startRun(ctx, input = {}) {
   const synced = await syncBrief(ctx, ctx.role.id);
   if (synced.status === "pulled" && synced.brief) d.brief = synced.brief;
   const skills = d.skills || [];
-  const bhash = await briefHash(d.brief, skills);
+  // the skills' texts are asked only for a role that has skills: Drive first, the repository when Drive does not answer
+  const bhash = await briefHash(d.brief, skills, skills.length ? (await roleSkillTexts(ctx)).skills : null);
   const briefSame = text(input.brief_hash) === bhash;
   // event threads: unique note ids, newest first (the wake named the freshest last), at most START_LIMITS.threads
   const ids = [];
