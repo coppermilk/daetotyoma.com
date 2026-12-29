@@ -139,6 +139,7 @@ export default {
   "telegram.summary":
     "Постов {posts}, ссылок {links}, из них не на daetotyoma.com — {untracked}, комментариев {comments}",
   "telegram.noData": "нет данных",
+  "tg_dm_replies.summary": "Ответов адресатов: {total}",
   "tg_comments.posts": "Тексты есть под {posts} постами, всего {total} комментариев",
   "tg_comments.post": "Пост {post}: {total} комментариев",
   "tg_drafts.summary": "Сообщений в @draft_tg: {total}, с медиа {media}, уже в постах {used}",

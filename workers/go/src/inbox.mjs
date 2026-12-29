@@ -5,6 +5,8 @@
 // A new message kind = a line in INBOX_KINDS (a PR to this repository) and writing the file in the container (a PR to minion2) — without editing
 // conf and nas-update. An unknown kind — 422 and a line in the worker log: the sender sees the refusal in its log, we see it in Workers Logs.
 import { refuse } from "../../../shared/refusal.mjs";
+import { refusal } from "../../../shared/grants.mjs";
+import { mayAct } from "./grants.mjs";
 import { emit } from "./events.mjs";
 import { deleteFile, prepareFile, putFile } from "./files.mjs";
 import { cleanRequest } from "../../../shared/collab.mjs";
@@ -58,6 +60,13 @@ export const INBOX_KINDS = {
     about: refuse("inbox.about_tg_comment_texts"),
     history: 50,
     clean: tgCommentTexts,
+  },
+  // private: the replies of people the owner wrote to; only dmReplies() below reads them, behind the tg.dm_read grant — never the generic reads
+  "tg-dm-replies": {
+    about: refuse("inbox.about_tg_dm_replies"),
+    history: 10,
+    private: true,
+    clean: tgDmReplies,
   },
   ...historyKinds(),
   "tg-drafts": {
@@ -184,6 +193,60 @@ function tgCommentTexts(body) {
   if (new Set(out.map((c) => c.post)).size > TG_COMMENT_TEXTS_POSTS)
     return refuse("inbox.comments_too_many_posts", { max: TG_COMMENT_TEXTS_POSTS });
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
+}
+
+/** Replies of the people we wrote to with tg_dm: from (@username), id, at, text (up to 1000 characters, longer ones — cut with "…"). Whatever else
+ *  the sender adds (names, ids, photos) is dropped before the write. */
+export const TG_DM_REPLIES_MAX = 100,
+  TG_DM_REPLY_LIMIT = 1000;
+const DM_FROM_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
+function tgDmReplies(body) {
+  const list = Array.isArray(body.replies) ? body.replies : null;
+  if (!list || list.length > TG_DM_REPLIES_MAX) return refuse("inbox.dm_replies_invalid", { max: TG_DM_REPLIES_MAX });
+  const out = [];
+  for (const [i, r] of list.entries()) {
+    const at = `body.replies[${i}]`;
+    if (!isPlainObject(r) || !DM_FROM_RE.test(String(r.from ?? ""))) return refuse("inbox.dm_from_invalid", { at });
+    if (!ID_RE.test(String(r.id ?? ""))) return refuse("inbox.comment_id_invalid", { at });
+    const text = line(r.text, 100_000);
+    if (!text) return refuse("inbox.dm_text_empty", { at });
+    out.push({
+      from: r.from.toLowerCase(),
+      id: Number(r.id),
+      at: isoOrNull(r.at),
+      text: text.length > TG_DM_REPLY_LIMIT ? `${text.slice(0, TG_DM_REPLY_LIMIT - 1)}…` : text,
+    });
+  }
+  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), replies: out } };
+}
+
+/** The newest file of replies for a role that holds the tg.dm_read grant (scope all), as { generated_at, received_at, replies } or a refusal.
+ *  The right is checked here, in the go worker, on every call (workers/go/src/grants.mjs): a revocation is instant. */
+export async function dmReplies(env, by) {
+  if (by !== "admin") {
+    const verdict = await mayAct(env, by, "tg.dm_read", { scope: "all" });
+    if (!verdict.ok) {
+      const role = await env.DB.prepare("SELECT id, name, reports_to FROM team_roles WHERE id = ?1").bind(by).first();
+      return {
+        status: 403,
+        ...refusal({
+          role: role || { id: by },
+          action: "tg.dm_read",
+          scope: "all",
+          why: verdict.why,
+          boss: role?.reports_to || null,
+        }),
+      };
+    }
+  }
+  const last = (await messageHistory(env, "tg-dm-replies", 1))[0];
+  if (!last) return { status: 404, ...refuse("inbox.dm_replies_missing") };
+  return {
+    status: 200,
+    generated_at: last.body?.generated_at ?? null,
+    received_at: last.received_at,
+    replies: last.body?.replies ?? [],
+  };
 }
 
 /** A part of the channel's past posts: the database gets part, of, complete and posts [{id, at, text, media, views, forwards, comments,
@@ -721,12 +784,14 @@ export async function messageHistory(env, kind, limit) {
 /** All allowed kinds with the latest message of each (kinds come from the code, so there are as many queries as kinds, each by index). */
 export async function latestMessages(env) {
   return Promise.all(
-    Object.entries(INBOX_KINDS).map(async ([kind, k]) => ({
-      kind,
-      about: k.about,
-      history: k.history,
-      latest: (await messageHistory(env, kind, 1))[0] ?? null,
-    })),
+    Object.entries(INBOX_KINDS)
+      .filter(([, k]) => !k.private)
+      .map(async ([kind, k]) => ({
+        kind,
+        about: k.about,
+        history: k.history,
+        latest: (await messageHistory(env, kind, 1))[0] ?? null,
+      })),
   );
 }
 
@@ -738,7 +803,7 @@ export async function handleInbox(request, env, url, parts) {
     if (parts.length === 2)
       return json({ generated_at: new Date().toISOString(), body_limit: BODY_LIMIT, kinds: await latestMessages(env) });
     const kind = parts[2];
-    if (parts.length !== 3 || !Object.hasOwn(INBOX_KINDS, kind))
+    if (parts.length !== 3 || !Object.hasOwn(INBOX_KINDS, kind) || INBOX_KINDS[kind].private)
       return json(refuse("inbox.kind_unknown", { kinds: Object.keys(INBOX_KINDS).join(", ") }), 404);
     return json({ kind, history: await messageHistory(env, kind, url.searchParams.get("limit")) });
   }
