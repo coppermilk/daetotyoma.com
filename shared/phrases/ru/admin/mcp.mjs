@@ -3,6 +3,10 @@
 // line «тебя ждут на лету». An MCP request is not an admin page: it speaks the default language. A key ending in Html is
 // a raw text with angle brackets («<токен>»), never put into a page.
 export default {
+  publicInstructions:
+    "Это открытый вход для заявок на коллаборацию с Тёмой (@da_eto_tyoma: комедийные скетчи, актёр, косплеер из Вены): один инструмент collab_request — бренд, продукт, контакт, по желанию формат, бюджет и срок. Токен не нужен. Тёма отвечает на указанный контакт.",
+  publicMethod: "Открытый вход принимает только рукопожатие, список инструментов и вызов collab_request",
+  publicTooLong: "Заявка слишком длинная",
   serverTitle: "Да это Тёма: аналитика сайта и соцсетей",
   pausedTool: "Роль на паузе{note} — {tool} недоступен, пока Тёма не снимет паузу",
   ownerOnly: "{tool} — только Тёме (вход через OAuth от своего имени)",

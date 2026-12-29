@@ -7,6 +7,7 @@
 import { refuse } from "../../../shared/refusal.mjs";
 import { emit } from "./events.mjs";
 import { deleteFile, prepareFile, putFile } from "./files.mjs";
+import { cleanRequest } from "../../../shared/collab.mjs";
 
 /** How many numbered files a history export may have (one kind each, see historyKinds). */
 export const TG_HISTORY_PARTS = 6;
@@ -39,6 +40,14 @@ export const INBOX_KINDS = {
     clean: videoNew,
     // a leaked key must not become a stream of deploys: one network — at most once in 10 minutes, all together — at most 12 a day
     refresh: { everyMs: 10 * 60_000, perDay: 12 },
+  },
+  // a brand agent's request from the public MCP entry (task 883): the site function writes it with the machine key, whoever sent it
+  "collab-request": {
+    about: refuse("inbox.about_collab_request"),
+    history: 500,
+    limit: 2000,
+    perHour: 20,
+    clean: collabRequest,
   },
   "tg-comments": {
     about: refuse("inbox.about_tg_comments"),
@@ -104,6 +113,13 @@ function mailIn(body) {
     .replace(/\.+$/, "");
   if (!domain || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return refuse("inbox.from_invalid");
   return { body: { v: BODY_VERSION, domain } };
+}
+
+/** A collaboration request: the same cleaning as at the site's edge (shared/collab.mjs); unknown fields do not reach the database. */
+function collabRequest(body) {
+  const r = cleanRequest(body);
+  if (!r.ok) return refuse("inbox.collab_invalid", { field: r.field, reason: r.reason });
+  return { body: { v: BODY_VERSION, ...r.request } };
 }
 
 function videoNew(body) {

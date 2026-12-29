@@ -22,6 +22,13 @@ export const ERRORS = {
   review_only: () => t("errors.review_only"),
   archive_only: () => refusalPhrase("org.archive_denied"), // the same words as the worker's refusal
   no_storage: () => t("errors.no_storage"),
+  collab_unavailable: () => t("errors.collab_unavailable"),
+  collab_missing: ({ field }) => t("errors.collab_missing", { field }),
+  collab_too_long: ({ field }) => t("errors.collab_too_long", { field }),
+  collab_contact: () => t("errors.collab_contact"),
+  collab_limit_day: ({ max }) => t("errors.collab_limit_day", { max }),
+  collab_limit_ip: ({ max }) => t("errors.collab_limit_ip", { max }),
+  collab_limit_contact: ({ max }) => t("errors.collab_limit_contact", { max }),
   // the site and its workers: a route the deployed worker does not know yet, a file the build did not make
   route_unknown: ({ path }) => t("errors.route_unknown", { path }),
   build_file_missing: ({ path }) => t("errors.build_file_missing", { path }),

@@ -48,8 +48,9 @@ test('the "Tyoma only" mark in a short description is on the owner\'s commands a
 });
 
 test("budget: the owner's short list is no more than 14.3k tokens and half the full one", () => {
-  const full = listSize(COMMANDS, false),
-    short = listSize(COMMANDS, true);
+  const owned = COMMANDS.filter((c) => c.scope !== "public"), // the public entry is not on the owner's list
+    full = listSize(owned, false),
+    short = listSize(owned, true);
   assert.ok(short.tokens <= TOOL_LIST_BUDGET, `short list ${short.tokens} tokens, budget ${TOOL_LIST_BUDGET}`);
   assert.ok(short.tokens * 2 <= full.tokens, `short ${short.tokens}, full ${full.tokens}: must be half as long`);
   assert.ok(short.chars < full.chars);

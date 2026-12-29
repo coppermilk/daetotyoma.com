@@ -10,6 +10,7 @@ export default {
   "scope.read": "чтение",
   "scope.write": "запись",
   "scope.admin": "только Тёма",
+  "scope.public": "без токена",
   "caller.agent": "Эту команду вызывают только агенты — форма не нужна.",
   "caller.machine": "Эту команду вызывают только машины (NAS, Windows, хуки рутин) — форма не нужна.",
   "error.list": "нужен хотя бы один пункт",

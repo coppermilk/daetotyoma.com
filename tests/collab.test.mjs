@@ -1,0 +1,229 @@
+// A brand agent's collaboration request (task 883): the cleaning shared by the edge and the inbox, the public entry /mcp/collab with its
+// limits, and what the signed-in side does not see. Run: npm test.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanRequest, FIELDS, PER_CONTACT_DAY, PER_IP_DAY, PER_DAY } from "../shared/collab.mjs";
+import { validateMessage, handleInbox, INBOX_KINDS } from "../workers/go/src/inbox.mjs";
+import { COMMANDS } from "../functions/_lib/commands.mjs";
+import { visible, PUBLIC, whoOfRole } from "../functions/_lib/access.mjs";
+import { t } from "../shared/phrases/admin.mjs";
+
+const sqlite = await import("node:sqlite").catch(() => null);
+const skip = sqlite ? false : "this Node version has no node:sqlite";
+const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
+
+const GOOD = { brand: "Acme", product: "Acme Cola", contact: "buyer@acme.example" };
+
+test("cleaning: required fields, limits, contact shape, unknown fields dropped, whitespace and control characters collapsed", () => {
+  assert.deepEqual(cleanRequest(GOOD), { ok: true, request: GOOD });
+  const messy = cleanRequest({ ...GOOD, brand: "  Acme\u0000\n\t Inc  ", format: " reel ", extra: "x", admin: true });
+  assert.deepEqual(messy.request, { ...GOOD, brand: "Acme Inc", format: "reel" });
+  for (const field of ["brand", "product", "contact"])
+    assert.deepEqual(cleanRequest({ ...GOOD, [field]: "  " }), { ok: false, field, reason: "missing" }, field);
+  assert.deepEqual(
+    cleanRequest({ ...GOOD, product: 5 }),
+    { ok: false, field: "product", reason: "missing" },
+    "not text",
+  );
+  assert.deepEqual(cleanRequest(null), { ok: false, field: "brand", reason: "missing" });
+  assert.deepEqual(
+    cleanRequest({ ...GOOD, budget: "x".repeat(FIELDS.budget.max) }).ok,
+    true,
+    "exactly the limit passes",
+  );
+  assert.deepEqual(cleanRequest({ ...GOOD, budget: "x".repeat(FIELDS.budget.max + 1) }), {
+    ok: false,
+    field: "budget",
+    reason: "too_long",
+  });
+  for (const contact of ["not a contact", "a@b", "@ab", "two@@x.example", "<a@b.example>"])
+    assert.deepEqual(cleanRequest({ ...GOOD, contact }), { ok: false, field: "contact", reason: "contact" }, contact);
+  assert.equal(cleanRequest({ ...GOOD, contact: "@brand_agent" }).ok, true, "a Telegram username is a contact");
+});
+
+test("inbox kind: the worker cleans a request again and refuses a bad one with a code", () => {
+  assert.ok(INBOX_KINDS["collab-request"], "the kind is allowed");
+  const stored = validateMessage({ body: { v: 1, ...GOOD, junk: "x" } }, "site", "collab-request");
+  assert.equal(stored.ok, true);
+  assert.deepEqual(JSON.parse(stored.message.body), { v: 1, ...GOOD });
+  const bad = validateMessage({ body: { v: 1, ...GOOD, contact: "nope" } }, "site", "collab-request");
+  assert.deepEqual(
+    [bad.status, bad.error, bad.params],
+    [400, "inbox.collab_invalid", { field: "contact", reason: "contact" }],
+  );
+});
+
+test("visibility: only the public caller sees collab_request; no role and not the owner", () => {
+  assert.deepEqual(
+    visible(PUBLIC).map((c) => c.name),
+    ["collab_request"],
+  );
+  const role = { id: "ceo", name: "ceo", kind: "ceo", state: "active", right: "write" };
+  assert.ok(!visible(whoOfRole(role)).some((c) => c.scope === "public"));
+  assert.ok(!visible(whoOfRole({ id: "admin", kind: "owner", state: "active" })).some((c) => c.scope === "public"));
+  assert.ok(COMMANDS.find((c) => c.name === "collab_request")?.scope === "public");
+});
+
+/** The Pages function and the go inbox in one process: a fetch to the worker goes straight to handleInbox on the test database. */
+async function stack() {
+  const db = await migratedEnv();
+  const kv = new Map();
+  const pages = {
+    DASHBOARD_PASSWORD: "p".repeat(24),
+    GO_URL: "https://go.test",
+    ADMIN_KV: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v) },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(typeof input === "string" ? input : input.url));
+    if (url.origin !== "https://go.test") return real(input, init);
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[1] === "mcp-calls") return Response.json({ ok: true }, { status: 201 }); // the call counter is not under test
+    return handleInbox(
+      new Request(url, { method: init.method || "GET", headers: init.headers, body: init.body }),
+      db,
+      url,
+      parts,
+    );
+  };
+  return {
+    pages,
+    kv,
+    restore: () => (globalThis.fetch = real),
+    inbox: (kind) =>
+      handleInbox(
+        new Request(`https://go.test/api/inbox/${kind}?limit=50`),
+        db,
+        new URL(`https://go.test/api/inbox/${kind}?limit=50`),
+        ["api", "inbox", kind],
+      ).then((r) => r.json()),
+  };
+}
+
+const rpc = async (onRequest, env, body, headers = {}) => {
+  const res = await onRequest({
+    request: new Request("https://daetotyoma.com/mcp/collab", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "cf-connecting-ip": "203.0.113.7", ...headers },
+      body: JSON.stringify(body),
+    }),
+    env,
+  });
+  return { status: res.status, json: await res.json().catch(() => null) };
+};
+const call = (args, id = 1) => ({
+  jsonrpc: "2.0",
+  id,
+  method: "tools/call",
+  params: { name: "collab_request", arguments: args },
+});
+
+test(
+  "public entry: list shows one tool, a request is accepted into the inbox, extras dropped, the answer promises no terms",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const list = await rpc(onRequest, s.pages, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+      assert.equal(list.status, 200);
+      assert.deepEqual(
+        list.json.result.tools.map((x) => x.name),
+        ["collab_request"],
+      );
+      const r = await rpc(onRequest, s.pages, call({ ...GOOD, budget: "5000 EUR", role: "ceo", token: "x" }));
+      assert.equal(r.status, 200);
+      assert.ok(!r.json.result.isError, JSON.stringify(r.json));
+      assert.equal(r.json.result.structuredContent.accepted, true);
+      assert.ok(r.json.result.content[0].text.includes(t("registry.collab_request.answer")));
+      assert.doesNotMatch(r.json.result.content[0].text, /\d/, "no terms promised");
+      const { history } = await s.inbox("collab-request");
+      assert.equal(history.length, 1);
+      assert.deepEqual(history[0].body, { v: 1, ...GOOD, budget: "5000 EUR" });
+    } finally {
+      s.restore();
+    }
+  },
+);
+
+test(
+  "public entry: garbage is refused with the field named and nothing is stored; other protocol methods and tools are closed",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const bad = await rpc(onRequest, s.pages, call({ ...GOOD, contact: "nope" }));
+      assert.equal(bad.json.result.isError, true);
+      assert.match(bad.json.result.content[0].text, /contact/);
+      assert.equal((await s.inbox("collab-request")).history.length, 0);
+      for (const method of ["resources/list", "resources/read", "prompts/list", "skills/list", "tasks/get"]) {
+        const closed = await rpc(onRequest, s.pages, { jsonrpc: "2.0", id: 2, method });
+        assert.equal(closed.json.error?.code, -32601, method);
+      }
+      const other = await rpc(onRequest, s.pages, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "board", arguments: {} },
+      });
+      assert.equal(other.json.error?.code, -32602);
+      assert.equal((await rpc(onRequest, s.pages, [call(GOOD)])).json.error?.code, -32601, "a batch is closed");
+      const huge = await rpc(onRequest, s.pages, call({ ...GOOD, product: "x".repeat(20_000) }));
+      assert.equal(huge.json.error?.code, -32600);
+      const foreign = await rpc(onRequest, s.pages, call(GOOD), { Origin: "null" });
+      assert.equal(foreign.status, 403);
+    } finally {
+      s.restore();
+    }
+  },
+);
+
+test(
+  "public entry: limits — per contact, per address and per day; a refused request is not counted twice",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const send = (args, ip) => rpc(onRequest, s.pages, call(args), { "cf-connecting-ip": ip });
+      for (let i = 0; i < PER_CONTACT_DAY; i++)
+        assert.ok(!(await send(GOOD, `198.51.100.${i + 1}`)).json.result.isError);
+      const fourth = await send(GOOD, "198.51.100.50");
+      assert.equal(fourth.json.result.isError, true, "the same contact, a new address");
+      assert.equal((await s.inbox("collab-request")).history.length, PER_CONTACT_DAY);
+      for (let i = 0; i < PER_IP_DAY; i++)
+        assert.ok(
+          !(await send({ ...GOOD, contact: `b${i}@x.example` }, "192.0.2.9")).json.result.isError,
+          `request ${i + 1} from one address`,
+        );
+      const sixth = await send({ ...GOOD, contact: "late@x.example" }, "192.0.2.9");
+      assert.equal(sixth.json.result.isError, true, "the same address, a new contact");
+      assert.ok(PER_DAY > PER_IP_DAY + PER_CONTACT_DAY);
+      // stored counters hold hashes, not addresses or contacts
+      assert.ok(
+        [...s.kv.keys()].every((k) => !/192\.0\.2|x\.example|acme/i.test(k)),
+        [...s.kv.keys()].join(),
+      );
+    } finally {
+      s.restore();
+    }
+  },
+);
+
+test(
+  "public entry: without storage for the counters the request is refused, not accepted without limits",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const { ADMIN_KV, ...noKv } = s.pages;
+      const r = await rpc(onRequest, noKv, call(GOOD));
+      assert.equal(r.json.result.isError, true);
+      assert.doesNotMatch(r.json.result.content[0].text, /KV|ADMIN|go\b/i, "no internal names to a stranger");
+    } finally {
+      s.restore();
+    }
+  },
+);

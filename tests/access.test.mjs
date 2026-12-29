@@ -42,7 +42,7 @@ test("access: every cell of the table matches the MCP server's refusal for that 
   const m = accessModel({ roles: ROLES, departments: DEPTS });
   assert.equal(
     m.groups.reduce((n, g) => n + g.tools.length, 0),
-    COMMANDS.length,
+    COMMANDS.filter((c) => c.scope !== "public").length,
     "the table has every tool of the registry",
   );
   for (const [j, col] of m.cols.entries()) {
@@ -64,10 +64,10 @@ test("access: every cell of the table matches the MCP server's refusal for that 
       }
   }
   const at = (id) => m.cols.findIndex((c) => c.id === id);
-  assert.equal(m.counts[at("admin")], COMMANDS.length, "Tyoma can do everything");
+  assert.equal(m.counts[at("admin")], COMMANDS.filter((c) => c.scope !== "public").length, "Tyoma can do everything");
   assert.equal(
     m.counts[at("dev")],
-    COMMANDS.filter((c) => c.scope !== "admin").length,
+    COMMANDS.filter((c) => c.scope !== "admin" && c.scope !== "public").length,
     'a role — everything except "Tyoma only"',
   );
   assert.equal(m.counts[at("design")], COMMANDS.filter((c) => c.scope === "read").length, "pause — read only");
@@ -287,7 +287,10 @@ test('"Access" is the rights matrix inside "Commands" of the "Team" section (for
       await boardAdmin(new Request(openUrl, { headers: { accept: "text/html" } }), env, openUrl, "", { view: "access" })
     ).text();
     assert.ok(full.includes("<title>Матрица прав — админка daetotyoma.com</title>"));
-    assert.ok(full.includes('<span class="ac-vn">Разработчик</span>') && full.includes(`может, из ${COMMANDS.length}`));
+    assert.ok(
+      full.includes('<span class="ac-vn">Разработчик</span>') &&
+        full.includes(`может, из ${COMMANDS.filter((c) => c.scope !== "public").length}`),
+    );
     assert.ok(
       full.includes('<script src="/admin/access.js" defer></script>') &&
         full.includes('action="/admin/dashboard/access/save"') &&
@@ -314,7 +317,11 @@ test("ceo sees every command of the registry, like Tyoma, even with a command sw
     right: "write",
     access: { roles: { ceo: { team_brief: false } }, kinds: {} },
   };
-  assert.equal(visible(ceo).length, COMMANDS.length, "ceo has Tyoma's rights (decision 06.12.2026)");
+  assert.equal(
+    visible(ceo).length,
+    COMMANDS.filter((c) => c.scope !== "public").length,
+    "ceo has Tyoma's rights (decision 06.12.2026)",
+  );
   assert.ok(visible(ceo).some((c) => c.name === "team_brief"));
   assert.match(instructionsFor({ role: ceo }, ceo), /Права ceo такие же, как у Тёмы/);
   const dev = { id: "dev", name: "Разработчик", kind: "worker", state: "active", right: "write" };

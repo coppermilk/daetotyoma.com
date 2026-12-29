@@ -26,6 +26,7 @@ import { commands as autopost } from "./commands/autopost.mjs";
 import { commands as files } from "./commands/files.mjs";
 import { commands as docs } from "./commands/docs.mjs";
 import { commands as grants } from "./commands/grants.mjs";
+import { commands as collab } from "./commands/collab.mjs";
 
 // Everything the rest of the code imports from the registry keeps this address.
 export {
@@ -86,6 +87,7 @@ COMMANDS.push(
   ...files,
   ...docs,
   ...grants,
+  ...collab,
 );
 /** The words of a command: phrases of the catalog `commands` (shared/phrases/<language>/admin/commands.mjs) by its name —
  *  `<name>.title`, `<name>.brief` (the short tool list), `<name>.description` (the full text). */
