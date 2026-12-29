@@ -31,6 +31,8 @@ export default {
   too_big: "Документ больше {mb} МБ",
   brief_role_invalid: "Бриф — у роли: нужен id роли (role)",
   brief_too_big: "Текст брифа больше {kb} КБ",
+  skill_name_invalid: "Имя скилла — строчные латинские буквы, цифры и дефис, до 64 знаков",
+  skill_too_big: "Текст скилла больше {kb} КБ",
   google_token_rejected: "Google не принял токен входа (401): войдите в Google заново",
   drive_answered: "Google Диск ответил {status}",
 };

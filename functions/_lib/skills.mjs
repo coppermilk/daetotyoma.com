@@ -3,14 +3,15 @@
 // prompt or resource) and the text of the prompt or build document (/admin/docs.json); references/<key>.md are documents from
 // RESOURCES as is. Each file has sha256 and a size in bytes: the client checks them when reading.
 // Addresses are skill://<name>/SKILL.md and skill://<name>/references/<key>.md; served by the SDK skills extension with our own source
-// (functions/_lib/mcp-server.mjs: skills/list, skills/get, resources/read). Role skills (file in SKILLS): SKILL.md from the repository's
-// skills/ folder as is (the build puts them into /admin/skills.json); who sees which is not in code but in the role card in the
+// (functions/_lib/mcp-server.mjs: skills/list, skills/get, resources/read). Role skills: SKILL.md as is — from the «Skills» folder on
+// Google Drive, with the repository's skills/ folder as the fallback (functions/_lib/role-skills.mjs lays one over the other; a
+// skill may live on Drive alone); who sees which is not in code but in the role card in the
 // database (field skills, assigned by Tyoma and ceo with the team_skills command). A role skill is visible to those it is assigned to
 // and to Tyoma — to others the server answers as if the skill did not exist. Details — docs/MCP.md («Скиллы»). The skill record
 // (hashes, sizes, frontmatter parsing and Agent Skills checks: name as the folder, description up to 1024) is made by the SDK's
 // skillEntry; here only which files a skill has and who sees it.
 import { skillEntry } from "@modelcontextprotocol/server/ext/skills";
-import { SKILLS, RESOURCES, PROMPTS, roleSkillsOf } from "./commands.mjs";
+import { SKILLS, RESOURCES, PROMPTS, roleSkillsOf, roleSkillPool } from "./commands.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
@@ -53,15 +54,22 @@ let memo = null; // { stamp, built } — built once per isolate until /admin/doc
 /**
  * Skills and their files from the build documents: { entries, files } — entries for skills/list (uri, frontmatter, resources with
  * digest and size, byRole — a role skill, visible only to those it is assigned to; never sent out, see visibleSkills), files — a Map
- * address → { mimeType, text } for resources/read. roleSkills — /admin/skills.json: role skill texts from skills/ (missing from the
- * build or frontmatter not parsed — no skill).
+ * address → { mimeType, text } for resources/read. roleSkills — the role skills' texts ({ generated_at, skills: { name: { text } } }:
+ * roleSkillTexts of functions/_lib/role-skills.mjs — Drive over the build's /admin/skills.json); a skill is every name there, so one
+ * that lives only on Drive is served too (no text or frontmatter not parsed — no skill).
  */
 export async function buildSkills(docs, roleSkills = null) {
   const stamp = docs?.generated_at ? `${docs.generated_at}|${roleSkills?.generated_at ?? ""}` : null;
   if (memo && stamp && memo.stamp === stamp) return memo.built;
   const entries = [],
     files = new Map();
-  for (const s of SKILLS) {
+  const shared = SKILLS.filter((s) => !s.file);
+  const taken = new Set(shared.map((s) => s.name)); // a file on Drive named as a shared skill never replaces it
+  const byRole = Object.keys(roleSkills?.skills ?? {})
+    .filter((name) => !taken.has(name))
+    .sort()
+    .map((name) => ({ name, file: true }));
+  for (const s of [...shared, ...byRole]) {
     let own; // skill files: path in the folder → text
     if (s.file)
       own = { "SKILL.md": roleSkills?.skills?.[s.name]?.text || "" }; // a role skill: SKILL.md as is
@@ -120,9 +128,12 @@ export function visibleSkills(built, who) {
  * A line for the server instructions: the skills the caller sees and how to get them even if the client does not know the extension
  * (resources/read). For roles also a soft rule: Claude account skills (anthropic-skills:…) are shared by all routines, a role does not load them.
  */
-export function skillsHint(who) {
-  const names = SKILLS.filter((s) => mayUse(s, who)).map((s) => s.name);
-  const own = SKILLS.filter((s) => isRoleSkill(s) && mayUse(s, who) && who?.kind !== "owner").map((s) => s.name);
+export function skillsHint(who, pool = null) {
+  const shared = SKILLS.filter((s) => !isRoleSkill(s)).map((s) => s.name);
+  // a role's skills are named by its card: one that lives only on Drive is not in the build's list, and the card took only names
+  // that existed (team_skills). Tyoma sees every role skill: `pool` — the names with Drive's (skillPool), without it the build's.
+  const own = who?.kind === "owner" ? [] : [...roleSkillsOf(who)].sort();
+  const names = [...shared, ...(who?.kind === "owner" ? (pool ?? roleSkillPool()) : own)];
   const base = t("skills.serverHtml", { names: names.join(", ") });
   if (who?.kind === "owner") return base;
   // a role's own skills are assigned by Tyoma and ceo in the card (team_skills): the hint tells the role to read them, so a new assignment works without editing the role prompt

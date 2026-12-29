@@ -7,6 +7,31 @@ import { problem, workerFailedSaying } from "./errors.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { syncAllBriefs } from "../brief-drive.mjs";
+import { seedSkills } from "../role-skills.mjs";
+
+/**
+ * `refresh platform=skills` (task 845): the repository's role skills that the «Skills» folder on Google Drive does not hold yet go
+ * there as they are in skills/; a skill already on Drive is left alone, so a repeat changes nothing. Tyoma and ceo.
+ */
+async function moveSkills(ctx) {
+  if (!isFull(ctx.role)) return problem("skills_move_owner_only");
+  const moved = await seedSkills(ctx);
+  if (!moved) return problem("skills_move_no_build");
+  if (!Array.isArray(moved)) return workerFailedSaying("social", moved.failed.answer);
+  const names = (status) => moved.filter((s) => s.status === status).map((s) => s.name);
+  const failed = moved.filter((s) => s.status === "failed" || s.status === "skipped");
+  return ok({
+    skills: moved,
+    message: t("registry.refresh.skills", {
+      n: moved.length,
+      written: names("written").length,
+      kept: names("kept").length,
+      failed: failed.length
+        ? t("registry.refresh.skillsFailed", { list: failed.map((s) => `${s.name} (${s.reason})`).join(", ") })
+        : "",
+    }),
+  });
+}
 
 export const commands = [
   {
@@ -115,12 +140,13 @@ export const commands = [
     scope: "write",
     ui: { page: "settings.connections.sources" },
     schema: z.object({
-      platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest", "briefs"]).default("all"),
+      platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest", "briefs", "skills"]).default("all"),
     }),
     task: {
-      // `briefs` is not a feed and no worker does it alone: the edge syncs every role's brief with its file on Drive (local)
+      // `briefs` and `skills` are not feeds and no worker does them alone: the edge syncs every role's brief with its file on
+      // Drive, or moves the repository's role skills into the «Skills» folder there (local)
       call: (input) =>
-        text(input.platform) === "briefs"
+        ["briefs", "skills"].includes(text(input.platform))
           ? null
           : {
               worker: "social",
@@ -132,7 +158,8 @@ export const commands = [
             },
       // Briefs ↔ Drive (task 753): Tyoma and ceo; the first run exports every brief to «_briefs/<role id>.md» (the migration), a
       // repeat changes nothing. briefs — per role: status and the brief's length before and after
-      local: async (ctx) => {
+      local: async (ctx, input = {}) => {
+        if (text(input.platform) === "skills") return moveSkills(ctx);
         if (!isFull(ctx.role)) return problem("briefs_sync_owner_only");
         const briefs = await syncAllBriefs(ctx);
         if (!briefs) return problem("briefs_sync_no_team");

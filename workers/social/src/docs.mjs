@@ -1,5 +1,5 @@
-// Team documents on Google Drive (task 714, part of 701; role folders and the Drive reads — task 754; role briefs — task 753):
-// /docs/put, get, list, drive_read, drive_search, brief_get, brief_put. The worker holds the Google
+// Team documents on Google Drive (task 714, part of 701; role folders and the Drive reads — task 754; role briefs — task 753;
+// role skills — task 845): /docs/put, get, list, drive_read, drive_search, brief_get, brief_put, skills_list, skill_put. The worker holds the Google
 // token; the site's registry commands (part b) call these routes through the SOCIAL binding and relay the answers.
 //
 // The token already has drive.readonly for the whole Drive, so reading is fenced twice: only files inside the app's own
@@ -10,6 +10,16 @@
 // Every answer is JSON; a refusal is { error: "docs.<name>", params } (shared/refusal.mjs).
 import { refuse } from "../../../shared/refusal.mjs";
 import { BRIEF_FOLDER, BRIEF_FILE_BYTES, briefFileName } from "../../../shared/brief-sync.mjs";
+import {
+  SKILL_FILE,
+  SKILL_FILE_BYTES,
+  SKILLS_CACHE_MS,
+  SKILLS_MAX,
+  bytesOf,
+  isSkillName,
+  skillNameOf,
+  skillText,
+} from "../../../shared/skill-files.mjs";
 
 export const DOCS_FOLDER_KEY = "docs:folder";
 export const DOCS_FILES_KEY = "docs:files";
@@ -18,6 +28,10 @@ export const DOCS_FOLDERS_KEY = "docs:folders";
 /** KV: the briefs' folder «_briefs» and role id → id of that role's brief file: { folder, files } (task 753). Kept apart from
  *  DOCS_FILES_KEY on purpose: doc_put and doc_get know only the ids registered there, so no role writes a brief file. */
 export const DOCS_BRIEFS_KEY = "docs:briefs";
+/** KV: the role skills' folder «Skills» beside the team folder: { folder } (task 845). */
+export const DOCS_SKILLS_KEY = "docs:skills";
+/** KV: the last good read of that folder: { at, body } — served for SKILLS_CACHE_MS, and after it whenever Drive does not answer. */
+export const DOCS_SKILLS_CACHE_KEY = "docs:skills:cache";
 export const DOCS_TOKENS_KEY = "drive:tokens";
 export const DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
 export const DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly";
@@ -464,6 +478,204 @@ async function briefPut(env, input, access, fetchImpl) {
   return { role, ...shown(file), created };
 }
 
+// ---------- role skills: the folder «Skills» beside the team folder (task 845, shared/skill-files.mjs) ----------
+// One file per skill — «<name>.md», a Google document called «<name>», or a subfolder «<name>/SKILL.md» — holding SKILL.md whole.
+// The site's registry reads the folder through skills_list and serves the texts to the roles a skill is assigned to (team_skills);
+// a file here is assigned to nobody by itself. The folder is found and made only with the documents' own token (drive.file sees
+// just what this app made), so a folder of the same name elsewhere on the Drive is never taken for it; the files inside may be
+// read with the reading token too, which also sees the ones the owner put there by hand. Nothing outside the folder is read.
+
+const readSkillsFolder = async (env) => {
+  const v = await env.SOCIAL.get(DOCS_SKILLS_KEY, "json").catch(() => null);
+  return DRIVE_ID.test(v?.folder ?? "") ? v.folder : null;
+};
+const SKILL_FIELDS = "id,name,mimeType,modifiedTime,size";
+const hasScope = (access, scope) => !!access && access.scope.split(/\s+/).includes(scope);
+
+/** The skills' folder: remembered in KV, found by name in the Drive's root after a lost KV, made on the first write: { ok, id } (id null — none yet). */
+async function skillsFolderId(env, writer, fetchImpl, name, { create }) {
+  const stored = await readSkillsFolder(env);
+  if (stored) return { ok: true, id: stored };
+  if (!writer) return { ok: true, id: null };
+  const found = await findByName(writer, fetchImpl, "root", name, FOLDER_MIME);
+  if (!found.ok) return found;
+  let id = found.id;
+  if (!id) {
+    if (!create) return { ok: true, id: null };
+    const res = await fetchImpl(`${API}?${new URLSearchParams({ fields: "id", supportsAllDrives: "true" })}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${writer.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME }),
+    });
+    if (!res.ok) return { ok: false, ...driveFailed(res) };
+    id = (await res.json().catch(() => null))?.id;
+    if (!id) return { ok: false, ...refuse("docs.drive_answered", { status: res.status }) };
+  }
+  await env.SOCIAL.put(DOCS_SKILLS_KEY, JSON.stringify({ folder: id, at: new Date().toISOString() }));
+  return { ok: true, id };
+}
+
+/** Files and subfolders right inside a folder, newest first: { ok, files }. */
+async function childrenOf(access, fetchImpl, parent, extra = "") {
+  const res = await fetchImpl(
+    `${API}?${new URLSearchParams({
+      q: `'${parent}' in parents and trashed = false${extra}`,
+      fields: `files(${SKILL_FIELDS})`,
+      orderBy: "modifiedTime desc",
+      pageSize: "100",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    })}`,
+    { headers: { Authorization: `Bearer ${access.token}` } },
+  );
+  if (!res.ok) return { ok: false, ...driveFailed(res) };
+  return { ok: true, files: (await res.json().catch(() => null))?.files ?? [] };
+}
+
+/** One skill's text from its file: { text, doc_id, modifiedTime }, or { skipped: reason } — type, too_big, unreadable. */
+async function skillFile(file, access, fetchImpl) {
+  const exported = file.mimeType === GDOC ? "text/plain" : null;
+  if (!exported && !READABLE_MIMES.has(file.mimeType)) return { skipped: "type" };
+  if (Number(file.size) > SKILL_FILE_BYTES) return { skipped: "too_big" };
+  const url = exported
+    ? `${API}/${encodeURIComponent(file.id)}/export?${new URLSearchParams({ mimeType: exported })}`
+    : `${API}/${encodeURIComponent(file.id)}?${new URLSearchParams({ alt: "media", supportsAllDrives: "true" })}`;
+  const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${access.token}` } }).catch(() => null);
+  if (!res?.ok) return { skipped: "unreadable" };
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > SKILL_FILE_BYTES) return { skipped: "too_big" };
+  const text = skillText(new TextDecoder().decode(bytes));
+  return text.trim() ? { text, doc_id: file.id, modifiedTime: file.modifiedTime } : { skipped: "empty" };
+}
+
+/** The folder as skills: { skills: { name: { text, doc_id, modifiedTime } }, skipped: [{ name, reason }] }, or a refusal when the folder itself cannot be listed. */
+async function readSkills(folder, access, fetchImpl, last) {
+  const listed = await childrenOf(access, fetchImpl, folder);
+  if (!listed.ok) return listed;
+  const skills = {},
+    skipped = [];
+  const taken = new Set();
+  const jobs = [];
+  for (const entry of listed.files) {
+    const name = skillNameOf(entry.name);
+    if (!name) {
+      skipped.push({ name: String(entry.name ?? "").slice(0, MAX_NAME), reason: "name" });
+      continue;
+    }
+    if (taken.has(name)) continue; // the newest entry of a name is the skill, an older twin is not
+    if (taken.size >= SKILLS_MAX) {
+      skipped.push({ name, reason: "too_many" });
+      continue;
+    }
+    taken.add(name);
+    jobs.push(
+      (async () => {
+        let file = entry;
+        if (entry.mimeType === FOLDER_MIME) {
+          const inner = await childrenOf(access, fetchImpl, entry.id, ` and name = '${SKILL_FILE}'`);
+          file = inner.ok ? (inner.files[0] ?? null) : undefined;
+        }
+        const got =
+          file === null
+            ? { skipped: "no_file" }
+            : file === undefined
+              ? { skipped: "unreadable" }
+              : await skillFile(file, access, fetchImpl);
+        // a file Drive did not give this time keeps the text of the last good read: one bad answer must not change what a role reads
+        if (got.skipped === "unreadable" && last?.[name]) skills[name] = last[name];
+        else if (got.skipped) skipped.push({ name, reason: got.skipped });
+        else skills[name] = got;
+      })(),
+    );
+  }
+  await Promise.all(jobs);
+  return { ok: true, skills, skipped };
+}
+
+/**
+ * skills_list { fresh? }: the skills' folder — { folder, skills, skipped, hand_files, read_at, cached?, stale? }. No folder yet —
+ * { folder: null, skills: {} }. The answer is kept for SKILLS_CACHE_MS (`fresh: true` reads Drive now); when Drive does not answer,
+ * the last good read is served with `stale: true`. `hand_files` — the read went with the reading token, so files the owner put
+ * into the folder by hand are seen; with the documents' token alone only the files this worker wrote are.
+ */
+async function skillsList(env, input, { writer, reader, folderName, now }, fetchImpl) {
+  const cache = await env.SOCIAL.get(DOCS_SKILLS_CACHE_KEY, "json").catch(() => null);
+  const kept = cache?.body && typeof cache.body === "object" ? cache : null;
+  if (kept && input.fresh !== true && now - Number(kept.at) < SKILLS_CACHE_MS) return { ...kept.body, cached: true };
+  const stale = (refusal) => (kept ? { ...kept.body, cached: true, stale: true } : refusal);
+  if (!writer && !reader) return stale(refuse("docs.google_not_connected"));
+  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: false });
+  if (!folder.ok) return stale(refuse(folder.error, folder.params));
+  if (!folder.id) return { folder: null, skills: {}, skipped: [], hand_files: false };
+  const wide = hasScope(reader, DRIVE_READONLY) ? reader : null;
+  let read = wide ? await readSkills(folder.id, wide, fetchImpl, kept?.body?.skills) : null;
+  let hand = !!read?.ok;
+  // the reading sign-in may be another account or lack the folder: the documents' own token still reads what the worker wrote
+  if (!read?.ok && writer) {
+    read = await readSkills(folder.id, writer, fetchImpl, kept?.body?.skills);
+    hand = false;
+  }
+  if (!read?.ok) return stale(read ? refuse(read.error, read.params) : refuse("docs.google_not_connected"));
+  const body = {
+    folder: folder.id,
+    skills: read.skills,
+    skipped: read.skipped,
+    hand_files: hand,
+    read_at: new Date(now).toISOString(),
+  };
+  await env.SOCIAL.put(DOCS_SKILLS_CACHE_KEY, JSON.stringify({ at: now, body }));
+  return body;
+}
+
+/**
+ * skill_put { name, text } → { skill, doc_id, name, …, created }: write «<name>.md» into the skills' folder whole (the folder is made on the first write). The file of
+ * that name is updated; one that is gone, in the trash or moved out of the folder is replaced by a new one. The cache is dropped,
+ * so the next skills_list reads Drive.
+ */
+async function skillPut(env, input, { writer, folderName }, fetchImpl) {
+  if (!writer) return refuse("docs.google_not_connected");
+  if (!hasScope(writer, DRIVE_FILE)) return refuse("docs.write_scope_missing");
+  if (!isSkillName(input.name)) return refuse("docs.skill_name_invalid");
+  if (typeof input.text !== "string" || !input.text.trim()) return refuse("docs.content_required");
+  if (bytesOf(input.text) > SKILL_FILE_BYTES) return refuse("docs.skill_too_big", { kb: SKILL_FILE_BYTES / 1024 });
+  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: true });
+  if (!folder.ok) return refuse(folder.error, folder.params);
+  const name = `${input.name}.md`;
+  const found = await findByName(writer, fetchImpl, folder.id, name);
+  if (!found.ok) return refuse(found.error, found.params);
+  const meta = { name, mimeType: TEXT_TYPES.md };
+  const query = new URLSearchParams({
+    uploadType: "multipart",
+    fields: `${FIELDS},parents,trashed`,
+    supportsAllDrives: "true",
+  });
+  const upload = async (id) => {
+    const { body, type } = multipart(id ? meta : { ...meta, parents: [folder.id] }, TEXT_TYPES.md, input.text);
+    return fetchImpl(`${UPLOAD}${id ? `/${encodeURIComponent(id)}` : ""}?${query}`, {
+      method: id ? "PATCH" : "POST",
+      headers: { Authorization: `Bearer ${writer.token}`, "Content-Type": type },
+      body,
+    });
+  };
+  let file = null;
+  if (found.id) {
+    const res = await upload(found.id);
+    if (!res.ok && res.status !== 404) return driveFailed(res);
+    const updated = res.ok ? await res.json().catch(() => null) : null;
+    if (updated?.id && !updated.trashed && inside(updated, [folder.id])) file = updated;
+  }
+  const created = !file;
+  if (!file) {
+    const res = await upload(null);
+    if (!res.ok) return driveFailed(res);
+    file = await res.json().catch(() => null);
+    if (!file?.id) return refuse("docs.drive_answered", { status: res.status });
+  }
+  await env.SOCIAL.delete(DOCS_SKILLS_CACHE_KEY);
+  return { ...shown(file), skill: input.name, created };
+}
+const SKILL_ACTIONS = { skills_list: skillsList, skill_put: skillPut };
+
 const ACTIONS = {
   put,
   get,
@@ -477,12 +689,12 @@ const ACTIONS = {
 const READS = ["drive_read", "drive_search"];
 
 /**
- * POST /docs/<put|get|list|drive_read|drive_search|brief_get|brief_put> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
- * deps.folderName — the team folder's name in Drive (data, data/docs.json: not a phrase the worker says to anyone).
+ * POST /docs/<put|get|list|drive_read|drive_search|brief_get|brief_put|skills_list|skill_put> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
+ * deps.folderName — the team folder's name in Drive, deps.skillsFolderName — the skills' folder's (data, data/docs.json: not a phrase the worker says to anyone).
  * Writes come only server-to-server or from the same origin, like /autopost/*.
  */
 export async function handleDocs(env, request, tail, json, fetchImpl = fetch, deps = {}) {
-  const action = ACTIONS[tail];
+  const action = ACTIONS[tail] ?? SKILL_ACTIONS[tail];
   if (!action) return json({ error: "not found" }, 404);
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const site = request.headers.get("sec-fetch-site");
@@ -491,6 +703,22 @@ export async function handleDocs(env, request, tail, json, fetchImpl = fetch, de
     return json(refuse("docs.json_body_required"), 415);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return json(refuse("docs.json_body_required"), 400);
+  // the skills' folder takes both sign-ins itself: the documents' one finds and writes it, the reading one also sees hand-made files
+  if (SKILL_ACTIONS[tail]) {
+    const [writer, reader] = await Promise.all([deps.google?.(), deps.reader?.()]);
+    const result = await action(
+      env,
+      input,
+      {
+        writer: writer || null,
+        reader: reader || null,
+        folderName: deps.skillsFolderName,
+        now: deps.now?.() ?? Date.now(),
+      },
+      fetchImpl,
+    );
+    return json(result, result.error ? statusOf(result.error) : result.created ? 201 : 200);
+  }
   // the Drive reads (drive_read, drive_search) go with the worker's YouTube sign-in that carries drive.readonly (/login/youtube?drive=1):
   // the documents' own token has only drive.file and sees just the files this app made
   const reading = READS.includes(tail);
@@ -517,4 +745,6 @@ const statusOf = (code) =>
     ? 404
     : ["docs.drive_answered", "docs.google_token_rejected"].includes(code)
       ? 502
-      : 400;
+      : code === "docs.google_not_connected"
+        ? 503
+        : 400;

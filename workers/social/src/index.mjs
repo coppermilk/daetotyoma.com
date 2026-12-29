@@ -2143,6 +2143,7 @@ async function serve(request, env, ctx, internal = false) {
       google: () => docsAccess(env),
       reader: () => googleAccess(env),
       folderName: DOCS_DATA.folder_name,
+      skillsFolderName: DOCS_DATA.skills_folder_name,
     });
   }
   // An own text of the channel's autocomment from a role (registry command autocomment_text, machine entry only): with

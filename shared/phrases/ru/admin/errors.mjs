@@ -24,6 +24,8 @@ export default {
     "{social} не ответил вовремя (нет связи) — синхронизация могла дойти до конца в фоне: итог через минуту в «Фиды → Журнал»",
   briefs_sync_owner_only: "Сверить брифы ролей с Диском (refresh, platform=briefs) могут только Тёма и ceo",
   briefs_sync_no_team: "Воркер go не отдал состав команды: брифы с Диском не сверены",
+  skills_move_owner_only: "Перенести скиллы ролей на Диск (refresh, platform=skills) могут только Тёма и ceo",
+  skills_move_no_build: "В сборке сайта нет скиллов ролей (/admin/skills.json): переносить на Диск нечего",
   youtube_not_connected: "YouTube ещё не подключён к воркеру фидов",
   instagram_not_connected: "Instagram не подключён к воркеру фидов",
   telegram_not_synced: "Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)",

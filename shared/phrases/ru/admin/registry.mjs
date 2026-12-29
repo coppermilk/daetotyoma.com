@@ -67,6 +67,8 @@ export default {
   "refresh.done": "Готово",
   "refresh.briefs":
     "Брифы и Диск: ролей {n}; записано на Диск {written}, принято с Диска {taken}, без изменений по причине {kept}",
+  "refresh.skills": "Скиллы и Диск: в репозитории {n}; записано на Диск {written}, уже были на Диске {kept}{failed}",
+  "refresh.skillsFailed": "; не записано: {list}",
   "traffic_sync.done": "Собрано: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.doneAll": "Собрано за всё окно: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.failed": "Собрано с ошибкой: {error}; записано дней: {days}",
