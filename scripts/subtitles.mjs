@@ -32,6 +32,9 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SOCIAL_URL } from "../shared/site.mjs";
+import { normTitle, hashtagsOf, dayDiff, sameKey, inWindow, KEY_MIN } from "../shared/video-title.mjs";
+
+export { normTitle };
 
 // ---------- cutting parameters (as in the reference) ----------
 export const MAX_LINE = 30; // characters per line (vertical video, narrow player)
@@ -363,43 +366,19 @@ export const youtubeIdOf = (url) =>
     String(url || "").match(/(?:shorts|embed|live)\/([\w-]{11})/) ||
     String(url || "").match(/youtu\.be\/([\w-]{11})/) ||
     [])[1] || null;
-const TAG_RE = /#[\p{L}\p{N}_]+/gu;
-/** Video caption → comparison key: without hashtags, handles and links, lowercase, ё = е, only letters and digits. */
-// Latin letters that look like Russian ones (they occur in captions: «пришeл» with a Latin e) are read as Russian inside
-// Russian words
-const HOMO = { a: "а", e: "е", o: "о", p: "р", c: "с", x: "х", y: "у", k: "к", m: "м", t: "т", h: "н", b: "в" };
-const fixHomoglyphs = (w) => (/[а-яё]/.test(w) && /[a-z]/.test(w) ? w.replace(/[aeopcxykmthb]/g, (c) => HOMO[c]) : w);
-export const normTitle = (s) =>
-  String(s || "")
-    .replace(TAG_RE, " ")
-    .replace(/@\S+|https?:\/\/\S+/g, " ")
-    .toLowerCase()
-    .replace(/ё/g, "е")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()
-    .split(/\s+/)
-    .map(fixHomoglyphs)
-    .join(" ");
-const hashtagsOf = (s) => [...new Set(String(s || "").match(TAG_RE) || [])];
-const dayDiff = (a, b) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
-
 /**
  * A video in a network feed by caption and date: the keys match (or one is the start of the other, at least 12
  * characters) and it was published from the project day minus 1 to plus 14 days (a video comes out a few days after the
  * edit). Of several — the nearest by date.
  */
 export function matchFeedItem(items, titles, date, skip = () => false) {
-  const keys = [...new Set(titles.map(normTitle).filter((k) => k.length >= 4))];
+  const keys = [...new Set(titles.map(normTitle).filter((k) => k.length >= KEY_MIN))];
   let best = null;
   for (const it of items) {
     if (!it.key || skip(it)) continue;
-    const hit = keys.some(
-      (k) =>
-        k === it.key || (Math.min(k.length, it.key.length) >= 12 && (k.startsWith(it.key) || it.key.startsWith(k))),
-    );
-    if (!hit) continue;
+    if (!keys.some((k) => sameKey(k, it.key))) continue;
     const d = it.date && date ? dayDiff(date, it.date) : 0;
-    if (it.date && date && (d < -1 || d > 14)) continue;
+    if (!inWindow(date, it.date)) continue;
     const exact = keys.includes(it.key) ? 0 : 1;
     const score = exact * 100 + Math.abs(d);
     if (!best || score < best.score) best = { ...it, score };
