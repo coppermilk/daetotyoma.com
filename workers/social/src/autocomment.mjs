@@ -227,6 +227,24 @@ export function remember(state = {}, videoId, decision, at, extra = {}) {
 }
 
 /** The video is waiting for an own text since `at` (the first time only: the moment is not moved). */
+/** How many of the latest commented videos the status shows. */
+export const RECENT_MAX = 10;
+
+/** The latest commented videos of a network, newest first: which video, when, where the text came from (video — an own text for that video,
+ *  queue — an own text for the next video, bank — a question from the bank with its number and frame). The comment's own id stays in the memory. */
+export function recent(state = {}, max = RECENT_MAX) {
+  return Object.entries(state.done || {})
+    .map(([id, d]) => ({
+      id,
+      at: d.at ?? null,
+      source: d.source ?? "bank", // the default of remember(): a record without a source was a bank question
+      ...(d.n != null ? { n: d.n } : {}),
+      ...(d.frame != null ? { frame: d.frame } : {}),
+    }))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, max);
+}
+
 export const markWait = (state = {}, videoId, at) =>
   state.waiting?.[videoId] ? state : { ...state, waiting: { ...(state.waiting || {}), [videoId]: at } };
 

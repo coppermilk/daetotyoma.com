@@ -206,6 +206,21 @@ function readComment(input) {
 // scheduled — there is a "yes", but the publish time (publish_at) has not come yet: the post is not given to the userbot feed.
 /** The moment Tyoma's hand edit in Telegram was noticed (task 844), or null: such a post is Telegram's, the site no longer writes to it. */
 const editedAt = (r) => parse(r.picks, {}).tg_edited ?? null;
+/** What that hand edit was, by the userbot's latest report (task 841): missing — the message is no longer in Telegram's queue (the owner deleted
+ *  it or sent it himself), time — moved (at — where it stands now), text | caption | media | album — its content. */
+const telegramChange = (r) => {
+  const { tg_change: change = null, tg_at: at = null } = parse(r.picks, {});
+  return { change, at };
+};
+const editedOut = (r) => {
+  if (!editedAt(r)) return {};
+  const { change, at } = telegramChange(r);
+  return {
+    edited_in_telegram: editedAt(r),
+    ...(change ? { telegram_change: change } : {}),
+    ...(at ? { telegram_at: at } : {}),
+  };
+};
 const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
@@ -222,7 +237,7 @@ const rowOut = (r, now = Date.now()) => {
     ...textDraftOf(r),
     ...markupErrorOf(r),
     ...commentOf(r),
-    ...(editedAt(r) ? { edited_in_telegram: editedAt(r) } : {}),
+    ...editedOut(r),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -608,8 +623,21 @@ const noteText = (p) => say("tgposts.note_new", { title: p.title, id: p.id });
 const archiveNoteText = (r) => say("tgposts.note_archive", { title: r.title, id: r.id });
 const pollNoteText = (r, poll) =>
   say("tgposts.note_poll", { question: poll.question, id: r.id, options: poll.options.length });
-const stuckText = (r, fetchedAt) =>
-  say("tgposts.note_stuck", { title: r.title, id: r.id, decided_at: r.decided_at, fetched_at: fetchedAt });
+/** "Not published" in words: a userbot failure for an ordinary post; for one the owner edited in Telegram — what he did there, since neither the
+ *  site nor the userbot touches such a post (task 841). */
+const stuckText = (r, fetchedAt) => {
+  const { title, id } = r;
+  if (!editedAt(r)) return say("tgposts.note_stuck", { title, id, decided_at: r.decided_at, fetched_at: fetchedAt });
+  if (telegramChange(r).change === "missing")
+    return say("tgposts.note_stuck_removed", { title, id, edited_at: editedAt(r), fetched_at: fetchedAt });
+  return say("tgposts.note_stuck_edited", {
+    title,
+    id,
+    edited_at: editedAt(r),
+    fetched_at: fetchedAt,
+    hour: new Date(telegramHour(r)).toISOString(),
+  });
+};
 
 const revokedText = (r, was, by) =>
   say("tgposts.note_revoked", { title: r.title, id: r.id, by, reason: r.reason, decided_at: was.decided_at });
@@ -746,8 +774,44 @@ export async function markPublishedNow(env, row, o = {}) {
   return { ...row, published_at: first, channel_posts: posts };
 }
 
-/** From when the post could have been published: "yes" or the publish time, whichever is later — "not published" is counted from here. */
-const readyAt = (r) => Math.max(Date.parse(r.decided_at), r.publish_at ? Date.parse(r.publish_at) : 0);
+/** The hour a post the owner edited in Telegram goes out at: where he moved it, else the site's own time; NaN — no hour to look for. */
+const telegramHour = (r) => Date.parse(telegramChange(r).at ?? r.publish_at ?? "");
+
+/** From when the post could have been published: "yes" or the publish time, whichever is later — "not published" is counted from here.
+ *  A post the owner moved in Telegram is counted from his hour. */
+const readyAt = (r) =>
+  Math.max(
+    Date.parse(r.decided_at),
+    r.publish_at ? Date.parse(r.publish_at) : 0,
+    editedAt(r) && Number.isFinite(telegramHour(r)) ? telegramHour(r) : 0,
+  );
+
+/** How far from its hour a channel post may stand to be the queued post the owner edited: Telegram sends a scheduled message at its minute. */
+export const EDITED_MATCH_MS = 2 * 60_000;
+
+/** A post the owner edited by hand in Telegram goes out with his text, picture or album, so the site's own text will not find it (task 841):
+ *  it is the channel post standing at the hour the message was queued for. A deleted one (missing) has no hour: it is found only as itself. */
+function editedInChannel(r, channel, taken) {
+  const hour = telegramHour(r);
+  if (!editedAt(r) || telegramChange(r).change === "missing" || !Number.isFinite(hour)) return [];
+  return (channel?.posts || []).filter(
+    (p) => Number.isInteger(p?.id) && !taken.has(p.id) && Math.abs(Date.parse(p.date ?? "") - hour) <= EDITED_MATCH_MS,
+  );
+}
+
+/** Channel posts that already belong to a site post, so that a post found only by its hour never takes one of them: what this pass finds by
+ *  text or link, and what the latest published posts were linked to before. */
+const LINKED_LOOKBACK = 50;
+async function linkedPosts(env, found) {
+  const taken = new Set(found.flat().map((p) => p.id));
+  const { results } = await env.DB.prepare(
+    "SELECT channel_posts FROM tg_posts WHERE status = 'yes' AND published_at IS NOT NULL ORDER BY created_at DESC LIMIT ?1",
+  )
+    .bind(LINKED_LOOKBACK)
+    .all();
+  for (const row of results) for (const id of parse(row.channel_posts, [])) taken.add(id);
+  return taken;
+}
 
 /** Approved posts not yet seen in the channel: a channel post with one of the post's links — it went out. Missing from a channel snapshot
  *  taken later than STUCK_MS after "yes" — stuck_at (snapshot time) and a note to the approver, one per post. The channel snapshot is refreshed
@@ -760,9 +824,14 @@ export async function checkPublished(env, o) {
   const published = [],
     stuck = [],
     broken = [];
-  for (const r of waiting) {
-    // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
-    const hits = inChannel(r, channel);
+  // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
+  const found = waiting.map((r) => inChannel(r, channel));
+  const byHour = waiting.some((r, i) => !found[i].length && editedAt(r));
+  const taken = byHour ? await linkedPosts(env, found) : new Set();
+  for (const [i, r] of waiting.entries()) {
+    const own = found[i];
+    const hits = own.length ? own : editedInChannel(r, channel, taken);
+    for (const p of hits) taken.add(p.id);
     if (hits.length) {
       const first =
         hits
@@ -773,7 +842,8 @@ export async function checkPublished(env, o) {
         .bind(r.id, first, JSON.stringify(hits.map((p) => p.id).sort((a, b) => a - b)))
         .run();
       published.push(r.id);
-      const alert = await markupAlert(env, r, hits, o.now);
+      // the markup check reads the site's own text: what the owner rewrote in Telegram is not ours to judge
+      const alert = own.length ? await markupAlert(env, r, hits, o.now) : null;
       if (alert) broken.push(alert);
     } else if (!r.stuck_at && Number.isFinite(fetched) && fetched - readyAt(r) > STUCK_MS) {
       await env.DB.prepare("UPDATE tg_posts SET stuck_at = ?2 WHERE id = ?1").bind(r.id, channel.fetched_at).run();
@@ -862,7 +932,7 @@ export async function releaseTgEdit(env, input) {
   if (String(input?.actor_id ?? "") !== "admin") return { status: 403, ...refuse("tgposts.release_denied") };
   const id = String(input?.id ?? "");
   const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_edited') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NOT NULL RETURNING *",
+    "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_edited', '$.tg_change', '$.tg_at') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NOT NULL RETURNING *",
   )
     .bind(id)
     .first();

@@ -60,6 +60,7 @@ import {
   logEntry,
   markWait,
   remember,
+  recent,
 } from "./autocomment.mjs";
 import { videoEvents, queueFresh, flushFresh, tickEvents, shouldLogError } from "./events.mjs";
 // The autocomment bank is data, not code: Tyoma edits and enables it through a PR to data/comment-bank.json
@@ -2291,6 +2292,7 @@ async function serve(request, env, ctx, internal = false) {
           enabled: COMMENT_BANK.enabled?.[p] === true,
           can_comment: await canComment(env, p, tokens).catch(() => false),
           commented: Object.keys(state.done || {}).length,
+          last: recent(state),
           used: state.used || {},
           queue: (state.queue || []).map((x) => x.text),
           custom: Object.fromEntries(Object.entries(state.custom || {}).map(([id, x]) => [id, x.text])),
