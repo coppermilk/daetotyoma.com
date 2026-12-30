@@ -24,7 +24,7 @@ The nightly cron (02:30 UTC, the same `*/15`) deletes `done`, `stale`, `capped` 
 <!-- rules:start -->
 | Rule | Event | Works | Wakes | Urgent | Reaction time | Follow-up | Cap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `video-fresh` | `video_fresh` | yes | audience-head | yes | 10 min | after 10 min, unless `tg_post_published` holds: repeat audience-head, strateg, note to site-lead | 6/h, 60/day |
+| `video-fresh` | `video_fresh` | yes | audience-head | yes | 10 min | after 10 min, unless `tg_post_published` holds: repeat audience-head, note to site-lead | 6/h, 60/day |
 | `tg-draft-new` | `tg_draft_new` | yes | audience-head | no | 1440 min | no | 4/h, 20/day |
 <!-- rules:end -->
 <!-- prettier-ignore-end -->

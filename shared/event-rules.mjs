@@ -56,13 +56,14 @@ export const EVENT_RULES = [
     signal: "fresh_video",
     urgent: true,
     quiet: false,
+    // audience-head handles it alone within slaMin; strateg is called by a note only when money, prices, terms or Tyoma's signature are needed
     slaMin: 10,
     info: "ролик «{title}» ({network}, вышел {published_at|time})",
     followup: {
       afterMin: 10,
       unless: "tg_post_published",
       signal: "fresh_video_late",
-      wake: ["audience-head", "strateg"],
+      wake: ["audience-head"],
       note_to: "site-lead",
       note:
         "Поста в Telegram по свежему {info} нет через {late} мин после сигнала (срок реакции — {sla} мин). Роль {wake} разбужена повторно.\n" +
