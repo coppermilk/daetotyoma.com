@@ -33,6 +33,8 @@ export default {
   brief_too_big: "Текст брифа больше {kb} КБ",
   skill_name_invalid: "Имя скилла — строчные латинские буквы, цифры и дефис, до 64 знаков",
   skill_too_big: "Текст скилла больше {kb} КБ",
+  text_name_invalid: "Имя текста команды — строчные латинские буквы, цифры и дефис, до 64 знаков",
+  text_too_big: "Текст команды больше {kb} КБ",
   google_token_rejected: "Google не принял токен входа (401): войдите в Google заново",
   drive_answered: "Google Диск ответил {status}",
 };

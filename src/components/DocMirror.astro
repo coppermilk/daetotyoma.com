@@ -3,12 +3,13 @@ import type { MirrorDoc } from '../lib/docs';
 
 /**
  * The document mirror (src/lib/docs.ts: mirrorDocs, mirrorAll, codeDoc): table of contents and sections are repository files and
- * texts as is, with a «file · MCP resource» line (or where the agent gets the text).
+ * texts as is, with a «file · MCP resource» line (or where the agent gets the text); a document roles get from its file on Google
+ * Drive (d.drive) says so there — the page shows the repository's fallback copy.
  * No text of its own about the services here, and there must be none. Slots: head — the page header above the contents; after — a
  * block right after the document with key after (on /developers/ the command registry table after docs/MCP.md), afterToc — its
  * contents line.
  */
-interface Props { docs: MirrorDoc[]; after?: string; afterToc?: { href: string; text: string }; labels?: { toc: string; resource: string } }
+interface Props { docs: MirrorDoc[]; after?: string; afterToc?: { href: string; text: string }; labels?: { toc: string; resource: string; drive?: string } }
 // labels: the admin's pages give their words in the admin's language (src/lib/admin-build.ts); /developers/ keeps these
 const { docs, after, afterToc, labels = { toc: 'Оглавление', resource: 'ресурс MCP' } } = Astro.props;
 const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('after') : '';
@@ -32,7 +33,7 @@ const afterHtml = after && Astro.slots.has('after') ? await Astro.slots.render('
   {docs.map((d) => (
     <>
       <section id={d.key} class="md">
-        <p class="kicker"><code>{d.file}</code>{d.uri && <> · {labels.resource} <code>{d.uri}</code></>}{d.via && <> · {d.via}</>}</p>
+        <p class="kicker"><code>{d.file}</code>{d.uri && <> · {labels.resource} <code>{d.uri}</code></>}{d.via && <> · {d.via}</>}{d.drive && labels.drive && <> · {labels.drive}</>}</p>
         <Fragment set:html={d.html} />
       </section>
       {d.key === after && <Fragment set:html={afterHtml} />}

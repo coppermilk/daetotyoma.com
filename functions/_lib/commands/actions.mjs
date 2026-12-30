@@ -8,6 +8,7 @@ import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { syncAllBriefs } from "../brief-drive.mjs";
 import { seedSkills } from "../role-skills.mjs";
+import { seedTexts } from "../team-texts.mjs";
 
 /**
  * `refresh platform=skills` (task 845): the repository's role skills that the «Skills» folder on Google Drive does not hold yet go
@@ -28,6 +29,33 @@ async function moveSkills(ctx) {
       kept: names("kept").length,
       failed: failed.length
         ? t("registry.refresh.skillsFailed", { list: failed.map((s) => `${s.name} (${s.reason})`).join(", ") })
+        : "",
+    }),
+  });
+}
+
+/**
+ * `refresh platform=texts` (Tyoma's decision of 30.12.2026): the rules and the «where things are» reference that the texts' folder
+ * on Google Drive does not hold yet go there as the build has them; a text already on Drive is left alone, so a repeat changes
+ * nothing and only says whether Drive's text still equals the repository's. Tyoma and ceo.
+ */
+async function moveTexts(ctx) {
+  if (!isFull(ctx.role)) return problem("texts_move_owner_only");
+  const moved = await seedTexts(ctx);
+  if (!moved) return problem("texts_move_no_build");
+  if (!Array.isArray(moved)) return workerFailedSaying("social", moved.failed.answer);
+  const count = (status) => moved.filter((s) => s.status === status).length;
+  const failed = moved.filter((s) => s.status === "failed" || s.status === "skipped");
+  const differ = moved.filter((s) => s.status === "kept" && s.same === false);
+  return ok({
+    texts: moved,
+    message: t("registry.refresh.texts", {
+      n: moved.length,
+      written: count("written"),
+      kept: count("kept"),
+      differ: differ.length ? t("registry.refresh.textsDiffer", { list: differ.map((s) => s.key).join(", ") }) : "",
+      failed: failed.length
+        ? t("registry.refresh.textsFailed", { list: failed.map((s) => `${s.key} (${s.reason})`).join(", ") })
         : "",
     }),
   });
@@ -140,13 +168,15 @@ export const commands = [
     scope: "write",
     ui: { page: "settings.connections.sources" },
     schema: z.object({
-      platform: z.enum(["all", "tiktok", "youtube", "instagram", "pinterest", "briefs", "skills"]).default("all"),
+      platform: z
+        .enum(["all", "tiktok", "youtube", "instagram", "pinterest", "briefs", "skills", "texts"])
+        .default("all"),
     }),
     task: {
-      // `briefs` and `skills` are not feeds and no worker does them alone: the edge syncs every role's brief with its file on
-      // Drive, or moves the repository's role skills into the «Skills» folder there (local)
+      // `briefs`, `skills` and `texts` are not feeds and no worker does them alone: the edge syncs every role's brief with its
+      // file on Drive, or moves the repository's role skills or the team's texts into their folders there (local)
       call: (input) =>
-        ["briefs", "skills"].includes(text(input.platform))
+        ["briefs", "skills", "texts"].includes(text(input.platform))
           ? null
           : {
               worker: "social",
@@ -160,6 +190,7 @@ export const commands = [
       // repeat changes nothing. briefs — per role: status and the brief's length before and after
       local: async (ctx, input = {}) => {
         if (text(input.platform) === "skills") return moveSkills(ctx);
+        if (text(input.platform) === "texts") return moveTexts(ctx);
         if (!isFull(ctx.role)) return problem("briefs_sync_owner_only");
         const briefs = await syncAllBriefs(ctx);
         if (!briefs) return problem("briefs_sync_no_team");

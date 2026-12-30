@@ -20,6 +20,7 @@ import { markContent } from "../../../shared/pseudo.mjs";
 import { EVENT_RULES } from "../../../shared/event-rules.mjs";
 import { syncBrief } from "../brief-drive.mjs";
 import { roleSkillTexts } from "../role-skills.mjs";
+import { servedDocs } from "../team-texts.mjs";
 
 /** The assembled command list: the registry (../commands.mjs) fills it once all domains are loaded. Commands read it when called. */
 export const COMMANDS = [];
@@ -399,17 +400,21 @@ export async function catchupRun(ctx, input = {}) {
     return problem("route_unknown", { path: "/api/board/catchup" });
   const res = fromGo(r);
   if (!res.ok) return res;
-  // the template version and the rules hash are computed here, in Pages: the team://rules text is the same /admin/docs.json resources/read returns
+  // the template version and the rules hash are computed here, in Pages: the team://rules text is the one resources/read returns —
+  // Drive's file over the build's /admin/docs.json (servedDocs)
   const rules = RESOURCES.find((x) => x.uri === "team://rules");
-  const docs = ctx.assets ? await ctx.assets("/admin/docs.json") : null;
+  const docs = await servedDocs(ctx);
+  // Drive did not answer this time: the text served now is the repository's and may differ from the one the role already read.
+  // Its hash is given back unchanged and nothing is called changed, or every role would read the rules twice — now and when Drive is back
+  const unsure = docs?.drive?.unsure === true;
   const body = docs?.docs?.[rules.key]?.text;
-  const hash = body ? await rulesHash(body) : null;
   const sent = text(input.rules_hash);
+  const hash = unsure && sent ? sent : body ? await rulesHash(body) : null;
   // the docs://map reference: hash of the document text the same way, the text is not put into the answer; the role reads it when map_changed
   const mapRes = RESOURCES.find((x) => x.uri === "docs://map");
   const mapBody = docs?.docs?.[mapRes.key]?.text;
-  const mhash = mapBody ? await rulesHash(mapBody) : null;
   const mapSent = text(input.map_hash);
+  const mhash = unsure && mapSent ? mapSent : mapBody ? await rulesHash(mapBody) : null;
   // skills — the skills assigned to the role in its card: read them before the first decision (resources/read skill://<name>/SKILL.md);
   // transport — how the role came (by User-Agent): curl means the environment lacks the ROUTINE_SETUP_LINE line
   return ok({
@@ -417,9 +422,9 @@ export async function catchupRun(ctx, input = {}) {
     ...(own && ctx.role.kind !== "owner" ? { skills: roleSkillsOf(ctx.role) } : {}),
     ...promptCheck(input.prompt_version),
     rules_hash: hash,
-    ...(sent && hash ? { rules_changed: sent !== hash } : {}),
+    ...(sent && hash && !unsure ? { rules_changed: sent !== hash } : {}),
     ...(mhash ? { map_hash: mhash } : {}),
-    ...(mapSent && mhash ? { map_changed: mapSent !== mhash } : {}),
+    ...(mapSent && mhash && !unsure ? { map_changed: mapSent !== mhash } : {}),
     transport: transportOf(ctx.client?.ua),
   });
 }

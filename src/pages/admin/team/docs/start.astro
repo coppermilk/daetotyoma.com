@@ -40,7 +40,7 @@ const docs = fromData([
     <main id="main">
       <a class="back" href="/admin/team/docs/">{t('docs.back')}</a>
       <div class="ph"><div><h1>{t('docs.toStart')}</h1></div></div>
-      <DocMirror docs={docs} labels={{ toc: t('docs.toc'), resource: t('docs.resource') }}>
+      <DocMirror docs={docs} labels={{ toc: t('docs.toc'), resource: t('docs.resource'), drive: t('docs.onDrive') }}>
         <p class="lead" slot="head" set:html={t('docs.startLeadHtml')} />
       </DocMirror>
     </main>

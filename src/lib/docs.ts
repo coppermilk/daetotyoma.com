@@ -1,5 +1,6 @@
 import { RESOURCES } from "../../functions/_lib/commands.mjs";
 import { namesHider, secretNames } from "../../shared/secret-names.mjs";
+import { TEAM_TEXT_KEYS } from "../../shared/team-texts.mjs";
 import secretsMarkdown from "../../docs/SECRETS.md?raw";
 
 /**
@@ -28,6 +29,8 @@ export type MirrorDoc = {
   title: string;
   uri?: string;
   via?: string;
+  /** Roles get this text from its file on Google Drive (shared/team-texts.mjs); the page shows the repository's fallback copy. */
+  drive?: boolean;
   html: string;
   toc: { depth: number; slug: string; text: string }[];
 };
@@ -57,6 +60,8 @@ export const PICK = {
 } as const;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const onDrive = (key: string) => (TEAM_TEXT_KEYS as string[]).includes(key);
 
 /** One file → HTML: headings one level below the page heading, ids prefixed with the key (so «Деплой» in two READMEs do not
  *  clash), tables and code scroll sideways and are keyboard accessible. */
@@ -89,6 +94,7 @@ export async function mirrorDocs(part: keyof typeof PICK, page: string): Promise
         key: r.key,
         file: r.file,
         uri: r.uri,
+        ...(part !== "public" && onDrive(r.key) ? { drive: true } : {}),
         ...(part === "public"
           ? {
               ...doc,
@@ -115,7 +121,13 @@ export async function mirrorAll(page: string): Promise<MirrorDoc[]> {
       .replace(/[^A-Za-z0-9]+/g, "-")
       .toLowerCase();
   return Promise.all([
-    ...RES.map(async (r) => ({ key: r.key, file: r.file, uri: r.uri, ...(await render(r.file, r.key, page)) })),
+    ...RES.map(async (r) => ({
+      key: r.key,
+      file: r.file,
+      uri: r.uri,
+      ...(onDrive(r.key) ? { drive: true } : {}),
+      ...(await render(r.file, r.key, page)),
+    })),
     ...rest.map(async (f) => ({
       key: keyOf(f),
       file: f,
