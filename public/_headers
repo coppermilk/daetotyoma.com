@@ -38,6 +38,8 @@
   Content-Type: text/javascript; charset=utf-8
 /routine-setup.mjs
   Cache-Control: no-store
+/.well-known/mcp-registry-auth
+  Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex, nofollow
 /*.css
   Content-Type: text/css; charset=utf-8

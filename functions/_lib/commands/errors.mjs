@@ -23,6 +23,7 @@ export const ERRORS = {
   archive_only: () => refusalPhrase("org.archive_denied"), // the same words as the worker's refusal
   no_storage: () => t("errors.no_storage"),
   collab_unavailable: () => t("errors.collab_unavailable"),
+  kit_unavailable: () => t("errors.kit_unavailable"),
   collab_missing: ({ field }) => t("errors.collab_missing", { field }),
   collab_too_long: ({ field }) => t("errors.collab_too_long", { field }),
   collab_contact: () => t("errors.collab_contact"),

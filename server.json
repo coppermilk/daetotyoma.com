@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.daetotyoma/collab",
+  "title": "Tyoma (@da_eto_tyoma): creator media kit and brand collaboration requests",
+  "description": "Comedy creator from Vienna: audience numbers, formats, cases. Send a brand collab request, no token.",
+  "version": "1.0.0",
+  "websiteUrl": "https://daetotyoma.com/collabs/",
+  "icons": [
+    {
+      "src": "https://daetotyoma.com/icons/icon-192.png",
+      "mimeType": "image/png",
+      "sizes": ["192x192"]
+    },
+    {
+      "src": "https://daetotyoma.com/icons/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://daetotyoma.com/mcp/collab"
+    }
+  ]
+}

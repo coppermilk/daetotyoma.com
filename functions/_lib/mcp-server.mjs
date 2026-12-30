@@ -47,6 +47,8 @@ import { visible, byScope } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { isFull } from "../../shared/org.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
+import { KIT_PATH } from "../../shared/collab.mjs";
+import { pitchLine } from "./collab-howto.mjs";
 
 export const SERVER = {
   name: "daetotyoma",
@@ -121,13 +123,19 @@ export function refusal(c, who, ctx) {
  * Server instructions (initialize and server/discover): the shared part of the registry and who signed in — a role (its signature and
  * pause) or Tyoma the owner; for a caller with a short tool list — where to get the full description (commands/brief.mjs).
  */
-export const instructionsFor = (ctx, who, pool = null) =>
-  `${whoInstructions(ctx, who, pool)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
+export const instructionsFor = (ctx, who, pool = null, kit = null) =>
+  `${whoInstructions(ctx, who, pool, kit)}${isBrief(who) ? ` ${BRIEF_HINT}` : ""}`;
 
 /** pool — every role skill by name, Drive's included (skillPool): only Tyoma's instructions list them all; a role's come from its card. */
-function whoInstructions(ctx, who, pool) {
+function whoInstructions(ctx, who, pool, kit) {
+  // a brand's agent reads who Tyoma is and what a brand gets before what the tools are: the pitch is the media kit's own words
   if (who?.public)
-    return t("mcp.publicInstructions", { kit: `${SITE_URL}/media-kit.json`, llms: `${SITE_URL}/llms.txt` });
+    return [
+      pitchLine(kit),
+      t("mcp.publicInstructions", { kit: `${SITE_URL}${KIT_PATH}`, llms: `${SITE_URL}/llms.txt` }),
+    ]
+      .filter(Boolean)
+      .join(" ");
   if (who?.admin)
     return `${INSTRUCTIONS} ${skillsHint(who, pool)} ${t("mcp.ownerHint", {
       app: who.oauth?.client ? t("mcp.ownerApp", { client: who.oauth.client }) : "",
@@ -478,7 +486,12 @@ export async function serverFor({ who, ctx }, era = "modern") {
       : null;
   // a brand's agent meets the entry for requests, not the team's analytics server
   const server = new McpServer(who?.public ? { ...SERVER, title: t("mcp.publicTitle") } : SERVER, {
-    instructions: instructionsFor(ctx, who, who?.admin ? await skillPool(ctx) : null),
+    instructions: instructionsFor(
+      ctx,
+      who,
+      who?.admin ? await skillPool(ctx) : null,
+      who?.public ? await ctx.assets(KIT_PATH) : null,
+    ),
     cacheHints: CACHE,
     ...(codec ? { requestState: { verify: codec.verify } } : {}),
     inputRequired: { legacyShim: false },
@@ -497,9 +510,9 @@ export async function serverFor({ who, ctx }, era = "modern") {
         inputSchema: fromJson(c.input),
         annotations: {
           title: c.title,
-          readOnlyHint: c.scope === "read",
+          readOnlyHint: c.scope === "read" || c.readOnly === true,
           destructiveHint: !!c.confirm,
-          idempotentHint: c.scope === "read",
+          idempotentHint: c.scope === "read" || c.readOnly === true,
           openWorldHint: false,
         },
       },

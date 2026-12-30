@@ -44,11 +44,18 @@ export const BINARY = new Set([
   "m4a",
   "pdf",
 ]);
+/**
+ * Files served under a fixed name without an extension, so no "/*.<ext>" rule can reach them: each has its own block in
+ * public/_headers with "Content-Type: text/plain; charset=utf-8". Today — the key the MCP Registry reads (docs/MCP.md).
+ */
+export const NAMED_TEXT = new Set([".well-known/mcp-registry-auth"]);
 /** Pages service files in the dist root: they are not served, Pages reads them itself. */
 export const PAGES_CONFIG = new Set(["_headers", "_redirects", "_routes.json", "_worker.js"]);
 
 export const UTF8 = "; charset=utf-8";
 export const contentTypeOf = (ext) => (ext === "html" ? HTML_TYPE : TEXT_TYPES[ext] ? TEXT_TYPES[ext] + UTF8 : null);
+/** The type of a file by its path: a named text file is plain text, the rest go by extension. */
+export const contentTypeOfPath = (rel) => (NAMED_TEXT.has(rel) ? TEXT_TYPES.txt + UTF8 : contentTypeOf(extOf(rel)));
 export const extOf = (p) => (p.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
 
 /**

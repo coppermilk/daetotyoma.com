@@ -114,7 +114,14 @@ export const GET: APIRoute = async ({ site }) => {
     "",
     t.request.intro,
     "",
-    item(fill(t.request.mcp, { url: collab.mcp.url, tool: collab.mcp.tool })),
+    item(
+      fill(t.request.mcp, {
+        url: collab.mcp.url,
+        kit: collab.mcp.kit_tool,
+        tool: collab.mcp.tool,
+        registry: collab.mcp.registry,
+      }),
+    ),
     item(fill(t.request.http, { url: collab.http.url, body: JSON.stringify(collab.http.body) })),
     item(
       fill(t.request.fields, {

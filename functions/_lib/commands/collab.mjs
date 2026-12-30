@@ -2,7 +2,15 @@
 // reached through /mcp/collab (functions/mcp/collab.js); no role sees it in /mcp. Registry and rules — ../commands.mjs.
 import * as z from "zod";
 import { t } from "../../../shared/phrases/admin.mjs";
-import { cleanRequest, FIELD_NAMES, PER_IP_DAY, PER_CONTACT_DAY, PER_DAY } from "../../../shared/collab.mjs";
+import {
+  cleanRequest,
+  FIELD_NAMES,
+  KIT_PATH,
+  KIT_TOOL,
+  PER_IP_DAY,
+  PER_CONTACT_DAY,
+  PER_DAY,
+} from "../../../shared/collab.mjs";
 import { ok } from "./core.mjs";
 import { problem } from "./errors.mjs";
 
@@ -59,6 +67,20 @@ async function deliver(ctx, request) {
 }
 
 export const commands = [
+  {
+    // what a brand's agent decides by, in the same server it sends the request through: the build's media kit as it is
+    // (numbers from the single source of truth, formats, cases, terms). Nothing is computed here.
+    name: KIT_TOOL,
+    scope: "public",
+    readOnly: true,
+    ui: { caller: "agent" },
+    schema: z.object({}),
+    run: async (ctx) => {
+      const kit = await ctx.assets(KIT_PATH);
+      return kit ? ok(kit) : problem("kit_unavailable");
+    },
+    summary: (d) => d.what,
+  },
   {
     name: "collab_request",
     scope: "public",
