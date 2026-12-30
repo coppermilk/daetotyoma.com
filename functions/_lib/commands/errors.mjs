@@ -90,6 +90,7 @@ export const ERRORS = {
   autopost_add_owner_only: () => t("errors.autopost_add_owner_only"),
   autocomment_text_denied: () => t("errors.autocomment_text_denied"),
   autopost_cancel_owner_only: () => t("errors.autopost_cancel_owner_only"),
+  post_release_owner_only: () => t("errors.post_release_owner_only"),
   autopost_check_owner_only: () => t("errors.autopost_check_owner_only"),
   autopost_settings_owner_only: () => t("errors.autopost_settings_owner_only"),
   start_role_only: () => t("errors.start_role_only"),

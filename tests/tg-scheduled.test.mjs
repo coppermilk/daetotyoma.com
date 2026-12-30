@@ -69,3 +69,32 @@ test("tg-scheduled: caption, media and album drift is accepted; only the edited_
   );
   assert.equal("label" in out[3], false);
 });
+
+test("tg-scheduled: queue_head, behind and withdrawn are kept; an older report without them stays as it was", () => {
+  const item = { ...BODY.items[0], queue_head: `new text\n${"y".repeat(200)}`, behind: true };
+  const r = check({
+    ...BODY,
+    items: [item, { ...BODY.items[0], key: "own-gone", queue_head: "" }, { ...BODY.items[0], key: "own-old" }],
+    drift: [
+      { key: "own-1", kind: "text", detail: "", label: "edited_in_telegram", withdrawn: true },
+      { key: "own-2", kind: "text", detail: "", withdrawn: "yes" },
+    ],
+  });
+  assert.equal(r.ok, true);
+  const body = JSON.parse(r.message.body);
+  assert.equal(body.items[0].queue_head.length, 60);
+  assert.match(body.items[0].queue_head, /^new text y+$/);
+  assert.equal(body.items[0].behind, true);
+  assert.equal(body.items[1].queue_head, "", "the message is not in the queue");
+  assert.equal("behind" in body.items[1], false);
+  assert.equal("queue_head" in body.items[2], false, "an older userbot does not say");
+  assert.deepEqual(
+    body.drift.map((d) => d.withdrawn),
+    [true, undefined],
+  );
+});
+
+test("tg-scheduled: a behind that is not true and a queue_head that is not a string are dropped", () => {
+  const r = check({ ...BODY, items: [{ ...BODY.items[0], queue_head: 7, behind: "true" }] });
+  assert.deepEqual(JSON.parse(r.message.body).items, [{ ...BODY.items[0], at: "2026-12-22T09:00:00.000Z" }]);
+});

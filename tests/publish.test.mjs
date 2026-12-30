@@ -288,6 +288,42 @@ test("week: from Monday, Monday and Thursday slots, publications by Vienna days;
   );
 });
 
+test("a planned post waits in the queue at its hour; one edited in Telegram has the release button; a withdrawn one left there is an error", () => {
+  const planned = {
+    title: "Post",
+    by: "audience-head",
+    at: "2026-12-01T10:00:00Z",
+    publish_at: "2026-12-20T17:00:00Z",
+  };
+  const rows = publications({
+    drafts: {
+      drafts: [],
+      decided: [
+        { ...planned, id: "p1", status: "scheduled" },
+        { ...planned, id: "p2", status: "scheduled", edited_in_telegram: "2026-12-02T09:00:00Z" },
+        { ...planned, id: "p3", status: "no", reason: "plan changed", left_in_telegram: "2026-12-02T09:00:00Z" },
+        { ...planned, id: "p4", status: "no", reason: "plan changed", left_in_telegram: "x", telegram_msg: 816 },
+        { ...planned, id: "p5", status: "no", reason: "plan changed" },
+      ],
+    },
+    now: NOW,
+  });
+  const row = (id) => rows.find((r) => r.id === `telegram:${id}`);
+  assert.deepEqual(
+    ["p1", "p2", "p3", "p4", "p5"].map((id) => row(id).status),
+    ["queued", "queued", "error", "error", "closed"],
+  );
+  assert.equal(row("p1").at, planned.publish_at, "the row stands at the hour the post goes out");
+  assert.equal(row("p1").note, t("publish.approvedBy", { by: "audience-head" }));
+  assert.equal(row("p1").actions, undefined);
+  assert.deepEqual(row("p2").actions, [["release", "p2"]]);
+  assert.equal(row("p3").note, t("publish.leftInTelegram"));
+  assert.equal(row("p4").note, t("publish.leftInTelegramMsg", { msg: 816 }));
+  const html = listHtml(rows.filter((r) => r.status !== "closed"));
+  assert.equal(html.split('action="/admin/publish/release"').length - 1, 1, "one button, on the marked post");
+  assert.ok(html.includes('name="id" value="p2"') && html.includes(t("publish.release")));
+});
+
 test("list and form: actions by status, text escaped, networks from the directory, an unconnected one cannot be chosen", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const html = listHtml(
@@ -457,6 +493,22 @@ test("page: channels in one list, a status filter, a source that did not answer 
     });
     assert.equal(approve.status, 303);
     assert.ok(approve.headers.get("location").startsWith("/admin/content/queue/?msg="));
+    const release = await hit("/admin/publish/release", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "id=d2",
+    });
+    assert.equal(release.status, 303);
+    assert.ok(release.headers.get("location").startsWith("/admin/content/queue/"));
+    assert.ok(
+      calls.some((c) => {
+        const body = JSON.parse(c.body || "{}");
+        return (
+          c.path === "/api/tg-posts" && body.release_tg_edit === true && body.id === "d2" && body.actor_id === "admin"
+        );
+      }),
+      "the release went to the worker with the post_release command, signed by the owner",
+    );
     assert.ok(
       calls.some(
         (c) => c.method === "POST" && c.path === "/api/tg-posts" && JSON.parse(c.body || "{}").rev === "abc12345",

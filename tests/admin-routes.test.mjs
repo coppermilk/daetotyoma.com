@@ -64,6 +64,7 @@ test("do not break: registry command names referenced by role prompts and pages"
     "autopost_queue",
     "post_drafts",
     "post_approve",
+    "post_release",
     "post_revoke",
     "post_text",
     "post_archive",

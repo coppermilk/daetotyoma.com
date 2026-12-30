@@ -121,6 +121,9 @@ export default {
   "post_approve.yesAt": "{id}: да — юзербот опубликует не раньше {at}",
   "post_approve.no": "{id}: нет — {reason}",
   "post_revoke.summary": "{id}: «да» отозвано — {reason}; в канал не выйдет",
+  "post_revoke.left":
+    "{id}: «да» отозвано — {reason}; его сообщение осталось в «Отложенных» Telegram и выйдет, пока Тёма не уберёт его сам",
+  "post_release.summary": "{id}: пометка «правлен в Telegram» снята, сайт снова пишет в этот пост",
   "post_text.summary": "{id}: правка принята ({changed}), rev {rev}",
   "post_text.reopened":
     "{id}: правка принята ({changed}), пост снят с таймера и вернулся в ожидание — «да» post_approve на rev {rev}",

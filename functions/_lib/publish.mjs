@@ -271,11 +271,19 @@ export function publications({
         note: t("publish.draftPending"),
         actions: [["approve", d.id, d.rev]],
       });
-    else if (d.status === "yes")
+    else if (d.status === "yes" || d.status === "scheduled")
       rows.push({
         ...base,
         status: "queued",
-        note: d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved"),
+        // a planned post waits for its hour: the row carries that hour, not the moment of "yes"
+        ...(d.status === "scheduled" ? { at: d.publish_at || base.at } : {}),
+        // a post the owner edited in Telegram is closed to the site until he releases it (command post_release)
+        ...(d.edited_in_telegram
+          ? {
+              note: t("publish.editedInTelegram", { at: when(d.edited_in_telegram) }),
+              actions: [["release", d.id]],
+            }
+          : { note: d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved") }),
       });
     else if (d.status === "stuck")
       rows.push({
@@ -294,6 +302,13 @@ export function publications({
             : t("publish.channelPost", { posts: d.posts.join(", ") })
           : t("publish.inChannel"),
         links: draftLinks(d),
+      });
+    else if (d.left_in_telegram)
+      // withdrawn on the site, yet its message still waits in Telegram: a double goes out unless the owner removes it
+      rows.push({
+        ...base,
+        status: "error",
+        note: d.telegram_msg ? t("publish.leftInTelegramMsg", { msg: d.telegram_msg }) : t("publish.leftInTelegram"),
       });
     else
       rows.push({
@@ -468,6 +483,11 @@ function actionsHtml(r, { connections = {} } = {}) {
         return `<a class="btn ghost" href="#new" title="${t("publish.retryHint")}">${t("publish.retry")}</a>`;
       if (kind === "connect")
         return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("settings.connections"))}">${t("publish.connect")}</a>`;
+      if (kind === "release")
+        return post(
+          "/admin/publish/release",
+          `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost" title="${t("publish.releaseHint")}">${t("publish.release")}</button>`,
+        );
       if (kind === "approve")
         return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">${t("publish.approve")}</button>`)}<details class="pb-no"><summary class="btn ghost">${t("publish.reject")}</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>${t("publish.whyNot")} <b>*</b></span><input name="reason" required maxlength="300" placeholder="${t("publish.whyNotPlaceholder")}"></label><button type="submit" class="danger">${t("publish.rejectPost")}</button>`)}</details>`;
       return "";

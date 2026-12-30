@@ -34,8 +34,9 @@ export const BRIEF_MAX = 200;
  * +100 for tg_dm_replies (task 885): the list was 52 tokens over, the command takes about 150.
  * +150 for team_text (one source of truth for the team's texts, 30.12.2026): the list had 0 tokens of room, the command takes about 130.
  * +150 for skill_add and the skill key of team_text (the same for the role skills, 30.12.2026): the list had 0 tokens of room, the two take about 100.
+ * +100 for post_release (the owner releases the "edited in Telegram" mark by a command, notes 5899 and 5900): the list was 57 tokens over.
  */
-export const TOOL_LIST_BUDGET = 14_800;
+export const TOOL_LIST_BUDGET = 14_900;
 
 /** Token estimate by characters, the one measurement A3 used: Cyrillic 2.6 characters per token, the rest 3.6. Not a model counter. */
 export function estimateTokens(s) {

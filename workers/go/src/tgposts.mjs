@@ -222,6 +222,16 @@ const editedOut = (r) => {
     ...(at ? { telegram_at: at } : {}),
   };
 };
+/** A post the site withdrew whose message still waits in Telegram's "Scheduled" (picks.tg_left — when we learned it: at the withdrawal of a
+ *  post the owner edited there, or from the userbot's report, inbox.mjs markLeftInTelegram): the bot does not delete the owner's message
+ *  (task 844), so a double goes out unless he removes it. Shown only while its hour is ahead. */
+const leftOut = (r, now) => {
+  const { tg_left: since = null, tg_left_msg: msg = null, tg_at: moved = null } = parse(r.picks, {});
+  if (!since || r.status === "yes" || r.published_at) return {};
+  const hour = Date.parse(moved ?? r.publish_at ?? "");
+  if (Number.isFinite(hour) && hour <= now) return {};
+  return { left_in_telegram: since, ...(Number.isSafeInteger(msg) ? { telegram_msg: msg } : {}) };
+};
 const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
@@ -239,6 +249,7 @@ const rowOut = (r, now = Date.now()) => {
     ...markupErrorOf(r),
     ...commentOf(r),
     ...editedOut(r),
+    ...leftOut(r, now),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -640,8 +651,14 @@ const stuckText = (r, fetchedAt) => {
   });
 };
 
-const revokedText = (r, was, by) =>
-  say("tgposts.note_revoked", { title: r.title, id: r.id, by, reason: r.reason, decided_at: was.decided_at });
+const revokedText = (r, was, by, left = false) =>
+  say(left ? "tgposts.note_revoked_left" : "tgposts.note_revoked", {
+    title: r.title,
+    id: r.id,
+    by,
+    reason: r.reason,
+    decided_at: was.decided_at,
+  });
 
 async function notify(env, notes, o) {
   const created = [];
@@ -862,7 +879,8 @@ export async function checkPublished(env, o) {
  * published_at is empty and it is not in the channel snapshot (409: "already out", from then on only an edit via a tgedit batch; snapshot unavailable — 502,
  * no blind withdrawal). The write is UPDATE … WHERE status = 'yes' AND published_at IS NULL: a check that marked publication between read and write
  * is not overwritten (409). The approver gets a "withdrawn" note (ref tg-post-revoked:<id>); if audience-head withdrew it itself — without a wake.
- * Nothing is written to the channel.
+ * Nothing is written to the channel. A post the owner edited in Telegram keeps its message in "Scheduled" (the userbot does not delete his
+ * hand, task 844): the row gets picks.tg_left, the note says so and the answer carries a warning — only the owner can take the message out.
  */
 export async function revoke(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -908,13 +926,19 @@ export async function revoke(env, input, o = {}) {
       }),
     };
   const at = new Date(now).toISOString();
+  // the owner's hand edit stays queued in Telegram (unless he took the message out himself, or its hour has passed)
+  const hour = telegramHour(row);
+  const left =
+    Boolean(editedAt(row)) && telegramChange(row).change !== "missing" && !(Number.isFinite(hour) && hour <= now);
   const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET status = 'no', reason = ?2, by = ?3, decided_at = ?4, stuck_at = NULL WHERE id = ?1 AND status = 'yes' AND published_at IS NULL RETURNING *",
+    `UPDATE tg_posts SET status = 'no', reason = ?2, by = ?3, decided_at = ?4, stuck_at = NULL${
+      left ? ", picks = json_set(COALESCE(picks, '{}'), '$.tg_left', ?4)" : ""
+    } WHERE id = ?1 AND status = 'yes' AND published_at IS NULL RETURNING *`,
   )
     .bind(id, reason, by, at)
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.changed_while_revoking", { id }) };
-  const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by) };
+  const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by, left) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
       author: SYSTEM.author,
@@ -925,7 +949,11 @@ export async function revoke(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, review: { ...rowOut(saved, now), verdict: "revoked" } };
+  return {
+    status: 201,
+    review: { ...rowOut(saved, now), verdict: "revoked" },
+    ...(left ? { warning: refuse("tgposts.revoked_left_in_telegram", { id }) } : {}),
+  };
 }
 
 /** Tyoma lets the site write to a post again after his hand edit in Telegram (task 844): only actor_id admin, and only a marked post. */
@@ -1333,7 +1361,9 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   }
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
-    return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
+    return v.review
+      ? json({ ok: true, review: v.review, ...(v.warning ? { warning: v.warning } : {}) }, v.status)
+      : json(refused(v), v.status);
   }
   if (body?.release_tg_edit === true) {
     const l = await releaseTgEdit(env, body);

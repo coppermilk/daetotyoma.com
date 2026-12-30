@@ -156,6 +156,7 @@ const FORMS = [
       reason: f?.get("reason") || undefined,
     }),
   },
+  { path: "/publish/release", name: "post_release", back: href("content.queue"), input: (f) => ({ id: f?.get("id") }) },
   {
     path: "/autopost/cancel",
     name: "autopost_cancel",

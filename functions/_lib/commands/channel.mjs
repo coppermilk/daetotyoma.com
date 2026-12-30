@@ -124,7 +124,29 @@ export const commands = [
       });
       return r.data?.review ? ok(r.data) : workerError("go", r);
     },
-    summary: (d) => t("registry.post_revoke.summary", { id: d.review.id, reason: d.review.reason }),
+    summary: (d) =>
+      t(d.warning ? "registry.post_revoke.left" : "registry.post_revoke.summary", {
+        id: d.review.id,
+        reason: d.review.reason,
+      }),
+  },
+  {
+    // Tyoma lets the site write to a post again after the mark "edited in Telegram" (task 844). Only the owner, not the ceo: the mark
+    // guards his own hand, and the worker checks the actor too
+    name: "post_release",
+    scope: "admin",
+    ui: { page: "content.queue" },
+    schema: z.object({ id: z.string().describe(t("fields.post_release.id")) }),
+    run: async (ctx, input = {}) => {
+      if (ctx.role?.kind !== "owner") return problem("post_release_owner_only");
+      const r = await ctx.callGo("/api/tg-posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ release_tg_edit: true, id: text(input.id), ...actorBody(ctx) }),
+      });
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.post_release.summary", { id: d.draft.id }),
   },
   {
     name: "post_text",

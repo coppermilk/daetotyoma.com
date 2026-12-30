@@ -574,7 +574,10 @@ function scheduleProbe(body) {
 
 /** What stands in the channel's native scheduled queue and where it differs from the site's plan (task 784): the userbot reports the
  *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text | caption | media | album, each labelled edited_in_telegram; never silently written
- *  over) and how many queued messages are not ours (foreign). Only these fields are kept; head is the first 60 characters of a public post; 100 entries fit the common body limit. */
+ *  over) and how many queued messages are not ours (foreign). Only these fields are kept. head is the first 60 characters of the post as the
+ *  userbot's register holds it, queue_head — of what Telegram's queue holds now ("" — the message is not there; absent — an older userbot that
+ *  does not say); behind — the queue does not say the site's current text and hour yet. A drift entry with withdrawn is a post the site no
+ *  longer plans whose message is still queued: only the owner can take it out. The userbot cuts the report to the common body limit. */
 export const TG_SCHEDULED_MAX = 100;
 export const TG_SCHEDULED_DRIFT_KINDS = ["missing", "time", "text", "caption", "media", "album"];
 /** The mark the userbot puts on a drifted post (task 844): the owner edited it in Telegram, so Telegram wins over the site. */
@@ -596,7 +599,14 @@ function tgScheduled(body) {
       return refuse("inbox.scheduled_field_invalid", { at });
     const when = isoOrNull(m.at);
     if (!when) return refuse("inbox.scheduled_field_invalid", { at: `${at}.at` });
-    outItems.push({ key: m.key, msg_id: m.msg_id, at: when, head: line(m.head, 60) });
+    outItems.push({
+      key: m.key,
+      msg_id: m.msg_id,
+      at: when,
+      head: line(m.head, 60),
+      ...(typeof m.queue_head === "string" ? { queue_head: line(m.queue_head, 60) ?? "" } : {}),
+      ...(m.behind === true ? { behind: true } : {}),
+    });
   }
   const outDrift = [];
   for (const [i, d] of drift.entries()) {
@@ -608,6 +618,7 @@ function tgScheduled(body) {
       kind: d.kind,
       detail: line(d.detail, 40),
       ...(d.label === EDITED_IN_TELEGRAM ? { label: EDITED_IN_TELEGRAM } : {}),
+      ...(d.withdrawn === true ? { withdrawn: true } : {}),
     });
   }
   return {
@@ -925,8 +936,10 @@ export async function handleInbox(request, env, url, parts) {
   // a brand agent's request: the role that keeps the revenue is woken and Tyoma gets a task (collab.mjs; it never throws)
   if (v.message.kind === "collab-request") await announceRequest(env, message, JSON.parse(v.message.body));
   if (v.message.kind === "tg-scheduled") {
+    const report = JSON.parse(v.message.body);
     try {
-      await markEditedInTelegram(env, JSON.parse(v.message.body).drift, message.received_at);
+      await markEditedInTelegram(env, report.drift, message.received_at);
+      await markLeftInTelegram(env, report, message.received_at);
     } catch (e) {
       console.warn(`go: inbox: edited_in_telegram not marked: ${e?.message || e}`);
     }
@@ -954,3 +967,44 @@ export async function markEditedInTelegram(env, drift, at) {
       .run();
   }
 }
+
+/** How long after a withdrawal a report may still not know of it: the userbot reads the feed every five minutes, so three passes. */
+export const LEFT_SETTLE_MS = 15 * 60_000;
+
+/** A post the site no longer plans whose message is still in Telegram's queue (a drift entry with withdrawn): the row gets picks.tg_left = when
+ *  we first learned it (a withdrawal may have set it already, tgposts.mjs revoke) and picks.tg_left_msg = the message, so the site can warn of
+ *  a double. The userbot does not delete such a message (task 844), only the owner can. The mark follows the latest report: an entry for the
+ *  post without withdrawn (the owner deleted the message, or the post is planned again) clears it, and so does a report made LEFT_SETTLE_MS
+ *  after the mark that does not name the post at all — the userbot took the message out itself, the edit was its own. A post with "yes" is
+ *  never marked — its message is where it should be. */
+export async function markLeftInTelegram(env, report, at) {
+  const messages = new Map((report.items || []).map((m) => [m.key, m.msg_id]));
+  const drift = report.drift || [];
+  for (const d of drift) {
+    if (d.withdrawn === true)
+      await env.DB.prepare(
+        `UPDATE tg_posts SET picks = json_set(COALESCE(picks, '{}'), '$.tg_left', COALESCE(json_extract(picks, '$.tg_left'), ?2), '$.tg_left_msg', ?3)
+         WHERE id = ?1 AND status != 'yes' AND published_at IS NULL
+           AND (json_extract(COALESCE(picks, '{}'), '$.tg_left') IS NULL OR json_extract(picks, '$.tg_left_msg') IS NOT ?3)`,
+      )
+        .bind(d.key, at, messages.get(d.key) ?? null)
+        .run();
+    else await clearLeft(env, d.key);
+  }
+  if (drift.length >= TG_SCHEDULED_MAX) return; // a full list may have been cut: silence about a post proves nothing
+  const made = Date.parse(report.generated_at ?? at);
+  const named = new Set(drift.map((d) => d.key));
+  const marked = await env.DB.prepare(
+    "SELECT id, json_extract(picks, '$.tg_left') AS since FROM tg_posts WHERE publish_at > ?1 AND json_extract(picks, '$.tg_left') IS NOT NULL",
+  )
+    .bind(at)
+    .all();
+  for (const r of marked.results)
+    if (!named.has(r.id) && made - Date.parse(r.since) > LEFT_SETTLE_MS) await clearLeft(env, r.id);
+}
+const clearLeft = (env, id) =>
+  env.DB.prepare(
+    "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_left', '$.tg_left_msg') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_left') IS NOT NULL",
+  )
+    .bind(id)
+    .run();
