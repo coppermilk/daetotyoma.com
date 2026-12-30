@@ -81,6 +81,7 @@ const EDIT_PROBLEMS = {
   same: "text_edit_same",
   not_a_document: "text_edit_not_a_document",
   shadowed: "text_edit_shadowed",
+  protected: "text_edit_protected",
 };
 /** How much of an edit's two sides the board note quotes. */
 const QUOTE_MAX = 600;
@@ -96,7 +97,9 @@ async function editTeamText(ctx, input) {
   const key = text(input.key);
   const find = String(input.find ?? "");
   if (!find.trim()) return problem("text_edit_find_required");
-  const r = await editText(ctx, key, find, String(input.replace ?? ""));
+  const r = await editText(ctx, key, find, String(input.replace ?? ""), {
+    byOwner: ctx.role.kind === "owner",
+  });
   if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
   if ("problem" in r) return problem(EDIT_PROBLEMS[r.problem], { key, n: r.n ?? 0 });
   const voter = agentVoter(ctx);

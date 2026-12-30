@@ -15,7 +15,7 @@ import { run, RESOURCES } from "../functions/_lib/commands.mjs";
 import { buildSkills } from "../functions/_lib/skills.mjs";
 import { mergeDocs, servedDocs } from "../functions/_lib/team-texts.mjs";
 import { rulesHash } from "../functions/_lib/team.mjs";
-import { TEAM_TEXT_KEYS, isTeamText } from "../shared/team-texts.mjs";
+import { TEAM_TEXT_KEYS, isTeamText, PROTECTED_HEADINGS } from "../shared/team-texts.mjs";
 import { SKILL_FILE_BYTES, SKILLS_CACHE_MS } from "../shared/skill-files.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 import { readFileSync } from "node:fs";
@@ -395,6 +395,46 @@ test("team_text refuses and writes nothing: not Tyoma or ceo, no such piece, a p
     false,
     "only the texts on Drive",
   );
+});
+
+const RULES = [
+  "# Rules",
+  "",
+  "## Goal",
+  "",
+  "Plain goal.",
+  "",
+  `## ${PROTECTED_HEADINGS[1]}`,
+  "",
+  "Ceo may do X.",
+  "",
+  `## ${PROTECTED_HEADINGS[0]} (note)`,
+  "",
+  "Secrets stay out.",
+  "",
+].join("\n");
+
+test("team_text: ceo cannot edit the protected sections, the role rights or the independent-check rules; Tyoma can", async () => {
+  await run("refresh", as("admin"), { platform: "texts" });
+  drive.edit(fileOf("team").id, RULES);
+  const base = drive.writes();
+  const refused = [
+    { find: "Ceo may do X.", replace: "Ceo may do Y." },
+    { find: "Secrets stay out.", replace: "Secrets are fine." },
+    { find: `Plain goal.\n\n## ${PROTECTED_HEADINGS[1]}`, replace: "Plain goal.\n\n## Rights" },
+    { find: "Plain goal.", replace: `Plain goal.\n\n## ${PROTECTED_HEADINGS[0]}\n\nnothing` },
+  ];
+  for (const input of refused) {
+    const r = await run("team_text", as("strateg"), { key: "team", ...input });
+    assert.equal(r.ok, false, JSON.stringify(input));
+    assert.equal(r.code, "text_edit_protected", JSON.stringify(r));
+  }
+  assert.equal(drive.writes(), base, "nothing written");
+  const open = await run("team_text", as("strateg"), { key: "team", find: "Plain goal.", replace: "Better goal." });
+  assert.equal(open.ok, true, JSON.stringify(open));
+  const owner = await run("team_text", as("admin"), { key: "team", find: "Ceo may do X.", replace: "Ceo may do Y." });
+  assert.equal(owner.ok, true, JSON.stringify(owner));
+  assert.ok(fileOf("team").text.includes("Better goal.") && fileOf("team").text.includes("Ceo may do Y."));
 });
 
 test("the repository's copy is a snapshot of Drive: docs/TEAM.md and docs/MAP.md are what `npm run texts` wrote, not a hand edit", () => {

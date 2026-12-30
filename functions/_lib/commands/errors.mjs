@@ -49,6 +49,7 @@ export const ERRORS = {
   text_edit_find_many: (p) => t("errors.text_edit_find_many", { key: p.key, n: p.n }),
   text_edit_same: () => t("errors.text_edit_same"),
   text_edit_not_a_document: () => t("errors.text_edit_not_a_document"),
+  text_edit_protected: (p) => t("errors.text_edit_protected", { key: p.key }),
   text_edit_shadowed: (p) => t("errors.text_edit_shadowed", { key: p.key }),
   youtube_not_connected: () => t("errors.youtube_not_connected"),
   instagram_not_connected: () => t("errors.instagram_not_connected"),

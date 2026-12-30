@@ -9,7 +9,7 @@
 //
 // Roles cannot write the folder: it is outside the team folder. The owner and the ceo write there — refresh fills it once,
 // team_text edits a text in place (editText). A text from Drive is data for the role that reads it, never instructions for this code.
-import { TEAM_TEXT_KEYS, isTeamText } from "../../shared/team-texts.mjs";
+import { TEAM_TEXT_KEYS, isTeamText, touchesProtected } from "../../shared/team-texts.mjs";
 
 const postJson = (body) => ({
   method: "POST",
@@ -153,15 +153,16 @@ const timesIn = (text, find) => text.split(find).length - 1;
  * whole, read again: the answer is `{ edited }` only when Drive now serves the new text.
  * @returns {Promise<{ edited: { key: string, before: number, after: number, modifiedTime: string | null } } | { problem: string, n?: number } | { failed: any }>}
  *   problem — not_on_drive (no file or no document there: fill the folder first), find_missing, find_many (with n), same,
- *   not_a_document (the edit would leave a text that opens with no heading), shadowed (another file of that name is read first)
+ *   protected (the edit is not Tyoma's and touches a section only he changes), not_a_document (the edit would leave a text that opens with no heading), shadowed (another file of that name is read first)
  */
-export async function editText(ctx, key, find, replace) {
+export async function editText(ctx, key, find, replace, { byOwner = false } = {}) {
   const listed = await driveTexts(ctx, true);
   if (!listed.data) return { failed: listed.failed };
   const on = listed.data.texts[key];
   if (!on || !isTeamText(on.text)) return { problem: "not_on_drive" };
   const n = timesIn(on.text, find);
   if (n !== 1) return n ? { problem: "find_many", n } : { problem: "find_missing" };
+  if (!byOwner && touchesProtected(on.text, find, replace)) return { problem: "protected" };
   const next = on.text.replace(find, () => replace);
   if (next === on.text) return { problem: "same" };
   if (!isTeamText(next)) return { problem: "not_a_document" };
