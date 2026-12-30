@@ -93,7 +93,20 @@ async function stack() {
   const pages = {
     DASHBOARD_PASSWORD: "p".repeat(24),
     GO_URL: "https://go.test",
-    ADMIN_KV: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v) },
+    ADMIN_KV: {
+      get: async (k) => kv.get(k) ?? null,
+      put: async (k, v) => {
+        await Promise.resolve(); // a real KV write is asynchronous: parallel requests interleave here
+        kv.set(k, v);
+      },
+      delete: async (k) => void kv.delete(k),
+      list: async ({ prefix = "", limit = 1000 } = {}) => ({
+        keys: [...kv.keys()]
+          .filter((k) => k.startsWith(prefix))
+          .slice(0, limit)
+          .map((name) => ({ name })),
+      }),
+    },
     // the build's files: the media kit is the one the entry reads
     ASSETS: {
       fetch: async (url) =>
@@ -237,6 +250,28 @@ test(
     }
   },
 );
+
+test("public entry: parallel requests from one address, contact or day never pass the limits", { skip }, async () => {
+  const s = await stack();
+  try {
+    const { onRequest } = await import("../functions/mcp/collab.js");
+    const send = (args, ip) => rpc(onRequest, s.pages, call(args), { "cf-connecting-ip": ip });
+    const accepted = (rs) => rs.filter((r) => !r.json.result.isError).length;
+    const byAddress = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => send({ ...GOOD, contact: `p${i}@x.example` }, "192.0.2.77")),
+    );
+    assert.ok(accepted(byAddress) <= PER_IP_DAY, `one address: ${accepted(byAddress)} accepted`);
+    const byContact = await Promise.all(Array.from({ length: 20 }, (_, i) => send(GOOD, `198.51.100.${i + 100}`)));
+    assert.ok(accepted(byContact) <= PER_CONTACT_DAY, `one contact: ${accepted(byContact)} accepted`);
+    const stored = (await s.inbox("collab-request")).history.length;
+    assert.equal(stored, accepted(byAddress) + accepted(byContact), "what was accepted is what was stored");
+    // withdrawn markers leave the counters free: the next sequential request is judged on what really was taken
+    const markers = [...s.kv.keys()].filter((k) => k.includes(":ip:")).length;
+    assert.equal(markers, accepted(byAddress) + accepted(byContact), "refused requests leave no marker");
+  } finally {
+    s.restore();
+  }
+});
 
 test(
   "public entry: without storage for the counters the request is refused, not accepted without limits",
