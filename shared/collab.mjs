@@ -2,6 +2,30 @@
 // command collab_request (functions/_lib/commands/collab.mjs) and the go worker's inbox kind collab-request (workers/go/src/inbox.mjs)
 // both clean the request with cleanRequest, so a request is checked at the edge and again where it is stored.
 
+/** The public entry: its path on the site and its one tool. The how-to, llms.txt and the media kit name them from here. */
+export const COLLAB_PATH = "/mcp/collab";
+export const COLLAB_TOOL = "collab_request";
+/** The body an agent without an MCP client posts as is: one JSON-RPC call of the tool, no handshake before it. */
+export const callBody = (args) => ({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: { name: COLLAB_TOOL, arguments: args },
+});
+
+/**
+ * The arguments every example shows (the how-to, llms.txt, the media kit): each field, a placeholder in place of a value — so no
+ * example names a brand, and an agent that posts it unchanged sends a request anyone can tell from a real one.
+ */
+export const EXAMPLE = Object.freeze({
+  brand: "YOUR BRAND",
+  product: "PRODUCT OR CAMPAIGN",
+  format: "FORMAT, E.G. SKETCH OR REEL",
+  budget: "BUDGET",
+  deadline: "DEADLINE OR RELEASE DATE",
+  contact: "you@example.com",
+});
+
 /** Request fields in the order the agent sees them: limit in characters, required or not. */
 export const FIELDS = Object.freeze({
   brand: { max: 120, required: true },
@@ -32,7 +56,8 @@ const line = (s) =>
 /**
  * The request from what the agent sent: { ok: true, request } with only the known fields, whitespace collapsed, or
  * { ok: false, field, reason } — reason: missing (a required field is empty), too_long (over the limit, nothing is cut silently),
- * contact (neither an email nor an @username). Unknown fields are dropped; a field that is not text counts as empty.
+ * contact (neither an email nor an @username), placeholder (the field still holds the word of the example — the example was
+ * posted as it is shown). Unknown fields are dropped; a field that is not text counts as empty.
  */
 export function cleanRequest(input) {
   const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
@@ -45,6 +70,7 @@ export function cleanRequest(input) {
       continue;
     }
     if (value.length > max) return { ok: false, field: name, reason: "too_long" };
+    if (value.toLowerCase() === EXAMPLE[name].toLowerCase()) return { ok: false, field: name, reason: "placeholder" };
     request[name] = value;
   }
   if (!isContact(request.contact)) return { ok: false, field: "contact", reason: "contact" };

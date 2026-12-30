@@ -3,17 +3,19 @@
 // PUBLIC (functions/_lib/access.mjs): no documents, prompts, skills or team tools. It is a separate path on purpose: /mcp answers
 // 401 without a token, and clients (claude.ai among them) start OAuth from that 401 — an open /mcp would break the owner's sign-in.
 // The limits per address, per contact and per day are inside the command. Details — docs/MCP.md, "Collaboration request".
+// GET answers with the how-to (functions/_lib/collab-howto.mjs): an agent that was given only the address opens it first.
 import { text } from "../_lib/html.mjs";
 import { context } from "../_lib/commands.mjs";
 import { PUBLIC } from "../_lib/access.mjs";
 import { badOrigin, serve } from "../_lib/mcp-server.mjs";
+import { howTo } from "../_lib/collab-howto.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 const HEADERS = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex",
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
 };
 /** Only the handshake, the tool list and the one tool: whatever else the protocol has (resources, prompts, skills, tasks) belongs to the team. */
@@ -47,7 +49,10 @@ export async function onRequest({ request, env, waitUntil }) {
       403,
     );
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
-  if (request.method !== "POST") return text(t("mcp.postOnly"), 405, { Allow: "POST, OPTIONS" });
+  // a client that asks for the stream gets the protocol's answer (no stream here); anyone else who opens the address reads how to post
+  if (request.method === "GET" && !/text\/event-stream/i.test(request.headers.get("accept") || ""))
+    return text(howTo(), 200, HEADERS);
+  if (request.method !== "POST") return text(t("mcp.postOnly"), 405, { Allow: "GET, POST, OPTIONS" });
   const raw = await request.text();
   if (raw.length > BODY_MAX) return rpcError(null, -32600, t("mcp.publicTooLong"));
   let body;

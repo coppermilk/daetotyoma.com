@@ -26,6 +26,7 @@ export const ERRORS = {
   collab_missing: ({ field }) => t("errors.collab_missing", { field }),
   collab_too_long: ({ field }) => t("errors.collab_too_long", { field }),
   collab_contact: () => t("errors.collab_contact"),
+  collab_placeholder: ({ field }) => t("errors.collab_placeholder", { field }),
   collab_limit_day: ({ max }) => t("errors.collab_limit_day", { max }),
   collab_limit_ip: ({ max }) => t("errors.collab_limit_ip", { max }),
   collab_limit_contact: ({ max }) => t("errors.collab_limit_contact", { max }),

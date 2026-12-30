@@ -126,7 +126,8 @@ export const instructionsFor = (ctx, who, pool = null) =>
 
 /** pool — every role skill by name, Drive's included (skillPool): only Tyoma's instructions list them all; a role's come from its card. */
 function whoInstructions(ctx, who, pool) {
-  if (who?.public) return t("mcp.publicInstructions");
+  if (who?.public)
+    return t("mcp.publicInstructions", { kit: `${SITE_URL}/media-kit.json`, llms: `${SITE_URL}/llms.txt` });
   if (who?.admin)
     return `${INSTRUCTIONS} ${skillsHint(who, pool)} ${t("mcp.ownerHint", {
       app: who.oauth?.client ? t("mcp.ownerApp", { client: who.oauth.client }) : "",
@@ -475,7 +476,8 @@ export async function serverFor({ who, ctx }, era = "modern") {
           bind: (sctx) => `${principal}\0${sctx.mcpReq.method}`,
         })
       : null;
-  const server = new McpServer(SERVER, {
+  // a brand's agent meets the entry for requests, not the team's analytics server
+  const server = new McpServer(who?.public ? { ...SERVER, title: t("mcp.publicTitle") } : SERVER, {
     instructions: instructionsFor(ctx, who, who?.admin ? await skillPool(ctx) : null),
     cacheHints: CACHE,
     ...(codec ? { requestState: { verify: codec.verify } } : {}),

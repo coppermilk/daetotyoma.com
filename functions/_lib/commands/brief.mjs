@@ -14,6 +14,8 @@ export const BRIEF_ROLES = ["*"];
 
 /** Whether this caller gets the short tool list. */
 export const isBrief = (who) => {
+  // the public entry has one tool and no tool_help to send its caller to: it reads the full description
+  if (who?.public) return false;
   if (who?.kind === "owner" || who?.id === "admin") return BRIEF_ROLES.includes("admin");
   return BRIEF_ROLES.includes("*") || (!!who?.id && BRIEF_ROLES.includes(who.id));
 };
