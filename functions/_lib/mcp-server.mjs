@@ -40,7 +40,7 @@ import {
   toolDoc,
   TOOL_DOC_TEMPLATE,
 } from "./commands.mjs";
-import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
+import { buildSkills, visibleSkills, skillsHint, readsAnySkill } from "./skills.mjs";
 import { roleSkillTexts, skillPool } from "./role-skills.mjs";
 import { servedDocs } from "./team-texts.mjs";
 import { visible, byScope } from "./access.mjs";
@@ -309,18 +309,22 @@ function taskView(task, ctx) {
   return { ...base, result: toolResult(c, { ...r, summary }) };
 }
 
-/** The caller's skills for the SDK extension: shared ones and its role's (Tyoma — all), others' as nonexistent. Built once per request. */
+/**
+ * The caller's skills for the SDK extension: shared ones and its role's (Tyoma — all), others' as nonexistent. Built once per
+ * request. A file of another role's skill is read by its address only by ceo and a controller (readsAnySkill); the list is the same.
+ */
 function skillSource(ctx, who) {
   let loaded = null;
   const load = () =>
     (loaded ||= Promise.all([servedDocs(ctx), roleSkillTexts(ctx)])
       .then(([docs, roles]) => buildSkills(docs, roles))
-      .then((built) => visibleSkills(built, who)));
+      .then((built) => ({ built, seen: visibleSkills(built, who) })));
   return {
-    list: async () => ({ skills: (await load()).entries }),
-    get: async (uri) => (await load()).entries.find((e) => e.uri === uri),
+    list: async () => ({ skills: (await load()).seen.entries }),
+    get: async (uri) => (await load()).seen.entries.find((e) => e.uri === uri),
     read: async (uri) => {
-      const f = (await load()).files.get(uri);
+      const { built, seen } = await load();
+      const f = seen.files.get(uri) ?? (readsAnySkill(who) ? built.files.get(uri) : undefined);
       return f ? { text: f.text, mimeType: f.mimeType } : undefined;
     },
   };

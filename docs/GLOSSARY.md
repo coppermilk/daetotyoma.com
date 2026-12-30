@@ -41,7 +41,7 @@ Page addresses, role ids and database field names do not change with the languag
 | найм / уволить                 | hire / fire         | add a role to the staff / remove it                                                |
 | начальник                      | boss (`reports_to`) | the role a role reports to                                                         |
 | бриф роли                      | role brief          | the role's zone, metric, schedule and special rules                                |
-| скилл                          | skill               | a doctrine file (`skills/<name>/SKILL.md`) given to the roles it is assigned to    |
+| скилл                          | skill               | a doctrine file (on Drive; `skills/<name>/SKILL.md` is its snapshot) for the roles it is assigned to    |
 | регламент                      | team rules          | `docs/TEAM.md`, the `team://rules` resource                                        |
 | памятка                        | memo                | what a role keeps between runs (`memo`)                                            |
 | рутина                         | routine             | the scheduled cloud session that runs a role                                       |

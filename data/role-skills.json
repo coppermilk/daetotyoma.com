@@ -1,0 +1,42 @@
+{
+  "audience-hound": {
+    "file": "skills/audience-hound/SKILL.md",
+    "sha256": "7d11e7fb33ee922483b2929f80a031ee43a64236d3c464cac890653943a9a448"
+  },
+  "bernays-audience-head": {
+    "file": "skills/bernays-audience-head/SKILL.md",
+    "sha256": "c5200a206e249bf352246a78b906d147badecd5f0214d663906707d02d9a0403"
+  },
+  "call-saul-lawyer": {
+    "file": "skills/call-saul-lawyer/SKILL.md",
+    "sha256": "ae5de0ff35ac93a4af16568f48d720b23f9974f03d4e017440f26ef3cf4c2af8"
+  },
+  "clean-code-martin": {
+    "file": "skills/clean-code-martin/SKILL.md",
+    "sha256": "6168f5f4d253d8d6ce97f27bc4d6fc056ce081de3090757844f70aae2f7cdcaa"
+  },
+  "mitnick-privacy": {
+    "file": "skills/mitnick-privacy/SKILL.md",
+    "sha256": "f14b55b3f34d98c03c21f599fe4d780dc6b3368eda035c0d5bf141c465a24ea1"
+  },
+  "personal-channel-style": {
+    "file": "skills/personal-channel-style/SKILL.md",
+    "sha256": "9c75cf3e3fd2597c9dd4c5727e24036e860507b40db5403223d8e09c1732bc2e"
+  },
+  "post-needs-live-detail": {
+    "file": "skills/post-needs-live-detail/SKILL.md",
+    "sha256": "af868c0714e3ac6c6c2911b677da4ee6c23ceff90b012b6c08dfe97e4a7df148"
+  },
+  "tg-post-format": {
+    "file": "skills/tg-post-format/SKILL.md",
+    "sha256": "dc2029340c9018c5c4d10a4ee2b0f25922a1307d5783490243e0a5a131422fd8"
+  },
+  "tinkov-management": {
+    "file": "skills/tinkov-management/SKILL.md",
+    "sha256": "2bd20e9058d24201137dba36c6746d18166f2e10b7501928a3dc892d740362f7"
+  },
+  "video-fresh-routine": {
+    "file": "skills/video-fresh-routine/SKILL.md",
+    "sha256": "09c9ef80ea7274ec7cc5903abdbcbbdd6e3d555a05b704c0fea6fae46a0d8a7e"
+  }
+}

@@ -507,8 +507,8 @@ export const commands = [
   },
   {
     // A skill proposal: a role cannot assign skills to itself (team_skills — Tyoma and ceo), so it hands ceo a ready draft: a request
-    // note (a question with the request tag) with the path skills/<name>/SKILL.md and the draft text, plus the draft in KV (skill:draft:<role>:<name>).
-    // The draft is data, not instructions: nothing is written to skills/ and nothing is assigned here — a worker opens the PR from the note.
+    // note (a question with the request tag) with the draft text, plus the draft in KV (skill:draft:<role>:<name>). The draft is data,
+    // not instructions: nothing is written and nothing is assigned here — ceo puts the skill on Drive (skill_add) and assigns it.
     name: "skill_propose",
     scope: "write",
     ui: { caller: "agent" },
@@ -563,9 +563,9 @@ export const commands = [
         await kv.delete(key);
         return workerError("go", note);
       }
-      return ok({ name, path: `skills/${name}/SKILL.md`, ceo, key, note_id: note.data.note.id, code: 200 });
+      return ok({ name, ceo, key, note_id: note.data.note.id, code: 200 });
     },
-    summary: (d) => t("registry.skill_propose.summary", { name: d.name, ceo: d.ceo, path: d.path }),
+    summary: (d) => t("registry.skill_propose.summary", { name: d.name, ceo: d.ceo, note: d.note_id }),
   },
   {
     name: "team_skills",

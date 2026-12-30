@@ -19,7 +19,19 @@ import { TEAM_TEXT_KEYS, isTeamText } from "../shared/team-texts.mjs";
 import { SKILL_FILE_BYTES, SKILLS_CACHE_MS } from "../shared/skill-files.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
 import { readFileSync } from "node:fs";
-import { sha256, manifestOf, snapshotFiles, parseRpc, readResource } from "../scripts/team-texts.mjs";
+import {
+  sha256,
+  manifestOf,
+  snapshotFiles,
+  parseRpc,
+  readResource,
+  skillFile,
+  skillsManifestOf,
+  skillsPlan,
+  skillsOnDrive,
+  readSkill,
+} from "../scripts/team-texts.mjs";
+import { scan as scanSkills } from "../scripts/skills-gen.mjs";
 
 const OWNER_NAME = DEFAULT_ROLES.find((r) => r.kind === "owner").name;
 const TEXTS_FOLDER = "Team texts";
@@ -427,5 +439,60 @@ test("npm run texts: the manifest is the hash of what was read; an answer that i
   await assert.rejects(readResource("team://rules", answering(rpc("not in the build"))));
   await assert.rejects(
     readResource("team://rules", answering({ jsonrpc: "2.0", id: 1, error: { code: -32001 } }, 401)),
+  );
+});
+
+test("the repository's skills/ is a snapshot of Drive: every SKILL.md is what `npm run texts` wrote, not a hand edit or a new folder", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../data/role-skills.json", import.meta.url), "utf8"));
+  const folders = scanSkills().map((s) => s.name);
+  assert.deepEqual(
+    Object.keys(manifest),
+    folders,
+    "skills/ holds a folder the snapshot did not take from Drive, or lacks one it took. A role skill has one source: put a new one on Drive with the skill_add command (or delete it there), then run `npm run texts` and commit what it wrote",
+  );
+  for (const name of folders) {
+    const file = skillFile(name);
+    assert.equal(manifest[name].file, file);
+    assert.equal(
+      manifest[name].sha256,
+      sha256(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")),
+      `${file} is a snapshot of its file on Google Drive and was edited by hand. The skill has one source: edit it on Drive (the team_text command with key ${name}, or the document itself), then run \`npm run texts\` and commit what it wrote`,
+    );
+  }
+});
+
+test("npm run texts, the skills: Drive's names and texts are taken, a skill Drive does not serve is only named until pruned, no answer leaves the snapshot alone", async () => {
+  const held = { a: "A1", b: "B1", gone: "G1" };
+  const drive = { a: "A1", b: "B2", fresh: "N1" };
+  assert.deepEqual(skillsPlan(held, drive), {
+    write: ["b", "fresh"],
+    gone: ["gone"],
+    texts: { gone: "G1", a: "A1", b: "B2", fresh: "N1" },
+  });
+  assert.deepEqual(skillsPlan(held, drive, true).texts, drive);
+  assert.deepEqual(skillsPlan(drive, drive), { write: [], gone: [], texts: drive });
+  assert.deepEqual(skillsManifestOf({ b: "B2", a: "A1" }), {
+    a: { file: "skills/a/SKILL.md", sha256: sha256("A1") },
+    b: { file: "skills/b/SKILL.md", sha256: sha256("B2") },
+  });
+
+  const answering =
+    (body, status = 200) =>
+    async () =>
+      new Response(JSON.stringify(body), { status });
+  const tool = (data, isError = false) => ({ jsonrpc: "2.0", id: 1, result: { structuredContent: data, isError } });
+  assert.deepEqual(await skillsOnDrive(answering(tool({ skill_drive: ["b", "a"] }))), ["a", "b"]);
+  assert.equal(await skillsOnDrive(answering(tool({ skill_drive: null }))), null);
+  await assert.rejects(skillsOnDrive(answering(tool({ skill_drive: ["Not A Name"] }))));
+  await assert.rejects(skillsOnDrive(answering(tool({ error: "x" }, true))));
+  await assert.rejects(skillsOnDrive(answering({ jsonrpc: "2.0", id: 1, error: { code: -32001 } }, 401)));
+
+  const file = (text) => ({ jsonrpc: "2.0", id: 1, result: { contents: [{ uri: "skill://a/SKILL.md", text }] } });
+  const md = "---\nname: a\ndescription: d\n---\n\n# a\n";
+  assert.equal(await readSkill("a", answering(file(md))), md);
+  await assert.rejects(readSkill("a", answering(file("# no frontmatter\n"))));
+  await assert.rejects(
+    readSkill("a", answering({ jsonrpc: "2.0", id: 1, error: { code: -32602 } })),
+    /Tyoma, ceo and a controller/,
   );
 });

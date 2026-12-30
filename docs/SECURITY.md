@@ -42,9 +42,10 @@ databases, third-party players in iframes.
   - There is no fallback way in; the admin password by itself does not work for MCP.
   - Commands of scope `admin` (hiring, deleting a link) are seen only by Tyoma signed in through OAuth in his own name; agents do not
     have them.
-  - The server gives role skills (`skills/`) only to the roles they are assigned to in the card (the `skills` field, the
-    `team_skills` command), and to Tyoma; another role does not see the skill in `skills/list`, `skills/get` or `resources/read`, as
-    if it did not exist. Tyoma and ceo assign them (to leads and workers, not to themselves and not to the independent check) — the go
+  - The server gives role skills (the «Skills» folder on Drive; `skills/` is its snapshot) only to the roles they are assigned to
+    in the card (the `skills` field, the `team_skills` command), and to Tyoma; another role does not see the skill in `skills/list`,
+    `skills/get` or `resources/read`, as if it did not exist. One exception, by address only: ceo (edits and assigns the skills) and a
+    controller (checks others' work, keeps the snapshot) read a skill's file with `resources/read`; their lists do not grow. Tyoma and ceo assign them (to leads and workers, not to themselves and not to the independent check) — the go
     worker checks the rights (`mayAssignSkills`).
   - The role brief (its zone, metric, schedule; `team_brief`) is edited as the table `BRIEF_RIGHTS` says (`shared/brief-rights.mjs`) — the go worker checks (`mayEditBrief`); any
     role can read it (`role_brief`), the edit history only Tyoma. In role instructions another role's brief is data, not

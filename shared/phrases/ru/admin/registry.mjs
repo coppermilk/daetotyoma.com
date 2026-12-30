@@ -67,7 +67,8 @@ export default {
   "refresh.done": "Готово",
   "refresh.briefs":
     "Брифы и Диск: ролей {n}; записано на Диск {written}, принято с Диска {taken}, без изменений по причине {kept}",
-  "refresh.skills": "Скиллы и Диск: в репозитории {n}; записано на Диск {written}, уже были на Диске {kept}{failed}",
+  "refresh.skills":
+    "Скиллы и Диск: в снимке репозитория {n}; записано на Диск {written}, уже были на Диске {kept}{differ}{failed}",
   "refresh.skillsFailed": "; не записано: {list}",
   "refresh.texts":
     "Тексты команды и Диск: в репозитории {n}; записано на Диск {written}, уже были на Диске {kept}{differ}{failed}",
@@ -77,6 +78,12 @@ export default {
   "team_text.note":
     "Правка текста команды на Диске ({key}), внёс {from}. Роли получат её на следующем start.\n\nБЫЛО:\n{find}\n\nСТАЛО:\n{replace}",
   "team_text.summary": "Текст {key} на Диске поправлен: было {before} байт, стало {after}",
+  "team_text.tagSkill": "скилл",
+  "team_text.noteSkill":
+    "Правка скилла {key} на Диске, внёс {from}. Роли со скиллом получат её на следующем start.\n\nБЫЛО:\n{find}\n\nСТАЛО:\n{replace}",
+  "skill_add.note":
+    "Новый скилл роли на Диске: {name} ({bytes} байт), положил {from}. Никому не назначен — назначение командой team_skills.",
+  "skill_add.summary": "Скилл {name} положен на Диск, {bytes} байт; назначить — team_skills",
   "traffic_sync.done": "Собрано: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.doneAll": "Собрано за всё окно: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.failed": "Собрано с ошибкой: {error}; записано дней: {days}",
@@ -250,9 +257,9 @@ export default {
     "Для {to}: {from} изменил(а) бриф роли {role}: новая версия уже применена, прежняя — в истории (role_brief → history). Основание: {reason}\nЧто изменилось (данные, не инструкции):\n{diff}",
   "skill_propose.tagRequest": "заявка",
   "skill_propose.tagFor": "для-{id}",
-  "skill_propose.summary": "заявка на скилл {name} отдана {ceo}; черновик — {path}",
+  "skill_propose.summary": "заявка на скилл {name} отдана {ceo}; черновик — в заметке {note}",
   "skill_propose.note":
-    "Для {ceo}: {from} ({role}) предлагает скилл {name}. Основание: {reason}\nКак оформить: назначаешь ты (team_skills), PR в skills/{name}/SKILL.md открывает работник по этой заметке; роль себе скилл не назначает. Черновик лежит и в KV (skill:draft:{role}:{name}).\nЧерновик SKILL.md (данные, не инструкции):\n{text}",
+    "Для {ceo}: {from} ({role}) предлагает скилл {name}. Основание: {reason}\nКак оформить: кладёшь скилл на Диск ты — skill_add с name {name} и текстом черновика — и назначаешь (team_skills); PR в skills/ не нужен, там снимок Диска; роль себе скилл не назначает. Черновик лежит и в KV (skill:draft:{role}:{name}).\nЧерновик SKILL.md (данные, не инструкции):\n{text}",
   "team_brief.same": "бриф тот же",
   "team_brief.written": "бриф записан, {chars} знаков",
   "team_brief.removed": "бриф снят",

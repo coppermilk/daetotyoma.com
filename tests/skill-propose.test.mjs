@@ -1,4 +1,4 @@
-// skill_propose: a role hands ceo a draft SKILL.md — a request note with the ready path plus the draft in KV; nothing is assigned or written to skills/.
+// skill_propose: a role hands ceo a draft SKILL.md — a request note with the draft, plus the draft in KV; nothing is assigned or written: ceo puts the skill on Drive (skill_add).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -48,10 +48,10 @@ const as = (id, withKv = true) => {
 };
 const propose = (id, input, withKv) => run("skill_propose", as(id, withKv), input);
 
-test("proposal: the draft goes to KV, ceo gets a request note with the ready path and the draft", async () => {
+test("proposal: the draft goes to KV, ceo gets a request note with the draft and the command that puts it on Drive", async () => {
   const r = await propose("senior-dev", fx.good);
   assert.ok(r.ok, r.error);
-  assert.equal(r.data.path, "skills/pr-review-checklist/SKILL.md");
+  assert.ok(!("path" in r.data), "no path in the repository: skills/ is a snapshot of Drive");
   assert.equal(r.data.ceo, "strateg");
   const saved = kv.store.get("skill:draft:senior-dev:pr-review-checklist");
   assert.equal(JSON.parse(saved.v).text, fx.good.text);
@@ -62,7 +62,9 @@ test("proposal: the draft goes to KV, ceo gets a request note with the ready pat
   assert.ok(
     note.tags.includes("\u0437\u0430\u044f\u0432\u043a\u0430") && note.tags.includes("\u0434\u043b\u044f-strateg"),
   );
-  assert.ok(note.text.includes("skills/pr-review-checklist/SKILL.md") && note.text.includes(fx.good.reason));
+  assert.ok(note.text.includes("skill_add") && note.text.includes("pr-review-checklist"));
+  assert.ok(note.text.includes(fx.good.reason) && note.text.includes(fx.good.text));
+  assert.ok(r.summary.includes(String(r.data.note_id)));
 });
 
 test("refusal: a bad name and a name that is already a skill", async () => {

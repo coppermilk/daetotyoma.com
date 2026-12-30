@@ -324,6 +324,12 @@ test("isolation by role: a role's skill is seen by it and Tyoma; another role se
     assert.equal((await modern(method, params)).body.error.code, -32602, `a foreign ${method} — as a nonexistent one`);
   }
   assert.equal((await legacy("resources/read", { uri })).body.error.code, -32602);
+  // ceo reads any role skill by its address (it edits and assigns them), and its list stays its own
+  const foreign = "skill://mitnick-privacy/SKILL.md";
+  const byAddress = await modern("resources/read", { uri: foreign }, "dt_strateg");
+  assert.equal(byAddress.body.result.contents[0].text, roleSkills.skills["mitnick-privacy"].text);
+  assert.ok(!mine.includes("mitnick-privacy"));
+  assert.equal((await modern("resources/read", { uri: foreign })).body.error.code, -32602, "a worker — not");
   const owner = visibleSkills(await buildSkills(docs, roleSkills), OWNER).entries.map((s) => s.frontmatter.name);
   assert.deepEqual(
     owner,

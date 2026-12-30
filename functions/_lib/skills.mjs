@@ -4,14 +4,15 @@
 // RESOURCES as is. Each file has sha256 and a size in bytes: the client checks them when reading.
 // Addresses are skill://<name>/SKILL.md and skill://<name>/references/<key>.md; served by the SDK skills extension with our own source
 // (functions/_lib/mcp-server.mjs: skills/list, skills/get, resources/read). Role skills: SKILL.md as is — from the «Skills» folder on
-// Google Drive, with the repository's skills/ folder as the fallback (functions/_lib/role-skills.mjs lays one over the other; a
-// skill may live on Drive alone); who sees which is not in code but in the role card in the
+// Google Drive, the one source; the repository's skills/ folder is its snapshot, served when Drive does not answer
+// (functions/_lib/role-skills.mjs lays one over the other; a skill may be on Drive before the snapshot takes it); who sees which is not in code but in the role card in the
 // database (field skills, assigned by Tyoma and ceo with the team_skills command). A role skill is visible to those it is assigned to
 // and to Tyoma — to others the server answers as if the skill did not exist. Details — docs/MCP.md («Скиллы»). The skill record
 // (hashes, sizes, frontmatter parsing and Agent Skills checks: name as the folder, description up to 1024) is made by the SDK's
 // skillEntry; here only which files a skill has and who sees it.
 import { skillEntry } from "@modelcontextprotocol/server/ext/skills";
 import { SKILLS, RESOURCES, PROMPTS, roleSkillsOf, roleSkillPool } from "./commands.mjs";
+import { isFull } from "../../shared/org.mjs";
 import { t } from "../../shared/phrases/admin.mjs";
 
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
@@ -107,6 +108,13 @@ export const mayUse = (entry, who) => {
   const name = entry.frontmatter?.name ?? entry.name;
   return roleSkillsOf(who).includes(name);
 };
+
+/**
+ * Whether the caller may read any role skill's file by its address, though it is not in its list: ceo edits and assigns the skills
+ * (team_text, team_skills), a controller checks the others' work and keeps the repository's snapshot of them (`npm run texts`).
+ * Reading by address loads nothing into a routine: skills/list still names only the caller's own.
+ */
+export const readsAnySkill = (who) => isFull(who) || who?.kind === "controller";
 
 /**
  * What the caller sees: { entries, files } without others' role skills. Someone else's skill is as if nonexistent: it is not in
