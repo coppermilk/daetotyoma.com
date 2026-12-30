@@ -1,10 +1,10 @@
 {
   "team": {
     "file": "docs/TEAM.md",
-    "sha256": "cf0e62e43edd200f019a2131fdac9f34628c1210ff75ef1830aadc8d86915059"
+    "sha256": "2ba20646f36521ca6c6103fcf8c25bff1bfdbd3bd6b8a6d675144c23ff9455be"
   },
   "map": {
     "file": "docs/MAP.md",
-    "sha256": "82b212f348c6a91361418e07386f115ad1a5c9fe9aa2e07d0c642288e7b05413"
+    "sha256": "8437de7f7fa554b451df46e6568bdb3c1ec96ddf3fd0defe50a7450f2414fe63"
   }
 }
