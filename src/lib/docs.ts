@@ -29,8 +29,11 @@ export type MirrorDoc = {
   title: string;
   uri?: string;
   via?: string;
-  /** Roles get this text from its file on Google Drive (shared/team-texts.mjs); the page shows the repository's snapshot of it (npm run texts). */
-  drive?: boolean;
+  /**
+   * Roles get this text from its file on Google Drive — the team's texts' folder (shared/team-texts.mjs) or the role skills' one
+   * (functions/_lib/role-skills.mjs); the page shows the repository's snapshot of it (npm run texts).
+   */
+  drive?: "texts" | "skills";
   html: string;
   toc: { depth: number; slug: string; text: string }[];
 };
@@ -94,7 +97,7 @@ export async function mirrorDocs(part: keyof typeof PICK, page: string): Promise
         key: r.key,
         file: r.file,
         uri: r.uri,
-        ...(part !== "public" && onDrive(r.key) ? { drive: true } : {}),
+        ...(part !== "public" && onDrive(r.key) ? { drive: "texts" as const } : {}),
         ...(part === "public"
           ? {
               ...doc,
@@ -125,7 +128,7 @@ export async function mirrorAll(page: string): Promise<MirrorDoc[]> {
       key: r.key,
       file: r.file,
       uri: r.uri,
-      ...(onDrive(r.key) ? { drive: true } : {}),
+      ...(onDrive(r.key) ? { drive: "texts" as const } : {}),
       ...(await render(r.file, r.key, page)),
     })),
     ...rest.map(async (f) => ({
@@ -134,6 +137,7 @@ export async function mirrorAll(page: string): Promise<MirrorDoc[]> {
       via: /^skills\//.test(f)
         ? "скилл роли: MCP отдаёт его только ролям, которым он назначен в карточке (team_skills)"
         : "только в репозитории: агентам команды MCP его не отдаёт",
+      ...(/^skills\//.test(f) ? { drive: "skills" as const } : {}),
       ...(await render(f, keyOf(f), page)),
     })),
   ]);

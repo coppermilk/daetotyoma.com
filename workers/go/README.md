@@ -393,7 +393,7 @@ created_at)` — свои треды роли для catchup; план запр�
   `mixed`), `state` (`planned` — в плане, без токена и задач; `active`; `paused`; `fired`), `routine` (адрес рутины), `has_token`,
   `last_seen_at`, поля паузы, поля найма агентом (`hired_by`, `hired_at`, `hire_note` — id обоснования), `catchup_at` и
   `read_until` (catchup: когда роль спросила и до какого времени прочитала), `has_brief`, `brief_by` и `brief_at` (бриф роли и кто,
-  когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из `skills/`, которые роль видит
+  когда его правил; текст — `/api/team/<id>/brief`), `skills` (скиллы ролей из папки «Скиллы» на Диске, которые роль видит
   по MCP), `skills_by` и `skills_at` (кто и когда назначил последним), `wake_cron`, `wake_by`, `wake_at` (расписание роли и кто, когда
   его задал), `model`, `model_ok`, `model_by`, `model_at`, `model_reason` (модель, выбранная в карточке, подтверждённая Тёмой в рутине,
   и причина последней смены) и
@@ -423,7 +423,7 @@ created_at)` — свои треды роли для catchup; план запр�
 note, note_at }, unchanged? }`. Владельцу, людям, сервисным и уволенным — `403`. В карточке роли (`GET /api/team`) — `brief_on_drive`:
   файл есть и зеркало с ним сверено.
 - `POST /api/team/<id>/skills { skills: [имя, …], actor_id }` — скиллы роли целиком (что не названо — снимается, `[]` — все; имена —
-  как папки `skills/`, до 8; какие существуют, проверяет Pages по реестру). Owner — любой роли-агенту, ceo — lead и worker (не себе,
+  как файлы папки «Скиллы», до 8; какие существуют, проверяет Pages по реестру). Owner — любой роли-агенту, ceo — lead и worker (не себе,
   не controller; `mayAssignSkills`), остальным и для owner, human, уволенных — `403`. Прежние назначения из реестра перенесены
   правкой `TEAM_FIXUPS` только ролям с пустым `skills` (`NULL`); снятые (`[]`) не возвращаются.
 - `POST /api/team/<id>/wake { cron, model, model_ok, actor_id }` — расписание и модель роли (`setWake`); не переданное поле не

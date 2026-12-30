@@ -1,6 +1,7 @@
-// Role skills live on Google Drive (task 845): the social worker's folder routes on a pretend Drive (/docs/skills_list,
-// /docs/skill_put), the texts the site serves (Drive over the repository's skills/, functions/_lib/role-skills.mjs) and the registry
-// on top — refresh platform=skills, team_skills, start: an edit of a file on Drive gives a new brief_hash with no deploy. Run: npm test.
+// Role skills live on Google Drive (task 845), and only there (one source of truth — Tyoma, 30.12.2026): the social worker's
+// folder routes on a pretend Drive (/docs/skills_list, /docs/skill_put), the texts the site serves (Drive over the repository's
+// snapshot in skills/, functions/_lib/role-skills.mjs) and the registry on top — refresh platform=skills, team_skills, start: an
+// edit of a file on Drive gives a new brief_hash with no deploy; team_text edits a skill there, skill_add puts a new one. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,7 +18,7 @@ import {
   DRIVE_READONLY,
 } from "../workers/social/src/docs.mjs";
 import { run, COMMANDS, SKILLS, RESOURCES, briefHash } from "../functions/_lib/commands.mjs";
-import { buildSkills, visibleSkills, skillsHint } from "../functions/_lib/skills.mjs";
+import { buildSkills, visibleSkills, skillsHint, readsAnySkill } from "../functions/_lib/skills.mjs";
 import { mergeSkills, roleSkillTexts, skillPool } from "../functions/_lib/role-skills.mjs";
 import { SKILL_FILE_BYTES, SKILLS_CACHE_MS, isSkillName, skillNameOf, skillText } from "../shared/skill-files.mjs";
 import { spoken, refusalPhrase } from "../shared/phrases/refusals.mjs";
@@ -412,7 +413,7 @@ test("refresh platform=skills: every skill of the repository goes to Drive byte 
   );
   assert.equal(
     r.summary,
-    t("registry.refresh.skills", { n: REPO_NAMES.length, written: REPO_NAMES.length, kept: 0, failed: "" }),
+    t("registry.refresh.skills", { n: REPO_NAMES.length, written: REPO_NAMES.length, kept: 0, differ: "", failed: "" }),
   );
   for (const name of REPO_NAMES) {
     const [file] = drive.byName(`${name}.md`);
@@ -432,6 +433,12 @@ test("refresh platform=skills: every skill of the repository goes to Drive byte 
   );
   assert.equal(drive.writes(), writes, "idempotent");
   assert.match(edited.text, /the owner's edit/, "Drive is the source from the move on");
+  assert.deepEqual(
+    again.data.skills.map((s) => s.same),
+    REPO_NAMES.map((name) => name !== first),
+    "a kept row says whether the snapshot still is Drive's text",
+  );
+  assert.ok(again.summary.includes(first), "the summary names the skill the snapshot is behind on");
 });
 
 test("refresh platform=skills: Tyoma and ceo only; the edge runs it at once; an owner's file the folder does not serve gets no twin; no Google — a refusal, nothing written", async () => {
@@ -561,4 +568,130 @@ test("start: Drive never read and not connected — the hash is by the repositor
   };
   assert.ok((await run("start", ctx, {})).ok);
   assert.equal(asked, 0);
+});
+
+// ---------- (e) one source of truth: a skill is edited and added on Drive, the repository holds a snapshot ----------
+
+const notes = async (tag) => (await callGo(`/api/board?board=admin&tag=${encodeURIComponent(tag)}`)).data.notes || [];
+const SKILL_TAG = t("registry.team_text.tagSkill");
+
+test("team_text edits a role skill in its file on Drive: read fresh, written whole, a note on the board, a new brief_hash for the role", async () => {
+  await run("refresh", owner(), { platform: "skills" });
+  const [name] = REPO_NAMES;
+  assert.ok((await run("team_skills", owner(), { id: "dev", skills: [name] })).ok);
+  const before = await start("dev");
+  const [file] = drive.byName(`${name}.md`);
+  drive.edit(file.id, `${REPO.skills[name].text}\nOld rule of the skill.\n`);
+
+  const r = await run("team_text", as("strateg"), { key: name, find: "Old rule of the skill.", replace: "New rule." });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.data.key, name);
+  assert.equal(r.data.after, r.data.before - "Old rule of the skill.".length + "New rule.".length);
+  assert.equal(file.text, `${REPO.skills[name].text}\nNew rule.\n`, "the file on Drive is the edited text, whole");
+  assert.equal(drive.byName(`${name}.md`).length, 1, "no twin beside it");
+
+  const [note] = await notes(SKILL_TAG);
+  assert.equal(note.id, r.data.note);
+  assert.ok(
+    note.text.includes(name) && note.text.includes("Old rule of the skill.") && note.text.includes("New rule."),
+  );
+
+  const after = await start("dev", { brief_hash: before.data.brief_hash });
+  assert.notEqual(after.data.brief_hash, before.data.brief_hash, "the worker's cache was dropped by the write");
+  assert.deepEqual(after.data.skills, [name]);
+});
+
+test("team_text on a skill: an unknown key, a skill not on Drive, a piece that is missing or stands twice, an edit that breaks the frontmatter — a refusal, nothing written; Tyoma and ceo only", async () => {
+  await run("refresh", owner(), { platform: "skills" });
+  const [name] = REPO_NAMES;
+  const writes = drive.writes();
+  const edit = (who, input) => run("team_text", who, { key: name, find: "x", replace: "y", ...input });
+  const nameLine = REPO.skills[name].text.split("\n").find((line) => line.startsWith("name:"));
+  assert.equal((await edit(as("dev"), {})).code, "text_edit_owner_only");
+  assert.equal((await edit(owner(), { key: "Not A Name" })).code, "text_edit_key_unknown");
+  assert.equal((await edit(owner(), { key: "no-such-skill" })).code, "skill_edit_not_on_drive");
+  assert.equal((await edit(owner(), { find: "no such piece anywhere in the skill" })).code, "text_edit_find_missing");
+  assert.equal((await edit(owner(), { find: "\n" })).code, "text_edit_find_required");
+  assert.equal((await edit(owner(), { find: "-", replace: "+" })).code, "text_edit_find_many");
+  assert.equal(
+    (await edit(owner(), { find: nameLine, replace: "name: another-name" })).code,
+    "skill_edit_not_a_skill",
+    "the name in the frontmatter is the file's name",
+  );
+  assert.equal(drive.writes(), writes);
+  assert.equal((await notes(SKILL_TAG)).length, 0);
+  assert.equal(drive.byName(`${name}.md`)[0].text, REPO.skills[name].text);
+});
+
+test("skill_add puts a new role skill on Drive and assigns nobody; a taken name, a shared skill's name and a text that is no skill are refused", async () => {
+  await run("refresh", owner(), { platform: "skills" });
+  const writes = drive.writes();
+  const add = (who, input) => run("skill_add", who, { name: "new-doctrine", text: skillMd("new-doctrine"), ...input });
+  assert.equal((await add(as("dev"), {})).code, "skill_add_owner_only");
+  assert.equal((await add(owner(), { name: "Bad Name" })).code, "skill_add_name_invalid");
+  assert.equal((await add(owner(), { text: "  " })).code, "skill_add_text_required");
+  assert.equal((await add(owner(), { text: "# no frontmatter\n" })).code, "skill_add_not_a_skill");
+  assert.equal((await add(owner(), { text: skillMd("another-name") })).code, "skill_add_not_a_skill");
+  assert.equal((await add(owner(), { name: REPO_NAMES[0], text: skillMd(REPO_NAMES[0]) })).code, "skill_add_exists");
+  const shared = SKILLS.find((s) => !s.file).name;
+  assert.equal((await add(owner(), { name: shared, text: skillMd(shared) })).code, "skill_add_exists");
+  assert.equal(drive.writes(), writes, "a refusal writes nothing");
+
+  const r = await add(as("strateg"), { text: skillMd("new-doctrine").replace(/\n/g, "\r\n") });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.data.name, "new-doctrine");
+  const [file] = drive.byName("new-doctrine.md");
+  assert.equal(file.text, skillMd("new-doctrine"), "written as Drive serves it: Unix line ends");
+  assert.deepEqual(file.parents, [folderId()]);
+  assert.equal(r.data.bytes, skillMd("new-doctrine").length);
+  const [note] = await notes(SKILL_TAG);
+  assert.equal(note.id, r.data.note);
+  assert.ok(note.text.includes("new-doctrine"));
+
+  const team = (await run("team", owner(), {})).data;
+  assert.ok(team.skill_pool.includes("new-doctrine"));
+  assert.ok(
+    team.roles.every((role) => !(role.skills || []).includes("new-doctrine")),
+    "nobody is assigned",
+  );
+  assert.equal(
+    (await add(owner(), {})).code,
+    "skill_add_exists",
+    "a second time the name is taken: an edit is team_text",
+  );
+  assert.ok((await run("team_skills", owner(), { id: "dev", skills: ["new-doctrine"] })).ok);
+});
+
+test("team: skill_drive names the skills Drive serves — what the snapshot takes; null when Drive was not read", async () => {
+  await social("skill_put", { name: "drive-only", text: skillMd("drive-only") });
+  await social("skill_put", { name: REPO_NAMES[0], text: REPO.skills[REPO_NAMES[0]].text });
+  assert.deepEqual((await run("team", owner(), {})).data.skill_drive, ["drive-only", REPO_NAMES[0]].sort());
+  writer = null;
+  kv = freshKv();
+  const off = (await run("team", owner(), {})).data;
+  assert.equal(off.skill_drive, null, "Drive did not answer: nothing can be said, the snapshot is left as it is");
+  assert.deepEqual(off.skill_pool, REPO_NAMES);
+});
+
+test("a skill's file by its address: ceo and a controller read any, a lead and a worker only their own; nobody's list grows", async () => {
+  const docs = {
+    generated_at: "docs-3",
+    docs: Object.fromEntries(RESOURCES.map((r) => [r.key, { text: `# ${r.title}\n` }])),
+  };
+  const built = await buildSkills(docs, await roleSkillTexts(owner()));
+  const [name] = REPO_NAMES;
+  const ceo = { id: "strateg", kind: "ceo", state: "active", skills: [] };
+  const controller = { id: "repo-agent", kind: "controller", state: "active", skills: [] };
+  assert.equal(readsAnySkill(ceo), true);
+  assert.equal(readsAnySkill(controller), true);
+  assert.equal(readsAnySkill({ ...ceo, state: "paused" }), false);
+  assert.equal(readsAnySkill({ id: "site-lead", kind: "lead", state: "active" }), false);
+  assert.equal(readsAnySkill({ id: "dev", kind: "worker", state: "active" }), false);
+  assert.equal(readsAnySkill(null), false);
+  for (const who of [ceo, controller]) {
+    const seen = visibleSkills(built, who);
+    assert.ok(!seen.entries.some((e) => e.frontmatter.name === name), "the list is still the role's own");
+    assert.ok(!seen.files.has(`skill://${name}/SKILL.md`));
+  }
+  assert.equal(built.files.get(`skill://${name}/SKILL.md`).text, REPO.skills[name].text);
 });

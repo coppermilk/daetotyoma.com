@@ -1,6 +1,7 @@
 // Writes the list of role skills from the skills/ folder to shared/skills.gen.mjs: the name (folder) and the path to
-// SKILL.md. The folder is the one source: a new role skill is a new folder skills/<name>/SKILL.md, the registry
-// (functions/_lib/commands.mjs) has no line for it.
+// SKILL.md. The folder is a snapshot of the «Skills» folder on Google Drive, where the skills live (one source of truth — Tyoma,
+// 30.12.2026): `npm run texts` (scripts/team-texts.mjs) writes it and runs this; a new role skill is a file on Drive (the
+// skill_add command), not a new folder here, and the registry (functions/_lib/commands.mjs) has no line for it.
 // Why a separate file: the registry runs in Pages Functions, which have no file system, and a plain .mjs works everywhere
 // (shared/links.gen.mjs and shared/agents.gen.mjs work the same way). prebuild rebuilds the file on every site build, and
 // tests/mcp-skills.test.mjs does not let a mismatch with the folder be committed. Run: npm run skills.

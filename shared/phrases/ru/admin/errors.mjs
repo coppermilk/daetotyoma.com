@@ -25,11 +25,11 @@ export default {
   briefs_sync_owner_only: "Сверить брифы ролей с Диском (refresh, platform=briefs) могут только Тёма и ceo",
   briefs_sync_no_team: "Воркер go не отдал состав команды: брифы с Диском не сверены",
   skills_move_owner_only: "Перенести скиллы ролей на Диск (refresh, platform=skills) могут только Тёма и ceo",
-  skills_move_no_build: "В сборке сайта нет скиллов ролей (/admin/skills.json): переносить на Диск нечего",
+  skills_move_no_build: "В сборке сайта нет снимка скиллов ролей (/admin/skills.json): возвращать на Диск нечего",
   texts_move_owner_only: "Перенести регламент и справочник на Диск (refresh, platform=texts) могут только Тёма и ceo",
   texts_move_no_build: "В сборке сайта нет документов команды (/admin/docs.json): переносить на Диск нечего",
   text_edit_owner_only:
-    "Править регламент и справочник на Диске (team_text) могут только Тёма и ceo; остальным — заметка на доске с тем, что на что заменить",
+    "Править регламент, справочник и скиллы ролей на Диске (team_text) могут только Тёма и ceo; остальным — заметка на доске с тем, что на что заменить",
   text_edit_find_required: "Нужен find — кусок текста, который стоит в документе ровно один раз",
   text_edit_not_on_drive:
     "Текста {key} на Диске нет или файл там не документ: сначала refresh с platform=texts, он положит текст в папку",
@@ -41,6 +41,23 @@ export default {
     "После такой правки текст не начинается с заголовка markdown — сайт перестал бы его отдавать",
   text_edit_shadowed:
     "Текст {key} записан, но с Диска читается другой файл с тем же именем: в папке Тексты команды должен остаться один",
+  text_edit_key_unknown: "key — team (регламент), map (справочник) или имя скилла роли; {key} — ни то, ни другое",
+  skill_edit_not_on_drive:
+    "Скилла {key} в папке Скиллы на Диске нет (какие есть — skill_pool в team): новый кладёт skill_add, потерянный возвращает refresh с platform=skills",
+  skill_edit_not_a_skill:
+    "После такой правки файл {key} перестал бы быть скиллом: нужны фронтматтер, name в нём как у файла и description",
+  skill_edit_shadowed:
+    "Скилл {key} записан, но с Диска читается другой файл с тем же именем: в папке Скиллы должен остаться один",
+  skill_add_owner_only:
+    "Класть новый скилл на Диск (skill_add) могут только Тёма и ceo; роль предлагает скилл командой skill_propose",
+  skill_add_name_invalid: "name — имя скилла: латиница в нижнем регистре, цифры и дефис",
+  skill_add_text_required: "text — SKILL.md целиком: фронтматтер name и description, затем доктрина",
+  skill_add_exists: "Скилл {name} уже есть: правка — team_text (key — имя скилла), назначение — team_skills",
+  skill_add_held: "Файл {name} в папке Скиллы на Диске есть, но как скилл не читается: поправь или убери его там",
+  skill_add_not_a_skill:
+    "Текст не скилл {name}: нужны фронтматтер, name в нём — {name} — и description (до 1024 знаков)",
+  skill_add_shadowed:
+    "Скилл {name} записан, но с Диска читается другой файл с тем же именем: в папке Скиллы должен остаться один",
   youtube_not_connected: "YouTube ещё не подключён к воркеру фидов",
   instagram_not_connected: "Instagram не подключён к воркеру фидов",
   telegram_not_synced: "Telegram ещё не синхронизирован воркером фидов (ночью или кнопкой «Обновить»)",
@@ -86,9 +103,8 @@ export default {
   brief_propose_no_brief: "У {role} брифа нет: он есть только у агентов команды",
   brief_propose_ceo: "Бриф {role} правит он сам командой team_brief, а не через brief_propose",
   brief_propose_not_yours: "Предложить бриф {role} можно только для себя или для прямого подчинённого",
-  skill_propose_name_invalid: "name — имя папки в skills/: латиница в нижнем регистре, цифры и дефис, 2–40 знаков",
-  skill_propose_exists:
-    "Скилл {name} уже есть в skills/: назначает его ceo через team_skills, предлагать заново не нужно",
+  skill_propose_name_invalid: "name — имя скилла: латиница в нижнем регистре, цифры и дефис, 2–40 знаков",
+  skill_propose_exists: "Скилл {name} уже есть: назначает его ceo через team_skills, предлагать заново не нужно",
   skill_propose_text_required: "text — SKILL.md целиком: фронтматтер name и description, затем доктрина",
   skill_propose_text_long: "SKILL.md — до {max} знаков (у тебя {got}): сократи или разбей на два скилла",
   skill_propose_reason_required: "reason — основание: какую работу скилл ускорит и какое число сдвинет",

@@ -18,13 +18,16 @@ import { problem, workerFailedSaying } from "./errors.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { syncAllBriefs } from "../brief-drive.mjs";
-import { seedSkills } from "../role-skills.mjs";
+import { seedSkills, editSkill, addSkill } from "../role-skills.mjs";
 import { seedTexts, editText } from "../team-texts.mjs";
 import { TEAM_TEXT_KEYS } from "../../../shared/team-texts.mjs";
+import { isSkillName } from "../../../shared/skill-files.mjs";
+import { SKILLS } from "./resources.mjs";
 
 /**
- * `refresh platform=skills` (task 845): the repository's role skills that the «Skills» folder on Google Drive does not hold yet go
- * there as they are in skills/; a skill already on Drive is left alone, so a repeat changes nothing. Tyoma and ceo.
+ * `refresh platform=skills` (task 845): the snapshot's role skills that the «Skills» folder on Google Drive does not hold go there
+ * as the build has them — the first move, and the way back for a file the folder lost; a skill on Drive is left alone, so a repeat
+ * changes nothing. Tyoma and ceo.
  */
 async function moveSkills(ctx) {
   if (!isFull(ctx.role)) return problem("skills_move_owner_only");
@@ -33,12 +36,14 @@ async function moveSkills(ctx) {
   if (!Array.isArray(moved)) return workerFailedSaying("social", moved.failed.answer);
   const names = (status) => moved.filter((s) => s.status === status).map((s) => s.name);
   const failed = moved.filter((s) => s.status === "failed" || s.status === "skipped");
+  const differ = moved.filter((s) => s.status === "kept" && s.same === false);
   return ok({
     skills: moved,
     message: t("registry.refresh.skills", {
       n: moved.length,
       written: names("written").length,
       kept: names("kept").length,
+      differ: differ.length ? t("registry.refresh.textsDiffer", { list: differ.map((s) => s.name).join(", ") }) : "",
       failed: failed.length
         ? t("registry.refresh.skillsFailed", { list: failed.map((s) => `${s.name} (${s.reason})`).join(", ") })
         : "",
@@ -82,23 +87,18 @@ const EDIT_PROBLEMS = {
   not_a_document: "text_edit_not_a_document",
   shadowed: "text_edit_shadowed",
 };
+/** The same for a role skill, where the words differ: the folder and what makes a file a skill are other ones. */
+const SKILL_EDIT_PROBLEMS = {
+  not_on_drive: "skill_edit_not_on_drive",
+  not_a_document: "skill_edit_not_a_skill",
+  shadowed: "skill_edit_shadowed",
+};
 /** How much of an edit's two sides the board note quotes. */
 const QUOTE_MAX = 600;
 const quote = (s) => ([...s].length > QUOTE_MAX ? `${[...s].slice(0, QUOTE_MAX).join("")}…` : s);
 
-/**
- * `team_text` (one source of truth — Tyoma, 30.12.2026): the rules and the «where things are» reference live in their files on
- * Drive and nowhere else, so an edit that used to be a PR to docs/ is made there — `find` once, `replace`. Tyoma and ceo; the
- * edit leaves a note on the board (who, which text, what became what), the roles read the text again at their next start.
- */
-async function editTeamText(ctx, input) {
-  if (!isFull(ctx.role)) return problem("text_edit_owner_only");
-  const key = text(input.key);
-  const find = String(input.find ?? "");
-  if (!find.trim()) return problem("text_edit_find_required");
-  const r = await editText(ctx, key, find, String(input.replace ?? ""));
-  if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
-  if ("problem" in r) return problem(EDIT_PROBLEMS[r.problem], { key, n: r.n ?? 0 });
+/** The note an edit or a new file on Drive leaves on the board: who, which text, what became what. Never fails the command. */
+async function driveNote(ctx, { tag, ref, body }) {
   const voter = agentVoter(ctx);
   const note = await ctx
     .callGo("/api/board", {
@@ -107,20 +107,82 @@ async function editTeamText(ctx, input) {
       body: JSON.stringify({
         board: "admin",
         kind: "note",
-        tags: [t("registry.team_text.tag")],
-        ref: `team_text:${key}:${await linkCode(`${r.edited.modifiedTime}|${find}`)}`,
-        text: t("registry.team_text.note", {
-          from: ctx.role.name,
-          key,
-          find: quote(find),
-          replace: quote(String(input.replace ?? "")),
-        }),
+        tags: [tag],
+        ref,
+        text: body,
         ...actorBody(ctx),
         ...(voter ? { voter } : {}),
       }),
     })
     .catch(() => null);
-  return ok({ ...r.edited, note: note?.data?.note?.id ?? null });
+  return note?.data?.note?.id ?? null;
+}
+
+/**
+ * `team_text` (one source of truth — Tyoma, 30.12.2026): the rules, the «where things are» reference and the role skills live in
+ * their files on Drive and nowhere else, so an edit that used to be a PR to docs/ or skills/ is made there — `find` once,
+ * `replace`. Tyoma and ceo; the edit leaves a note on the board (who, which text, what became what), the roles read the text
+ * again at their next start. `key` — team, map or a role skill's name.
+ */
+async function editTeamText(ctx, input) {
+  if (!isFull(ctx.role)) return problem("text_edit_owner_only");
+  const key = text(input.key);
+  const skill = !(/** @type {readonly string[]} */ (TEAM_TEXT_KEYS).includes(key));
+  if (skill && !isSkillName(key)) return problem("text_edit_key_unknown", { key });
+  const find = String(input.find ?? "");
+  if (!find.trim()) return problem("text_edit_find_required");
+  const replace = String(input.replace ?? "");
+  const r = skill
+    ? await editSkill(ctx, key, find, replace)
+    : await editText(ctx, /** @type {"team" | "map"} */ (key), find, replace);
+  if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
+  if ("problem" in r) {
+    const code = EDIT_PROBLEMS[r.problem];
+    return problem(skill ? (SKILL_EDIT_PROBLEMS[r.problem] ?? code) : code, { key, n: r.n ?? 0 });
+  }
+  const note = await driveNote(ctx, {
+    tag: t(skill ? "registry.team_text.tagSkill" : "registry.team_text.tag"),
+    ref: `team_text:${key}:${await linkCode(`${r.edited.modifiedTime}|${find}`)}`,
+    body: t(skill ? "registry.team_text.noteSkill" : "registry.team_text.note", {
+      from: ctx.role.name,
+      key,
+      find: quote(find),
+      replace: quote(replace),
+    }),
+  });
+  return ok({ ...r.edited, note });
+}
+
+/** Why addSkill did not write → the problem the caller reads. */
+const ADD_PROBLEMS = {
+  exists: "skill_add_exists",
+  held: "skill_add_held",
+  not_a_document: "skill_add_not_a_skill",
+  shadowed: "skill_add_shadowed",
+};
+
+/**
+ * `skill_add` (one source of truth — Tyoma, 30.12.2026): a new role skill is a file in the «Skills» folder on Drive, not a PR to
+ * skills/ — the snapshot takes it later (`npm run texts`). Tyoma and ceo; the name is free, the text passes the Agent Skills
+ * checks. Nothing is assigned here (team_skills does that); the board gets a note.
+ */
+async function addRoleSkill(ctx, input) {
+  if (!isFull(ctx.role)) return problem("skill_add_owner_only");
+  const name = text(input.name).toLowerCase();
+  if (!isSkillName(name)) return problem("skill_add_name_invalid");
+  // a file named as a shared skill would never be served: the shared one is built from the registry
+  if (SKILLS.some((s) => s.name === name)) return problem("skill_add_exists", { name });
+  const body = String(input.text ?? "");
+  if (!body.trim()) return problem("skill_add_text_required");
+  const r = await addSkill(ctx, name, body);
+  if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
+  if ("problem" in r) return problem(ADD_PROBLEMS[r.problem], { name });
+  const note = await driveNote(ctx, {
+    tag: t("registry.team_text.tagSkill"),
+    ref: `skill_add:${name}:${await linkCode(`${r.added.modifiedTime}|${name}`)}`,
+    body: t("registry.skill_add.note", { from: ctx.role.name, name, bytes: r.added.bytes }),
+  });
+  return ok({ ...r.added, note });
 }
 
 export const commands = [
@@ -129,12 +191,23 @@ export const commands = [
     scope: "admin",
     ui: { caller: "agent" },
     schema: z.object({
-      key: z.enum(TEAM_TEXT_KEYS).describe(t("fields.team_text.key")),
+      key: z.string().describe(t("fields.team_text.key")),
       find: z.string().describe(t("fields.team_text.find")),
       replace: z.string().describe(t("fields.team_text.replace")),
     }),
     run: (ctx, input = {}) => editTeamText(ctx, input),
     summary: (d) => t("registry.team_text.summary", { key: d.key, before: d.before, after: d.after }),
+  },
+  {
+    name: "skill_add",
+    scope: "admin",
+    ui: { caller: "agent" },
+    schema: z.object({
+      name: z.string().describe(t("fields.skill_add.name")),
+      text: z.string().describe(t("fields.skill_add.text")),
+    }),
+    run: (ctx, input = {}) => addRoleSkill(ctx, input),
+    summary: (d) => t("registry.skill_add.summary", { name: d.name, bytes: d.bytes }),
   },
   {
     name: "video_merge",
