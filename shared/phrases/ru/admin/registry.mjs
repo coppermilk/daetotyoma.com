@@ -71,8 +71,12 @@ export default {
   "refresh.skillsFailed": "; не записано: {list}",
   "refresh.texts":
     "Тексты команды и Диск: в репозитории {n}; записано на Диск {written}, уже были на Диске {kept}{differ}{failed}",
-  "refresh.textsDiffer": "; на Диске уже не как в репозитории: {list}",
+  "refresh.textsDiffer": "; снимок в репозитории отстал от Диска (npm run texts): {list}",
   "refresh.textsFailed": "; не записано: {list}",
+  "team_text.tag": "регламент",
+  "team_text.note":
+    "Правка текста команды на Диске ({key}), внёс {from}. Роли получат её на следующем start.\n\nБЫЛО:\n{find}\n\nСТАЛО:\n{replace}",
+  "team_text.summary": "Текст {key} на Диске поправлен: было {before} байт, стало {after}",
   "traffic_sync.done": "Собрано: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.doneAll": "Собрано за всё окно: сеть — {zone} дн., Web Analytics — {rum} дн., записано дней: {days}",
   "traffic_sync.failed": "Собрано с ошибкой: {error}; записано дней: {days}",

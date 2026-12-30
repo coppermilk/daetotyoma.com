@@ -11,6 +11,7 @@
     "site": "node scripts/site-gen.mjs",
     "agents:gen": "node scripts/agents-gen.mjs",
     "skills": "node scripts/skills-gen.mjs",
+    "texts": "node scripts/team-texts.mjs",
     "admin:assets": "node scripts/admin-assets.mjs",
     "admin:preview": "node scripts/admin-preview.mjs",
     "admin:shots": "node scripts/admin-shots.mjs",

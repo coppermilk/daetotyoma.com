@@ -30,8 +30,9 @@ export const BRIEF_MAX = 200;
  * +200 for drive_search and drive_read and the folder field of doc_put and doc_list (task 754): the list had 7 tokens of room, the three take about 170.
  * +100 for tg_dm (task 788): the list had 0 tokens of room, the command takes about 76.
  * +100 for tg_dm_replies (task 885): the list was 52 tokens over, the command takes about 150.
+ * +150 for team_text (one source of truth for the team's texts, 30.12.2026): the list had 0 tokens of room, the command takes about 130.
  */
-export const TOOL_LIST_BUDGET = 14_500;
+export const TOOL_LIST_BUDGET = 14_650;
 
 /** Token estimate by characters, the one measurement A3 used: Cyrillic 2.6 characters per token, the rest 3.6. Not a model counter. */
 export function estimateTokens(s) {

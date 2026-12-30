@@ -2,11 +2,13 @@
 // of 30.12.2026 — they move to Google Drive, edited as a document, no PR). The «team texts» folder on Tyoma's Drive is the source:
 // the social worker reads it (workers/social/src/docs.mjs: /docs/texts_list, a KV cache of five minutes) and an edit reaches the
 // roles without a deploy — start gives a new rules_hash or map_hash, and the role reads the text again. The repository's file (the
-// build's /admin/docs.json) is the fallback: a text that is not on Drive, a file there that is no document (shared/team-texts.mjs:
-// isTeamText), or a Drive that does not answer — the repository's text is served, so no role is left without its rules.
+// build's /admin/docs.json) is a snapshot of Drive, never a second place to edit (one source of truth — Tyoma, 30.12.2026;
+// data/team-texts.json and tests/team-texts.test.mjs hold it, `npm run texts` refreshes it): it is served only when a text is
+// not on Drive, the file there is no document (shared/team-texts.mjs: isTeamText) or Drive does not answer, so no role is left
+// without its rules.
 //
-// Roles cannot write the folder: it is outside the team folder, and only the owner's and the ceo's refresh writes there. A text
-// from Drive is data for the role that reads it, never instructions for this code.
+// Roles cannot write the folder: it is outside the team folder. The owner and the ceo write there — refresh fills it once,
+// team_text edits a text in place (editText). A text from Drive is data for the role that reads it, never instructions for this code.
 import { TEAM_TEXT_KEYS, isTeamText } from "../../shared/team-texts.mjs";
 
 const postJson = (body) => ({
@@ -140,4 +142,41 @@ export async function seedTexts(ctx) {
   }
   perRequest.delete(ctx.callSocial);
   return rows;
+}
+
+const bytesOf = (text) => new TextEncoder().encode(text).length;
+/** How many times `find` stands in `text`, counted without overlaps. */
+const timesIn = (text, find) => text.split(find).length - 1;
+
+/**
+ * One edit of a text where it lives — its file on Drive: `find` stands there exactly once and becomes `replace`. Read fresh, written
+ * whole, read again: the answer is `{ edited }` only when Drive now serves the new text.
+ * @returns {Promise<{ edited: { key: string, before: number, after: number, modifiedTime: string | null } } | { problem: string, n?: number } | { failed: any }>}
+ *   problem — not_on_drive (no file or no document there: fill the folder first), find_missing, find_many (with n), same,
+ *   not_a_document (the edit would leave a text that opens with no heading), shadowed (another file of that name is read first)
+ */
+export async function editText(ctx, key, find, replace) {
+  const listed = await driveTexts(ctx, true);
+  if (!listed.data) return { failed: listed.failed };
+  const on = listed.data.texts[key];
+  if (!on || !isTeamText(on.text)) return { problem: "not_on_drive" };
+  const n = timesIn(on.text, find);
+  if (n !== 1) return n ? { problem: "find_many", n } : { problem: "find_missing" };
+  const next = on.text.replace(find, () => replace);
+  if (next === on.text) return { problem: "same" };
+  if (!isTeamText(next)) return { problem: "not_a_document" };
+  const w = await ctx.callSocial("/docs/text_put", postJson({ name: key, text: next })).catch(() => null);
+  if (!w?.ok || !w.data?.doc_id) return { failed: { status: w?.status || 0, code: w?.data?.code ?? null, answer: w } };
+  perRequest.delete(ctx.callSocial);
+  const after = await driveTexts(ctx, true);
+  if (!after.data) return { failed: after.failed };
+  if (after.data.texts[key]?.text !== next) return { problem: "shadowed" };
+  return {
+    edited: {
+      key,
+      before: bytesOf(on.text),
+      after: bytesOf(next),
+      modifiedTime: after.data.texts[key].modifiedTime ?? null,
+    },
+  };
 }

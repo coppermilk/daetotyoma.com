@@ -2,13 +2,25 @@
 import * as z from "zod";
 import { cleanNames, changeDecision } from "../../../shared/sketch.mjs";
 import { isFull } from "../../../shared/org.mjs";
-import { ok, fromGo, fromSocial, text, MERGE_KEY, readMerge } from "./core.mjs";
+import {
+  ok,
+  fromGo,
+  fromSocial,
+  text,
+  MERGE_KEY,
+  readMerge,
+  clientHeaders,
+  actorBody,
+  agentVoter,
+  linkCode,
+} from "./core.mjs";
 import { problem, workerFailedSaying } from "./errors.mjs";
 import { spoken } from "../../../shared/phrases/refusals.mjs";
 import { t } from "../../../shared/phrases/admin.mjs";
 import { syncAllBriefs } from "../brief-drive.mjs";
 import { seedSkills } from "../role-skills.mjs";
-import { seedTexts } from "../team-texts.mjs";
+import { seedTexts, editText } from "../team-texts.mjs";
+import { TEAM_TEXT_KEYS } from "../../../shared/team-texts.mjs";
 
 /**
  * `refresh platform=skills` (task 845): the repository's role skills that the «Skills» folder on Google Drive does not hold yet go
@@ -36,8 +48,8 @@ async function moveSkills(ctx) {
 
 /**
  * `refresh platform=texts` (Tyoma's decision of 30.12.2026): the rules and the «where things are» reference that the texts' folder
- * on Google Drive does not hold yet go there as the build has them; a text already on Drive is left alone, so a repeat changes
- * nothing and only says whether Drive's text still equals the repository's. Tyoma and ceo.
+ * on Google Drive does not hold yet go there from the build's snapshot; a text already on Drive is left alone, so a repeat changes
+ * nothing and only says whether the snapshot is still what Drive holds. Tyoma and ceo.
  */
 async function moveTexts(ctx) {
   if (!isFull(ctx.role)) return problem("texts_move_owner_only");
@@ -61,7 +73,69 @@ async function moveTexts(ctx) {
   });
 }
 
+/** Why editText did not edit → the problem the caller reads. */
+const EDIT_PROBLEMS = {
+  not_on_drive: "text_edit_not_on_drive",
+  find_missing: "text_edit_find_missing",
+  find_many: "text_edit_find_many",
+  same: "text_edit_same",
+  not_a_document: "text_edit_not_a_document",
+  shadowed: "text_edit_shadowed",
+};
+/** How much of an edit's two sides the board note quotes. */
+const QUOTE_MAX = 600;
+const quote = (s) => ([...s].length > QUOTE_MAX ? `${[...s].slice(0, QUOTE_MAX).join("")}…` : s);
+
+/**
+ * `team_text` (one source of truth — Tyoma, 30.12.2026): the rules and the «where things are» reference live in their files on
+ * Drive and nowhere else, so an edit that used to be a PR to docs/ is made there — `find` once, `replace`. Tyoma and ceo; the
+ * edit leaves a note on the board (who, which text, what became what), the roles read the text again at their next start.
+ */
+async function editTeamText(ctx, input) {
+  if (!isFull(ctx.role)) return problem("text_edit_owner_only");
+  const key = text(input.key);
+  const find = String(input.find ?? "");
+  if (!find.trim()) return problem("text_edit_find_required");
+  const r = await editText(ctx, key, find, String(input.replace ?? ""));
+  if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
+  if ("problem" in r) return problem(EDIT_PROBLEMS[r.problem], { key, n: r.n ?? 0 });
+  const voter = agentVoter(ctx);
+  const note = await ctx
+    .callGo("/api/board", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...clientHeaders(ctx) },
+      body: JSON.stringify({
+        board: "admin",
+        kind: "note",
+        tags: [t("registry.team_text.tag")],
+        ref: `team_text:${key}:${await linkCode(`${r.edited.modifiedTime}|${find}`)}`,
+        text: t("registry.team_text.note", {
+          from: ctx.role.name,
+          key,
+          find: quote(find),
+          replace: quote(String(input.replace ?? "")),
+        }),
+        ...actorBody(ctx),
+        ...(voter ? { voter } : {}),
+      }),
+    })
+    .catch(() => null);
+  return ok({ ...r.edited, note: note?.data?.note?.id ?? null });
+}
+
 export const commands = [
+  {
+    name: "team_text",
+    scope: "admin",
+    ui: { caller: "agent" },
+    schema: z.object({
+      key: z.enum(TEAM_TEXT_KEYS).describe(t("fields.team_text.key")),
+      find: z.string().describe(t("fields.team_text.find")),
+      replace: z.string().describe(t("fields.team_text.replace")),
+    }),
+    run: (ctx, input = {}) => editTeamText(ctx, input),
+    summary: (d) => t("registry.team_text.summary", { key: d.key, before: d.before, after: d.after }),
+  },
   {
     name: "video_merge",
     scope: "admin",

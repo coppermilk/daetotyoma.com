@@ -29,7 +29,7 @@ export type MirrorDoc = {
   title: string;
   uri?: string;
   via?: string;
-  /** Roles get this text from its file on Google Drive (shared/team-texts.mjs); the page shows the repository's fallback copy. */
+  /** Roles get this text from its file on Google Drive (shared/team-texts.mjs); the page shows the repository's snapshot of it (npm run texts). */
   drive?: boolean;
   html: string;
   toc: { depth: number; slug: string; text: string }[];
