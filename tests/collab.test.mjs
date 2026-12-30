@@ -2,7 +2,7 @@
 // limits, and what the signed-in side does not see. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanRequest, FIELDS, PER_CONTACT_DAY, PER_IP_DAY, PER_DAY } from "../shared/collab.mjs";
+import { cleanRequest, callBody, EXAMPLE, FIELDS, PER_CONTACT_DAY, PER_IP_DAY, PER_DAY } from "../shared/collab.mjs";
 import { validateMessage, handleInbox, INBOX_KINDS } from "../workers/go/src/inbox.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
 import { visible, PUBLIC, whoOfRole } from "../functions/_lib/access.mjs";
@@ -227,3 +227,76 @@ test(
     }
   },
 );
+
+test(
+  "public entry: opening the address tells an agent how to post, and the example it shows is a request the entry accepts",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const { COLLAB_URL } = await import("../functions/_lib/collab-howto.mjs");
+      const get = (accept) =>
+        onRequest({
+          request: new Request("https://daetotyoma.com/mcp/collab", { headers: accept ? { Accept: accept } : {} }),
+          env: s.pages,
+        });
+      const page = await get("text/html");
+      assert.equal(page.status, 200);
+      assert.match(page.headers.get("content-type"), /^text\/plain/);
+      const how = await page.text();
+      for (const [name, { max }] of Object.entries(FIELDS)) {
+        assert.ok(how.includes(`- ${name} (`), `the field ${name} is described`);
+        assert.ok(how.includes(String(max)), `the limit of ${name} is named`);
+      }
+      assert.ok(how.includes(`curl -X POST ${COLLAB_URL}`), "a command to copy");
+      assert.ok(
+        how.includes(String(PER_IP_DAY)) && how.includes(String(PER_CONTACT_DAY)),
+        "the limits are the command's",
+      );
+      // the body shown is posted as is: no handshake, no headers but the content type
+      const shown = JSON.parse(how.slice(how.indexOf("{"), how.indexOf("\n}\n") + 2));
+      assert.deepEqual(shown, callBody(EXAMPLE));
+      // posted unchanged, the example is refused by the field that still holds its placeholder: no task for Tyoma out of a copy
+      const copy = await rpc(onRequest, s.pages, shown);
+      assert.equal(copy.json.result.isError, true);
+      assert.ok(copy.json.result.content[0].text.includes(t("errors.collab_placeholder", { field: "brand" })));
+      // with the placeholders replaced, the same body is a request
+      const args = Object.fromEntries(Object.keys(EXAMPLE).map((name) => [name, GOOD[name] ?? `${name} of ours`]));
+      const sent = await rpc(onRequest, s.pages, { ...shown, params: { ...shown.params, arguments: args } });
+      assert.equal(sent.json.result.structuredContent.accepted, true, JSON.stringify(sent.json));
+      assert.deepEqual(cleanRequest({ ...GOOD, contact: EXAMPLE.contact.toUpperCase() }), {
+        ok: false,
+        field: "contact",
+        reason: "placeholder",
+      });
+      // a client that asks for a stream still gets the protocol's answer
+      assert.equal((await get("text/event-stream")).status, 405);
+    } finally {
+      s.restore();
+    }
+  },
+);
+
+test("public entry: the greeting and the refusal send a brand's agent nowhere it cannot go", { skip }, async () => {
+  const s = await stack();
+  try {
+    const { onRequest } = await import("../functions/mcp/collab.js");
+    const hello = await rpc(onRequest, s.pages, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "brand", version: "1" } },
+    });
+    const { serverInfo, instructions } = hello.json.result;
+    assert.equal(serverInfo.title, t("mcp.publicTitle"));
+    assert.doesNotMatch(instructions, /tool_help|docs:\/\//, "no tool or resource the entry does not have");
+    const list = await rpc(onRequest, s.pages, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+    assert.equal(list.json.result.tools[0].description, t("commands.collab_request.description"));
+    const bad = await rpc(onRequest, s.pages, call({ ...GOOD, brand: "" }));
+    assert.equal(bad.json.result.isError, true);
+    assert.doesNotMatch(JSON.stringify(bad.json.result.content), /tool_help/);
+  } finally {
+    s.restore();
+  }
+});

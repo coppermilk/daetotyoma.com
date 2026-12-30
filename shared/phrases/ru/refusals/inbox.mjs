@@ -1,7 +1,7 @@
 // Отказы входящих с машин (workers/go/src/inbox.mjs): код → фраза. Только фразы — см. ../../refusals.mjs.
 export default {
   collab_invalid:
-    "body.{field}: заявка не принята ({reason}: missing — поле пустое, too_long — длиннее лимита, contact — не почта и не @username)",
+    "body.{field}: заявка не принята ({reason}: missing — поле пустое, too_long — длиннее лимита, contact — не почта и не @username, placeholder — в поле осталось слово из примера)",
   from_invalid: "body.from: адрес отправителя (из него сайт берёт только домен)",
   network_invalid: "body.network: одна из {networks}",
   discussion_invalid: "body.discussion: true или false — есть ли у канала чат обсуждения",

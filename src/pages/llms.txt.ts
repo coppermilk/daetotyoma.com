@@ -14,7 +14,7 @@ import {
 import { computeTruth, listNetworks } from "../lib/truth";
 import { formatDate, fmtStat, fmtPercent } from "../lib/format";
 import { counted } from "../../shared/i18n.mjs";
-import { LANDINGS, BRIEF_API } from "../lib/mediakit";
+import { LANDINGS, BRIEF_API, collabRequest } from "../lib/mediakit";
 import { startPage } from "../lib/routes";
 import { offerLines } from "../lib/offer";
 import { SITE_URL, LINKS_URL } from "../../shared/site.mjs";
@@ -43,6 +43,8 @@ export const GET: APIRoute = async ({ site }) => {
   // The layout of the file — headings, list markers, line breaks — is code; the words are phrases (src/i18n/ru/llms.json).
   const at = (path: string) => `${base}${path}`;
   const item = (line: string) => `- ${line}`;
+  const collab = collabRequest(base);
+  const collabField = (name: string) => fill(t.request.field, { name, max: collab.max_chars[name] });
   const page = (phrase: string, path: string) => item(fill(phrase, { url: at(path) }));
   const numbers = truth.followers.total
     ? item(
@@ -107,6 +109,26 @@ export const GET: APIRoute = async ({ site }) => {
     ...(offer.length ? [item(fill(s.offer, { terms: offer.join("; ") }))] : []),
     item(fill(s.languages, { ru: at(startPage("ru")), en: at(startPage("en")), de: at(startPage("de")) })),
     item(fill(s.profiles, { profiles: nets.map(([n, u]) => `${n} — ${u}`).join("; ") })),
+    "",
+    `## ${t.request.title}`,
+    "",
+    t.request.intro,
+    "",
+    item(fill(t.request.mcp, { url: collab.mcp.url, tool: collab.mcp.tool })),
+    item(fill(t.request.http, { url: collab.http.url, body: JSON.stringify(collab.http.body) })),
+    item(
+      fill(t.request.fields, {
+        required: collab.required.map(collabField).join(", "),
+        optional: collab.optional.map(collabField).join(", "),
+      }),
+    ),
+    item(
+      fill(t.request.answer, {
+        ip: collab.limits_per_day.per_address,
+        contact: collab.limits_per_day.per_contact,
+      }),
+    ),
+    item(fill(t.request.howTo, { url: collab.how_to })),
     "",
     `## ${t.pages.title}`,
     "",

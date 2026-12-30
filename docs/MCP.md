@@ -694,7 +694,22 @@ Console и ссылки в био — Тёма (`docs/DEPLOY.md`, «Поиск»
 
 - Поля: `brand` — бренд (до 120 знаков), `product` — продукт или кампания (до 200), `contact` — почта или `@username` в Telegram,
   куда Тёма ответит (до 120). По желанию: `format` — формат интеграции (до 200), `budget` — бюджет (до 120), `deadline` — срок
-  (до 120). Лишние поля отбрасываются; слишком длинное или пустое обязательное поле — отказ с названием поля.
+  (до 120). Лишние поля отбрасываются; слишком длинное или пустое обязательное поле — отказ с названием поля. Поле, в котором
+  осталось слово из примера (`YOUR BRAND`, `you@example.com`…), — тоже отказ: пример, отправленный как есть, заявкой не становится.
+- Как это видит агент. Рукопожатие не нужно — хватает одного запроса (тело и команда — те же, что отдаёт сам вход):
+
+  ```bash
+  curl -X POST https://daetotyoma.com/mcp/collab -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"collab_request","arguments":{"brand":"YOUR BRAND","product":"PRODUCT OR CAMPAIGN","format":"FORMAT, E.G. SKETCH OR REEL","budget":"BUDGET","deadline":"DEADLINE OR RELEASE DATE","contact":"you@example.com"}}}'
+  ```
+
+  Принятая заявка — `result.structuredContent.accepted: true` и список принятых полей; отказ — `result.isError: true` и причина
+  словами.
+
+- Где агент находит описание (один источник — `shared/collab.mjs`: поля, лимиты, пример `EXAMPLE`, тело вызова `callBody`):
+  `GET https://daetotyoma.com/mcp/collab` — инструкция текстом с командой для копирования (`functions/_lib/collab-howto.mjs`;
+  клиенту, который просит поток `text/event-stream`, вход по-прежнему отвечает 405); приветствие сервера и полное описание
+  инструмента в `tools/list` (открытому входу короткий список не выдаётся — `tool_help` там нет); раздел «Как агенту прислать
+  заявку на коллаборацию» в `/llms.txt`; блок `collab_request` в `/media-kit.json` (`collabRequest()` в `src/lib/mediakit.ts`).
 - Ответ: заявка принята, Тёма ответит на указанный контакт.
 - Лимиты: не больше 5 заявок в сутки с одного адреса, 3 — на один контакт, 100 — всего. Лимит исчерпан — отказ словами, повтор на
   следующие сутки.

@@ -15,6 +15,15 @@ import { offerOf } from "./offer";
 import { LANGUAGE_PAGES, type ForeignLocale } from "./routes";
 import { computeTruth, listNetworks, NETWORKS, type Truth } from "./truth";
 import { LINKS_URL, GO_URL } from "../../shared/site.mjs";
+import {
+  FIELDS,
+  EXAMPLE,
+  COLLAB_PATH,
+  COLLAB_TOOL,
+  PER_IP_DAY,
+  PER_CONTACT_DAY,
+  callBody,
+} from "../../shared/collab.mjs";
 import { counted, DEFAULT_LOCALE, LOCALES, type Locale } from "../../shared/i18n.mjs";
 import { phrases, fill, hasPhrases } from "../i18n";
 
@@ -63,6 +72,25 @@ export function landingsIn(locale: Locale) {
 export const LANDINGS = landingsIn(DEFAULT_LOCALE);
 /** Brief intake address for agents (go worker): the same as the form on /contact/. */
 export const BRIEF_API = `${GO_URL}/api/brief`;
+
+/**
+ * How a brand's agent sends a collaboration request, for machines: the public MCP entry, the same call as plain HTTP, the fields
+ * with their limits and the limits per day — all from shared/collab.mjs, which the entry itself checks a request against.
+ * /media-kit.json carries it whole; /llms.txt writes the same in words.
+ */
+export function collabRequest(base: string) {
+  const url = `${base}${COLLAB_PATH}`;
+  const names = Object.keys(FIELDS) as (keyof typeof FIELDS)[];
+  return {
+    mcp: { url, transport: "streamable-http", auth: "none", tool: COLLAB_TOOL },
+    http: { method: "POST", url, content_type: "application/json", body: callBody(EXAMPLE) },
+    how_to: url,
+    required: names.filter((n) => FIELDS[n].required),
+    optional: names.filter((n) => !FIELDS[n].required),
+    max_chars: Object.fromEntries(names.map((n) => [n, FIELDS[n].max])),
+    limits_per_day: { per_address: PER_IP_DAY, per_contact: PER_CONTACT_DAY },
+  };
+}
 
 /**
  * Collaboration formats; the example video's number comes from truth.videos.featured (checked by scripts/truth-check.mjs).
@@ -182,6 +210,7 @@ export async function mediaKit(base: string) {
     formats,
     cases: mediaKitCases(),
     offer: offerOf("ru"),
+    collab_request: { ...collabRequest(base), note: k.collab.note },
     brief: {
       form: `${base}/contact/#brief`,
       api: {
