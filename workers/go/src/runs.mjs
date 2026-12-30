@@ -9,6 +9,8 @@ import { fromText } from "../../../shared/refusal.mjs";
 
 export const RUNS_DAYS = 7;
 export const RUNS_MAX = 10;
+/** How many threads behind empty runs the weekly totals name. */
+export const EMPTY_NOTES_MAX = 8;
 /** Two successful runs of one role closer than this are a double run: by the wake's measure, the previous session was still going (POLICY.runningMs).
  *  A function, not a constant: wake.mjs and this file import each other. */
 export const doubleMs = () => POLICY.runningMs;
@@ -31,6 +33,33 @@ export function runEvents(row) {
   for (const m of tail.matchAll(/([a-z_]+)(?: #(\d+))?/g))
     out.push({ event: m[1], ...(m[2] ? { id: Number(m[2]) } : {}) });
   return out.length ? out : [{ event: row?.event, ...(row?.note_id ? { id: row.note_id } : {}) }];
+}
+
+const tally = (map) =>
+  Object.fromEntries([...map].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))));
+/** The runs without a single action: how many, by the signal that started the run (by — adds up to runs), by every kind of
+ *  signal the run carried (signals — a run counts once per kind) and the threads behind two or more of them (notes, most first). */
+export function emptyRuns(runs) {
+  const by = new Map(),
+    signals = new Map(),
+    notes = new Map();
+  const list = (runs || []).filter((r) => !r.actions);
+  for (const r of list) {
+    by.set(r.event, (by.get(r.event) || 0) + 1);
+    for (const kind of new Set(r.events.map((e) => e.event))) signals.set(kind, (signals.get(kind) || 0) + 1);
+    for (const id of new Set(r.events.map((e) => e.id).filter(Number.isInteger)))
+      notes.set(id, (notes.get(id) || 0) + 1);
+  }
+  return {
+    runs: list.length,
+    by: tally(by),
+    signals: tally(signals),
+    notes: [...notes]
+      .filter(([, n]) => n > 1)
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .slice(0, EMPTY_NOTES_MAX)
+      .map(([id, n]) => ({ id, runs: n })),
+  };
 }
 
 /** A role's runs for days days: the latest RUNS_MAX (newest first) and weekly totals — runs, actions, per run, double ones. */
@@ -85,7 +114,10 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
     };
   });
   const recent = runs.slice(-RUNS_MAX).reverse();
-  const ids = [...new Set(recent.flatMap((r) => r.events.map((e) => e.id)).filter(Number.isInteger))];
+  const empty = emptyRuns(runs);
+  const ids = [
+    ...new Set([...recent.flatMap((r) => r.events.map((e) => e.id)), ...empty.notes.map((n) => n.id)]),
+  ].filter(Number.isInteger);
   if (ids.length) {
     const nos = new Map(
       (await all(`SELECT id, task_no FROM board_notes WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids))
@@ -93,6 +125,7 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
         .map((r) => [r.id, r.task_no]),
     );
     for (const r of recent) for (const e of r.events) if (nos.get(e.id)) e.no = nos.get(e.id);
+    for (const n of empty.notes) if (nos.get(n.id)) n.no = nos.get(n.id);
   }
   const actions = acts.length;
   // hire by an agent: the justification and the day the hirer checks the МЕТРИКА (HIRE_RULES.checkAfterMs is the only place for the number)
@@ -124,7 +157,12 @@ export async function roleRuns(env, roleId, { now = Date.now(), days = RUNS_DAYS
       actions,
       per_run: runs.length ? Math.round((actions / runs.length) * 10) / 10 : null,
       doubles,
-      empty: runs.filter((r) => !r.actions).length,
+      empty: empty.runs,
+      // what the empty runs of the whole window were about, not only of the last RUNS_MAX: the signal that started the run,
+      // every kind of signal it carried, and the threads that came back in more than one of them
+      empty_by: empty.by,
+      empty_signals: empty.signals,
+      empty_notes: empty.notes,
     },
     last_run_at: runs.at(-1)?.at ?? null,
     runs: recent,
