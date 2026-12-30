@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { BOARD_SCHEMA, BOARD_EXTRA, BOARD_LATE_INDEXES, createNote } from "../workers/go/src/board.mjs";
 import { TEAM_SCHEMA, TEAM_EXTRA, seedTeam, hire } from "../workers/go/src/team.mjs";
 import { WAKE_SCHEMA, POLICY, handleWake } from "../workers/go/src/wake.mjs";
-import { roleRuns, runEvents, RUNS_MAX } from "../workers/go/src/runs.mjs";
+import { roleRuns, runEvents, emptyRuns, RUNS_MAX } from "../workers/go/src/runs.mjs";
 import { teamTime } from "../workers/go/src/timesheet.mjs";
 import { roleBody, runsByDay } from "../functions/_lib/role.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
@@ -143,6 +143,60 @@ test(
     assert.ok(POLICY.runningMs > 2 * MIN, "double means closer than the «session still running» window");
   },
 );
+
+test("empty runs of the whole week: by the signal that started the run, by every kind it carried, the threads behind two or more", () => {
+  const run = (event, events, actions = 0) => ({ event, events, actions });
+  const e = emptyRuns([
+    run("request", [
+      { event: "request", id: 7 },
+      { event: "mention", id: 7 },
+      { event: "reply", id: 9 },
+    ]),
+    run("request", [{ event: "request", id: 7 }]),
+    run("queue", [{ event: "queue", id: 3 }, { event: "schedule" }]),
+    run("queue", [{ event: "queue", id: 3 }]),
+    run("queue", [{ event: "queue", id: 3 }]),
+    run("reply", [{ event: "reply", id: 9 }], 2), // a run with actions is not counted
+  ]);
+  assert.equal(e.runs, 5);
+  assert.deepEqual(e.by, { queue: 3, request: 2 }, "adds up to the number of empty runs, most first");
+  assert.deepEqual(
+    e.signals,
+    { queue: 3, request: 2, mention: 1, reply: 1, schedule: 1 },
+    "a run counts once per kind",
+  );
+  assert.deepEqual(
+    e.notes,
+    [
+      { id: 3, runs: 3 },
+      { id: 7, runs: 2 },
+    ],
+    "a thread seen in one empty run is not named",
+  );
+  assert.deepEqual(emptyRuns([]), { runs: 0, by: {}, signals: {}, notes: [] });
+});
+
+test("the week of a role names what its empty runs were about, with task numbers", { skip }, async () => {
+  const env = await freshEnv();
+  const now = Date.now();
+  // a plain note made a task by hand: the rules of a task (plan, chain) are not what this test is about
+  const id = await note(env, "strateg", now - 20 * 60 * MIN);
+  await env.DB.prepare(
+    "UPDATE board_notes SET kind = 'task', status = 'doing', assignee = 'site-lead', task_no = 41 WHERE id = ?",
+  )
+    .bind(id)
+    .run();
+  for (let i = 12; i > 0; i--) await wake(env, "site-lead", now - i * 70 * MIN, `woken: queue #${id}`);
+  const r = await roleRuns(env, "site-lead", { now });
+  assert.equal(r.week.empty, 12);
+  assert.equal(r.runs.length, RUNS_MAX, "the list is still the last ten");
+  assert.deepEqual(r.week.empty_by, { task_assigned: 12 }, "the main event of the log row");
+  assert.deepEqual(r.week.empty_signals, { queue: 12 });
+  assert.equal(r.week.empty_notes.length, 1);
+  assert.equal(r.week.empty_notes[0].id, id);
+  assert.equal(r.week.empty_notes[0].runs, 12);
+  assert.equal(r.week.empty_notes[0].no, 41, "the thread carries its task number");
+});
 
 test("at most 10 runs, the rest as a number; HTTP: GET /api/wake/runs", { skip }, async () => {
   const env = await freshEnv();
