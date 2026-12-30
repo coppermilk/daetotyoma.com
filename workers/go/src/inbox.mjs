@@ -227,32 +227,64 @@ function tgCommentTexts(body) {
   return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), comments: out } };
 }
 
-/** Replies of the people we wrote to with tg_dm: from (@username), id, at, text (up to 1000 characters, longer ones — cut with "…"). Whatever else
- *  the sender adds (names, ids, photos) is dropped before the write. */
+/** The private conversations with the people we wrote to with tg_dm. replies — what they wrote: from (@username), id, at, text (up to
+ *  1000 characters, longer ones — cut with "…"). sent — what went out from our side in the same chats (a role through tg_dm or Tyoma
+ *  himself in Telegram): to, id, at, text; a file of an older userbot has no sent, and the key stays absent so the reader can tell
+ *  "we wrote nothing" from "nobody looked". media: true — a photo, a voice message or a file; only such a message may have no text.
+ *  cut — the chats whose older messages the userbot left out. Whatever else the sender adds (names, ids, photos) is dropped before the write. */
 export const TG_DM_REPLIES_MAX = 100,
+  TG_DM_SENT_MAX = 100,
+  TG_DM_CUT_MAX = 50,
   TG_DM_REPLY_LIMIT = 1000;
 const DM_FROM_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
-function tgDmReplies(body) {
-  const list = Array.isArray(body.replies) ? body.replies : null;
-  if (!list || list.length > TG_DM_REPLIES_MAX) return refuse("inbox.dm_replies_invalid", { max: TG_DM_REPLIES_MAX });
+/** One side of the conversations: who names the other person (from | to) → the cleaned rows or a refusal. */
+function dmMessages(list, who, where) {
   const out = [];
   for (const [i, r] of list.entries()) {
-    const at = `body.replies[${i}]`;
-    if (!isPlainObject(r) || !DM_FROM_RE.test(String(r.from ?? ""))) return refuse("inbox.dm_from_invalid", { at });
+    const at = `${where}[${i}]`;
+    if (!isPlainObject(r) || !DM_FROM_RE.test(String(r[who] ?? "")))
+      return refuse(who === "from" ? "inbox.dm_from_invalid" : "inbox.dm_to_invalid", { at });
     if (!ID_RE.test(String(r.id ?? ""))) return refuse("inbox.comment_id_invalid", { at });
-    const text = line(r.text, 100_000);
-    if (!text) return refuse("inbox.dm_text_empty", { at });
+    const text = line(r.text, 100_000) || "";
+    if (!text && r.media !== true) return refuse("inbox.dm_text_empty", { at });
     out.push({
-      from: r.from.toLowerCase(),
+      [who]: r[who].toLowerCase(),
       id: Number(r.id),
       at: isoOrNull(r.at),
       text: text.length > TG_DM_REPLY_LIMIT ? `${text.slice(0, TG_DM_REPLY_LIMIT - 1)}…` : text,
+      ...(r.media === true ? { media: true } : {}),
     });
   }
-  return { body: { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), replies: out } };
+  return { rows: out };
+}
+function tgDmReplies(body) {
+  const list = Array.isArray(body.replies) ? body.replies : null;
+  if (!list || list.length > TG_DM_REPLIES_MAX) return refuse("inbox.dm_replies_invalid", { max: TG_DM_REPLIES_MAX });
+  const replies = dmMessages(list, "from", "body.replies");
+  if (replies.error) return replies;
+  const out = { v: BODY_VERSION, generated_at: isoOrNull(body.generated_at), replies: replies.rows };
+  if (body.sent !== undefined) {
+    if (!Array.isArray(body.sent) || body.sent.length > TG_DM_SENT_MAX)
+      return refuse("inbox.dm_sent_invalid", { max: TG_DM_SENT_MAX });
+    const sent = dmMessages(body.sent, "to", "body.sent");
+    if (sent.error) return sent;
+    out.sent = sent.rows;
+  }
+  if (body.cut !== undefined) {
+    const cut = Array.isArray(body.cut) ? body.cut : null;
+    if (!cut || cut.length > TG_DM_CUT_MAX || !cut.every((n) => DM_FROM_RE.test(String(n ?? ""))))
+      return refuse("inbox.dm_cut_invalid", { max: TG_DM_CUT_MAX });
+    out.cut = [...new Set(cut.map((n) => n.toLowerCase()))];
+  }
+  return { body: out };
 }
 
-/** The newest file of replies for a role that holds the tg.dm_read grant (scope all), as { generated_at, received_at, replies } or a refusal.
+/** The newest file of the conversations as it was stored, or null: the guard of tg_dm reads it without a role (tgedits.mjs). */
+export async function lastDmFile(env) {
+  return (await messageHistory(env, "tg-dm-replies", 1))[0] ?? null;
+}
+
+/** The newest file of the conversations for a role that holds the tg.dm_read grant (scope all), as { generated_at, received_at, replies, sent?, cut? } or a refusal.
  *  The right is checked here, in the go worker, on every call (workers/go/src/grants.mjs): a revocation is instant. */
 export async function dmReplies(env, by) {
   if (by !== "admin") {
@@ -271,13 +303,15 @@ export async function dmReplies(env, by) {
       };
     }
   }
-  const last = (await messageHistory(env, "tg-dm-replies", 1))[0];
+  const last = await lastDmFile(env);
   if (!last) return { status: 404, ...refuse("inbox.dm_replies_missing") };
   return {
     status: 200,
     generated_at: last.body?.generated_at ?? null,
     received_at: last.received_at,
     replies: last.body?.replies ?? [],
+    ...(Array.isArray(last.body?.sent) ? { sent: last.body.sent } : {}),
+    ...(Array.isArray(last.body?.cut) ? { cut: last.body.cut } : {}),
   };
 }
 

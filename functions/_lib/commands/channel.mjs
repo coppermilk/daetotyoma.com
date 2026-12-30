@@ -19,6 +19,7 @@ import {
   QUESTION_LIMIT,
 } from "../../../shared/tgpoll.mjs";
 import { ok, findDraftMessage, fromGo, text, actorBody } from "./core.mjs";
+import { US, chatsOf } from "../../../shared/dm.mjs";
 import { problem, workerError, workerFailed } from "./errors.mjs";
 
 /**
@@ -415,6 +416,7 @@ export const commands = [
       to: z.string().describe(t("fields.tg_dm.to")),
       text: z.string().describe(t("fields.tg_dm.text")),
       basis: z.string().describe(t("fields.tg_dm.basis")),
+      followup: z.boolean().describe(t("fields.tg_dm.followup")).optional(),
     }),
     run: async (ctx, input = {}) => {
       if (!ctx.role) return problem("no_role");
@@ -426,6 +428,7 @@ export const commands = [
           to: input.to == null ? "" : String(input.to),
           text: input.text == null ? "" : String(input.text),
           basis: input.basis == null ? "" : String(input.basis),
+          followup: input.followup === true,
           ...actorBody(ctx),
         }),
       });
@@ -445,10 +448,25 @@ export const commands = [
       const from = String(input.from ?? "")
         .trim()
         .toLowerCase();
-      const replies = r.data.replies.filter((x) => !from || x.from === from);
-      return ok({ generated_at: r.data.generated_at, received_at: r.data.received_at, total: replies.length, replies });
+      const { whole, chats: all } = chatsOf(r.data);
+      const chats = all.filter((c) => !from || c.with === from);
+      return ok({
+        generated_at: r.data.generated_at,
+        received_at: r.data.received_at,
+        whole,
+        // a file of an older userbot has the addressees' side only: say so, or a role takes half a conversation for all of it
+        ...(whole ? {} : { note: t("registry.tg_dm_replies.partial") }),
+        total: chats.reduce((n, c) => n + c.messages.length, 0),
+        waiting_for_us: chats.filter((c) => c.waiting_for === US).length,
+        chats,
+      });
     },
-    summary: (d) => t("registry.tg_dm_replies.summary", { total: d.total }),
+    summary: (d) =>
+      t(d.whole ? "registry.tg_dm_replies.summary" : "registry.tg_dm_replies.summaryPartial", {
+        chats: d.chats.length,
+        total: d.total,
+        waiting: d.waiting_for_us,
+      }),
   },
   {
     name: "tg_about",

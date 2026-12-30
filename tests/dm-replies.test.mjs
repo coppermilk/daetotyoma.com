@@ -1,9 +1,12 @@
 // Replies of the people we wrote to with tg_dm (task 885): the inbox kind tg-dm-replies is private, read only through dmReplies()
 // under the tg.dm_read grant; the sender's extra fields are dropped; the command tg_dm_replies is the registry's view of it.
+// The file carries our side of each chat too (sent), so a role reads a whole conversation and tg_dm does not repeat an answer.
 // Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateMessage, recordMessage, handleInbox, latestMessages, dmReplies } from "../workers/go/src/inbox.mjs";
+import { addEdit } from "../workers/go/src/tgedits.mjs";
+import { chatsOf, lastWord } from "../shared/dm.mjs";
 
 const sqlite = await import("node:sqlite").catch(() => null);
 const skip = sqlite ? false : "this Node version has no node:sqlite";
@@ -30,7 +33,7 @@ async function hired() {
   return env;
 }
 async function stored(env, replies) {
-  const v = send({ replies });
+  const v = send(Array.isArray(replies) ? { replies } : replies);
   assert.equal(v.ok, true, JSON.stringify(v));
   await recordMessage(env, v.message);
 }
@@ -122,12 +125,143 @@ test(
     const all = await run("tg_dm_replies", ctx(role), {});
     assert.equal(all.ok, true, all.error);
     assert.equal(all.data.total, 2);
+    assert.equal(all.data.whole, false, "a file without our side says so");
+    assert.ok(all.data.note, "and warns that half a conversation is not all of it");
     const one = await run("tg_dm_replies", ctx(role), { from: "@Lucyhatesu" });
     assert.deepEqual(
-      one.data.replies.map((r) => r.id),
-      [11],
+      one.data.chats.map((c) => [c.with, c.waiting_for, c.messages.map((m) => m.id)]),
+      [["@lucyhatesu", null, [11]]],
     );
     assert.equal((await run("tg_dm_replies", ctx(null), {})).ok, false);
     assert.equal((await run("tg_dm_replies", ctx({ id: "worker-x", name: "x", kind: "worker" }), {})).ok, false);
   },
 );
+
+const OURS = { to: "@LucyHatesU", id: 12, at: "2026-12-29T10:02:00Z", text: "see you on the 6th" };
+// as the inbox stores them: the name in lower case
+const THEIRS = { ...REPLY, from: "@lucyhatesu", text: "thanks! write me later" };
+const THEIRS_LATER = { ...THEIRS, id: 14, at: "2026-12-29T11:00:00Z", text: "ok" };
+
+test("tg-dm-replies: our side of a chat is kept next to the replies; a message without text passes only as media", () => {
+  const v = send({
+    replies: [REPLY, { ...REPLY, id: 13, text: "", media: true }],
+    sent: [{ ...OURS, name: "Tyoma", user_id: 1 }],
+    cut: ["@LucyHatesU", "@lucyhatesu"],
+  });
+  assert.equal(v.ok, true, JSON.stringify(v));
+  const body = JSON.parse(v.message.body);
+  assert.deepEqual(body.sent, [
+    { to: "@lucyhatesu", id: 12, at: "2026-12-29T10:02:00.000Z", text: "see you on the 6th" },
+  ]);
+  assert.deepEqual(body.replies[1], {
+    from: "@lucyhatesu",
+    id: 13,
+    at: "2026-12-29T10:00:00.000Z",
+    text: "",
+    media: true,
+  });
+  assert.deepEqual(body.cut, ["@lucyhatesu"]);
+  assert.equal("sent" in JSON.parse(send({ replies: [REPLY] }).message.body), false, "no sent stays no sent");
+  assert.equal(send({ replies: [], sent: [{ ...OURS, to: "lucy" }] }).error, "inbox.dm_to_invalid");
+  assert.equal(send({ replies: [], sent: "x" }).error, "inbox.dm_sent_invalid");
+  assert.equal(send({ replies: [], sent: [{ ...OURS, text: "" }] }).error, "inbox.dm_text_empty");
+  assert.equal(send({ replies: [], cut: ["lucy"] }).error, "inbox.dm_cut_invalid");
+});
+
+test("chatsOf: one conversation per person, messages oldest first, and whose move it is", () => {
+  const { whole, chats } = chatsOf({
+    replies: [THEIRS_LATER, THEIRS, { from: "@other_person", id: 5, at: "2026-12-28T09:00:00Z", text: "hi" }],
+    sent: [
+      { ...OURS, to: "@lucyhatesu" },
+      { to: "@other_person", id: 6, at: "2026-12-28T09:05:00Z", text: "hello" },
+    ],
+    cut: ["@other_person"],
+  });
+  assert.equal(whole, true);
+  assert.deepEqual(
+    chats.map((c) => [c.with, c.last_from, c.waiting_for, c.cut, c.messages.map((m) => `${m.from}:${m.id}`)]),
+    [
+      ["@lucyhatesu", "them", "us", false, ["them:11", "us:12", "them:14"]],
+      ["@other_person", "us", "them", true, ["them:5", "us:6"]],
+    ],
+  );
+  // the same second: Telegram's message number settles the order
+  const tie = chatsOf({
+    replies: [{ from: "@a_person", id: 2, at: "2026-12-29T10:00:00Z", text: "b" }],
+    sent: [{ to: "@a_person", id: 1, at: "2026-12-29T10:00:00Z", text: "a" }],
+  });
+  assert.deepEqual(
+    tie.chats[0].messages.map((m) => m.id),
+    [1, 2],
+  );
+  assert.deepEqual(chatsOf(null), { whole: false, chats: [] });
+});
+
+test("lastWord: the file and the journal together say who wrote last", () => {
+  const file = { replies: [THEIRS], sent: [{ ...OURS, to: "@lucyhatesu" }] };
+  assert.deepEqual(lastWord(file, "@LucyHatesU"), { from: "us", at: OURS.at });
+  assert.equal(lastWord({ ...file, replies: [...file.replies, THEIRS_LATER] }, "@lucyhatesu").from, "them");
+  assert.equal(lastWord(file, "@nobody_here"), null);
+  assert.deepEqual(lastWord(null, "@nobody_here", "2026-12-30T00:00:00Z"), { from: "us", at: "2026-12-30T00:00:00Z" });
+  // a tg_dm queued after their newest message is on its way: the last word is ours although the file does not show it yet
+  assert.equal(lastWord({ replies: [THEIRS_LATER] }, "@lucyhatesu", "2026-12-29T11:30:00Z").from, "us");
+  assert.equal(lastWord({ replies: [THEIRS_LATER] }, "@lucyhatesu", "2026-12-29T09:00:00Z").from, "them");
+});
+
+test(
+  "tg_dm: Tyoma answered in Telegram himself — a role's message into that chat is refused until the person writes again or the role says followup",
+  { skip },
+  async () => {
+    const env = await hired();
+    await give(env, "tg.dm");
+    const dm = (extra = {}) =>
+      addEdit(env, {
+        action: "dm",
+        actor_id: ROLE,
+        to: "@lucyhatesu",
+        text: "Hello again",
+        basis: "a reply to the person about the January date",
+        ...extra,
+      });
+    await stored(env, { replies: [REPLY], sent: [OURS] });
+    const held = await dm();
+    assert.deepEqual([held.status, held.error], [409, "tgedits.dm_last_is_ours"]);
+    assert.deepEqual(held.params, { to: "@lucyhatesu", at: "2026-12-29T10:02:00.000Z" });
+    await stored(env, { replies: [REPLY, THEIRS_LATER], sent: [OURS] });
+    const sent = await dm();
+    assert.ok(sent.edit, JSON.stringify(sent));
+    // our own message is on its way now: a second one needs a word from the role
+    assert.equal((await dm()).error, "tgedits.dm_last_is_ours");
+    assert.ok((await dm({ followup: true })).edit);
+  },
+);
+
+test("tg_dm_replies: a file with both sides is a whole conversation with the move named", { skip }, async () => {
+  const env = await hired();
+  await stored(env, { replies: [REPLY], sent: [OURS] });
+  await give(env);
+  const { run, context } = await import("../functions/_lib/commands.mjs");
+  const ctx = Object.assign(
+    context({}, new Request("https://daetotyoma.com/mcp"), {
+      actor: "mcp",
+      role: { id: ROLE, name: ROLE, kind: "lead" },
+    }),
+    {
+      callGo: async (path) => {
+        const { status, ...body } = await dmReplies(env, new URL(`https://go${path}`).searchParams.get("actor_id"));
+        return { ok: status < 300, status, data: body };
+      },
+    },
+  );
+  const got = await run("tg_dm_replies", ctx, {});
+  assert.equal(got.ok, true, got.error);
+  assert.deepEqual([got.data.whole, got.data.note, got.data.total, got.data.waiting_for_us], [true, undefined, 2, 0]);
+  assert.deepEqual(
+    got.data.chats[0].messages.map((m) => [m.from, m.text]),
+    [
+      ["them", "thanks! write me later"],
+      ["us", "see you on the 6th"],
+    ],
+  );
+  assert.equal(got.data.chats[0].waiting_for, "them");
+});

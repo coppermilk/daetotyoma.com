@@ -349,8 +349,22 @@ test(
       assert.match((await run("tg_dm", ah, { ...base, basis: "short" })).error, /basis/);
       const exact = await run("tg_dm", ah, { ...base, text: "x".repeat(1000) });
       assert.equal(exact.ok, true, "1000 characters is the edge and passes");
-      for (let i = 0; i < 2; i++) assert.equal((await run("tg_dm", ah, base)).ok, true);
-      assert.match((await run("tg_dm", ah, base)).error, /3/, "the fourth in 24 hours is refused");
+      const again = await run("tg_dm", ah, base);
+      assert.match(
+        again.error,
+        /followup=true/,
+        "the last word in the chat is ours: a second message is not sent by itself",
+      );
+      assert.match(again.error, /@venue_booking/);
+      const next = { ...base, followup: true };
+      for (let i = 0; i < 2; i++)
+        assert.equal((await run("tg_dm", ah, next)).ok, true, "a deliberate new message passes");
+      assert.match((await run("tg_dm", ah, next)).error, /3/, "the fourth in 24 hours is refused");
+      assert.equal(
+        (await run("tg_dm", ah, { ...base, to: "@Another_Venue" })).error.includes("followup"),
+        false,
+        "a chat nobody wrote to is not held: only the daily limit answers",
+      );
       const feed = (await run("tgedit", ah)).data.feed.packages;
       const pkg = feed.find((p) => p.id === exact.data.edit.id);
       assert.deepEqual(pkg.edits, [{ post: 0, action: "dm", old: "@venue_booking", new: "x".repeat(1000) }]);
