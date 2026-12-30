@@ -305,6 +305,8 @@ test("the catalog holds phrases only: a string or plural forms; codes in snake_c
 const WORKER_EDGES = {
   "workers/go/src/brief.mjs":
     "the answer of the public brief form (a visitor and a brand's agent read it as it comes) and the task for Tyoma it posts on the board",
+  "workers/go/src/collab.mjs":
+    "the task for Tyoma about a brand agent's request from the public MCP entry: its head, the labels of the fields, expectation and estimate",
   "workers/go/src/connections.mjs":
     "the task for Tyoma when a connection breaks: the reason of the failed sync of the worker social is in its text, its author and estimate are phrases",
   "workers/go/src/events.mjs":

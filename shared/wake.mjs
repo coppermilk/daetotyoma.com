@@ -247,6 +247,7 @@ export const EVENT_CODES = Object.freeze({
   fresh_video: "wake.event_fresh_video",
   fresh_video_late: "wake.event_fresh_video_late",
   new_tg_draft: "wake.event_new_tg_draft",
+  new_collab_request: "wake.event_new_collab_request",
   ask: "wake.event_ask",
 });
 /** The words of each event as the role gets them (the default language). */
@@ -268,6 +269,7 @@ export const RANK = [
   "fresh_video",
   "fresh_video_late",
   "new_tg_draft",
+  "new_collab_request",
   "task_rejected",
   "task_assigned",
   "task_started",
