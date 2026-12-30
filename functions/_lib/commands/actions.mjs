@@ -86,6 +86,7 @@ const EDIT_PROBLEMS = {
   same: "text_edit_same",
   not_a_document: "text_edit_not_a_document",
   shadowed: "text_edit_shadowed",
+  protected: "text_edit_protected",
 };
 /** The same for a role skill, where the words differ: the folder and what makes a file a skill are other ones. */
 const SKILL_EDIT_PROBLEMS = {
@@ -134,7 +135,7 @@ async function editTeamText(ctx, input) {
   const replace = String(input.replace ?? "");
   const r = skill
     ? await editSkill(ctx, key, find, replace)
-    : await editText(ctx, /** @type {"team" | "map"} */ (key), find, replace);
+    : await editText(ctx, /** @type {"team" | "map"} */ (key), find, replace, { byOwner: ctx.role.kind === "owner" });
   if ("failed" in r) return workerFailedSaying("social", r.failed.answer);
   if ("problem" in r) {
     const code = EDIT_PROBLEMS[r.problem];
