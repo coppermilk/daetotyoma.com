@@ -1,0 +1,10 @@
+{
+  "team": {
+    "file": "docs/TEAM.md",
+    "sha256": "5597b18aa01fa468e0e79e45f506022fffeeea7b5c5ecc76e14c592fcf0e130b"
+  },
+  "map": {
+    "file": "docs/MAP.md",
+    "sha256": "0dcf786b205f38dbb16e5213a78dcfa5d50fefc70b4edd367767f233a0bfb43f"
+  }
+}

@@ -73,9 +73,12 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   и ресурсы MCP показывают эти файлы и тексты как есть (список и порядок ресурсов — `RESOURCES` в реестре), таблица
   команд строится из `COMMANDS` при сборке. Структуру команды (отделы, роли, права по видам) отдаёт только команда `team`. Меняется API воркера — править только его README; реестр — только `commands.mjs`. Никакого
   текста руками в `developers.astro`, `admin/team/docs/start.astro` и `admin/team/docs/` (зеркало — `src/lib/docs.ts`); `npm test` проверяет документы.
-  Исключение — тексты команды на Диске (решение Тёмы 30.12.2026, `shared/team-texts.mjs`): регламент (`team://rules`) и справочник
-  (`docs://map`) роли получают из файлов `team.md` и `map.md` папки «Тексты команды» на Google Диске Тёмы, `docs/TEAM.md` и
-  `docs/MAP.md` — запасной текст; PR, который меняет описанное в них поведение, правит и файл на Диске (`docs/MCP.md`, «Регламент и справочник на Диске»).
+  Регламент и справочник — один источник, и он на Диске (решения Тёмы 30.12.2026, `shared/team-texts.mjs`): `team://rules` и
+  `docs://map` живут в файлах `team.md` и `map.md` папки «Тексты команды» на Google Диске Тёмы. `docs/TEAM.md` и `docs/MAP.md` —
+  снимок этих файлов, руками и в PR их не править (`data/team-texts.json` хранит хеш снимка, `npm test` роняет ручную правку).
+  Правка текста — на Диске: Тёма документом, он и ceo командой `team_text` (find → replace), остальные — заметкой на доске;
+  снимок обновляет только `npm run texts` (результат коммитить). PR, который меняет описанное там поведение, после слияния
+  вносит правку командой `team_text` и обновляет снимок (`docs/MCP.md`, «Регламент и справочник на Диске»).
 - Меняются правила нарезки субтитров (`scripts/subtitles.mjs`) — сначала эталон `scripts/reference/build_subtitles.py` и фикстура
   `tests/fixtures/subtitles/whisper.json`; текст ролика на публичные страницы не выводить без решения Тёмы (`docs/SUBTITLES.md`).
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт
@@ -132,7 +135,7 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
 ## Команды
 
 `npm run dev` · `npm run build` (перед ним prebuild забирает фиды; в облачной песочнице обычно нужен `NODE_USE_ENV_PROXY=1` — это подсказка, а не жёсткое правило) ·
-`npm run check` · `npm run typecheck` (`tsc` с `checkJs` по `shared/`, реестру команд и всему, что они импортируют: `tsconfig.check.json`; новая папка в проверку — строкой в `include`) · `npm test` · `npm run format` (Prettier: перед коммитом; CI проверяет `format:check`) · `npm run snapshot` (сборка, которая обновляет снимки в `data/`) · `npm run admin:assets` (версия и контраст общего файла стилей админки; идёт и в prebuild) · `npm run admin:preview` (админка локально на демо-данных, без пароля и Cloudflare) · `npm run admin:shots -- --axe` (снимки всех экранов админки на 1440 и 390 px и аудит axe; `-- --pseudo --dist .astro/admin-qps` — на псевдоязыке, слово из кода — ошибка; `docs/ADMIN.md`, «Локально») · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
+`npm run check` · `npm run typecheck` (`tsc` с `checkJs` по `shared/`, реестру команд и всему, что они импортируют: `tsconfig.check.json`; новая папка в проверку — строкой в `include`) · `npm test` · `npm run format` (Prettier: перед коммитом; CI проверяет `format:check`) · `npm run snapshot` (сборка, которая обновляет снимки в `data/`) · `npm run texts` (снимок регламента и справочника с Диска в `docs/TEAM.md` и `docs/MAP.md`; `-- --check` — только сверить) · `npm run admin:assets` (версия и контраст общего файла стилей админки; идёт и в prebuild) · `npm run admin:preview` (админка локально на демо-данных, без пароля и Cloudflare) · `npm run admin:shots -- --axe` (снимки всех экранов админки на 1440 и 390 px и аудит axe; `-- --pseudo --dist .astro/admin-qps` — на псевдоязыке, слово из кода — ошибка; `docs/ADMIN.md`, «Локально») · `npm run subs` (субтитры с NAS, только на компьютере Тёмы; `-- --check`, `-- --relink`) · `npm run truth` (сверка выходов с `dist/truth.json`, идёт и сама после build) · `npm run audit` · `npm run shots` · `npm run todo` · `npm run photos:clean` (GPS и камера из фото). Локальная админка:
 `npx wrangler pages dev dist` с `.dev.vars` (`DASHBOARD_PASSWORD`, при желании `SOCIAL_URL`, `GO_URL` на локальные воркеры — только для локальной админки; токены MCP — роли из «Команды»); воркеры —
 `npx wrangler dev` в их папках. Коммиты — в ветку сессии и в `main` (деплой идёт из `main`). Каждый PR проходит `ci` (`.github/workflows/ci.yml`: тесты, `astro check`, `typecheck`,
 сборка без сети `BUILD_OFFLINE=1`, бандлы воркеров и функций) — без зелёного `ci` слияния нет.

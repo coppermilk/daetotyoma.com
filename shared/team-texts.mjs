@@ -8,7 +8,7 @@
  * files' names in the folder — «team.md» is the rules (team://rules), «map.md» the reference (docs://map). The repository's file of
  * the same key (docs/TEAM.md, docs/MAP.md) is what the folder is first filled with and what is served when Drive has no usable text.
  */
-export const TEAM_TEXT_KEYS = ["team", "map"];
+export const TEAM_TEXT_KEYS = /** @type {["team", "map"]} */ (["team", "map"]);
 
 /**
  * Whether a file's text can stand for a document: it opens with a markdown heading. An emptied file, or one turned into a Google

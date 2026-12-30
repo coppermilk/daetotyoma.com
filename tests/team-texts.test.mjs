@@ -1,7 +1,8 @@
 // The team's texts live on Google Drive (Tyoma's decision of 30.12.2026): the rules (team://rules) and the «where things are»
 // reference (docs://map). The social worker's folder routes on a pretend Drive (/docs/texts_list, /docs/text_put), the documents
 // the site serves (Drive over the build's /admin/docs.json, functions/_lib/team-texts.mjs) and the registry on top — refresh
-// platform=texts and start: an edit of a file on Drive gives a new rules_hash with no deploy. Run: npm test.
+// platform=texts, team_text and start: an edit of a file on Drive gives a new rules_hash with no deploy. One source of truth: the
+// repository's docs/TEAM.md and docs/MAP.md are a snapshot of Drive (data/team-texts.json), not a second place to edit. Run: npm test.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { migratedEnv } from "./setup/d1.mjs";
@@ -17,6 +18,8 @@ import { rulesHash } from "../functions/_lib/team.mjs";
 import { TEAM_TEXT_KEYS, isTeamText } from "../shared/team-texts.mjs";
 import { SKILL_FILE_BYTES, SKILLS_CACHE_MS } from "../shared/skill-files.mjs";
 import { spoken } from "../shared/phrases/refusals.mjs";
+import { readFileSync } from "node:fs";
+import { sha256, manifestOf, snapshotFiles, parseRpc, readResource } from "../scripts/team-texts.mjs";
 
 const OWNER_NAME = DEFAULT_ROLES.find((r) => r.kind === "owner").name;
 const TEXTS_FOLDER = "Team texts";
@@ -343,4 +346,86 @@ test("start: the social worker does not answer — the role keeps its hashes and
   const fresh = as("site-lead");
   fresh.callSocial = ctx.callSocial;
   assert.equal((await run("start", fresh, {})).data.rules_hash, await rulesHash(REPO.docs.team.text));
+});
+
+// ---------- (e) one source of truth: the edit is made on Drive, the repository holds a snapshot ----------
+
+test("team_text: one edit in the file on Drive — find once, replace; the board gets a note, start gives a new hash", async () => {
+  await run("refresh", as("admin"), { platform: "texts" });
+  const before = await run("start", as("site-lead"), {});
+  const r = await run("team_text", as("strateg"), { key: "team", find: "Body.", replace: "Body, edited." });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fileOf("team").text, "# team of the repository\n\nBody, edited.\n");
+  assert.equal(fileOf("map").text, REPO.docs.map.text, "the other text is not touched");
+  assert.equal(r.data.key, "team");
+  assert.equal(r.data.after - r.data.before, ", edited".length);
+  const note = await env.DB.prepare("SELECT text, author FROM board_notes WHERE id = ?1").bind(r.data.note).first();
+  assert.ok(note.text.includes("Body.") && note.text.includes("Body, edited."), note.text);
+  // no cache to wait out: the write dropped it
+  const after = await run("start", as("site-lead"), { rules_hash: before.data.rules_hash });
+  assert.equal(after.data.rules_hash, await rulesHash(fileOf("team").text));
+  assert.equal(after.data.rules_changed, true);
+});
+
+test("team_text refuses and writes nothing: not Tyoma or ceo, no such piece, a piece that stands twice, a text that is not on Drive yet, an edit that kills the heading", async () => {
+  const writes = () => drive.writes();
+  assert.equal(
+    (await run("team_text", as("strateg"), { key: "team", find: "Body.", replace: "x" })).ok,
+    false,
+    "not on Drive yet",
+  );
+  assert.equal(writes(), 0);
+  await run("refresh", as("admin"), { platform: "texts" });
+  const base = writes();
+  const tries = [
+    ["site-lead", { key: "team", find: "Body.", replace: "x" }],
+    ["admin", { key: "team", find: "no such words", replace: "x" }],
+    ["admin", { key: "team", find: "o", replace: "x" }],
+    ["admin", { key: "team", find: "", replace: "x" }],
+    ["admin", { key: "team", find: "Body.", replace: "Body." }],
+    ["admin", { key: "team", find: "# team", replace: "team" }],
+  ];
+  for (const [who, input] of tries) {
+    const r = await run("team_text", as(who), input);
+    assert.equal(r.ok, false, `${who} ${JSON.stringify(input)}`);
+    assert.equal(writes(), base, `${who} ${JSON.stringify(input)}: nothing written`);
+  }
+  assert.equal(
+    (await run("team_text", as("admin"), { key: "board", find: "a", replace: "b" })).ok,
+    false,
+    "only the texts on Drive",
+  );
+});
+
+test("the repository's copy is a snapshot of Drive: docs/TEAM.md and docs/MAP.md are what `npm run texts` wrote, not a hand edit", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../data/team-texts.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(manifest), TEAM_TEXT_KEYS);
+  for (const [key, { file }] of Object.entries(snapshotFiles())) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.equal(manifest[key].file, file);
+    assert.equal(
+      manifest[key].sha256,
+      sha256(text),
+      `${file} is a snapshot of its file on Google Drive and was edited by hand. The text has one source: edit it on Drive (the team_text command, or the document itself), then run \`npm run texts\` and commit what it wrote`,
+    );
+    assert.ok(isTeamText(text), `${file} opens with a heading`);
+  }
+});
+
+test("npm run texts: the manifest is the hash of what was read; an answer that is no document is never written", async () => {
+  assert.deepEqual(manifestOf({ team: "# a\n", map: "# b\n" }), {
+    team: { file: "docs/TEAM.md", sha256: sha256("# a\n") },
+    map: { file: "docs/MAP.md", sha256: sha256("# b\n") },
+  });
+  const rpc = (text) => ({ jsonrpc: "2.0", id: 1, result: { contents: [{ uri: "team://rules", text }] } });
+  assert.deepEqual(parseRpc(`event: message\ndata: ${JSON.stringify(rpc("# a"))}\n\n`), rpc("# a"));
+  const answering =
+    (body, status = 200) =>
+    async () =>
+      new Response(JSON.stringify(body), { status });
+  assert.equal(await readResource("team://rules", answering(rpc("# Rules\n"))), "# Rules\n");
+  await assert.rejects(readResource("team://rules", answering(rpc("not in the build"))));
+  await assert.rejects(
+    readResource("team://rules", answering({ jsonrpc: "2.0", id: 1, error: { code: -32001 } }, 401)),
+  );
 });
