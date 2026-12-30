@@ -7,6 +7,10 @@
     "file": "skills/bernays-audience-head/SKILL.md",
     "sha256": "c5200a206e249bf352246a78b906d147badecd5f0214d663906707d02d9a0403"
   },
+  "brand-mcp-pitch": {
+    "file": "skills/brand-mcp-pitch/SKILL.md",
+    "sha256": "05729611ec2ace18106de8c7608a573b42ca994a3bbcf772d828bfca9c4f2247"
+  },
   "call-saul-lawyer": {
     "file": "skills/call-saul-lawyer/SKILL.md",
     "sha256": "ae5de0ff35ac93a4af16568f48d720b23f9974f03d4e017440f26ef3cf4c2af8"
