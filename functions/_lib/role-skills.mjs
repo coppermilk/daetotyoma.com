@@ -2,7 +2,7 @@
 // document, no PR). The «Skills» folder on Tyoma's Drive is the source, and the only one (one source of truth — Tyoma,
 // 30.12.2026): the social worker reads it (workers/social/src/docs.mjs: /docs/skills_list, a KV cache of five minutes) and the texts
 // reach the roles without a deploy. The repository's skills/ folder (the build's /admin/skills.json) is a snapshot of Drive, never
-// a second place to edit (data/team-texts.json and tests/team-texts.test.mjs hold it, `npm run texts` refreshes it): its text is
+// a second place to edit (data/role-skills.json and tests/team-texts.test.mjs hold it, `npm run texts` refreshes it): its text is
 // served only when a skill is not on Drive, the file there fails the Agent Skills checks or Drive does not answer, so nothing a
 // role was assigned disappears.
 //
