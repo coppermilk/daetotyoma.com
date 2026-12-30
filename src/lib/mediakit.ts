@@ -20,6 +20,8 @@ import {
   EXAMPLE,
   COLLAB_PATH,
   COLLAB_TOOL,
+  KIT_TOOL,
+  REGISTRY_NAME,
   PER_IP_DAY,
   PER_CONTACT_DAY,
   callBody,
@@ -82,7 +84,14 @@ export function collabRequest(base: string) {
   const url = `${base}${COLLAB_PATH}`;
   const names = Object.keys(FIELDS) as (keyof typeof FIELDS)[];
   return {
-    mcp: { url, transport: "streamable-http", auth: "none", tool: COLLAB_TOOL },
+    mcp: {
+      url,
+      transport: "streamable-http",
+      auth: "none",
+      registry: REGISTRY_NAME,
+      tool: COLLAB_TOOL,
+      kit_tool: KIT_TOOL,
+    },
     http: { method: "POST", url, content_type: "application/json", body: callBody(EXAMPLE) },
     how_to: url,
     required: names.filter((n) => FIELDS[n].required),

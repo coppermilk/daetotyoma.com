@@ -2,7 +2,20 @@
 // limits, and what the signed-in side does not see. Run: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanRequest, callBody, EXAMPLE, FIELDS, PER_CONTACT_DAY, PER_IP_DAY, PER_DAY } from "../shared/collab.mjs";
+import {
+  cleanRequest,
+  callBody,
+  EXAMPLE,
+  FIELDS,
+  KIT_PATH,
+  COLLAB_PATH,
+  REGISTRY_NAME,
+  PER_CONTACT_DAY,
+  PER_IP_DAY,
+  PER_DAY,
+} from "../shared/collab.mjs";
+import { SITE_URL } from "../shared/site.mjs";
+import fs from "node:fs";
 import { validateMessage, handleInbox, INBOX_KINDS } from "../workers/go/src/inbox.mjs";
 import { COMMANDS } from "../functions/_lib/commands.mjs";
 import { visible, PUBLIC, whoOfRole } from "../functions/_lib/access.mjs";
@@ -13,6 +26,15 @@ const skip = sqlite ? false : "this Node version has no node:sqlite";
 const { migratedEnv } = sqlite ? await import("./setup/d1.mjs") : {};
 
 const GOOD = { brand: "Acme", product: "Acme Cola", contact: "buyer@acme.example" };
+/** A media kit as the build writes it, cut to what the entry quotes. */
+const KIT = {
+  name: "Tyoma",
+  handle: "@da_eto_tyoma",
+  what: "sketches about wizards",
+  highlights: ["one fact with a number 7", "another fact"],
+  formats: [{ title: "A sketch", text: "The product is a part of the joke." }],
+  en: { what: "the same in English" },
+};
 
 test("cleaning: required fields, limits, contact shape, unknown fields dropped, whitespace and control characters collapsed", () => {
   assert.deepEqual(cleanRequest(GOOD), { ok: true, request: GOOD });
@@ -53,10 +75,10 @@ test("inbox kind: the worker cleans a request again and refuses a bad one with a
   );
 });
 
-test("visibility: only the public caller sees collab_request; no role and not the owner", () => {
+test("visibility: only the public caller sees the media kit and collab_request; no role and not the owner", () => {
   assert.deepEqual(
     visible(PUBLIC).map((c) => c.name),
-    ["collab_request"],
+    ["media_kit", "collab_request"],
   );
   const role = { id: "ceo", name: "ceo", kind: "ceo", state: "active", right: "write" };
   assert.ok(!visible(whoOfRole(role)).some((c) => c.scope === "public"));
@@ -72,6 +94,11 @@ async function stack() {
     DASHBOARD_PASSWORD: "p".repeat(24),
     GO_URL: "https://go.test",
     ADMIN_KV: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v) },
+    // the build's files: the media kit is the one the entry reads
+    ASSETS: {
+      fetch: async (url) =>
+        new URL(String(url.url ?? url)).pathname === KIT_PATH ? Response.json(KIT) : new Response("", { status: 404 }),
+    },
   };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -119,7 +146,7 @@ const call = (args, id = 1) => ({
 });
 
 test(
-  "public entry: list shows one tool, a request is accepted into the inbox, extras dropped, the answer promises no terms",
+  "public entry: list shows the two tools, a request is accepted into the inbox, extras dropped, the answer promises no terms",
   { skip },
   async () => {
     const s = await stack();
@@ -129,7 +156,7 @@ test(
       assert.equal(list.status, 200);
       assert.deepEqual(
         list.json.result.tools.map((x) => x.name),
-        ["collab_request"],
+        ["media_kit", "collab_request"],
       );
       const r = await rpc(onRequest, s.pages, call({ ...GOOD, budget: "5000 EUR", role: "ceo", token: "x" }));
       assert.equal(r.status, 200);
@@ -292,11 +319,75 @@ test("public entry: the greeting and the refusal send a brand's agent nowhere it
     assert.equal(serverInfo.title, t("mcp.publicTitle"));
     assert.doesNotMatch(instructions, /tool_help|docs:\/\//, "no tool or resource the entry does not have");
     const list = await rpc(onRequest, s.pages, { jsonrpc: "2.0", id: 2, method: "tools/list" });
-    assert.equal(list.json.result.tools[0].description, t("commands.collab_request.description"));
+    assert.deepEqual(
+      list.json.result.tools.map((x) => x.description),
+      [t("commands.media_kit.description"), t("commands.collab_request.description")],
+    );
     const bad = await rpc(onRequest, s.pages, call({ ...GOOD, brand: "" }));
     assert.equal(bad.json.result.isError, true);
     assert.doesNotMatch(JSON.stringify(bad.json.result.content), /tool_help/);
   } finally {
     s.restore();
   }
+});
+
+test(
+  "public entry: the media kit is one call away, and the greeting and the how-to open with its words",
+  { skip },
+  async () => {
+    const s = await stack();
+    try {
+      const { onRequest } = await import("../functions/mcp/collab.js");
+      const kit = await rpc(onRequest, s.pages, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "media_kit", arguments: {} },
+      });
+      assert.deepEqual(
+        kit.json.result.structuredContent,
+        KIT,
+        "the kit as the build wrote it: nothing computed on the way",
+      );
+      const list = await rpc(onRequest, s.pages, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+      const about = Object.fromEntries(list.json.result.tools.map((x) => [x.name, x.annotations]));
+      assert.equal(about.media_kit.readOnlyHint, true);
+      assert.equal(about.collab_request.readOnlyHint, false);
+      const hello = await rpc(onRequest, s.pages, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "brand", version: "1" } },
+      });
+      const said = hello.json.result.instructions;
+      for (const word of [KIT.what, ...KIT.highlights, KIT.en.what]) assert.ok(said.includes(word), word);
+      assert.ok(said.indexOf(KIT.what) < said.indexOf("collab_request"), "why to write comes before how");
+      const page = await onRequest({ request: new Request("https://daetotyoma.com/mcp/collab"), env: s.pages });
+      const how = await page.text();
+      for (const word of [KIT.what, ...KIT.highlights, KIT.formats[0].text, KIT.en.what])
+        assert.ok(how.includes(word), word);
+      assert.ok(how.indexOf(KIT.highlights[0]) < how.indexOf("curl -X POST"));
+      // no kit in the build: the entry still answers, with the how-to alone
+      const bare = await onRequest({
+        request: new Request("https://daetotyoma.com/mcp/collab"),
+        env: { ...s.pages, ASSETS: { fetch: async () => new Response("", { status: 404 }) } },
+      });
+      assert.equal(bare.status, 200);
+      assert.ok((await bare.text()).includes("curl -X POST"));
+    } finally {
+      s.restore();
+    }
+  },
+);
+
+test("registry: server.json names this entry and fits the registry's limits", () => {
+  const server = JSON.parse(fs.readFileSync(new URL("../server.json", import.meta.url), "utf8"));
+  assert.equal(server.name, REGISTRY_NAME);
+  assert.deepEqual(server.remotes, [{ type: "streamable-http", url: `${SITE_URL}${COLLAB_PATH}` }]);
+  assert.ok(server.title.length <= 100 && server.description.length <= 100, "the registry cuts neither");
+  assert.doesNotMatch(`${server.title} ${server.description}`, /\d/, "no numbers outside the single source of truth");
+  assert.match(server.version, /^\d+\.\d+\.\d+$/);
+  // the domain proof the registry reads to let this name be published
+  const proof = fs.readFileSync(new URL("../public/.well-known/mcp-registry-auth", import.meta.url), "utf8");
+  for (const line of proof.trim().split("\n")) assert.match(line, /^v=MCPv1; k=ed25519; p=[A-Za-z0-9+/]{43}=$/);
 });

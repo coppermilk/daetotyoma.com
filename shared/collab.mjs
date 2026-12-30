@@ -5,6 +5,11 @@
 /** The public entry: its path on the site and its one tool. The how-to, llms.txt and the media kit name them from here. */
 export const COLLAB_PATH = "/mcp/collab";
 export const COLLAB_TOOL = "collab_request";
+/** The entry's second tool and the build's file it reads: the media kit a brand's agent decides by. */
+export const KIT_TOOL = "media_kit";
+export const KIT_PATH = "/media-kit.json";
+/** The entry's name in the official MCP Registry (server.json at the repository root; docs/MCP.md, "Registry"). */
+export const REGISTRY_NAME = "com.daetotyoma/collab";
 /** The body an agent without an MCP client posts as is: one JSON-RPC call of the tool, no handshake before it. */
 export const callBody = (args) => ({
   jsonrpc: "2.0",

@@ -6,9 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   BINARY,
+  NAMED_TEXT,
   PAGES_CONFIG,
   TEXT_TYPES,
   contentTypeOf,
+  contentTypeOfPath,
   decodeUtf8,
   extOf,
   headerValues,
@@ -38,7 +40,7 @@ export function checkDist(dist) {
     if (PAGES_CONFIG.has(rel)) continue;
     const ext = extOf(rel);
     if (BINARY.has(ext)) continue;
-    if (ext !== "html" && !TEXT_TYPES[ext]) {
+    if (ext !== "html" && !TEXT_TYPES[ext] && !NAMED_TEXT.has(rel)) {
       problems.push(
         `/${rel}: расширение «${ext}» не описано — впишите его в TEXT_TYPES (и блок в public/_headers) или BINARY в scripts/lib/charset.mjs`,
       );
@@ -46,8 +48,8 @@ export function checkDist(dist) {
     }
     if (ext !== "html") {
       const got = headerValues(rules, `/${rel}`, "content-type");
-      if (got.length !== 1 || got[0] !== contentTypeOf(ext))
-        problems.push(`/${rel}: Content-Type из _headers ${JSON.stringify(got)}, нужно «${contentTypeOf(ext)}»`);
+      if (got.length !== 1 || got[0] !== contentTypeOfPath(rel))
+        problems.push(`/${rel}: Content-Type из _headers ${JSON.stringify(got)}, нужно «${contentTypeOfPath(rel)}»`);
     }
     const body = decodeUtf8(fs.readFileSync(file));
     if (body.error) problems.push(`/${rel}: ${body.error}`);

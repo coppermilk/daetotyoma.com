@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { SITE_URL } from "../shared/site.mjs";
-import { BINARY, PAGES_CONFIG, contentTypeOf, decodeUtf8, extOf } from "./lib/charset.mjs";
+import { BINARY, PAGES_CONFIG, contentTypeOf, contentTypeOfPath, decodeUtf8, extOf } from "./lib/charset.mjs";
 
 const base = (process.argv[2] || SITE_URL).replace(/\/$/, "");
 const walk = (dir) =>
@@ -31,10 +31,10 @@ async function check(urlPath) {
     error: e.message,
   }));
   if (res.error || res.status !== 200) return (problems.push(`${url}: ${res.error || `ответ ${res.status}`}`), null);
-  const ext = extOf(urlPath) || "html";
+  // a page has no extension and is HTML; a named text file (the registry's key) has none either and is plain text
+  const want = contentTypeOfPath(urlPath.replace(/^\//, "")) ?? contentTypeOf("html");
   const type = res.headers.get("content-type") || "";
-  if (type.toLowerCase() !== contentTypeOf(ext))
-    problems.push(`${url}: Content-Type «${type}», нужно «${contentTypeOf(ext)}»`);
+  if (type.toLowerCase() !== want) problems.push(`${url}: Content-Type «${type}», нужно «${want}»`);
   const body = decodeUtf8(new Uint8Array(await res.arrayBuffer()));
   if (body.error) problems.push(`${url}: ${body.error}`);
   return body.text ?? null;
