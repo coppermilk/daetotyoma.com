@@ -102,7 +102,7 @@ test("every registry signal is in EVENT_NAMES and RANK, an enabled rule has an i
     for (const sig of [r.signal, r.followup?.signal].filter(Boolean)) assert.ok(SIGNALS.includes(sig), sig);
   for (const r of EVENT_RULES.filter((x) => x.implemented))
     assert.ok(
-      ["video_fresh", "tg_draft_new"].includes(r.event),
+      ["video_fresh", "tg_draft_new", "collab_request_new"].includes(r.event),
       `${r.id} has no implementation: add it to the test and the engine`,
     );
   for (const r of EVENT_RULES.filter((x) => !x.implemented))
@@ -436,7 +436,7 @@ test("GET /api/signals: the last log rows newest first, without the payload and 
   const body = await res.json();
   assert.equal(body.log.length, 50);
   assert.equal(body.log[0].key, "tiktok:51");
-  assert.equal(body.rules, 2);
+  assert.equal(body.rules, EVENT_RULES.length);
   assert.ok(!JSON.stringify(body).includes("секрет"));
 });
 

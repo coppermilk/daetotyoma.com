@@ -8,6 +8,7 @@ import { refuse } from "../../../shared/refusal.mjs";
 import { refusal } from "../../../shared/grants.mjs";
 import { mayAct } from "./grants.mjs";
 import { emit } from "./events.mjs";
+import { announceRequest } from "./collab.mjs";
 import { deleteFile, prepareFile, putFile } from "./files.mjs";
 import { cleanRequest } from "../../../shared/collab.mjs";
 import {
@@ -887,6 +888,8 @@ export async function handleInbox(request, env, url, parts) {
       console.warn(`go: inbox: tg_draft_new not sent: ${e?.message || e}`);
     }
   }
+  // a brand agent's request: the role that keeps the revenue is woken and Tyoma gets a task (collab.mjs; it never throws)
+  if (v.message.kind === "collab-request") await announceRequest(env, message, JSON.parse(v.message.body));
   if (v.message.kind === "tg-scheduled") {
     try {
       await markEditedInTelegram(env, JSON.parse(v.message.body).drift, message.received_at);

@@ -38,7 +38,7 @@ import { refuse } from "./refusal.mjs";
 /** "Job done" checks for followup.unless: the engine implements them (events.mjs, CHECKS); the names live only here. */
 export const DONE_CHECKS = ["tg_post_published"];
 /** Wake signals rules can send (texts — EVENT_NAMES in shared/wake.mjs). */
-export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft"];
+export const SIGNALS = ["fresh_video", "fresh_video_late", "new_tg_draft", "new_collab_request"];
 
 const VIDEO_NETWORKS = NETWORKS.filter((n) => n.kind === "video" && n.feed).map((n) => n.id);
 
@@ -93,6 +93,28 @@ export const EVENT_RULES = [
     capHour: 4,
     capDay: 20,
   },
+  // A brand agent's request from the public MCP entry: the go worker sends the event itself when the inbox stores a
+  // collab-request message (workers/go/src/collab.mjs) and, when the rule lets it through, posts a task for Tyoma. Key — the
+  // id of the inbox message. The cap is the cap of the tasks too: the public entry takes up to 100 requests a day, the board
+  // must not get that many urgent tasks from strangers.
+  {
+    id: "collab-request-new",
+    event: "collab_request_new",
+    implemented: true,
+    when: { require: ["id", "brand", "contact", "at"] },
+    key: ["id"],
+    fresh: null,
+    maxAgeMin: null,
+    wake: ["revenue-head"],
+    signal: "new_collab_request",
+    urgent: false,
+    quiet: false,
+    slaMin: 1440,
+    info: "заявка бренда «{brand}» (запись {id} во входящих, контакт {contact}, принята {at|time})",
+    followup: null,
+    capHour: 5,
+    capDay: 20,
+  },
 ];
 
 /** How many minutes an urgent signal stays urgent in the wake buffer. The maxAgeMin window decides whether to wake about the
@@ -130,15 +152,15 @@ export function validateRules(rules = EVENT_RULES) {
   if (!Array.isArray(rules) || !rules.length) return ["реестр пуст"];
   for (const r of rules) {
     if (!ID.test(r?.id ?? "")) {
-      bad(r, "id — латиница, цифры и дефис");
+      bad(r, "id — Latin letters, digits and a hyphen");
       continue;
     }
     if (ids.has(r.id)) bad(r, "id повторяется");
     ids.add(r.id);
-    if (!/^[a-z][a-z_]{2,39}$/.test(r.event ?? "")) bad(r, "event — латиница и подчёркивание");
+    if (!/^[a-z][a-z_]{2,39}$/.test(r.event ?? "")) bad(r, "event — Latin letters and an underscore");
     if (events.has(r.event)) bad(r, "событие уже занято другим правилом");
     events.add(r.event);
-    if (typeof r.implemented !== "boolean") bad(r, "implemented — true или false");
+    if (typeof r.implemented !== "boolean") bad(r, "implemented — true or false");
     if (!fields(r.when?.require)) bad(r, "when.require — непустой список полей");
     for (const [f, list] of Object.entries(r.when?.oneOf ?? {}))
       if (!(r.when.require || []).includes(f) || !Array.isArray(list) || !list.length)
