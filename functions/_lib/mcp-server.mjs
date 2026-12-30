@@ -42,6 +42,7 @@ import {
 } from "./commands.mjs";
 import { buildSkills, visibleSkills, skillsHint } from "./skills.mjs";
 import { roleSkillTexts, skillPool } from "./role-skills.mjs";
+import { servedDocs } from "./team-texts.mjs";
 import { visible, byScope } from "./access.mjs";
 import { SITE_URL } from "../../shared/site.mjs";
 import { isFull } from "../../shared/org.mjs";
@@ -312,7 +313,7 @@ function taskView(task, ctx) {
 function skillSource(ctx, who) {
   let loaded = null;
   const load = () =>
-    (loaded ||= Promise.all([ctx.assets("/admin/docs.json"), roleSkillTexts(ctx)])
+    (loaded ||= Promise.all([servedDocs(ctx), roleSkillTexts(ctx)])
       .then(([docs, roles]) => buildSkills(docs, roles))
       .then((built) => visibleSkills(built, who)));
   return {
@@ -548,7 +549,7 @@ export async function serverFor({ who, ctx }, era = "modern") {
       r.uri,
       { title: r.title, description: r.description, mimeType: r.mimeType },
       async () => {
-        const doc = (await ctx.assets("/admin/docs.json"))?.docs?.[r.key];
+        const doc = (await servedDocs(ctx))?.docs?.[r.key];
         return {
           contents: [{ uri: r.uri, mimeType: r.mimeType, text: doc?.text || t("mcp.notInBuild", { file: r.file }) }],
         };

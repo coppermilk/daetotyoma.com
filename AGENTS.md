@@ -73,6 +73,9 @@ magicbymikaila.com: цифры и лучшие ролики → страницы
   и ресурсы MCP показывают эти файлы и тексты как есть (список и порядок ресурсов — `RESOURCES` в реестре), таблица
   команд строится из `COMMANDS` при сборке. Структуру команды (отделы, роли, права по видам) отдаёт только команда `team`. Меняется API воркера — править только его README; реестр — только `commands.mjs`. Никакого
   текста руками в `developers.astro`, `admin/team/docs/start.astro` и `admin/team/docs/` (зеркало — `src/lib/docs.ts`); `npm test` проверяет документы.
+  Исключение — тексты команды на Диске (решение Тёмы 30.12.2026, `shared/team-texts.mjs`): регламент (`team://rules`) и справочник
+  (`docs://map`) роли получают из файлов `team.md` и `map.md` папки «Тексты команды» на Google Диске Тёмы, `docs/TEAM.md` и
+  `docs/MAP.md` — запасной текст; PR, который меняет описанное в них поведение, правит и файл на Диске (`docs/MCP.md`, «Регламент и справочник на Диске»).
 - Меняются правила нарезки субтитров (`scripts/subtitles.mjs`) — сначала эталон `scripts/reference/build_subtitles.py` и фикстура
   `tests/fixtures/subtitles/whisper.json`; текст ролика на публичные страницы не выводить без решения Тёмы (`docs/SUBTITLES.md`).
 - Меняется формула метрики (`shared/metrics.mjs`) — сначала `tests/truth.test.mjs` (`tests/fixtures/feeds.json`); сборка без фидов берёт

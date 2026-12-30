@@ -30,7 +30,7 @@ const { doc, prev, next } = Astro.props;
     <Fragment set:html={header('team.docs')} />
     <main id="main">
       <a class="back" href="/admin/team/docs/">{t('docs.back')}</a>
-      <DocMirror docs={[doc]} labels={{ toc: t('docs.toc'), resource: t('docs.resource') }} />
+      <DocMirror docs={[doc]} labels={{ toc: t('docs.toc'), resource: t('docs.resource'), drive: t('docs.onDrive') }} />
       <nav class="dc-next" aria-label={t('docs.neighbours')}>
         {prev ? <a href={docHref(prev.key)}>← {prev.title}</a> : <span></span>}
         {next ? <a href={docHref(next.key)}>{next.title} →</a> : <span></span>}

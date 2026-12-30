@@ -1,5 +1,6 @@
 // Team documents on Google Drive (task 714, part of 701; role folders and the Drive reads — task 754; role briefs — task 753;
-// role skills — task 845): /docs/put, get, list, drive_read, drive_search, brief_get, brief_put, skills_list, skill_put. The worker holds the Google
+// role skills — task 845; the team's texts — Tyoma's decision of 30.12.2026): /docs/put, get, list, drive_read, drive_search,
+// brief_get, brief_put, skills_list, skill_put, texts_list, text_put. The worker holds the Google
 // token; the site's registry commands (part b) call these routes through the SOCIAL binding and relay the answers.
 //
 // The token already has drive.readonly for the whole Drive, so reading is fenced twice: only files inside the app's own
@@ -32,6 +33,15 @@ export const DOCS_BRIEFS_KEY = "docs:briefs";
 export const DOCS_SKILLS_KEY = "docs:skills";
 /** KV: the last good read of that folder: { at, body } — served for SKILLS_CACHE_MS, and after it whenever Drive does not answer. */
 export const DOCS_SKILLS_CACHE_KEY = "docs:skills:cache";
+/** KV: the folder of the team's texts (the rules, the «where things are» reference) beside the team folder: { folder }. */
+export const DOCS_TEXTS_KEY = "docs:texts";
+/** KV: the last good read of that folder, kept and served as the skills' one is. */
+export const DOCS_TEXTS_CACHE_KEY = "docs:texts:cache";
+/** A folder of whole texts by name beside the team folder: where its id and its last good read are kept. */
+const SHELVES = {
+  skills: { folderKey: DOCS_SKILLS_KEY, cacheKey: DOCS_SKILLS_CACHE_KEY },
+  texts: { folderKey: DOCS_TEXTS_KEY, cacheKey: DOCS_TEXTS_CACHE_KEY },
+};
 export const DOCS_TOKENS_KEY = "drive:tokens";
 export const DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
 export const DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly";
@@ -485,16 +495,16 @@ async function briefPut(env, input, access, fetchImpl) {
 // just what this app made), so a folder of the same name elsewhere on the Drive is never taken for it; the files inside may be
 // read with the reading token too, which also sees the ones the owner put there by hand. Nothing outside the folder is read.
 
-const readSkillsFolder = async (env) => {
-  const v = await env.SOCIAL.get(DOCS_SKILLS_KEY, "json").catch(() => null);
+const readSkillsFolder = async (env, key) => {
+  const v = await env.SOCIAL.get(key, "json").catch(() => null);
   return DRIVE_ID.test(v?.folder ?? "") ? v.folder : null;
 };
 const SKILL_FIELDS = "id,name,mimeType,modifiedTime,size";
 const hasScope = (access, scope) => !!access && access.scope.split(/\s+/).includes(scope);
 
 /** The skills' folder: remembered in KV, found by name in the Drive's root after a lost KV, made on the first write: { ok, id } (id null — none yet). */
-async function skillsFolderId(env, writer, fetchImpl, name, { create }) {
-  const stored = await readSkillsFolder(env);
+async function skillsFolderId(env, writer, fetchImpl, name, { create, key = DOCS_SKILLS_KEY }) {
+  const stored = await readSkillsFolder(env, key);
   if (stored) return { ok: true, id: stored };
   if (!writer) return { ok: true, id: null };
   const found = await findByName(writer, fetchImpl, "root", name, FOLDER_MIME);
@@ -511,7 +521,7 @@ async function skillsFolderId(env, writer, fetchImpl, name, { create }) {
     id = (await res.json().catch(() => null))?.id;
     if (!id) return { ok: false, ...refuse("docs.drive_answered", { status: res.status }) };
   }
-  await env.SOCIAL.put(DOCS_SKILLS_KEY, JSON.stringify({ folder: id, at: new Date().toISOString() }));
+  await env.SOCIAL.put(key, JSON.stringify({ folder: id, at: new Date().toISOString() }));
   return { ok: true, id };
 }
 
@@ -598,13 +608,13 @@ async function readSkills(folder, access, fetchImpl, last) {
  * the last good read is served with `stale: true`. `hand_files` — the read went with the reading token, so files the owner put
  * into the folder by hand are seen; with the documents' token alone only the files this worker wrote are.
  */
-async function skillsList(env, input, { writer, reader, folderName, now }, fetchImpl) {
-  const cache = await env.SOCIAL.get(DOCS_SKILLS_CACHE_KEY, "json").catch(() => null);
+async function skillsList(env, input, { writer, reader, folderName, now, shelf = SHELVES.skills }, fetchImpl) {
+  const cache = await env.SOCIAL.get(shelf.cacheKey, "json").catch(() => null);
   const kept = cache?.body && typeof cache.body === "object" ? cache : null;
   if (kept && input.fresh !== true && now - Number(kept.at) < SKILLS_CACHE_MS) return { ...kept.body, cached: true };
   const stale = (refusal) => (kept ? { ...kept.body, cached: true, stale: true } : refusal);
   if (!writer && !reader) return stale(refuse("docs.google_not_connected"));
-  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: false });
+  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: false, key: shelf.folderKey });
   if (!folder.ok) return stale(refuse(folder.error, folder.params));
   if (!folder.id) return { folder: null, skills: {}, skipped: [], hand_files: false };
   const wide = hasScope(reader, DRIVE_READONLY) ? reader : null;
@@ -623,7 +633,7 @@ async function skillsList(env, input, { writer, reader, folderName, now }, fetch
     hand_files: hand,
     read_at: new Date(now).toISOString(),
   };
-  await env.SOCIAL.put(DOCS_SKILLS_CACHE_KEY, JSON.stringify({ at: now, body }));
+  await env.SOCIAL.put(shelf.cacheKey, JSON.stringify({ at: now, body }));
   return body;
 }
 
@@ -632,13 +642,17 @@ async function skillsList(env, input, { writer, reader, folderName, now }, fetch
  * that name is updated; one that is gone, in the trash or moved out of the folder is replaced by a new one. The cache is dropped,
  * so the next skills_list reads Drive.
  */
-async function skillPut(env, input, { writer, folderName }, fetchImpl) {
+async function skillPut(env, input, { writer, folderName, shelf = SHELVES.skills }, fetchImpl) {
+  const texts = shelf === SHELVES.texts;
   if (!writer) return refuse("docs.google_not_connected");
   if (!hasScope(writer, DRIVE_FILE)) return refuse("docs.write_scope_missing");
-  if (!isSkillName(input.name)) return refuse("docs.skill_name_invalid");
+  if (!isSkillName(input.name)) return refuse(texts ? "docs.text_name_invalid" : "docs.skill_name_invalid");
   if (typeof input.text !== "string" || !input.text.trim()) return refuse("docs.content_required");
-  if (bytesOf(input.text) > SKILL_FILE_BYTES) return refuse("docs.skill_too_big", { kb: SKILL_FILE_BYTES / 1024 });
-  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: true });
+  if (bytesOf(input.text) > SKILL_FILE_BYTES)
+    return texts
+      ? refuse("docs.text_too_big", { kb: SKILL_FILE_BYTES / 1024 })
+      : refuse("docs.skill_too_big", { kb: SKILL_FILE_BYTES / 1024 });
+  const folder = await skillsFolderId(env, writer, fetchImpl, folderName, { create: true, key: shelf.folderKey });
   if (!folder.ok) return refuse(folder.error, folder.params);
   const name = `${input.name}.md`;
   const found = await findByName(writer, fetchImpl, folder.id, name);
@@ -671,10 +685,29 @@ async function skillPut(env, input, { writer, folderName }, fetchImpl) {
     file = await res.json().catch(() => null);
     if (!file?.id) return refuse("docs.drive_answered", { status: res.status });
   }
-  await env.SOCIAL.delete(DOCS_SKILLS_CACHE_KEY);
-  return { ...shown(file), skill: input.name, created };
+  await env.SOCIAL.delete(shelf.cacheKey);
+  return { ...shown(file), [texts ? "text" : "skill"]: input.name, created };
 }
+
+// ---------- the team's texts: the folder beside the team folder (Tyoma's decision of 30.12.2026, shared/team-texts.mjs) ----------
+// The rules every role reads and the «where things are» reference live there, one file per text — «<key>.md» or a Google document
+// called «<key>» — and are edited as documents, with no PR. The folder is kept exactly as the skills' one is (found and made with
+// the documents' own token, read with either, five minutes of cache, the last good read when Drive does not answer); which keys
+// the site serves from it, and what it does with a file that is no text, is the site's decision (functions/_lib/team-texts.mjs).
+// Roles cannot write here: the folder is outside the team folder, and text_put is called only by the owner's and the ceo's refresh.
+
+/** texts_list { fresh? }: the folder as skills_list gives the skills' one, the texts by key under `texts`. */
+async function textsList(env, input, deps, fetchImpl) {
+  const r = await skillsList(env, input, { ...deps, shelf: SHELVES.texts }, fetchImpl);
+  if (r.error) return r;
+  const { skills, ...rest } = r;
+  return { ...rest, texts: skills };
+}
+/** text_put { name, text } → { text: name, doc_id, …, created }: write «<name>.md» into the texts' folder whole, as skill_put does. */
+const textPut = (env, input, deps, fetchImpl) => skillPut(env, input, { ...deps, shelf: SHELVES.texts }, fetchImpl);
+
 const SKILL_ACTIONS = { skills_list: skillsList, skill_put: skillPut };
+const TEXT_ACTIONS = { texts_list: textsList, text_put: textPut };
 
 const ACTIONS = {
   put,
@@ -689,12 +722,12 @@ const ACTIONS = {
 const READS = ["drive_read", "drive_search"];
 
 /**
- * POST /docs/<put|get|list|drive_read|drive_search|brief_get|brief_put|skills_list|skill_put> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
- * deps.folderName — the team folder's name in Drive, deps.skillsFolderName — the skills' folder's (data, data/docs.json: not a phrase the worker says to anyone).
+ * POST /docs/<put|get|list|drive_read|drive_search|brief_get|brief_put|skills_list|skill_put|texts_list|text_put> with a JSON body. deps.google() → { token, scope } of the documents' Google sign-in or null; deps.reader() — the same for the YouTube sign-in with drive.readonly (drive_read, drive_search);
+ * deps.folderName — the team folder's name in Drive, deps.skillsFolderName — the skills' folder's, deps.textsFolderName — the texts' folder's (data, data/docs.json: not a phrase the worker says to anyone).
  * Writes come only server-to-server or from the same origin, like /autopost/*.
  */
 export async function handleDocs(env, request, tail, json, fetchImpl = fetch, deps = {}) {
-  const action = ACTIONS[tail] ?? SKILL_ACTIONS[tail];
+  const action = ACTIONS[tail] ?? SKILL_ACTIONS[tail] ?? TEXT_ACTIONS[tail];
   if (!action) return json({ error: "not found" }, 404);
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const site = request.headers.get("sec-fetch-site");
@@ -703,8 +736,9 @@ export async function handleDocs(env, request, tail, json, fetchImpl = fetch, de
     return json(refuse("docs.json_body_required"), 415);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return json(refuse("docs.json_body_required"), 400);
-  // the skills' folder takes both sign-ins itself: the documents' one finds and writes it, the reading one also sees hand-made files
-  if (SKILL_ACTIONS[tail]) {
+  // the skills' and the texts' folders take both sign-ins themselves: the documents' one finds and writes the folder, the reading
+  // one also sees hand-made files
+  if (SKILL_ACTIONS[tail] || TEXT_ACTIONS[tail]) {
     const [writer, reader] = await Promise.all([deps.google?.(), deps.reader?.()]);
     const result = await action(
       env,
@@ -712,7 +746,7 @@ export async function handleDocs(env, request, tail, json, fetchImpl = fetch, de
       {
         writer: writer || null,
         reader: reader || null,
-        folderName: deps.skillsFolderName,
+        folderName: TEXT_ACTIONS[tail] ? deps.textsFolderName : deps.skillsFolderName,
         now: deps.now?.() ?? Date.now(),
       },
       fetchImpl,
