@@ -156,7 +156,11 @@ export default {
   "telegram.summary":
     "Постов {posts}, ссылок {links}, из них не на daetotyoma.com — {untracked}, комментариев {comments}",
   "telegram.noData": "нет данных",
-  "tg_dm_replies.summary": "Ответов адресатов: {total}",
+  "tg_dm_replies.summary": "Переписок: {chats}, сообщений: {total}; ждут нашего ответа: {waiting}",
+  "tg_dm_replies.summaryPartial":
+    "Переписок: {chats}, сообщений: {total} — только ответы адресатов, наших сообщений в файле нет (ждут ответа: {waiting})",
+  "tg_dm_replies.partial":
+    "в файле только ответы адресатов: юзербот ещё не присылает наши сообщения, поэтому ответы Тёмы из Telegram и сообщения ролей сюда не попали. По этим данным нельзя судить, ответили ли человеку: перед tg_dm спроси Тёму",
   "tg_comments.posts": "Тексты есть под {posts} постами, всего {total} комментариев",
   "tg_comments.post": "Пост {post}: {total} комментариев",
   "tg_drafts.summary": "Сообщений в @draft_tg: {total}, с медиа {media}, уже в постах {used}",

@@ -22,6 +22,8 @@ import { tagsInAuthorText } from "../../../shared/tgmarkup.mjs";
 export const LINE_EMOJI_MAX = 3;
 import { TEXT_LIMIT, markPublishedNow, listed, readChannel } from "./tgposts.mjs";
 import { mayAct } from "./grants.mjs";
+import { lastDmFile } from "./inbox.mjs";
+import { US, lastWord } from "../../../shared/dm.mjs";
 import { refusal } from "../../../shared/grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
@@ -322,8 +324,23 @@ async function addAbout(env, input, by, now) {
   return insertEdit(env, { draft: CHANNEL_DRAFT, post: 0, old, next, basis: why.basis, by, now, action: "about" });
 }
 
+/** Who wrote last in the chat with an addressee, as far as the site knows: the conversation of the newest tg-dm-replies file (both sides,
+ *  Tyoma's own messages in Telegram among them) and the newest tg_dm of the journal, which may still be on its way. → { from, at } or null. */
+async function lastInChat(env, to) {
+  const name = to.toLowerCase();
+  const queued = await env.DB.prepare(
+    "SELECT created_at FROM tg_edits WHERE post = 0 AND action = 'dm' AND lower(old) = ?1 ORDER BY created_at DESC LIMIT 1",
+  )
+    .bind(name)
+    .first();
+  const file = await lastDmFile(env);
+  return lastWord(file?.body ?? null, name, queued?.created_at ?? null);
+}
+
 /** One private message from the userbot account: input.to — the addressee (@username), input.text — plain text up to DM_LIMIT. Right — grant tg.dm (scope all), at most DM_PER_DAY per role in 24 hours
- *  (rows of tg_edits are the journal: to whom, when, text, by whom). A sent message cannot be taken back, so the limit counts requests, not deliveries. */
+ *  (rows of tg_edits are the journal: to whom, when, text, by whom). A sent message cannot be taken back, so the limit counts requests, not deliveries.
+ *  A chat where the last word is ours and nobody answered takes no second message by itself: the same thing was sent twice when a role did not see
+ *  that Tyoma, or another role, had already answered. input.followup === true says the role has read the conversation and writes a new message. */
 async function addDm(env, input, by, now) {
   const denied = await tgEditDenied(env, by, "all", "tg.dm");
   if (denied) return denied;
@@ -335,6 +352,10 @@ async function addDm(env, input, by, now) {
   if (!text.trim()) return { status: 400, ...refuse("tgedits.new_required") };
   if (text.length > DM_LIMIT) return { status: 400, ...refuse("tgedits.dm_too_long", { max: DM_LIMIT }) };
   if (/<\/?tg-emoji|emoji-id=|<a\b/i.test(text)) return { status: 400, ...refuse("tgedits.dm_markup") };
+  if (input?.followup !== true) {
+    const last = await lastInChat(env, to);
+    if (last?.from === US) return { status: 409, ...refuse("tgedits.dm_last_is_ours", { to, at: last.at ?? "" }) };
+  }
   const since = new Date(now - 86_400_000).toISOString();
   const today = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM tg_edits WHERE action = 'dm' AND by = ?1 AND created_at >= ?2",

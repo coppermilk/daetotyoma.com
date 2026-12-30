@@ -60,10 +60,13 @@ export default {
   about_tg_comment_texts:
     "тексты комментариев под последними постами канала (юзербот minion2, outbox/tg-comment-texts.json): только пост, время, текст и ответ на какой комментарий — без автора; читает команда tg_comments",
   about_tg_dm_replies:
-    "ответы тех, кому писали через tg_dm (юзербот minion2, outbox/tg-dm-replies.json): @username, время, текст до 1000 знаков; читает только команда tg_dm_replies под grant tg.dm_read, общим чтением вида не отдаётся",
+    "переписка с теми, кому писали через tg_dm (юзербот minion2, outbox/tg-dm-replies.json): их ответы и наши сообщения — @username, время, текст до 1000 знаков; читает только команда tg_dm_replies под grant tg.dm_read, общим чтением вида не отдаётся",
   dm_replies_invalid: "body.replies: список до {max} ответов",
   dm_from_invalid: "{at}.from: @username",
-  dm_text_empty: "{at}.text: непустой текст (ответ без текста не передают)",
+  dm_text_empty: "{at}.text: непустой текст (без текста — только сообщение с media: true)",
+  dm_to_invalid: "{at}.to: @username",
+  dm_sent_invalid: "body.sent: список до {max} наших сообщений",
+  dm_cut_invalid: "body.cut: список до {max} @username",
   dm_replies_missing:
     "ответы на личные сообщения с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-dm-replies.json), пересылает nas-update",
   about_tg_drafts:
