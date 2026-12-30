@@ -10,6 +10,10 @@ export default [
     "file": "skills/bernays-audience-head/SKILL.md"
   },
   {
+    "name": "brand-mcp-pitch",
+    "file": "skills/brand-mcp-pitch/SKILL.md"
+  },
+  {
     "name": "call-saul-lawyer",
     "file": "skills/call-saul-lawyer/SKILL.md"
   },
