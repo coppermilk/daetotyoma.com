@@ -460,6 +460,8 @@ export async function decide(env, input, now = Date.now()) {
  *  of the new day without this post), draft_msg_id (the @draft_tg photo of the post, 0 — remove it; the userbot takes it from the feed
  *  at publish time). Task 711: comment — the first comment under the post (plain text, "" removes it; the userbot sends it after the post
  *  goes out). A call without text is "only time / photo / comment": the text, title and rev stay, the old "yes" is cleared all the same.
+ *  no_text: true takes the text off a personal post with a photo (the photo goes out alone): a flag of its own, since an empty text has
+ *  always meant "leave the text as it is".
  *  Nothing to change — a coded 400. */
 export async function setText(env, input, now = Date.now()) {
   const by = String(input?.actor_id ?? "");
@@ -489,7 +491,9 @@ export async function setText(env, input, now = Date.now()) {
   const cd = readCommentDraft(input, { zeroOk: true });
   if (cd.error) return cd.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven && !singleGiven && !mr.given && !cm.given && !cd.given)
+  const textOff = input?.no_text === true;
+  if (textOff && textGiven) return { status: 400, ...refuse("tgposts.no_text_with_text") };
+  if (!textGiven && !textOff && !when.at && !draftGiven && !singleGiven && !mr.given && !cm.given && !cd.given)
     return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
@@ -553,12 +557,17 @@ export async function setText(env, input, now = Date.now()) {
     : false;
   if (((singleGiven && input.draft_single) || mr.value.length) && !photoNext)
     return { status: 400, ...refuse("tgposts.draft_single_needs_media") };
+  // a post without words is its photo: words leave only a personal post that has one, and such a post keeps it
+  if (isOwn ? !photoNext && !textGiven && (textOff || !row.text) : textOff)
+    return { status: 400, ...refuse("tgposts.no_text_needs_photo") };
+  const textCleared = textOff && Boolean(row.text);
   const singleChanged = singleNext !== (picksNow.draft_single === true);
   const moreChanged = moreNext.join() !== moreOf(picksNow).join();
   const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
   const commentDraftChanged = cd.given && cd.value !== (picksNow.comment_draft_msg_id || null);
   if (
     !textGiven &&
+    !textCleared &&
     !timeChanged &&
     !photoChanged &&
     !singleChanged &&
@@ -580,7 +589,10 @@ export async function setText(env, input, now = Date.now()) {
     text = row.text,
     title = row.title;
   if (why.basis) next.basis = why.basis;
-  if (textGiven && isOwn) {
+  if (textCleared) {
+    text = "";
+    title = say("tgposts.photo_title");
+  } else if (textGiven && isOwn) {
     text = renderAuthorLine(tokens.text);
     title = oneLine(plainOf(splitAuthorText(text).head), 300);
     const seen = plainOf(text).length;
@@ -627,9 +639,9 @@ export async function setText(env, input, now = Date.now()) {
   return {
     status: 201,
     draft: rowOut(saved, now),
-    author_html: textGiven ? renderAuthorLine(tokens.text) : undefined,
+    author_html: textGiven ? renderAuthorLine(tokens.text) : textCleared ? "" : undefined,
     changed: [
-      textGiven && "text",
+      (textGiven || textCleared) && "text",
       timeChanged && "publish_at",
       photoChanged && "draft_msg_id",
       singleChanged && "draft_single",
@@ -883,6 +895,31 @@ function inChannel(r, channel) {
   );
 }
 
+/** A personal post with no letters or digits of its own — a photo without words, or with an emoji alone: its text finds nothing in the channel. */
+const wordless = (r) => r.kind === "text" && !letters(plainOf(r.text));
+
+/** How late a post without words may still be recognized: the userbot reads the feed every few minutes when the post does not stand in Telegram's queue. */
+export const WORDLESS_LATE_MS = 60 * 60_000;
+
+/** A post without words in the channel snapshot: the channel post without words nearest to its hour (EDITED_MATCH_MS before it, WORDLESS_LATE_MS
+ *  after), not one that already belongs to another post. One the owner edited in Telegram is looked for by editedInChannel. */
+function wordlessInChannel(r, channel, taken) {
+  const hour = telegramHour(r);
+  if (!wordless(r) || editedAt(r) || !Number.isFinite(hour)) return [];
+  const late = (p) => Date.parse(p.date ?? "") - hour;
+  return (channel?.posts || [])
+    .filter((p) => Number.isInteger(p?.id) && !taken.has(p.id) && !p.poll && !letters(p.text))
+    .filter((p) => late(p) >= -EDITED_MATCH_MS && late(p) <= WORDLESS_LATE_MS)
+    .sort((a, b) => Math.abs(late(a)) - Math.abs(late(b)))
+    .slice(0, 1);
+}
+
+/** Where one post stands in the channel snapshot: by its link or words, a post without words — by its hour. */
+async function standsInChannel(env, r, channel) {
+  const hits = inChannel(r, channel);
+  return hits.length || !wordless(r) ? hits : wordlessInChannel(r, channel, await linkedPosts(env, []));
+}
+
 /** Mark publication now without waiting for the pass: an approved post without published_at that is already in the channel snapshot gets the mark
  *  (the same rules and the same UPDATE as in checkPublished). Needed by the edit of a published announcement (tgedit_edit): otherwise after "yes" and
  *  publication the edit answers "not published yet" until the pass runs. Snapshot unavailable
@@ -895,7 +932,7 @@ export async function markPublishedNow(env, row, o = {}) {
   } catch {
     return row;
   }
-  const hits = inChannel(row, channel);
+  const hits = await standsInChannel(env, row, channel);
   if (!hits.length) return row;
   const first =
     hits
@@ -967,11 +1004,11 @@ export async function checkPublished(env, o) {
     broken = [];
   // a post — by link; a poll has no links: a channel post with the same question (poll block poll.question or post text), not before "yes"
   const found = waiting.map((r) => inChannel(r, channel));
-  const byHour = waiting.some((r, i) => !found[i].length && editedAt(r));
+  const byHour = waiting.some((r, i) => !found[i].length && (editedAt(r) || wordless(r)));
   const taken = byHour ? await linkedPosts(env, found) : new Set();
   for (const [i, r] of waiting.entries()) {
     const own = found[i];
-    const hits = own.length ? own : editedInChannel(r, channel, taken);
+    const hits = own.length ? own : [...editedInChannel(r, channel, taken), ...wordlessInChannel(r, channel, taken)];
     for (const p of hits) taken.add(p.id);
     if (hits.length) {
       const first =
@@ -1036,7 +1073,7 @@ export async function revoke(env, input, o = {}) {
       ...feedDown(err, "tgposts.channel_down_revoke_status", "tgposts.channel_down_revoke"),
     };
   }
-  const hits = inChannel(row, channel);
+  const hits = await standsInChannel(env, row, channel);
   if (hits.length)
     return {
       status: 409,
@@ -1200,14 +1237,17 @@ const textNoteText = (r) => say("tgposts.note_own", { id: r.id });
  * A text post without a video (the post_own command): a personal channel post modelled on the poll. Checks in order — who (403),
  * text by the post_text rules (blocks, emoji only {eN}, at most 12, no ⬇️, addresses — 400), the whole post up to POST_PLAIN_LIMIT characters,
  * a basis of 20+ characters, at most TEXT_POSTS_PER_DAY per day (429). Row kind = 'text', id own-<8 chars>, links '{}', cover NULL;
- * text holds the post markup as in post_text. Then the usual path: a note to the approver, post_approve with rev, the /post-approvals.json feed.
+ * text holds the post markup as in post_text; with a draft that has a photo or file the text may be empty — the photo goes out alone, the title
+ * is then a stand-in phrase. Then the usual path: a note to the approver, post_approve with rev, the /post-approvals.json feed.
  */
 export async function createTextPost(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
   if (!(TEXT_CREATORS.includes(by) || (await mayAct(env, by, "post_own", { scope: "all" })).ok))
     return { status: 403, ...refuse("tgposts.own_denied", { first: TEXT_CREATORS[0], second: TEXT_CREATORS[1] }) };
   const line = normalizeAuthorText(input?.text);
-  if (!line) return { status: 400, ...refuse("tgposts.own_text_required") };
+  // a post needs words or a photo: without words it goes out as the photo of its draft
+  if (!line && !(Number(input?.draft_msg_id) > 0 && input?.draft_media !== false))
+    return { status: 400, ...refuse("tgposts.own_text_required") };
   const tokens = expandTokens(line);
   const rules = checkAuthorLine(tokens.text);
   const errors = [...tokens.errors, ...rules.errors];
@@ -1256,7 +1296,7 @@ export async function createTextPost(env, input, o = {}) {
     if (clash) return clash;
   }
   const id = `own-${(o.rand ?? (() => crypto.randomUUID().replace(/-/g, "").slice(0, 8)))()}`;
-  const title = oneLine(plainOf(splitAuthorText(text).head), 300);
+  const title = text ? oneLine(plainOf(splitAuthorText(text).head), 300) : say("tgposts.photo_title");
   const saved = await env.DB.prepare(
     "INSERT INTO tg_posts (id, title, text, links, cover, picks, status, created_at, kind, publish_at) VALUES (?1, ?2, ?3, '{}', NULL, ?4, 'pending', ?5, 'text', ?6) ON CONFLICT (id) DO NOTHING RETURNING *",
   )

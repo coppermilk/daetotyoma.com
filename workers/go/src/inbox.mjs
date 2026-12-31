@@ -594,7 +594,7 @@ function scheduleProbe(body) {
 /** What stands in the channel's native scheduled queue and where it differs from the site's plan (task 784): the userbot reports the
  *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text | caption | media | album, each labelled edited_in_telegram; never silently written
  *  over) and how many queued messages are not ours (foreign). Only these fields are kept. head is the first 60 characters of the post as the
- *  userbot's register holds it, queue_head — of what Telegram's queue holds now ("" — the message is not there; absent — an older userbot that
+ *  userbot's register holds it, queue_head — of what Telegram's queue holds now ("" — the message is not there, or it is a photo without words and head is empty too; absent — an older userbot that
  *  does not say); behind — the queue does not say the site's current text and hour yet. A drift entry with withdrawn is a post the site no
  *  longer plans whose message is still queued: only the owner can take it out. The userbot cuts the report to the common body limit. */
 export const TG_SCHEDULED_MAX = 100;

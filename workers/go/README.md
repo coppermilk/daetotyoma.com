@@ -949,6 +949,10 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   `posts.edit_nothing`; ни текста, ни времени, ни фото, ни комментария — `400` `tgposts.text_required`. Ответ несёт `changed` — список изменённого
   (`text`, `publish_at`, `draft_msg_id`, `draft_single`, `draft_more`, `comment`). `draft_single` (`true` — только этот кадр альбома, `false` — альбом
   целиком) правится так же, как фото: без `text`, «да» снимается, `rev` не меняется; правила — выше, «Один кадр альбома».
+  **Без текста**: `text` поста с `kind = 'text'` может быть пустым, когда у него есть сообщение с фото или файлом (`draft_msg_id`, не
+  `draft_media: false`), — пост выйдет одним фото. При создании `text` пустой или не передан; у собранного поста — `no_text: true` в правке
+  (пустой `text` значит «не трогать»; `changed` — `text`). Отказы: `400 tgposts.own_text_required`, `tgposts.no_text_needs_photo` (нет фото,
+  пост о ролике, снимают последнее фото), `tgposts.no_text_with_text`. Выход такого поста сайт узнаёт по часу (`docs/FEEDS.md`).
   **Первый комментарий** (задача №711, «чистый лист»): необязательное поле `comment` в `post_own` и в правке `post_text` — обычный текст до `POST_PLAIN_LIMIT` (1000) знаков,
   переводы строк сохраняются, управляющие символы и пробелы по краям отбрасываются (не строка — `400` `tgposts.comment_invalid`, длиннее — `400` `tgposts.comment_too_long`).
   Хранится в `picks.comment`; в `post_drafts` и в элементе `/post-approvals.json` (`?feed=1`) появляется поле `comment: "<текст>"`, **только когда оно задано** — у поста

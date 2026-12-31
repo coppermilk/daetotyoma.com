@@ -12,7 +12,7 @@ export default {
   changed_while_deciding: "пост {id} изменился, пока шло решение: перечитай post_drafts",
   text_denied: "текст поста правит только {first} или {second} (или роль с выданным «post_text»)",
   text_required:
-    "text: текст поста, не пустой; без текста правка идёт только с publish_at (перенос времени), draft_msg_id (фото) или comment (первый комментарий)",
+    "text: текст поста, не пустой (убрать текст у поста с фото — no_text: true); без текста правка идёт только с publish_at (перенос времени), draft_msg_id (фото) или comment (первый комментарий)",
   text_too_long: "text: не длиннее {max} знаков, сейчас {now}",
   text_too_many_lines: "text: не больше {max} строк вместе с пустыми",
   text_head_required: "text: первая строка — заголовок поста, она не пустая",
@@ -49,7 +49,13 @@ export default {
   poll_id_taken: "не удалось занять номер опроса: повтори вызов",
   own_denied: "текстовый пост кладёт только {first} или {second} (или роль с выданным «post_own»)",
   approve_own: "пост {id} положила эта же роль: «да» и «нет» по нему ставит другая — {first} или {second}",
-  own_text_required: "text: пустой текст",
+  own_text_required:
+    "text: пустой текст; без текста пост выходит только с фото — draft_msg_id сообщения из tg_drafts с фото или файлом",
+  no_text_needs_photo:
+    "без текста выходит только личный пост с фото или файлом из черновиков (draft_msg_id): у этого поста фото нет или он о ролике",
+  no_text_with_text: "no_text и text вместе не ставятся: либо пост без текста, либо новый текст",
+  // the title of a post that has no text: the site shows it in lists and notes, it does not go to the channel
+  photo_title: "фото без текста",
   too_many_lines: "не больше {max} строк вместе с пустыми",
   own_too_long: "text: пост выходит {now} знаков, не длиннее {max}: сократи текст",
   comment_invalid: "comment: первый комментарий под постом — строка (пустая убирает его)",

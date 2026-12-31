@@ -33,6 +33,7 @@ export default {
   "post_text.rev": "rev поста из post_drafts",
   "post_text.text":
     "Текст поста блоками: первая строка — заголовок, дальше тело, перевод строки — \\n; до 800 знаков и 16 строк; эмодзи — только токены {lb}eN{rb} из docs://tg-emoji («{lb}e63{rb} НОВЫЙ СКЕТЧ»)",
+  "post_text.no_text": "true — убрать текст",
   "post_text.draft_msg_id": "id фото из tg_drafts; 0 — убрать",
   draft_single: "true — только этот кадр альбома",
   draft_more: "ещё кадры из tg_drafts в этот же пост, до 9",
@@ -52,8 +53,7 @@ export default {
     "Текст поста блоками: первая строка — заголовок, дальше тело, перевод строки — \\n; эмодзи — только токены {lb}eN{rb} из docs://tg-emoji",
   "post_own.basis":
     "Основание, от 20 знаков: какая живая деталь в тексте и откуда она, какой пост Тёмы взят за образец",
-  "post_own.draft_msg_id":
-    "id черновика из tg_drafts (с медиа или без): с фото или файлом пост выйдет с ним (необязательно)",
+  "post_own.draft_msg_id": "id черновика из tg_drafts (с медиа или без): с фото или файлом пост выйдет с ним",
   "tgedit_edit.id":
     "id поста из post_drafts → decided (status published); не передавай для поста без согласования (пост Тёмы) — тогда обязателен post",
   "tgedit_edit.post": "Номер поста в канале (post_drafts → posts, чужого — telegram); без id обязателен",

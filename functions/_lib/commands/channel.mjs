@@ -171,6 +171,7 @@ export const commands = [
         .string()
         .describe(t("fields.post_text.text", { lb: "{", rb: "}" }))
         .optional(),
+      no_text: z.boolean().describe(t("fields.post_text.no_text")).optional(),
       basis: z.string().describe(t("fields.post_text.basis")).optional(),
       draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
       draft_single: z.boolean().describe(t("fields.draft_single")).optional(),
@@ -198,6 +199,8 @@ export const commands = [
           id: text(input.id),
           rev: text(input.rev),
           text: input.text == null ? "" : String(input.text),
+          // an empty text means "leave the text as it is", so taking it off is a word of its own
+          ...(input.no_text === true ? { no_text: true } : {}),
           basis: input.basis == null ? "" : String(input.basis),
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           // "only this frame" of the draft's album: the worker keeps the mark and refuses a frame another post already holds
@@ -285,7 +288,10 @@ export const commands = [
     scope: "write",
     fill: { description: SCHEDULING },
     schema: z.object({
-      text: z.string().describe(t("fields.post_own.text", { lb: "{", rb: "}" })),
+      text: z
+        .string()
+        .describe(t("fields.post_own.text", { lb: "{", rb: "}" }))
+        .optional(),
       basis: z.string().describe(t("fields.post_own.basis")),
       draft_msg_id: z.int().min(1).describe(t("fields.post_own.draft_msg_id")).optional(),
       draft_single: z.boolean().describe(t("fields.draft_single")).optional(),
