@@ -232,7 +232,7 @@ test("the gap between runs, «role online» and the role's hourly cap do not mut
 });
 
 test(
-  "no post after 10 minutes → a repeat signal to audience-head and ceo (strateg) and a note for site-lead; 5 more minutes — no second wake",
+  "no post after 10 minutes → a repeat signal to audience-head only and a note for site-lead; 5 more minutes — no second wake",
   { skip },
   async () => {
     const s = await stack();
@@ -246,8 +246,7 @@ test(
     assert.deepEqual(out, { checked: 1, done: 0, escalated: 1 });
     assert.equal(rows(s.env)[0].state, "escalated");
     const late = s.fires.filter((f) => /прошло 10 минут/.test(f.text));
-    assert.equal(late.length, 2, "the repeat goes to audience-head and strateg, once each");
-    assert.equal(new Set(late.map((f) => f.url)).size, 2, "different recipients");
+    assert.equal(late.length, 1, "the repeat goes to audience-head alone, once");
     const note = s.env.DB.raw.prepare("SELECT text, tags FROM board_notes WHERE ref LIKE 'event-video-fresh-%'").get();
     assert.match(note.tags, /для-site-lead/);
     assert.match(note.text, /Поста в Telegram/);
@@ -450,6 +449,10 @@ test(
     assert.equal(res.results[0].wake[0].state, "deferred");
     assert.deepEqual(fromText(rows(s.env)[0].detail), refuse("events.waiting_reset", { roles: "audience-head" }));
     await s.tick(T0 + 11 * MIN);
-    assert.deepEqual(fromText(rows(s.env)[0].detail), refuse("events.handed", { roles: "strateg" }));
+    assert.deepEqual(
+      fromText(rows(s.env)[0].detail),
+      refuse("events.waiting_reset", { roles: "audience-head" }),
+      "the repeat goes to the same role: nothing is handed to another one",
+    );
   },
 );
