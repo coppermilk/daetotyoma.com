@@ -141,7 +141,7 @@ test("publish_at: not a date, a non-existent day, 25 o'clock, not a string — r
     assert.deepEqual(parsePublishAt(bad, T0), { error: "posts.publish_at_invalid", params: {} }, String(bad));
 });
 
-test("publish_at: bounds — «now» is allowed, a millisecond earlier is not; 180 days is allowed, a millisecond more is not", () => {
+test("publish_at: bounds — «now» is allowed, a millisecond earlier is not; 365 days is allowed, a millisecond more is not", () => {
   const now = Date.parse("2026-12-20T17:00:00.000Z");
   assert.equal(parsePublishAt("2026-12-20T17:00:00Z", now).at, "2026-12-20T17:00:00.000Z");
   assert.equal(parsePublishAt("2026-12-20T16:59:59.999Z", now).error, "posts.publish_at_past");
@@ -150,14 +150,14 @@ test("publish_at: bounds — «now» is allowed, a millisecond earlier is not; 1
   assert.equal(parsePublishAt("2026-12-20T17:59", now).error, "posts.publish_at_past", "17:59 in Vienna is 16:59Z");
   assert.equal(parsePublishAt("2026-12-20T18:00", now + 1).error, "posts.publish_at_past");
   const last = now + PUBLISH_AHEAD_DAYS * DAY;
-  assert.equal(PUBLISH_AHEAD_DAYS, 180);
+  assert.equal(PUBLISH_AHEAD_DAYS, 365);
   assert.equal(parsePublishAt(new Date(last).toISOString(), now).at, new Date(last).toISOString());
   const far = parsePublishAt(new Date(last + 1).toISOString(), now);
   assert.equal(far.error, "posts.publish_at_far");
-  assert.deepEqual(far.params, { days: 180, until: "2027-06-18" });
-  // Vienna wall time at the same boundary: 180 days from 17:00Z 20.12.2026 is 18.06.2027 17:00Z, which is 19:00 in Vienna (summer)
-  assert.equal(parsePublishAt("2027-06-18T19:00", now).at, "2027-06-18T17:00:00.000Z");
-  assert.equal(parsePublishAt("2027-06-18T19:01", now).error, "posts.publish_at_far");
+  assert.deepEqual(far.params, { days: 365, until: "2027-12-20" });
+  // Vienna wall time at the same boundary: 365 days from 17:00Z 20.12.2026 is 20.12.2027 17:00Z, which is 18:00 in Vienna (winter)
+  assert.equal(parsePublishAt("2027-12-20T18:00", now).at, "2027-12-20T17:00:00.000Z");
+  assert.equal(parsePublishAt("2027-12-20T18:01", now).error, "posts.publish_at_far");
 });
 
 test("publish_at: clock changes — in autumn the hour that happens twice takes the first, the spring hour does not exist", () => {
@@ -186,7 +186,7 @@ test("the publication day is by Vienna, not UTC: 00:30 Vienna is still yesterday
 test("publish_at refusal phrases: every code has a phrase with the same parameters", () => {
   assert.match(refusalPhrase("posts.publish_at_invalid"), /ГГГГ-ММ-ДД/);
   assert.match(refusalPhrase("posts.publish_at_past"), /уже прошло/);
-  assert.match(refusalPhrase("posts.publish_at_far", { days: 180, until: "2027-06-18" }), /180 дней.*2027-06-18/);
+  assert.match(refusalPhrase("posts.publish_at_far", { days: 365, until: "2027-12-20" }), /365 дней.*2027-12-20/);
   assert.match(refusalPhrase("posts.publish_at_gap", { time: "2027-03-28T02:30" }), /2027-03-28T02:30/);
   assert.match(
     refusalPhrase("posts.day_taken", { max: 1, day: "2026-12-20", id: "own-1" }),
@@ -197,7 +197,7 @@ test("publish_at refusal phrases: every code has a phrase with the same paramete
 // ---------- post_own and the daily limit ----------
 
 test(
-  "post_own with publish_at: UTC in the database, publish_at in post_drafts; broken, past and further than 180 days are refused in words; without the field — as before",
+  "post_own with publish_at: UTC in the database, publish_at in post_drafts; broken, past and further than 365 days are refused in words; without the field — as before",
   { skip },
   async () => {
     const { env, go, pages } = await stack();
@@ -215,7 +215,7 @@ test(
       assert.equal((await own(pages, "2026-12-02T10:00")).code, "posts.publish_at_past");
       assert.match(
         (await own(pages, "2027-12-20T18:00")).error,
-        /не дальше 180 дней вперёд \(до 2027-0[56]-\d\d по Вене\)/,
+        /не дальше 365 дней вперёд \(до 2027-12-\d\d по Вене\)/,
       );
       assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 1, "refusals add nothing");
     });
@@ -588,7 +588,7 @@ test("№641: the descriptions of post_own, post_text, post_approve, post_drafts
     const d = COMMANDS.find((c) => c.name === name)?.description ?? "";
     assert.match(d, /publish_at/, `${name}: no publish_at`);
     assert.match(d, /2026-12-18T18:00/, `${name}: no Vienna example`);
-    assert.match(d, /180 дней/, `${name}: no bound`);
+    assert.match(d, /365 дней/, `${name}: no bound`);
     assert.match(d, /scheduled/, `${name}: no scheduled status`);
     assert.match(d, /post_revoke/, `${name}: no rescheduling`);
     assert.match(d, /по дню publish_at/, `${name}: no per-day limit`);

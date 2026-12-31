@@ -915,7 +915,7 @@ stuck, scheduled? } }` (команда `post_drafts`; `scheduled` в `counts` е
   Вход — дата и время по Вене `ГГГГ-ММ-ДДTЧЧ:ММ[:СС]` (или с поясом `…Z`, `…+01:00`), в колонке `tg_posts.publish_at` — UTC ISO
   (`shared/schedule.mjs`, `parsePublishAt`; перевод часов: осенью повторный час — первый, весеннего часа нет — отказ `posts.publish_at_gap`).
   `400` с кодом отказа (`shared/phrases/ru/refusals/posts.mjs`): не дата (`publish_at_invalid`), раньше «сейчас» (`publish_at_past`),
-  дальше 180 дней вперёд (`publish_at_far`, ровно 180 — можно), у `post_approve` с `verdict: no` (`publish_at_needs_yes`). Это «не раньше»:
+  дальше 365 дней вперёд (`publish_at_far`, ровно 365 — можно), у `post_approve` с `verdict: no` (`publish_at_needs_yes`). Это «не раньше»:
   фид отдаёт пост после «да», когда время пришло, а юзербот забирает его по своему таймеру. В `post_approve` поле перекрывает заданное при
   `post_own`/`post_text`; в `post_text` пустое поле прежнее время не трогает. Пока время не пришло, пост со `status = 'yes'` в `post_drafts`
   имеет статус `scheduled` и в `?feed=1` не попадает; из выборок фида и сверки с каналом (`unpublished`) он исключён, поэтому план на
