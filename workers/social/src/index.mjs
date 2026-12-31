@@ -29,7 +29,9 @@ import {
   ytIsShort,
 } from "./lib.mjs";
 // The one source of truth for numbers (shared/metrics.mjs at the repository root): the same follower and view formulas as the site
-import { historyPoint, NETWORK_IDS } from "../../../shared/metrics.mjs";
+import { historyPoint, NETWORK_IDS, itemsOf } from "../../../shared/metrics.mjs";
+import { thresholdIn } from "../../../shared/announce-ready.mjs";
+import ANNOUNCE from "../../../data/announce.json";
 import { FEED_NETWORKS, networkName } from "../../../shared/networks.mjs";
 import { BUILD } from "./build-info.mjs";
 import {
@@ -1457,7 +1459,12 @@ async function firstPageIds(env, platform, tokens) {
       playlistId: uploads,
       maxResults: "20",
     });
-    return (r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    const ids = (r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    if (!ids.length) return [];
+    // The uploads playlist also lists private and unlisted videos, but the feed keeps only public ones (ytFeed): without
+    // this filter such a video would be "new" on every hourly check and rebuild the site each time.
+    const status = await ytGet(token, `${YT_API}/videos`, { part: "status", id: ids.join(","), maxResults: "20" });
+    return (status.items || []).filter((v) => (v.status?.privacyStatus || "public") === "public").map((v) => v.id);
   }
   return [];
 }
@@ -1634,6 +1641,21 @@ async function eventsTick(env) {
   }
 }
 
+/**
+ * Whether some video's `wait_hours` threshold (data/announce.json) passed since the previous check. The check time is kept
+ * in KV, so two runs in one hour (slot + hourly) do not rebuild twice and a missed hour is not lost (at most 2 h back).
+ */
+async function postThresholdPassed(env, now = Date.now()) {
+  const last = Number(await kvGet(env, "ready:checked")) || now - 3_600_000;
+  const window = { from: Math.max(last, now - 2 * 3_600_000), to: now };
+  await kvPut(env, "ready:checked", now);
+  for (const net of ["tiktok", "youtube", "instagram"]) {
+    const feed = await kvGet(env, `${net}:feed`);
+    if (itemsOf(net, feed).some((v) => thresholdIn(v.at, ANNOUNCE.wait_hours, window))) return true;
+  }
+  return false;
+}
+
 /** Whether there are new videos: compare the first page of each network with the feed in KV; new → sync of the network and a site rebuild. */
 async function freshCheck(env, reason) {
   const found = [],
@@ -1678,7 +1700,9 @@ async function freshCheck(env, reason) {
     }
   }
   await sendFreshEvents(env, tried); // the queue's tail: what did not go out in the previous run (go did not answer)
-  const deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
+  let deployed = found.length ? await triggerDeploy(env, `fresh: ${found.join(", ")}`) : false;
+  // a post waiting for the other networks turns ready by time alone: without a rebuild it would not appear on the site
+  if (!deployed && (await postThresholdPassed(env))) deployed = await triggerDeploy(env, "ready: post threshold");
   const record = { at: new Date().toISOString(), reason, found, errors, deployed };
   await kvPut(env, "fresh:last", record);
   // to the journal only when something was found or broke (empty hourly checks do not clutter the journal)
