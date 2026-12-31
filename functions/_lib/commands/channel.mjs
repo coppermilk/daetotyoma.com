@@ -38,7 +38,14 @@ const SCHEDULING = {
  *  the worker checks the list (size, repeats) and that no other post holds a frame. No field — { body: {} }. */
 async function draftMoreOf(ctx, input) {
   if (input.draft_more == null) return { body: {} };
-  const ids = input.draft_more.map((n) => Math.round(Number(n)));
+  // a client with a cached schema sends the list as a string ("[99]" or "99,96"): coerced here, as other commands do with numbers
+  const list = Array.isArray(input.draft_more)
+    ? input.draft_more
+    : String(input.draft_more)
+        .replace(/[[\]\s]/g, "")
+        .split(",")
+        .filter(Boolean);
+  const ids = list.map((n) => Math.round(Number(n)));
   for (const id of ids) {
     const found = await findDraftMessage(ctx, id);
     if (found.failed) return found;
