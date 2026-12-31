@@ -188,6 +188,30 @@ test("post_own: draft_msg_id must be in the last @draft_tg file; a text-only dra
   assert.equal((await run([], 41)).code, "tg_drafts_missing");
 });
 
+test("post_text: a photo older than the last @draft_tg file is taken when the site has its picture, main or further frame", async () => {
+  const sent = [];
+  const ctx = {
+    ...inbox([stored()]),
+    callGo: async (path, init) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(init.body));
+        return { ok: true, status: 200, data: { draft: { id: "own-1", rev: "r" } } };
+      }
+      if (path.startsWith("/api/inbox/tg-draft-files"))
+        return { ok: true, status: 200, data: { history: [{ body: { msg_id: 12, file_id: "faaaaaaaaaa" } }] } };
+      return inbox([stored()]).callGo(path);
+    },
+  };
+  const run = (photo) => command("post_text").run(ctx, { id: "own-1", rev: "r", ...photo });
+  assert.equal((await run({ draft_msg_id: 12 })).ok, true);
+  assert.equal(sent[0].draft_msg_id, 12);
+  assert.equal((await run({ draft_msg_id: 41, draft_more: [12] })).ok, true);
+  assert.deepEqual(sent[1].draft_more, [12]);
+  // neither in the file nor among the pictures: still refused before the write
+  assert.equal((await run({ draft_msg_id: 13 })).code, "draft_msg_missing");
+  assert.equal(sent.length, 2);
+});
+
 test("tg_drafts: a skipped message is used and carries the reason; a post taken from a text-only draft marks it used too", async () => {
   const go = {
     ...inbox([stored()]),

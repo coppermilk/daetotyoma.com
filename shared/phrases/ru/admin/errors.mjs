@@ -67,7 +67,8 @@ export default {
     "тексты комментариев с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-comment-texts.json), пересылает nas-update",
   tg_drafts_missing:
     "черновики @draft_tg с NAS ещё не приходили: их пишет юзербот minion2 (outbox/tg-drafts.json), пересылает nas-update",
-  draft_msg_missing: "draft_msg_id {id}: такого сообщения нет в последнем файле @draft_tg (команда tg_drafts)",
+  draft_msg_missing:
+    "draft_msg_id {id}: такого сообщения нет ни в последнем файле @draft_tg (команда tg_drafts), ни среди присланных с него картинок (file_list)",
   draft_msg_no_media: "draft_msg_id {id}: у сообщения нет фото или файла — id нужен только для медиа",
   tgedit_feed_missing: "фид /tgedit.json сборки не прочитан",
   board_list_missing: "Воркер go не отдал список заметок",
