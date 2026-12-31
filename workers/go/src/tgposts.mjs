@@ -359,11 +359,9 @@ async function sourcesOf(hrefs, sourceOf) {
   return new Set((await Promise.all(hrefs.map((h) => sourceOf(h)))).filter(Boolean));
 }
 
-/** The source of a video that the channel's latest page already announces with a short link of the draft's video, or null. A channel page that
- *  cannot be read does not block the decision: the nightly dump and the site's own check stay the net. */
-export async function announcedByHand(draftHtml, o = {}) {
-  const mine = await sourcesOf(shortHrefs(draftHtml), o.sourceOf);
-  if (!mine.size) return null;
+/** The video sources ("network:id") that the channel's latest public page announces with short links, or null when the page cannot be read: that never
+ *  blocks a decision, the nightly dump and the site's own check stay the net. One read-only request, the page text is data. */
+export async function channelSources(o = {}) {
   let html;
   try {
     const res = await (o.fetchFn ?? fetch)(`https://t.me/s/${TELEGRAM_CHANNEL}`, {
@@ -375,8 +373,15 @@ export async function announcedByHand(draftHtml, o = {}) {
   } catch {
     return null;
   }
-  const theirs = await sourcesOf(shortHrefs(html), o.sourceOf);
-  return [...mine].find((x) => theirs.has(x)) ?? null;
+  return sourcesOf(shortHrefs(html), o.sourceOf);
+}
+
+/** The source of a video that the channel's latest page already announces with a short link of the draft's video, or null. */
+export async function announcedByHand(draftHtml, o = {}) {
+  const mine = await sourcesOf(shortHrefs(draftHtml), o.sourceOf);
+  if (!mine.size) return null;
+  const theirs = await channelSources(o);
+  return theirs ? ([...mine].find((x) => theirs.has(x)) ?? null) : null;
 }
 
 /** A decision on a post: checks in order — who, what, the same text; a refusal — { status, error, params } as a code (shared/refusal.mjs). "No" is final, "yes" is
