@@ -5,8 +5,9 @@ import { TIME_ZONE, dateFormat } from "./i18n.mjs";
 import { viennaDay } from "./days.mjs";
 import { refuse } from "./refusal.mjs";
 
-/** How many days ahead a publish time may be set. */
-export const PUBLISH_AHEAD_DAYS = 180;
+/** How many days ahead a publish time may be set: a year of posts. Telegram itself queues up to 367 days ahead, and the userbot
+ *  places a post in the channel's scheduled messages up to 365 days ahead (minion2, core/nativesched.py: HORIZON_SEC). */
+export const PUBLISH_AHEAD_DAYS = 365;
 /** Edit window of an approved scheduled post (post_text): while MORE than this is left before publish_at the text can be edited
  *  (the post goes back to pending); at this mark or later — refused. */
 export const EDIT_WINDOW_MS = 10 * 60_000;

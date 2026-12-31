@@ -68,7 +68,7 @@ export const DECIDED_LIMIT = 100;
 export const FEED_LIMIT = 20;
 /** A Tyoma draft in @draft_tg older than this many days does not hold back a personal post: otherwise a forgotten note would block posts forever. */
 export const DRAFT_WATCH_DAYS = 7;
-/** How many scheduled posts (publish_at ahead) a read adds to the latest decisions: a 180-day window at one post a day. */
+/** How many scheduled posts (publish_at ahead) a read adds to the latest decisions: room for a year of posts ahead. */
 export const PLAN_LIMIT = 200;
 /** Approved, but missing from a channel snapshot taken later than this after "yes" — "not published": stuck_at and a note to the approver. */
 export const STUCK_MS = 6 * 3_600_000;
