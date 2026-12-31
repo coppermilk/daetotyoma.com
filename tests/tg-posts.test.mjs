@@ -42,6 +42,10 @@ import {
   STUCK_MS,
   DECIDED_LIMIT,
   FEED_LIMIT,
+  postsModel,
+  decide,
+  announcedByHand,
+  shortHrefs,
 } from "../workers/go/src/tgposts.mjs";
 import { POST_APPROVERS as DRAFT_APPROVERS } from "../workers/go/src/postreview.mjs";
 
@@ -1642,4 +1646,61 @@ test("composePost: no author text — a template from the title and the links li
 test("the refusal «only {first} or {second}»: every list of deciders has exactly two roles — the catalog phrase is for two", () => {
   for (const list of [POST_APPROVERS, POLL_CREATORS, TEXT_CREATORS, DRAFT_APPROVERS])
     assert.equal(list.length, 2, list.join());
+});
+
+test(
+  "approval gate: a video Tyoma already announced in the channel an hour ago is refused with «yes» by its own link record, not by text; an unreadable page does not block",
+  { skip },
+  async () => {
+    const { env, state, tick, pages } = await stack();
+    await tick(T0);
+    state.posts = [NEW, OLD];
+    await tick(T0 + H);
+    const draft = (await postsModel(env, T0 + 2 * H)).drafts.find((p) => p.id === NEW.id);
+    // two link names of one video: the issued one (in the draft) and a hash alias (in Tyoma's own post)
+    const sources = { kot: "youtube:abc", hpm4ehm: "youtube:abc", staryy: "youtube:old" };
+    const sourceOf = async (href) => sources[new URL(href).pathname.slice(1)] ?? null;
+    const page = (hrefs) => hrefs.map((h) => `<a href="${h}">x</a>`).join("");
+    const reply =
+      (body, status = 200) =>
+      async () =>
+        new Response(body, { status });
+    const approve = (fetchFn) =>
+      decide(env, { actor_id: "admin", id: NEW.id, verdict: "yes", rev: draft.rev }, T0 + 2 * H, { sourceOf, fetchFn });
+
+    const same = await approve(reply(page(["https://youtube.daetotyoma.com/hpm4ehm"])));
+    assert.equal(same.status, 409);
+    assert.equal(same.error, "tgposts.duplicate_in_channel");
+    assert.equal(same.params.source, "youtube:abc");
+    assert.equal(
+      (await approve(reply(page(["https://youtube.daetotyoma.com/staryy", "https://example.com/kot"])))).status,
+      201,
+      "another video and a foreign host are no duplicate",
+    );
+    void pages;
+  },
+);
+
+test("approval gate: an unreadable channel page leaves the decision to the draft", { skip }, async () => {
+  const env = await migratedEnv();
+  assert.equal(
+    await announcedByHand('<a href="https://youtube.daetotyoma.com/kot">x</a>', {
+      sourceOf: async () => "youtube:abc",
+      fetchFn: async () => new Response("", { status: 503 }),
+    }),
+    null,
+  );
+  assert.equal(
+    await announcedByHand("", {
+      sourceOf: async () => null,
+      fetchFn: async () => {
+        throw new Error("must not be called");
+      },
+    }),
+    null,
+  );
+  assert.deepEqual(
+    shortHrefs('<a href="https://x.test/a">a</a><a href="https://tiktok.daetotyoma.com/q?a=1&amp;b=2">b</a>'),
+    ["https://tiktok.daetotyoma.com/q?a=1&b=2"],
+  );
 });

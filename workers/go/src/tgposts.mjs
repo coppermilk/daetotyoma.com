@@ -10,7 +10,7 @@ import { DEFAULT_HOLDERS } from "../../../shared/grants.mjs";
 // Poll: the same table and the same "yes"/rev, a row with kind = 'poll' and id poll-<8 chars>; created by the poll command
 // (createPoll), not by the video feed; in the public feed it is {id, kind: "poll", question, options, approved_at}; whether it went out — by the
 // question text in the channel snapshot (a poll has no links). The site writes nothing to the channel: the minion2 userbot publishes the poll (a separate PR in its repository).
-import { SITE_URL, SOCIAL_URL } from "../../../shared/site.mjs";
+import { LINK_DOMAIN, SITE_URL, SOCIAL_URL, TELEGRAM_CHANNEL } from "../../../shared/site.mjs";
 import { STYLE, composePost, drawPicks, plainOf, revOf } from "../../../shared/tgpost.mjs";
 import {
   AUTHOR_LINES_MAX,
@@ -339,10 +339,50 @@ export async function postsModel(env, now = Date.now()) {
   };
 }
 
+/** Short-link addresses in an HTML text: only hosts of our link domain, the text itself is data and is never read as words. */
+export function shortHrefs(html) {
+  const out = new Set();
+  for (const m of String(html ?? "").matchAll(/href="([^"]+)"/gi)) {
+    const href = m[1].replace(/&amp;/g, "&");
+    try {
+      const h = new URL(href).hostname.toLowerCase();
+      if (h === LINK_DOMAIN || h.endsWith(`.${LINK_DOMAIN}`)) out.add(href);
+    } catch {
+      /* not an address */
+    }
+  }
+  return [...out];
+}
+
+/** The video sources ("network:id") of short addresses; sourceOf(href) gives null for an address with no record or a non-video one. */
+async function sourcesOf(hrefs, sourceOf) {
+  return new Set((await Promise.all(hrefs.map((h) => sourceOf(h)))).filter(Boolean));
+}
+
+/** The source of a video that the channel's latest page already announces with a short link of the draft's video, or null. A channel page that
+ *  cannot be read does not block the decision: the nightly dump and the site's own check stay the net. */
+export async function announcedByHand(draftHtml, o = {}) {
+  const mine = await sourcesOf(shortHrefs(draftHtml), o.sourceOf);
+  if (!mine.size) return null;
+  let html;
+  try {
+    const res = await (o.fetchFn ?? fetch)(`https://t.me/s/${TELEGRAM_CHANNEL}`, {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; daetotyoma-go/1.0)" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    html = await res.text();
+  } catch {
+    return null;
+  }
+  const theirs = await sourcesOf(shortHrefs(html), o.sourceOf);
+  return [...mine].find((x) => theirs.has(x)) ?? null;
+}
+
 /** A decision on a post: checks in order — who, what, the same text; a refusal — { status, error, params } as a code (shared/refusal.mjs). "No" is final, "yes" is
  *  withdrawn by revoke before the post goes out (post_revoke); "yes" only for the text the approver read (rev from post_drafts): a post extended by a late network
  *  must be reread. */
-export async function decide(env, input, now = Date.now()) {
+export async function decide(env, input, now = Date.now(), o = {}) {
   const by = String(input?.actor_id ?? "");
   if (!(await maySign(env, by, "post_approve")))
     return {
@@ -386,6 +426,12 @@ export async function decide(env, input, now = Date.now()) {
   if (verdict === "yes" && row.kind !== "poll") {
     const seen = visibleTagsInHtml(row.text);
     if (seen.length) return { status: 409, ...refuse("tgposts.markup_visible", { id, tag: seen[0] }) };
+  }
+  // Duplicate gate (task 908): the channel dump is taken once a day, so a post Tyoma made by hand an hour ago is not in it. A fresh read of the
+  // channel's public page at approval time (one request, read-only) tells whether the same video is already announced there.
+  if (verdict === "yes" && row.kind !== "poll" && row.kind !== "text" && o.sourceOf) {
+    const same = await announcedByHand(row.text, o);
+    if (same) return { status: 409, ...refuse("tgposts.duplicate_in_channel", { id, source: same }) };
   }
   // A personal text post never goes out at once: "yes" needs a publish time (given now or already set by post_own) at least OWN_LEAD_MS
   // away, so the text can still be edited in that window (setText). Posts about videos and polls are not affected.
@@ -1472,6 +1518,6 @@ export async function handleTgPosts(request, env, url, opts = {}) {
         )
       : json(refused(t), t.status);
   }
-  const r = await decide(env, body, now);
+  const r = await decide(env, body, now, opts);
   return r.review ? json({ ok: true, review: r.review }, r.status) : json(refused(r), r.status);
 }

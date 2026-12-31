@@ -8,6 +8,8 @@ export default {
   not_pending: "поста {id} нет среди ждущих решения",
   already_decided: "по посту {id} уже решено: {status} ({by}, {at})",
   already_decided_yes: "по посту {id} уже решено: {status} ({by}, {at}): «да» до выхода поста снимает post_revoke",
+  duplicate_in_channel:
+    "пост {id}: ролик ({source}) уже объявлен в канале — Тёма выложил его сам; «да» не даём, отклони постом «no» с причиной «дубль»",
   rev_mismatch: "текст поста {id} изменился или rev не передан: перечитай post_drafts и передай его rev",
   changed_while_deciding: "пост {id} изменился, пока шло решение: перечитай post_drafts",
   text_denied: "текст поста правит только {first} или {second} (или роль с выданным «post_text»)",
