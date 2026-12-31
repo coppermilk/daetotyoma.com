@@ -1457,7 +1457,12 @@ async function firstPageIds(env, platform, tokens) {
       playlistId: uploads,
       maxResults: "20",
     });
-    return (r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    const ids = (r.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    if (!ids.length) return [];
+    // The uploads playlist also lists private and unlisted videos, but the feed keeps only public ones (ytFeed): without
+    // this filter such a video would be "new" on every hourly check and rebuild the site each time.
+    const status = await ytGet(token, `${YT_API}/videos`, { part: "status", id: ids.join(","), maxResults: "20" });
+    return (status.items || []).filter((v) => (v.status?.privacyStatus || "public") === "public").map((v) => v.id);
   }
   return [];
 }
