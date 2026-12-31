@@ -627,3 +627,20 @@ test("the refusal phrase of draft_more says what the list holds and how many", (
   assert.match(refusalPhrase("tgposts.draft_more_invalid", { max: 9 }), /draft_more.*9.*draft_msg_id/);
   assert.match(refusalPhrase("tgposts.draft_single_needs_media", {}), /draft_more/);
 });
+
+test(
+  "draft_more sent as a string by a client with an older schema is read as the same list; words in it are refused",
+  { skip },
+  async () => {
+    const { go, pages, file } = await stack();
+    file(SET);
+    await withGo(go, async () => {
+      const a = (await own(pages, { draft_msg_id: 50 })).data.draft;
+      const send = (draft_more) => edit(pages, { id: a.id, rev: a.rev, draft_more });
+      assert.deepEqual((await send("[52]")).data.draft.draft, FRAMES(50, [52]));
+      assert.deepEqual((await send("41, 60")).data.draft.draft, FRAMES(50, [41, 60]));
+      assert.deepEqual((await send("[]")).data.draft.draft, SINGLE(50));
+      assert.equal((await send("[photo]")).ok, false);
+    });
+  },
+);
