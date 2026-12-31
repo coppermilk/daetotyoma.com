@@ -125,8 +125,29 @@ export function feedPost(p) {
 }
 
 /** Draft photo: a post from @draft_tg carries the message id, the userbot sends the same media and takes the text from the feed. No id — an empty object.
- *  single: true — the post takes this message alone even when it is a frame of an album (picks.draft_single); without it an album goes out whole. */
+ *  single: true — the post takes this message alone even when it is a frame of an album (picks.draft_single); without it an album goes out whole.
+ *  more: [ids] — further messages of @draft_tg the post takes with it (picks.draft_more): the userbot sends the named frames as one album,
+ *  this message first. Only together with single: a whole album already brings its frames. */
 export const DRAFT_CHAT = "draft_tg";
+/** Further frames of one post besides draft_msg_id: an album holds ten frames at most. */
+export const DRAFT_MORE_MAX = 9;
+const moreOf = (picks) =>
+  mediaDraftOf(picks) && picks.draft_single === true && Array.isArray(picks.draft_more)
+    ? picks.draft_more.filter((n) => Number.isSafeInteger(n) && n > 0)
+    : [];
+/** draft_more of a call: no field — { given: false }; a list of up to DRAFT_MORE_MAX distinct message ids, none of them the main one — { given, value }. */
+function readMore(input, main) {
+  if (input?.draft_more == null) return { given: false, value: [] };
+  const list = Array.isArray(input.draft_more) ? input.draft_more.map(Number) : null;
+  const ok =
+    list &&
+    list.length <= DRAFT_MORE_MAX &&
+    list.every((n) => Number.isSafeInteger(n) && n > 0 && n !== main) &&
+    new Set(list).size === list.length;
+  return ok
+    ? { given: true, value: list }
+    : { error: { status: 400, ...refuse("tgposts.draft_more_invalid", { max: DRAFT_MORE_MAX }) } };
+}
 const mediaDraftOf = (picks) =>
   Number.isSafeInteger(picks.draft_msg_id) && picks.draft_msg_id > 0 && picks.draft_media !== false
     ? picks.draft_msg_id
@@ -136,7 +157,14 @@ const draftOf = (r) => {
   // draft_media === false: the draft is text only (post_own took a message without a photo or file), the userbot has nothing to attach
   const msgId = mediaDraftOf(picks);
   return msgId
-    ? { draft: { chat: DRAFT_CHAT, msg_id: msgId, ...(picks.draft_single === true ? { single: true } : {}) } }
+    ? {
+        draft: {
+          chat: DRAFT_CHAT,
+          msg_id: msgId,
+          ...(picks.draft_single === true ? { single: true } : {}),
+          ...(moreOf(picks).length ? { more: moreOf(picks) } : {}),
+        },
+      }
     : {};
 };
 
@@ -145,9 +173,10 @@ const draftOf = (r) => {
  * of one album can go to different posts — but never the same frame twice. Checked only where a single frame is involved: two posts that
  * both take a draft whole are judged as before the flag (not here). A post holds its draft while it waits or is approved (published
  * too); a declined post goes nowhere and frees it. Which messages share an album is read from the latest @draft_tg file; a message that
- * is not there any more is compared by its id alone. → null when the draft is free, or a coded refusal.
+ * is not there any more is compared by its id alone. A post that names several frames (draft_more) holds each of them the same way.
+ * → null when the draft is free, or a coded refusal.
  */
-async function draftClash(env, { msgId, single, except = null }) {
+async function draftClash(env, { msgId, single, more = [], except = null }) {
   const rows = (
     await env.DB.prepare(
       // a post about a video may carry a draft photo too (post_text), so every kind is read, not only the personal posts
@@ -157,21 +186,29 @@ async function draftClash(env, { msgId, single, except = null }) {
   const holders = rows
     .filter((r) => r.id !== except)
     .map((r) => ({ id: r.id, picks: parse(r.picks, {}) }))
-    .map((h) => ({ id: h.id, msg: mediaDraftOf(h.picks), single: h.picks.draft_single === true }))
+    .map((h) => ({
+      id: h.id,
+      msg: mediaDraftOf(h.picks),
+      single: h.picks.draft_single === true,
+      more: moreOf(h.picks),
+    }))
     .filter((h) => h.msg);
   if (!single && !holders.some((h) => h.single)) return null; // no single frame on either side: the rule of before
   const last = (await messageHistory(env, "tg-drafts", 1))[0];
   const album = new Map((last?.body?.messages || []).map((m) => [m.msg_id, m.grouped_id ?? null]));
   const together = (a, b) => a === b || (album.get(a) != null && album.get(a) === album.get(b));
+  const mine = single ? [msgId, ...more] : [];
   for (const h of holders) {
-    if (single && h.msg === msgId)
-      return { status: 409, ...refuse("tgposts.draft_frame_taken", { id: msgId, post: h.id }) };
-    // the other post takes the whole album this frame sits in
-    if (single && !h.single && together(h.msg, msgId))
-      return { status: 409, ...refuse("tgposts.draft_album_taken", { id: msgId, post: h.id }) };
-    // this post would take the whole album, and one of its frames already goes alone with the other post
-    if (!single && h.single && together(h.msg, msgId))
-      return { status: 409, ...refuse("tgposts.draft_frame_of_album_taken", { id: msgId, frame: h.msg, post: h.id }) };
+    const theirs = h.single ? [h.msg, ...h.more] : [];
+    const same = mine.find((f) => theirs.includes(f));
+    if (same) return { status: 409, ...refuse("tgposts.draft_frame_taken", { id: same, post: h.id }) };
+    // the other post takes the whole album one of these frames sits in
+    const inAlbum = h.single ? undefined : mine.find((f) => together(h.msg, f));
+    if (inAlbum) return { status: 409, ...refuse("tgposts.draft_album_taken", { id: inAlbum, post: h.id }) };
+    // this post would take the whole album, and one of its frames already goes with the other post
+    const taken = single ? undefined : theirs.find((f) => together(f, msgId));
+    if (taken)
+      return { status: 409, ...refuse("tgposts.draft_frame_of_album_taken", { id: msgId, frame: taken, post: h.id }) };
   }
   return null;
 }
@@ -198,6 +235,9 @@ async function markupAlert(env, r, hits, now) {
     text: say("tgposts.note_markup", { title: r.title, id: r.id, post: found[0].post, tag: found[0].tag }),
   };
 }
+
+/** Every @draft_tg message a post took: its draft (with media or text only) and the further frames of its album. */
+const framesOf = (picks) => [picks.draft_msg_id, ...moreOf(picks)].filter(Boolean);
 
 /** A post taken from a text-only draft: the message id for the model (tg_drafts marks it used), not for the userbot feed — nothing to attach. */
 const textDraftOf = (r) => {
@@ -440,13 +480,16 @@ export async function setText(env, input, now = Date.now()) {
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   // "only this frame" of the draft's album: true or false sets it, no field leaves it as is (removing the photo removes it too)
   const singleGiven = typeof input?.draft_single === "boolean";
+  // further frames of the post's album: a list sets them (and "only these frames" with it), [] removes them, no field leaves them as is
+  const mr = readMore(input, draftMsg);
+  if (mr.error) return mr.error;
   // the first comment under the post (task 711): "" removes it, no field leaves it as is
   const cm = readComment(input);
   if (cm.error) return cm.error;
   const cd = readCommentDraft(input, { zeroOk: true });
   if (cd.error) return cd.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven && !singleGiven && !cm.given && !cd.given)
+  if (!textGiven && !when.at && !draftGiven && !singleGiven && !mr.given && !cm.given && !cd.given)
     return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
@@ -499,16 +542,33 @@ export async function setText(env, input, now = Date.now()) {
   const photoChanged = draftGiven && (draftMsg || null) !== (picksNow.draft_msg_id || null);
   // the photo as this edit leaves it: a photo set by post_text is a media message, so the text-only mark of post_own does not survive it
   const photoNext = draftGiven ? draftMsg || 0 : mediaDraftOf(picksNow);
-  const singleNext = photoNext ? (singleGiven ? input.draft_single : picksNow.draft_single === true) : false;
-  if (singleGiven && input.draft_single && !photoNext)
+  // the further frames as this edit leaves them: named here, or kept while the photo stays and the post still takes single frames
+  const keepMore = !photoChanged && !(singleGiven && !input.draft_single);
+  const moreNext = !photoNext ? [] : mr.given ? mr.value : keepMore ? moreOf(picksNow) : [];
+  if (moreNext.includes(photoNext))
+    return { status: 400, ...refuse("tgposts.draft_more_invalid", { max: DRAFT_MORE_MAX }) };
+  // naming further frames says "only these frames": the album around them stays in the drafts
+  const singleNext = photoNext
+    ? moreNext.length > 0 || (singleGiven ? input.draft_single : picksNow.draft_single === true)
+    : false;
+  if (((singleGiven && input.draft_single) || mr.value.length) && !photoNext)
     return { status: 400, ...refuse("tgposts.draft_single_needs_media") };
   const singleChanged = singleNext !== (picksNow.draft_single === true);
+  const moreChanged = moreNext.join() !== moreOf(picksNow).join();
   const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
   const commentDraftChanged = cd.given && cd.value !== (picksNow.comment_draft_msg_id || null);
-  if (!textGiven && !timeChanged && !photoChanged && !singleChanged && !commentChanged && !commentDraftChanged)
+  if (
+    !textGiven &&
+    !timeChanged &&
+    !photoChanged &&
+    !singleChanged &&
+    !moreChanged &&
+    !commentChanged &&
+    !commentDraftChanged
+  )
     return { status: 400, ...refuse("posts.edit_nothing", { id }) };
-  if (photoNext && (photoChanged || singleChanged)) {
-    const clash = await draftClash(env, { msgId: photoNext, single: singleNext, except: id });
+  if (photoNext && (photoChanged || singleChanged || moreChanged)) {
+    const clash = await draftClash(env, { msgId: photoNext, single: singleNext, more: moreNext, except: id });
     if (clash) return clash;
   }
   // a personal post moves to a new time by the rules of its creation: the minimum lead, not a video slot day, the day limit without itself
@@ -540,6 +600,8 @@ export async function setText(env, input, now = Date.now()) {
   }
   if (singleNext) next.draft_single = true;
   else delete next.draft_single;
+  if (moreNext.length) next.draft_more = moreNext;
+  else delete next.draft_more;
   if (cm.given) {
     if (cm.value) next.comment = cm.value;
     else delete next.comment;
@@ -571,6 +633,7 @@ export async function setText(env, input, now = Date.now()) {
       timeChanged && "publish_at",
       photoChanged && "draft_msg_id",
       singleChanged && "draft_single",
+      moreChanged && "draft_more",
       commentChanged && "comment",
       commentDraftChanged && "comment_draft_msg_id",
     ].filter(Boolean),
@@ -1161,7 +1224,10 @@ export async function createTextPost(env, input, o = {}) {
   if (draftMsg !== null && !(Number.isSafeInteger(draftMsg) && draftMsg > 0))
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
   // "only this frame": the post takes the named message alone, not the album it sits in; it needs a message with a photo or file
-  const single = input?.draft_single === true;
+  // further frames (draft_more) say the same for each of them: the post takes exactly the named frames, as one album
+  const mr = readMore(input, draftMsg);
+  if (mr.error) return mr.error;
+  const single = input?.draft_single === true || mr.value.length > 0;
   const withMedia = Boolean(draftMsg) && input?.draft_media !== false;
   if (single && !withMedia) return { status: 400, ...refuse("tgposts.draft_single_needs_media") };
   const cm = readComment(input);
@@ -1186,7 +1252,7 @@ export async function createTextPost(env, input, o = {}) {
   const limit = await ownDayRefusal(env, when.at, now);
   if (limit) return limit;
   if (withMedia) {
-    const clash = await draftClash(env, { msgId: draftMsg, single });
+    const clash = await draftClash(env, { msgId: draftMsg, single, more: mr.value });
     if (clash) return clash;
   }
   const id = `own-${(o.rand ?? (() => crypto.randomUUID().replace(/-/g, "").slice(0, 8)))()}`;
@@ -1204,6 +1270,7 @@ export async function createTextPost(env, input, o = {}) {
         ...(draftMsg ? { draft_msg_id: draftMsg } : {}),
         ...(draftMsg && input?.draft_media === false ? { draft_media: false } : {}),
         ...(single ? { draft_single: true } : {}),
+        ...(mr.value.length ? { draft_more: mr.value } : {}),
         ...(cm.value ? { comment: cm.value } : {}),
         ...(cd.value ? { comment_draft_msg_id: cd.value } : {}),
       }),
@@ -1267,7 +1334,7 @@ export async function skipDraft(env, input, o = {}) {
       "SELECT picks FROM tg_posts /* scan: own posts, at most one a day; reads the last 200 at most */ WHERE kind = 'text' ORDER BY created_at DESC LIMIT 200",
     ).all()
   ).results;
-  if (rows.some((r) => parse(r.picks, {}).draft_msg_id === msgId))
+  if (rows.some((r) => framesOf(parse(r.picks, {})).includes(msgId)))
     return { status: 409, ...refuse("tgposts.skip_taken", { id: msgId }) };
   const at = new Date(o.now ?? Date.now()).toISOString();
   const saved = await env.DB.prepare(
@@ -1292,7 +1359,7 @@ async function unprocessedDrafts(env, now) {
       "SELECT picks FROM tg_posts /* scan: own posts, at most one a day; reads the last 200 at most */ WHERE kind = 'text' ORDER BY created_at DESC LIMIT 200",
     ).all()
   ).results;
-  const used = new Set(rows.map((r) => parse(r.picks, {}).draft_msg_id).filter(Boolean));
+  const used = new Set(rows.flatMap((r) => framesOf(parse(r.picks, {}))));
   for (const k of await skippedDrafts(env)) used.add(k.msg_id);
   const since = now - DRAFT_WATCH_DAYS * 86_400_000;
   const groups = new Map();

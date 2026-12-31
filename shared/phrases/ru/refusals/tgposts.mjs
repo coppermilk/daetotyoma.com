@@ -58,7 +58,9 @@ export default {
   comment_too_long: "comment: не длиннее {max} знаков, сейчас {now}",
   draft_msg_invalid: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля",
   draft_single_needs_media:
-    "draft_single: «только этот кадр» ставится посту с draft_msg_id сообщения, в котором есть фото или файл; у этого поста такого сообщения нет",
+    "draft_single и draft_more: «только этот кадр» и «ещё кадры» ставятся посту с draft_msg_id сообщения, в котором есть фото или файл; у этого поста такого сообщения нет",
+  draft_more_invalid:
+    "draft_more: список id сообщений @draft_tg с фото или файлом, от 1 до {max}, без повторов и без самого draft_msg_id; [] у post_text — убрать лишние кадры",
   draft_frame_taken:
     "кадр {id} уже взят постом {post}: один кадр идёт в один пост. Возьми другой кадр альбома или сначала убери этот у поста {post} (post_text, draft_msg_id: 0)",
   draft_album_taken:

@@ -489,3 +489,141 @@ test("refusal phrases of the single frame name the frame, the post that holds it
   );
   assert.match(refusalPhrase("tgposts.draft_single_needs_media", {}), /draft_single.*draft_msg_id/);
 });
+
+// Several frames in one post (draft_more): two photos of one subject out of an album of many go out together, the rest stay in the drafts.
+const FRAMES = (msg_id, more) => ({ chat: "draft_tg", msg_id, single: true, more });
+const SET = [...ALBUM, msg(41), msg(60, { grouped_id: "8" }), msg(61, { grouped_id: "8" })];
+
+test(
+  "draft_more: the named frames go out as one album with one post, each of them is held, the other frames stay free",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file(SET);
+    await withGo(go, async () => {
+      const a = await own(pages, { draft_msg_id: 50, draft_more: [51] });
+      assert.equal(a.ok, true, a.error);
+      assert.deepEqual(a.data.draft.draft, FRAMES(50, [51]), "naming further frames says: only these frames");
+      assert.deepEqual(picksOf(env, a.data.draft.id).draft_more, [51]);
+      state.now += 2 * DAY; // Friday
+      const b = await own(pages, { draft_msg_id: 52, draft_single: true });
+      assert.equal(b.ok, true, "the third frame of the album is free for its own post");
+      state.now += 2 * DAY; // Sunday
+      // a frame of the set cannot go anywhere else: alone, or as a further frame of another post
+      const alone = await own(pages, { draft_msg_id: 51, draft_single: true });
+      assert.equal(alone.code, "tgposts.draft_frame_taken");
+      assert.deepEqual([alone.params.id, alone.params.post, alone.params.status], [51, a.data.draft.id, 409]);
+      const again = await own(pages, { draft_msg_id: 41, draft_more: [61, 51] });
+      assert.equal(again.code, "tgposts.draft_frame_taken");
+      assert.equal(again.params.id, 51);
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 2, "refusals write nothing");
+      // frames need not share an album: a loose message and a frame of another album, in the order named
+      const c = await own(pages, { draft_msg_id: 41, draft_more: [60] });
+      assert.equal(c.ok, true, c.error);
+      assert.deepEqual(c.data.draft.draft, FRAMES(41, [60]));
+      const { id, rev } = c.data.draft;
+      const yes = await run("post_approve", await as(pages, "audience-head"), {
+        id,
+        verdict: "yes",
+        rev,
+        publish_at: "2026-12-06T21:00",
+      });
+      assert.equal(yes.ok, true, yes.error);
+      const ahead = await approvedFeed(env, state.now);
+      assert.deepEqual(ahead.scheduled?.find((p) => p.id === id)?.draft, FRAMES(41, [60]), "the feed names the frames");
+      state.now += 2 * DAY; // Tuesday
+      // the album of frame 60 whole is not possible any more: 60 goes with another post
+      const whole = await own(pages, { draft_msg_id: 61 });
+      assert.equal(whole.code, "tgposts.draft_frame_of_album_taken");
+      assert.deepEqual([whole.params.frame, whole.params.post], [60, id]);
+    });
+  },
+);
+
+test(
+  "draft_more is a list of other messages with media: the post's own frame, a repeat, a text-only message or no photo are refused",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file([msg(41), msg(42), msg(43, { media: false })]);
+    await withGo(go, async () => {
+      for (const more of [[41], [42, 42]]) {
+        const r = await own(pages, { draft_msg_id: 41, draft_more: more });
+        assert.equal(r.code, "tgposts.draft_more_invalid");
+        assert.deepEqual([r.params.status, r.params.max], [400, 9]);
+      }
+      assert.equal((await own(pages, { draft_msg_id: 41, draft_more: [43] })).code, "draft_msg_no_media");
+      assert.equal((await own(pages, { draft_msg_id: 41, draft_more: [99] })).code, "draft_msg_missing");
+      for (const input of [{ draft_more: [42] }, { draft_msg_id: 43, draft_more: [42] }])
+        assert.equal((await own(pages, input)).code, "tgposts.draft_single_needs_media");
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0);
+      // both loose messages went into one post: neither is an unprocessed draft any more
+      const two = await own(pages, { draft_msg_id: 41, draft_more: [42] });
+      assert.equal(two.ok, true, two.error);
+      state.now += 2 * DAY; // Friday
+      env.DB.raw
+        .prepare("INSERT INTO tg_draft_skips (msg_id, reason, by, created_at) VALUES (43, 'x', 'admin', ?)")
+        .run(new Date(state.now).toISOString());
+      const free = await own(pages);
+      assert.equal(free.ok, true, free.error);
+    });
+  },
+);
+
+test(
+  "post_text sets, changes and clears draft_more, names it in changed, and drops it with another photo or with the whole album",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file(SET);
+    await withGo(go, async () => {
+      // a post that took its album whole takes two named frames instead
+      const a = (await own(pages, { draft_msg_id: 50 })).data.draft;
+      const set = await edit(pages, { id: a.id, rev: a.rev, draft_more: [52] });
+      assert.equal(set.ok, true, set.error);
+      assert.deepEqual(set.data.changed, ["draft_single", "draft_more"]);
+      assert.deepEqual(set.data.draft.draft, FRAMES(50, [52]));
+      assert.equal((await edit(pages, { id: a.id, rev: a.rev, draft_more: [52] })).code, "posts.edit_nothing");
+      state.now += 2 * DAY; // Friday
+      const b = (await own(pages, { draft_msg_id: 51, draft_single: true })).data.draft;
+      // frame 52 is held by the first post; the post's own frame is not a further one
+      assert.equal((await edit(pages, { id: b.id, rev: b.rev, draft_more: [52] })).code, "tgposts.draft_frame_taken");
+      assert.equal((await edit(pages, { id: b.id, rev: b.rev, draft_more: [51] })).code, "tgposts.draft_more_invalid");
+      const other = await edit(pages, { id: b.id, rev: b.rev, draft_more: [41, 60] });
+      assert.equal(other.ok, true, other.error);
+      assert.deepEqual(other.data.changed, ["draft_more"]);
+      assert.deepEqual(other.data.draft.draft, FRAMES(51, [41, 60]));
+      // an edit of something else keeps the frames
+      const timed = await edit(pages, { id: b.id, rev: b.rev, comment: "first" });
+      assert.deepEqual(timed.data.draft.draft, FRAMES(51, [41, 60]));
+      // [] removes the further frames, the post keeps its one frame
+      const none = await edit(pages, { id: b.id, rev: b.rev, draft_more: [] });
+      assert.deepEqual(none.data.changed, ["draft_more"]);
+      assert.deepEqual(none.data.draft.draft, SINGLE(51));
+      assert.equal("draft_more" in picksOf(env, b.id), false);
+      // another photo, or the whole album again, drops the frames named for the old one
+      const moved = await edit(pages, { id: a.id, rev: a.rev, draft_msg_id: 61 });
+      assert.equal(moved.ok, true, moved.error);
+      assert.deepEqual(moved.data.changed, ["draft_msg_id", "draft_more"]);
+      assert.deepEqual(moved.data.draft.draft, SINGLE(61));
+      const again = await edit(pages, { id: a.id, rev: a.rev, draft_more: [60] });
+      assert.deepEqual(again.data.draft.draft, FRAMES(61, [60]));
+      const whole = await edit(pages, { id: a.id, rev: a.rev, draft_single: false });
+      assert.equal(whole.ok, true, whole.error);
+      assert.deepEqual(whole.data.changed, ["draft_single", "draft_more"]);
+      assert.deepEqual(whole.data.draft.draft, { chat: "draft_tg", msg_id: 61 });
+      // without a photo there is nothing to add frames to
+      const off = await edit(pages, { id: a.id, rev: a.rev, draft_msg_id: 0 });
+      assert.equal(off.ok, true, off.error);
+      assert.equal(
+        (await edit(pages, { id: a.id, rev: a.rev, draft_more: [60] })).code,
+        "tgposts.draft_single_needs_media",
+      );
+    });
+  },
+);
+
+test("the refusal phrase of draft_more says what the list holds and how many", () => {
+  assert.match(refusalPhrase("tgposts.draft_more_invalid", { max: 9 }), /draft_more.*9.*draft_msg_id/);
+  assert.match(refusalPhrase("tgposts.draft_single_needs_media", {}), /draft_more/);
+});
