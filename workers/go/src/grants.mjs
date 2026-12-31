@@ -22,6 +22,7 @@ import { driveAccess } from "../../../shared/drive.mjs";
 import { refuse, asText } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
 import { insertSystemNote } from "./board.mjs";
+import { compactJson as json } from "./json-response.mjs";
 
 export const GRANTS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS role_grants (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id TEXT NOT NULL, action TEXT NOT NULL, scope TEXT NOT NULL,
@@ -31,11 +32,6 @@ export const GRANTS_SCHEMA = [
     action TEXT NOT NULL, scope TEXT NOT NULL, op TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '')`,
 ];
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const oneLine = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")

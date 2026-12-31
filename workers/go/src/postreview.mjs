@@ -7,6 +7,7 @@ import { messageHistory } from "./inbox.mjs";
 import { mayAct } from "./grants.mjs";
 import { DEFAULT_HOLDERS } from "../../../shared/grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { prettyJson as json } from "./json-response.mjs";
 
 export const DRAFTS_KIND = "post-drafts";
 /** Who decides: staff role ids (admin — Tyoma). Only audience-head and Tyoma. */
@@ -22,11 +23,6 @@ export const POST_REVIEW_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS post_reviews_at ON post_reviews (at)",
 ];
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const oneLine = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")

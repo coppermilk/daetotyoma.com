@@ -5,6 +5,7 @@
 // No personal data gets here: actor is a team role id or a sign-in kind (owner), not an IP or a token.
 
 import { refuse } from "../../../shared/refusal.mjs";
+import { compactJson as json } from "./json-response.mjs";
 
 export const MCP_CALLS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS mcp_calls (day TEXT NOT NULL, tool TEXT NOT NULL, actor TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, last_at TEXT NOT NULL, PRIMARY KEY (day, tool, actor))",
@@ -62,12 +63,6 @@ export async function callStats(env, days, now = new Date()) {
   list.sort((a, b) => b.n - a.n || a.tool.localeCompare(b.tool));
   return { days: span, since, total: list.reduce((s, t) => s + t.n, 0), tools: list };
 }
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 
 /** POST /api/mcp-calls — record a call ({ tool, actor, ok }); GET /api/mcp-calls?days=7 — sums for the period. Both under the site password. */
 export async function handleMcpCalls(request, env, url) {

@@ -5,6 +5,7 @@
 // The way in from outside is the site function /admin/versions/<project> with the VERSIONS_KEY key (registry, the version_report command).
 
 import { refuse } from "../../../shared/refusal.mjs";
+import { prettyJson as json } from "./json-response.mjs";
 
 export const VERSIONS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, host TEXT, event TEXT NOT NULL DEFAULT 'heartbeat',
@@ -25,11 +26,6 @@ export const LIMITS = {
   details: 4000,
 };
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const line = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")

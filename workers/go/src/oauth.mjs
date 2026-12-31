@@ -30,6 +30,7 @@ import {
 import { safeEqual } from "../../../shared/auth.mjs";
 import { LINK_DOMAIN } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { nosniffJson as json } from "./json-response.mjs";
 
 export const OWNER_ID = "admin";
 export const MAX_DCR_CLIENTS = 200; // registration is open (claude.ai expects it), so there are at most this many rows: old ones without connections are pushed out
@@ -627,15 +628,6 @@ export async function purgeOAuth(env, { now = Date.now() } = {}) {
 
 // ---------- HTTP: /api/oauth/* (under the admin password, called only by the site) ----------
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
 const out = (r) => json(r.body, r.status);
 
 /**
