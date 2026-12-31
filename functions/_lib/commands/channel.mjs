@@ -34,6 +34,18 @@ const SCHEDULING = {
   },
 };
 
+/** draft_more: further frames of the post's album. Each is a message WITH media of the latest @draft_tg file, as the photo of the post itself;
+ *  the worker checks the list (size, repeats) and that no other post holds a frame. No field — { body: {} }. */
+async function draftMoreOf(ctx, input) {
+  if (input.draft_more == null) return { body: {} };
+  const ids = input.draft_more.map((n) => Math.round(Number(n)));
+  for (const id of ids) {
+    const found = await findDraftMessage(ctx, id);
+    if (found.failed) return found;
+  }
+  return { body: { draft_more: ids } };
+}
+
 /** comment_draft_msg_id (task 732): the picture of the first comment is a message WITH media of the latest @draft_tg file; 0 (post_text) removes it.
  *  → { body } to merge into the worker request, or { failed }. */
 async function commentDraftOf(ctx, input) {
@@ -162,6 +174,7 @@ export const commands = [
       basis: z.string().describe(t("fields.post_text.basis")).optional(),
       draft_msg_id: z.int().min(0).describe(t("fields.post_text.draft_msg_id")).optional(),
       draft_single: z.boolean().describe(t("fields.draft_single")).optional(),
+      draft_more: z.array(z.int().min(1)).max(9).describe(t("fields.draft_more")).optional(),
       comment: z.string().describe(t("fields.comment")).optional(),
       comment_draft_msg_id: z.int().min(0).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
@@ -176,6 +189,8 @@ export const commands = [
         const found = await findDraftMessage(ctx, draftMsg);
         if (found.failed) return found.failed;
       }
+      const more = await draftMoreOf(ctx, input);
+      if (more.failed) return more.failed;
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -187,6 +202,7 @@ export const commands = [
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           // "only this frame" of the draft's album: the worker keeps the mark and refuses a frame another post already holds
           ...(typeof input.draft_single === "boolean" ? { draft_single: input.draft_single } : {}),
+          ...more.body,
           ...(input.comment == null ? {} : { comment: String(input.comment) }),
           ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),
@@ -273,6 +289,7 @@ export const commands = [
       basis: z.string().describe(t("fields.post_own.basis")),
       draft_msg_id: z.int().min(1).describe(t("fields.post_own.draft_msg_id")).optional(),
       draft_single: z.boolean().describe(t("fields.draft_single")).optional(),
+      draft_more: z.array(z.int().min(1)).max(9).describe(t("fields.draft_more")).optional(),
       comment: z.string().describe(t("fields.comment")).optional(),
       comment_draft_msg_id: z.int().min(1).describe(t("fields.comment_draft_msg_id")).optional(),
       publish_at: z.string().describe(t("fields.publishAt")).optional(),
@@ -288,6 +305,8 @@ export const commands = [
         if (found.failed) return found.failed;
         textOnly = !found.message.media;
       }
+      const more = await draftMoreOf(ctx, input);
+      if (more.failed) return more.failed;
       const r = await ctx.callGo("/api/tg-posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -298,6 +317,7 @@ export const commands = [
           ...(draftMsg === null ? {} : { draft_msg_id: draftMsg }),
           ...(textOnly ? { draft_media: false } : {}),
           ...(input.draft_single === true ? { draft_single: true } : {}),
+          ...more.body,
           ...(input.comment == null ? {} : { comment: String(input.comment) }),
           ...commentDraft.body,
           ...(input.publish_at ? { publish_at: String(input.publish_at) } : {}),

@@ -25,7 +25,7 @@
   },
   "personal-channel-style": {
     "file": "skills/personal-channel-style/SKILL.md",
-    "sha256": "9c75cf3e3fd2597c9dd4c5727e24036e860507b40db5403223d8e09c1732bc2e"
+    "sha256": "04e6223f46313898cf032b95e555337166933296ca3d0523991a49d34582871e"
   },
   "post-needs-live-detail": {
     "file": "skills/post-needs-live-detail/SKILL.md",
@@ -41,6 +41,6 @@
   },
   "video-fresh-routine": {
     "file": "skills/video-fresh-routine/SKILL.md",
-    "sha256": "09c9ef80ea7274ec7cc5903abdbcbbdd6e3d555a05b704c0fea6fae46a0d8a7e"
+    "sha256": "5c0f5af0611af2e3b5aaf4ae232004aea0dbf5d2b44dfbbfe1a32396d4cf0509"
   }
 }

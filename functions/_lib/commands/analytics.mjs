@@ -656,7 +656,8 @@ export const commands = [
       // a post with a text-only draft carries no draft field in the feed: its id is in picks, so the model gives it as draft_msg_id too
       const used = new Set(
         [...(model?.drafts || []), ...(model?.decided || [])]
-          .map((p) => p.draft?.msg_id ?? p.draft_msg_id)
+          // the further frames of a post's album (draft.more) are taken by that post as well
+          .flatMap((p) => [p.draft?.msg_id ?? p.draft_msg_id, ...(p.draft?.more || [])])
           .filter(Boolean),
       );
       const skipped = new Map((model?.skipped_drafts || []).map((k) => [k.msg_id, k.reason]));
