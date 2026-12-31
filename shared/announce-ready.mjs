@@ -16,3 +16,17 @@ export function postReady(post, cfg) {
     return true;
   return age >= cfg.wait_hours * 3_600_000;
 }
+
+/**
+ * Whether a video's wait threshold (`wait_hours` after publication) fell into the window (from, to]: the moment a post
+ * waiting for the other networks becomes ready by time alone, with no new video to trigger a rebuild.
+ * @param {string | null} published ISO time of the video
+ * @param {number} waitHours announce.json wait_hours
+ * @param {{ from: number, to: number }} window epoch ms, open at `from`
+ */
+export function thresholdIn(published, waitHours, window) {
+  const at = Date.parse(published || "");
+  if (Number.isNaN(at)) return false;
+  const ready = at + waitHours * 3_600_000;
+  return ready > window.from && ready <= window.to;
+}
