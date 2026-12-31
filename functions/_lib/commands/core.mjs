@@ -54,7 +54,7 @@ export async function lastDrafts(ctx) {
 /** Files of @draft_tg messages that lie in the file storage (inbox kind tg-draft-files, one file per message; the worker gives at most the
  *  kind's history): msg_id → file_id of the latest one. The inbox did not answer — an empty map: tg_drafts still gives the messages. */
 export async function draftFileIds(ctx) {
-  const r = await ctx.callGo("/api/inbox/tg-draft-files?limit=100");
+  const r = await ctx.callGo("/api/inbox/tg-draft-files?limit=200");
   const out = new Map();
   for (const m of (r.ok && r.data?.history) || []) {
     const { msg_id, file_id } = m.body || {};
@@ -64,12 +64,17 @@ export async function draftFileIds(ctx) {
 }
 
 /** A message of the last @draft_tg file: a post with draft_msg_id publishes that same attachment; a foreign id must not occur. A message without media
- *  is refused (the photo of a post needs one) unless `textOk` — post_own takes a text-only draft too: its text comes from the post, nothing is attached. */
+ *  is refused (the photo of a post needs one) unless `textOk` — post_own takes a text-only draft too: its text comes from the post, nothing is attached.
+ *  The file holds the last 30 messages only, so an older one is known by its picture in the file storage: the userbot sent it from that very
+ *  message, and it copies the message into the post by the same id. */
 export async function findDraftMessage(ctx, msgId, { textOk = false } = {}) {
   const last = await lastDrafts(ctx);
   if (last.failed) return last;
   const m = last.messages.find((x) => x.msg_id === msgId);
-  if (!m) return { failed: problem("draft_msg_missing", { id: msgId }) };
+  if (!m)
+    return (await draftFileIds(ctx)).has(msgId)
+      ? { message: { msg_id: msgId, media: true } }
+      : { failed: problem("draft_msg_missing", { id: msgId }) };
   if (!m.media && !textOk) return { failed: problem("draft_msg_no_media", { id: msgId }) };
   return { message: m };
 }

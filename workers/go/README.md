@@ -776,7 +776,7 @@ cache_create } }`). Повтор той же сессии заменяет ст�
 | `tg-comment-texts` (история 50) | юзербот minion2 (`outbox/tg-comment-texts.json`, раз в 30 минут по последним 30 постам)                                 | команда `tg_comments` (текст комментариев поста, без автора)                                                                        |
 | `tg-dm-replies` (история 10)    | юзербот minion2 (`outbox/tg-dm-replies.json`, раз в 10 минут): переписка с теми, кому писали через `tg_dm`, обе стороны | команда `tg_dm_replies` под grant `tg.dm_read`; общим чтением (`inbox`, `GET /api/inbox*`) вид закрыт                               |
 | `tg-drafts` (история 20)        | юзербот minion2 (`outbox/tg-drafts.json`): последние сообщения канала черновиков Тёмы @draft_tg                         | команда `tg_drafts`; `msg_id` сообщения с медиа — `draft_msg_id` у `post_own`                                                       |
-| `tg-draft-files` (история 60)   | юзербот minion2 (`outbox/tg-draft-files.json`): картинка или файл одного сообщения @draft_tg                            | команда `tg_drafts`: поле `file_id` у сообщения; сам файл открывает `file_get`; фид `/post-approvals.json` (`draft_files`)          |
+| `tg-draft-files` (история 200)  | юзербот minion2 (`outbox/tg-draft-files.json`): картинка или файл одного сообщения @draft_tg                            | команда `tg_drafts`: поле `file_id` у сообщения; сам файл открывает `file_get`; фид `/post-approvals.json` (`draft_files`)          |
 | `tg-scheduled` (история 5)      | юзербот minion2 (`outbox/tg-scheduled.json`): очередь родных отложенных сообщений канала                                | роли читают через `inbox`; расхождения плана сайта и Telegram — `drift`                                                             |
 | `subs-ready` (история 20)       | бот subs minion2 (`outbox/subs-ready.json`): текст роликов из папки готовых видео, у которых рядом не было субтитров    | команда `subtitles`: дорожка `whisper-nas` у вышедшего ролика, запись `nas-…` с пометкой `unreleased` у невышедшего                 |
 | `subs-bench` (история 20)       | бот subs minion2 (`outbox/subs-bench.json`): замер NAS для расшифровки и состояние папки                                | роли читают через `inbox`                                                                                                           |
@@ -1092,7 +1092,7 @@ R2 (привязка `FILES`, бакет `daetotyoma-files`), записи — �
 
 - `POST /api/files` — положить: `{ actor_id, name, text | content_base64, mime?, note_id?, prev_id? }`. Типы png, jpg, webp, pdf, txt, json, md;
   до 10 МБ; тип должен совпасть с байтами. JPEG и PNG хранятся без метаданных (APP1, APP13, комментарии; eXIf и текстовые чанки: правило 5
-  сайта), WebP с EXIF или XMP отклоняется. Роль кладёт не больше 50 файлов в сутки. Новая версия — новая запись с `prev_id`, старая остаётся.
+  сайта), WebP с EXIF или XMP отклоняется. Роль кладёт не больше 50 файлов в сутки, Тёма (его фото из @draft_tg тоже) — 300. Новая версия — новая запись с `prev_id`, старая остаётся.
 - `GET /api/files?note=&role=&limit=` — список, новые первыми, удалённых нет. Листинга бакета нет: файл открывается по id.
 - `GET /api/files/<id>` — метаданные, `url` и `expires_at`; текст (txt, json, md) до 200 КБ — ещё и в поле `text`.
 - `POST /api/files/<id>/delete` `{ actor_id }` — мягкое удаление: автор файла или `admin`. Байты и строка уходят через 90 дней — крон 02:30 UTC

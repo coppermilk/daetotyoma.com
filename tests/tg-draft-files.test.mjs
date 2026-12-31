@@ -14,7 +14,7 @@ import {
   TG_DRAFT_TRANSCRIPT_LIMIT,
   TG_DRAFT_FILES_BATCH,
 } from "../workers/go/src/inbox.mjs";
-import { handleFiles, handleFileLink, PER_ROLE_PER_DAY } from "../workers/go/src/files.mjs";
+import { handleFiles, handleFileLink, OWNER_PER_DAY } from "../workers/go/src/files.mjs";
 import { approvedFeed } from "../workers/go/src/tgposts.mjs";
 import { command, run } from "../functions/_lib/commands.mjs";
 import { refuse } from "../shared/refusal.mjs";
@@ -324,12 +324,12 @@ test("tg-draft-files: the checks of file_put apply — a foreign type, a type th
   const fill = env.DB.raw.prepare(
     "INSERT INTO files (id, name, mime, size, sha256, r2_key, author_role, created_at) VALUES (?, 'a.txt', 'text/plain', 1, 'x', ?, ?, ?)",
   );
-  for (let i = 0; i < PER_ROLE_PER_DAY; i++) fill.run(`fill${i}`, `files/fill${i}`, TG_DRAFT_FILES_AUTHOR, stamp);
+  for (let i = 0; i < OWNER_PER_DAY; i++) fill.run(`fill${i}`, `files/fill${i}`, TG_DRAFT_FILES_AUTHOR, stamp);
   assert.deepEqual(await refused({ msg_id: 32 }), [429, "files.rate_limit"]);
 });
 
-test("tg-draft-files: the kind keeps the last 60 messages' files and its phrases exist", async () => {
-  assert.equal(INBOX_KINDS[KIND].history, 60);
+test("tg-draft-files: the kind keeps the last 200 messages' files and its phrases exist", async () => {
+  assert.equal(INBOX_KINDS[KIND].history, 200);
   const { default: phrases } = await import("../shared/phrases/ru/refusals/inbox.mjs");
   for (const code of ["file_msg_id_invalid", "file_name_invalid", "file_mime_invalid", "file_content_invalid"])
     assert.equal(typeof phrases[code], "string", code);

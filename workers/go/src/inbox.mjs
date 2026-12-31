@@ -87,7 +87,8 @@ export const INBOX_KINDS = {
   },
   "tg-draft-files": {
     about: refuse("inbox.about_tg_draft_files"),
-    history: 60,
+    // also how far back a post may take a photo: an older message is known only by its row here (findDraftMessage)
+    history: 200,
     // one file per message, base64 inside the body: a picture of 1280 px is ~300 KB, so ~400 000 characters; nas-update checks the
     // same number (report.py, OUTBOX_LIMITS). The base64 never reaches the database: the bytes go to R2, the row keeps the file id.
     // One body may carry several files (body.files, up to TG_DRAFT_FILES_BATCH) inside the same limit: each becomes its own row

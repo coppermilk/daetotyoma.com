@@ -31,6 +31,10 @@ export const FILES_SCHEMA = [
 export const RETENTION_DAYS = 90;
 /** How many files a role may put per day: protects the bucket from a looping agent. */
 export const PER_ROLE_PER_DAY = 50;
+/** Tyoma's own files a day: every picture he drops into @draft_tg lands under his name (inbox kind tg-draft-files), and one evening of
+ *  albums is more than a role puts in a day. */
+export const OWNER_PER_DAY = 300;
+const perDay = (actor) => (actor === "admin" ? OWNER_PER_DAY : PER_ROLE_PER_DAY);
 /** How long a link from file_get lives. */
 export const LINK_TTL_S = 600;
 export const LIST_LIMIT = 50;
@@ -182,7 +186,7 @@ export async function putFile(env, input, now = Date.now(), ready = null) {
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM files WHERE author_role = ?1 AND created_at >= ?2")
     .bind(actor, since)
     .first();
-  if (n >= PER_ROLE_PER_DAY) return { status: 429, ...refuse("files.rate_limit", { max: PER_ROLE_PER_DAY }) };
+  if (n >= perDay(actor)) return { status: 429, ...refuse("files.rate_limit", { max: perDay(actor) }) };
 
   const id = newId(),
     key = `files/${id}`,

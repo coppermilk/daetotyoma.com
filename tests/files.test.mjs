@@ -9,6 +9,7 @@ import {
   handleFileLink,
   purgeFiles,
   putFile,
+  OWNER_PER_DAY,
   PER_ROLE_PER_DAY,
   RETENTION_DAYS,
 } from "../workers/go/src/files.mjs";
@@ -265,6 +266,15 @@ test("no more than 50 files a day per role; another role and a new day count afr
   assert.deepEqual([over.status, over.error], [429, "files.rate_limit"]);
   assert.equal((await putFile(env, { actor_id: "marketer", name: "z.txt", text: "x" }, t0)).status, 201);
   assert.equal((await put(env, { name: "z.txt", text: "x" }, t0 + 25 * 3_600_000)).status, 201);
+});
+
+test("Tyoma's own files have a wider daily limit: an evening of albums in his drafts does not stop at 50", async () => {
+  const env = await fixture();
+  const t0 = Date.parse("2026-02-01T00:00:00Z");
+  const own = (name) => putFile(env, { actor_id: "admin", name, text: "x" }, t0);
+  for (let i = 0; i < OWNER_PER_DAY; i++) assert.equal((await own(`${i}.txt`)).status, 201);
+  const over = await own("z.txt");
+  assert.deepEqual([over.status, over.error, over.params], [429, "files.rate_limit", { max: OWNER_PER_DAY }]);
 });
 
 test("a database write failure leaves no bytes in the bucket", async () => {
