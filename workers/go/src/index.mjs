@@ -1485,7 +1485,8 @@ async function api(request, env, url, ctx = null, internal = false) {
     return json(body, status);
   }
   // Channel autopost: GET /api/tg-posts (posts with status; ?feed=1 — approved), POST /api/tg-posts (decision) — tgposts.mjs
-  if (parts[1] === "tg-posts" && parts.length === 2) return handleTgPosts(request, env, url);
+  if (parts[1] === "tg-posts" && parts.length === 2)
+    return handleTgPosts(request, env, url, { sourceOf: (href) => addressSource(env, href) });
   // Edits of our own published announcements: GET /api/tg-edits (batches for /tgedit.json and the log), POST /api/tg-edits (edit) — tgedits.mjs
   if (parts[1] === "tg-edits" && parts.length === 2) return handleTgEdits(request, env);
   // Competitor cards: GET /api/competitors (list), GET /api/competitors/<id>, POST|PUT /api/competitors (add or extend) — competitors.mjs
@@ -1708,6 +1709,19 @@ async function addressSlug(env, raw) {
   const word = hostWord(host);
   if (!word || PASS_HOSTS.has(word)) return undefined;
   return resolveSlug(env, word, u.pathname.replace(/\/+$/, "") || "/", false);
+}
+
+/** The video ("network:id") a short address of ours leads to: by the link's own source, else by the video address it points to (an alias has no source); null — no record. */
+async function addressSource(env, raw) {
+  const slug = await addressSlug(env, raw);
+  if (!slug) return null;
+  const link = await env.DB.prepare("SELECT url, source FROM links WHERE slug = ?").bind(slug).first();
+  if (!link) return null;
+  try {
+    return link.source ?? parseTarget(link.url).source;
+  } catch {
+    return null;
+  }
 }
 
 /** Database links that lead to the wrong place: the address does not parse, or a video link's address or name is not of its video. [{ slug, why }] */
