@@ -284,6 +284,34 @@ test(
   },
 );
 
+test(
+  "a post Tyoma made by hand (not in tg_posts) closes the follow-up by the short link's video source",
+  { skip },
+  async () => {
+    const page = (href) =>
+      new Response(`<div class="tgme_widget_message_text"><a href="${href}">link</a></div>`, { status: 200 });
+    const sourceOf = async (href) => (href.endsWith("/hpm4ehm") ? "youtube:_mjKNax8HRw" : null);
+    const run = async (id, fetchFn) => {
+      const s = await stack();
+      await s.emit("video_fresh", VIDEO({ network: "youtube", id }));
+      return { s, out: await tick(s.env, { now: T0 + 11 * MIN, wake: s.wake, sourceOf, fetchFn }) };
+    };
+
+    const hand = await run("_mjKNax8HRw", async () => page("https://youtube.daetotyoma.com/hpm4ehm"));
+    assert.deepEqual(hand.out, { checked: 1, done: 1, escalated: 0 });
+    assert.equal(hand.s.fires.length, 1, "no follow-up signal went out");
+
+    const other = await run("other_video1", async () => page("https://youtube.daetotyoma.com/hpm4ehm"));
+    assert.equal(other.out.escalated, 1, "the channel announces another video");
+
+    const down = await run("_mjKNax8HRw", async () => new Response("", { status: 503 }));
+    assert.equal(down.out.escalated, 1, "an unreadable page leaves the signal as before");
+
+    const broken = await run("_mjKNax8HRw", async () => Promise.reject(new Error("offline")));
+    assert.equal(broken.out.escalated, 1, "a failed request leaves the signal as before");
+  },
+);
+
 test("the same sketch in another network is a duplicate: one signal per sketch", { skip }, async () => {
   const s = await stack();
   const tt = await s.emit("video_fresh", VIDEO({ network: "tiktok", id: "same1" }));

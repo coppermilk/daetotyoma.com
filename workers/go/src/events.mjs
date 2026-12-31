@@ -11,6 +11,7 @@ import { refuse, asText, fromText } from "../../../shared/refusal.mjs";
 // journal event_log are codes (asText in the column detail, fromText in GET /api/signals).
 import { clusterItems } from "../../../src/lib/cluster.ts";
 import { say } from "../../../shared/phrases/refusals.mjs";
+import { channelSources } from "./tgposts.mjs";
 
 export const EVENT_LOG_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS event_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL, event TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL,
@@ -59,7 +60,12 @@ export const CHECKS = {
           .split(/[^A-Za-z0-9_-]/)
           .includes(payload.id),
       );
-    return rows.some((r) => Date.parse(r.published_at) >= since || linked(r));
+    if (rows.some((r) => Date.parse(r.published_at) >= since || linked(r))) return true;
+    // A post Tyoma made by hand is not in tg_posts: the channel's public page is read once per due follow-up (one request, only when
+    // the table has no match) and matched by the short links' video source, not by text. An unreadable page leaves the signal as it was.
+    if (!o.sourceOf) return false;
+    const announced = await channelSources(o);
+    return Boolean(announced?.has(`${payload.network}:${payload.id}`));
   },
 };
 
@@ -331,10 +337,10 @@ export async function recentLog(env, limit = LOG_LIMIT) {
 }
 
 /** Worker entry: GET /api/signals (journal), POST /api/signals, POST /api/signals/tick; auth is shared (gate in index.mjs: the password, as for social → go). */
-export async function handleSignals(request, env, parts, json) {
+export async function handleSignals(request, env, parts, json, opts = {}) {
   if (request.method === "GET" && parts.length === 2) return json(await recentLog(env));
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  if (parts.length === 3 && parts[2] === "tick") return json(await tick(env));
+  if (parts.length === 3 && parts[2] === "tick") return json(await tick(env, opts));
   if (parts.length !== 2) return json({ error: "not found" }, 404);
   const body = await request.json().catch(() => null);
   if (!body || typeof body.event !== "string") return json(refuse("events.body_required"), 400);

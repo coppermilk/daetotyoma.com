@@ -1468,7 +1468,8 @@ async function api(request, env, url, ctx = null, internal = false) {
   if (parts[1] === "wake") return handleWake(request, env, url, parts);
   // Events → roles: POST /api/signals {event, payload}, POST /api/signals/tick (control) — events.mjs, rules — shared/event-rules.mjs.
   // Not /api/events: that address is the site's public beacon (behavior.mjs), without a password
-  if (parts[1] === "signals") return handleSignals(request, env, parts, json);
+  if (parts[1] === "signals")
+    return handleSignals(request, env, parts, json, { sourceOf: (href) => addressSource(env, href) });
   // Stopping runs at the plan limit: GET /api/limit (state), POST /api/limit (Tyoma's input; Pages lets only the owner through) — limit.mjs
   // POST /api/limit/hit — a role session hit the limit (StopFailure hook → session_fail command)
   if (parts[1] === "limit" && (parts.length === 2 || parts.length === 3))
