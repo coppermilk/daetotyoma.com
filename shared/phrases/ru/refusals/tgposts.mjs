@@ -57,6 +57,14 @@ export default {
     "comment_draft_msg_id: id сообщения в @draft_tg, целое число больше нуля (у post_text 0 — убрать)",
   comment_too_long: "comment: не длиннее {max} знаков, сейчас {now}",
   draft_msg_invalid: "draft_msg_id: id сообщения в @draft_tg, целое число больше нуля",
+  draft_single_needs_media:
+    "draft_single: «только этот кадр» ставится посту с draft_msg_id сообщения, в котором есть фото или файл; у этого поста такого сообщения нет",
+  draft_frame_taken:
+    "кадр {id} уже взят постом {post}: один кадр идёт в один пост. Возьми другой кадр альбома или сначала убери этот у поста {post} (post_text, draft_msg_id: 0)",
+  draft_album_taken:
+    "кадр {id} — из альбома, который целиком уходит с постом {post}. Чтобы разложить альбом по постам, поставь посту {post} draft_single: true (post_text) — тогда у него останется один его кадр",
+  draft_frame_of_album_taken:
+    "альбом с сообщением {id} целиком не уйдёт: его кадр {frame} уже взят отдельно постом {post}. Возьми один кадр — draft_single: true",
   skip_reason_required: "reason: причина пропуска одной строкой, не пустая",
   skip_reason_long: "reason: не длиннее {max} знаков",
   skip_msg_missing: "draft_msg_id {id}: такого сообщения нет в последнем файле @draft_tg (команда tg_drafts)",

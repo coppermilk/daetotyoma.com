@@ -333,3 +333,159 @@ test(
     });
   },
 );
+
+// One frame of an album in a post (draft_single): Telegram glues photos dropped together into an album, each may be meant for its own post.
+const ALBUM = [msg(50, { grouped_id: "7" }), msg(51, { grouped_id: "7" }), msg(52, { grouped_id: "7" })];
+const SINGLE = (msg_id) => ({ chat: "draft_tg", msg_id, single: true });
+const picksOf = (env, id) => JSON.parse(env.DB.raw.prepare("SELECT picks FROM tg_posts WHERE id = ?").get(id).picks);
+const edit = async (pages, input) => run("post_text", await as(pages, "audience-head"), input);
+
+test(
+  "draft_single: frames of one album go to different posts, the same frame twice is refused, and the feed says single",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file(ALBUM);
+    await withGo(go, async () => {
+      const a = await own(pages, { draft_msg_id: 50, draft_single: true });
+      assert.equal(a.ok, true, a.error);
+      assert.deepEqual(a.data.draft.draft, SINGLE(50));
+      assert.equal(picksOf(env, a.data.draft.id).draft_single, true);
+      state.now += 2 * DAY; // Friday: the daily limit and the video slot do not interfere
+      const b = await own(pages, { draft_msg_id: 51, draft_single: true });
+      assert.equal(b.ok, true, b.error);
+      assert.deepEqual(b.data.draft.draft, SINGLE(51));
+      state.now += 2 * DAY; // Sunday: a day after the second post
+      const twice = await own(pages, { draft_msg_id: 50, draft_single: true });
+      assert.equal(twice.code, "tgposts.draft_frame_taken");
+      assert.equal(twice.params.status, 409);
+      assert.deepEqual([twice.params.id, twice.params.post], [50, a.data.draft.id]);
+      // the album whole is not possible any more: two of its frames go alone
+      const whole = await own(pages, { draft_msg_id: 52 });
+      assert.equal(whole.code, "tgposts.draft_frame_of_album_taken");
+      assert.equal(whole.params.status, 409);
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 2, "refusals write nothing");
+      const c = await own(pages, { draft_msg_id: 52, draft_single: true });
+      assert.equal(c.ok, true, c.error);
+      // post_drafts shows the mark, and the userbot's feed carries it once the post is approved
+      const list = (await run("post_drafts", await as(pages, "admin"))).data;
+      assert.deepEqual(
+        list.drafts.map((d) => d.draft).sort((x, y) => x.msg_id - y.msg_id),
+        [50, 51, 52].map(SINGLE),
+      );
+      const { id, rev } = c.data.draft;
+      const yes = await run("post_approve", await as(pages, "audience-head"), {
+        id,
+        verdict: "yes",
+        rev,
+        publish_at: "2026-12-06T21:00", // Sunday, 20:00Z: a personal post is approved with its hour
+      });
+      assert.equal(yes.ok, true, yes.error);
+      const ahead = await approvedFeed(env, state.now);
+      assert.deepEqual(ahead.scheduled?.find((p) => p.id === id)?.draft, SINGLE(52), "queued in Telegram as one frame");
+      const due = await approvedFeed(env, Date.parse("2026-12-06T20:00:01Z"));
+      assert.deepEqual(due.posts.find((p) => p.id === id)?.draft, SINGLE(52));
+    });
+  },
+);
+
+test(
+  "without draft_single an album frame is the whole album as before; its other frames cannot go alone until that post is declined",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file(ALBUM);
+    await withGo(go, async () => {
+      const whole = await own(pages, { draft_msg_id: 51 });
+      assert.equal(whole.ok, true, whole.error);
+      assert.deepEqual(
+        whole.data.draft.draft,
+        { chat: "draft_tg", msg_id: 51 },
+        "no single: the userbot sends the album",
+      );
+      assert.equal("draft_single" in picksOf(env, whole.data.draft.id), false);
+      state.now += 2 * DAY; // Friday
+      const frame = await own(pages, { draft_msg_id: 50, draft_single: true });
+      assert.equal(frame.code, "tgposts.draft_album_taken");
+      assert.equal(frame.params.status, 409);
+      assert.equal(frame.params.post, whole.data.draft.id);
+      // a declined post goes nowhere and holds nothing
+      env.DB.raw.prepare("UPDATE tg_posts SET status = 'no', reason = 'x' WHERE id = ?").run(whole.data.draft.id);
+      const free = await own(pages, { draft_msg_id: 50, draft_single: true });
+      assert.equal(free.ok, true, free.error);
+    });
+  },
+);
+
+test(
+  "draft_single needs a message with a photo or file: no draft, or a text-only draft, is refused before anything is written",
+  { skip },
+  async () => {
+    const { env, go, pages, file } = await stack();
+    file([msg(41), msg(43, { media: false })]);
+    await withGo(go, async () => {
+      for (const input of [{ draft_single: true }, { draft_msg_id: 43, draft_single: true }]) {
+        const r = await own(pages, input);
+        assert.equal(r.code, "tgposts.draft_single_needs_media");
+        assert.equal(r.params.status, 400);
+      }
+      assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM tg_posts").get().n, 0);
+      // a loose message may carry the mark: it is sent alone either way
+      const loose = await own(pages, { draft_msg_id: 41, draft_single: true });
+      assert.equal(loose.ok, true, loose.error);
+      assert.deepEqual(loose.data.draft.draft, SINGLE(41));
+    });
+  },
+);
+
+test(
+  "post_text sets and clears draft_single, names it in changed, keeps it when the field is absent and drops it with the photo",
+  { skip },
+  async () => {
+    const { env, go, pages, state, file } = await stack();
+    file([...ALBUM, msg(41)]);
+    await withGo(go, async () => {
+      const a = (await own(pages, { draft_msg_id: 50 })).data.draft;
+      const set = await edit(pages, { id: a.id, rev: a.rev, draft_single: true });
+      assert.equal(set.ok, true, set.error);
+      assert.deepEqual(set.data.changed, ["draft_single"]);
+      assert.deepEqual(set.data.draft.draft, SINGLE(50));
+      assert.equal((await edit(pages, { id: a.id, rev: a.rev, draft_single: true })).code, "posts.edit_nothing");
+      state.now += 2 * DAY; // Friday
+      const b = (await own(pages, { draft_msg_id: 51, draft_single: true })).data.draft;
+      // back to the whole album: frame 51 of it already goes alone with the other post
+      const back = await edit(pages, { id: a.id, rev: a.rev, draft_single: false });
+      assert.equal(back.code, "tgposts.draft_frame_of_album_taken");
+      // another photo keeps the mark of the post: frame 50 is held by the first post
+      const taken = await edit(pages, { id: b.id, rev: b.rev, draft_msg_id: 50 });
+      assert.equal(taken.code, "tgposts.draft_frame_taken");
+      const moved = await edit(pages, { id: b.id, rev: b.rev, draft_msg_id: 52 });
+      assert.equal(moved.ok, true, moved.error);
+      assert.deepEqual(moved.data.changed, ["draft_msg_id"]);
+      assert.deepEqual(moved.data.draft.draft, SINGLE(52), "the field was absent: the mark stays");
+      // the photo and the mark in one edit; then the photo removed takes the mark with it
+      const both = await edit(pages, { id: b.id, rev: b.rev, draft_msg_id: 41, draft_single: false });
+      assert.equal(both.ok, true, both.error);
+      assert.deepEqual(both.data.changed, ["draft_msg_id", "draft_single"]);
+      assert.deepEqual(both.data.draft.draft, { chat: "draft_tg", msg_id: 41 });
+      const off = await edit(pages, { id: a.id, rev: a.rev, draft_msg_id: 0 });
+      assert.equal(off.ok, true, off.error);
+      assert.deepEqual(off.data.changed, ["draft_msg_id", "draft_single"]);
+      assert.equal("draft_single" in picksOf(env, a.id), false);
+      assert.equal(
+        (await edit(pages, { id: a.id, rev: a.rev, draft_single: true })).code,
+        "tgposts.draft_single_needs_media",
+      );
+    });
+  },
+);
+
+test("refusal phrases of the single frame name the frame, the post that holds it and the way out", () => {
+  assert.match(refusalPhrase("tgposts.draft_frame_taken", { id: 50, post: "own-1" }), /50.*own-1.*draft_msg_id: 0/);
+  assert.match(refusalPhrase("tgposts.draft_album_taken", { id: 50, post: "own-1" }), /50.*own-1.*draft_single: true/);
+  assert.match(
+    refusalPhrase("tgposts.draft_frame_of_album_taken", { id: 52, frame: 50, post: "own-1" }),
+    /52.*50.*own-1.*draft_single: true/,
+  );
+  assert.match(refusalPhrase("tgposts.draft_single_needs_media", {}), /draft_single.*draft_msg_id/);
+});

@@ -12,6 +12,7 @@ import {
   INBOX_KINDS,
   TG_DRAFT_FILES_AUTHOR,
   TG_DRAFT_TRANSCRIPT_LIMIT,
+  TG_DRAFT_FILES_BATCH,
 } from "../workers/go/src/inbox.mjs";
 import { handleFiles, handleFileLink, PER_ROLE_PER_DAY } from "../workers/go/src/files.mjs";
 import { approvedFeed } from "../workers/go/src/tgposts.mjs";
@@ -154,6 +155,124 @@ test("tg-draft-files: the same file again is not a second object; other bytes fo
   assert.equal(other.status, 201);
   assert.deepEqual([...(await draftFiles(env)).keys()].sort(), [20, 21]);
   assert.equal(env.FILES.store.size, 3);
+});
+
+const FRAME = (msg_id, pixels) => ({
+  msg_id,
+  mime: "image/jpeg",
+  name: `photo-${msg_id}.jpg`,
+  content_base64: b64(JPEG(pixels)),
+});
+
+test("tg-draft-files inbox: several files in one body — a list of one to the batch size, each of another message", () => {
+  const batch = (files) => check({ v: 1, files });
+  const ok = batch([FRAME(20, [1, 1]), FRAME(21, [2, 2])]);
+  assert.equal(ok.ok, true);
+  assert.deepEqual(JSON.parse(ok.message.body), { v: 1 }, "no base64 in what the database could get");
+  assert.deepEqual(
+    ok.files.map((f) => [f.body, f.file.name]),
+    [
+      [{ v: 1, msg_id: 20 }, "photo-20.jpg"],
+      [{ v: 1, msg_id: 21 }, "photo-21.jpg"],
+    ],
+  );
+  const refused = (files) => {
+    const { error, params, status } = batch(files);
+    return [status, error, params];
+  };
+  assert.deepEqual(refused([]), [400, "inbox.files_invalid", { max: TG_DRAFT_FILES_BATCH }]);
+  assert.deepEqual(refused("x"), [400, "inbox.files_invalid", { max: TG_DRAFT_FILES_BATCH }]);
+  const many = Array.from({ length: TG_DRAFT_FILES_BATCH + 1 }, (_, i) => FRAME(20 + i, [i, i]));
+  assert.deepEqual(refused(many), [400, "inbox.files_invalid", { max: TG_DRAFT_FILES_BATCH }]);
+  assert.equal(batch(many.slice(1)).ok, true, "exactly the batch size is accepted");
+  assert.deepEqual(refused([FRAME(20, [1, 1]), FRAME(20, [2, 2])]), [400, "inbox.file_msg_id_repeated", {}]);
+  assert.deepEqual(refused([FRAME(20, [1, 1]), { ...FRAME(21), name: "" }])[1], "inbox.file_name_invalid");
+  assert.deepEqual(refused([FRAME(20, [1, 1]), null])[1], "inbox.file_msg_id_invalid");
+  // the whole body, not each file, is measured against the limit of the kind
+  const big = "A".repeat(INBOX_KINDS[KIND].limit / 2);
+  assert.equal(
+    batch([
+      { ...FRAME(20), content_base64: big },
+      { ...FRAME(21), content_base64: big },
+    ]).status,
+    413,
+  );
+  assert.match(refuse("inbox.files_invalid", { max: 8 }).error, /^inbox\./);
+});
+
+test("tg-draft-files: a body with several files stores each as if it had come alone; a repeat writes nothing", async () => {
+  const env = await fixture();
+  const r = await send(env, { v: 1, files: [FRAME(20, [1, 1]), FRAME(21, [2, 2]), FRAME(22, [3, 3])] });
+  assert.equal(r.status, 201);
+  assert.deepEqual(
+    r.files.map((f) => f.msg_id),
+    [20, 21, 22],
+  );
+  assert.equal(new Set(r.files.map((f) => f.file_id)).size, 3);
+  // one row per file in the format of a single file: every reader of the kind sees what it saw before
+  assert.equal(rows(env).length, 3);
+  for (const row of rows(env))
+    assert.deepEqual(Object.keys(JSON.parse(row.body)).sort(), [
+      "file_id",
+      "mime",
+      "msg_id",
+      "name",
+      "sha256",
+      "size",
+      "v",
+    ]);
+  assert.equal(env.FILES.store.size, 3);
+  assert.deepEqual((await approvedFeed(env)).draft_files, [20, 21, 22]);
+  assert.equal((await fileApi(env, `/api/files/${r.files[1].file_id}`)).file.name, "photo-21.jpg");
+  // the same body again (the sender lost the answer): no second object and no second row
+  const again = await send(env, { v: 1, files: [FRAME(20, [1, 1]), FRAME(21, [2, 2]), FRAME(22, [3, 3])] });
+  assert.equal(again.status, 200);
+  assert.deepEqual(
+    again.files,
+    r.files.map((f) => ({ ...f, repeat: true })),
+  );
+  assert.equal(env.FILES.store.size, 3);
+  assert.equal(rows(env).length, 3);
+  // a body that mixes known files with a new one writes only the new one; a file that came alone before (other bytes for 20) is a repeat too
+  await send(env, FILE);
+  const mixed = await send(env, { v: 1, files: [{ ...FILE, v: undefined }, FRAME(22, [3, 3]), FRAME(23, [4, 4])] });
+  assert.equal(mixed.status, 201);
+  assert.deepEqual(
+    mixed.files.map((f) => [f.msg_id, f.repeat === true]),
+    [
+      [20, true],
+      [22, true],
+      [23, false],
+    ],
+  );
+  assert.equal(rows(env).length, 5, "three of the first body, the new version of 20 sent alone, and 23");
+});
+
+test("tg-draft-files: one refused file of a body does not take the others with it; nothing accepted is the refusal", async () => {
+  const env = await fixture();
+  const notAnImage = {
+    msg_id: 31,
+    mime: "image/jpeg",
+    name: "broken.jpg",
+    content_base64: b64(Uint8Array.of(1, 2, 3)),
+  };
+  const r = await send(env, { v: 1, files: [FRAME(30, [1, 1]), notAnImage] });
+  assert.equal(r.status, 201);
+  assert.equal(r.files[0].msg_id, 30);
+  assert.match(r.files[0].file_id, /^f[a-z2-7]{10}$/);
+  assert.equal(r.files[1].msg_id, 31);
+  assert.match(r.files[1].error, /^files\./);
+  assert.deepEqual((await approvedFeed(env)).draft_files, [30], "the receipt names only what was stored");
+  const none = await send(env, { v: 1, files: [notAnImage] });
+  assert.ok(none.status >= 400);
+  assert.equal(none.error, r.files[1].error);
+  assert.equal(rows(env).length, 1);
+});
+
+test("approved posts feed: draft_files_batch tells the userbot how many files one body may carry", async () => {
+  const env = await fixture();
+  assert.equal((await approvedFeed(env)).draft_files_batch, TG_DRAFT_FILES_BATCH);
+  assert.ok(TG_DRAFT_FILES_BATCH > 1);
 });
 
 test("tg-draft-files: a new version after the earlier file was deleted is simply a first file again", async () => {

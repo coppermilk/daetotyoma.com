@@ -34,6 +34,7 @@ export default {
   "post_text.text":
     "Текст поста блоками: первая строка — заголовок, дальше тело, перевод строки — \\n; до 800 знаков и 16 строк; эмодзи — только токены {lb}eN{rb} из docs://tg-emoji («{lb}e63{rb} НОВЫЙ СКЕТЧ»)",
   "post_text.draft_msg_id": "id фото из tg_drafts; 0 — убрать",
+  draft_single: "true — только этот кадр альбома",
   comment: "Первый комментарий, до 1000 знаков",
   comment_draft_msg_id: "msg_id картинки из tg_drafts, 0 — убрать",
   "post_text.basis":
