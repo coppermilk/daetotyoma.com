@@ -288,6 +288,39 @@ test("week: from Monday, Monday and Thursday slots, publications by Vienna days;
   );
 });
 
+test("task 905: a post edited in Telegram gets a «lift the mark» button in every state it can stand in; a scheduled post is a queued row, an unmarked one has no button", () => {
+  const marked = "2026-12-03T10:00:00.000Z";
+  const draft = (id, status, extra = {}) => ({ id, title: id, status, plain: "text", at: marked, ...extra });
+  const rows = publications({
+    drafts: {
+      drafts: [draft("p1", "pending", { rev: "r1", edited_in_telegram: marked })],
+      decided: [
+        draft("s1", "scheduled", { publish_at: "2026-12-05T17:00:00.000Z", edited_in_telegram: marked }),
+        draft("y1", "yes", { edited_in_telegram: marked }),
+        draft("k1", "stuck", { edited_in_telegram: marked }),
+        draft("s2", "scheduled", { publish_at: "2026-12-06T17:00:00.000Z" }),
+      ],
+    },
+    now: NOW,
+  });
+  const by = Object.fromEntries(rows.map((r) => [r.id.replace("telegram:", ""), r]));
+  assert.equal(by.s1.status, "queued", "a scheduled post stands in the queue with its publish time");
+  assert.equal(by.s1.at, "2026-12-05T17:00:00.000Z");
+  for (const id of ["p1", "s1", "y1", "k1"]) {
+    assert.deepEqual(
+      by[id].actions.filter(([kind]) => kind === "release"),
+      [["release", id]],
+      `${id}: the button`,
+    );
+    assert.ok(by[id].note.includes(t("publish.editedInTelegram")), `${id}: the hint stands beside the button`);
+  }
+  assert.equal(by.s2.status, "queued");
+  assert.deepEqual(by.s2.actions || [], [], "an unmarked post has no button");
+  const html = listHtml(rows);
+  assert.equal(html.split('action="/admin/publish/release"').length - 1, 4);
+  assert.ok(html.includes('name="id" value="s1"') && html.includes(`>${t("publish.release")}</button>`));
+});
+
 test("list and form: actions by status, text escaped, networks from the directory, an unconnected one cannot be chosen", () => {
   const rows = publications({ ...SOURCES, now: NOW });
   const html = listHtml(
@@ -462,6 +495,22 @@ test("page: channels in one list, a status filter, a source that did not answer 
         (c) => c.method === "POST" && c.path === "/api/tg-posts" && JSON.parse(c.body || "{}").rev === "abc12345",
       ),
       "the decision and rev went to the worker with the post_approve command",
+    );
+    const release = await hit("/admin/publish/release", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "id=own-d8a08288",
+    });
+    assert.equal(release.status, 303);
+    assert.ok(
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.path === "/api/tg-posts" &&
+          JSON.parse(c.body || "{}").release_tg_edit === true &&
+          JSON.parse(c.body || "{}").id === "own-d8a08288",
+      ),
+      "the button goes to the worker as the post_release command",
     );
     const add = await hit("/admin/autopost", {
       method: "POST",

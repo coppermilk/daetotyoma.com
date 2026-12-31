@@ -124,7 +124,27 @@ export const commands = [
       });
       return r.data?.review ? ok(r.data) : workerError("go", r);
     },
-    summary: (d) => t("registry.post_revoke.summary", { id: d.review.id, reason: d.review.reason }),
+    summary: (d) =>
+      [t("registry.post_revoke.summary", { id: d.review.id, reason: d.review.reason }), d.warning]
+        .filter(Boolean)
+        .join(". "),
+  },
+  {
+    // lifts the «edited in Telegram» mark (task 905): the worker checks who (Tyoma and ceo) and writes the journal note
+    name: "post_release",
+    scope: "admin",
+    ui: { page: "content.queue" },
+    schema: z.object({ id: z.string().describe(t("fields.post_release.id")) }),
+    run: async (ctx, input = {}) => {
+      if (!ctx.role) return problem("no_role");
+      const r = await ctx.callGo("/api/tg-posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ release_tg_edit: true, id: text(input.id), ...actorBody(ctx) }),
+      });
+      return r.data?.draft ? ok(r.data) : workerError("go", r);
+    },
+    summary: (d) => t("registry.post_release.summary", { id: d.draft.id }),
   },
   {
     name: "post_text",

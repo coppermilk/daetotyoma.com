@@ -1183,6 +1183,58 @@ test(
   },
 );
 
+test(
+  "task 905: post_release lifts the mark for Tyoma and ceo only, leaves a journal note and refuses an unmarked post; post_revoke of a marked post says the message may stay in Telegram",
+  { skip },
+  async () => {
+    const { env, state, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+      await env.DB.prepare(
+        "INSERT INTO team_roles (id, name, kind, state, created_at, updated_at) VALUES ('ceo', 'ceo', 'ceo', 'active', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+      ).run();
+      const mark = () =>
+        markEditedInTelegram(
+          env,
+          [{ key: id, kind: "text", detail: "", label: "edited_in_telegram" }],
+          "2026-12-03T10:00:00.000Z",
+        );
+      const notes = () =>
+        env.DB.prepare("SELECT ref, text, tags FROM board_notes WHERE ref LIKE 'tg-edit-released:%'")
+          .all()
+          .then((r) => r.results);
+      await mark();
+      const denied = await run("post_release", await as(pages, "audience-head"), { id });
+      assert.equal(denied.code, "tgposts.release_denied", "a channel editor may not lift the mark");
+      assert.deepEqual(await notes(), [], "a refusal leaves no journal");
+      const byCeo = await run("post_release", await as(pages, "ceo"), { id });
+      assert.equal(byCeo.ok, true, byCeo.error);
+      assert.equal("edited_in_telegram" in (await feed(pages)).scheduled[0], false);
+      const journal = await notes();
+      assert.equal(journal.length, 1, "one journal note per release");
+      assert.match(journal[0].ref, new RegExp(`^tg-edit-released:${id}:`));
+      assert.ok(
+        journal[0].text.includes(id) &&
+          journal[0].text.includes("ceo") &&
+          journal[0].text.includes("2026-12-03T10:00:00.000Z"),
+      );
+      assert.equal((await run("post_release", await as(pages, "ceo"), { id })).code, "tgposts.not_edited_in_telegram");
+      await mark();
+      state.now += H; // the journal ref carries the time: a release at the same instant would be the same note
+      assert.equal((await run("post_release", await as(pages, "admin"), { id })).ok, true, "Tyoma lifts it too");
+      assert.equal((await notes()).length, 2);
+      // a marked post that is withdrawn: the answer says the message may stay in Telegram's «Scheduled»
+      await mark();
+      const revoked = await run("post_revoke", await as(pages, "audience-head"), { id, reason: "a duplicate" });
+      assert.equal(revoked.ok, true, revoked.error);
+      const warned = say("tgposts.revoked_left_in_telegram", { id });
+      assert.equal(revoked.data.warning, warned);
+      assert.ok(revoked.summary.endsWith(warned));
+    });
+  },
+);
+
 const LABEL = "edited_in_telegram";
 const stuckNotes = (env) =>
   env.DB.raw.prepare("SELECT ref, text FROM board_notes WHERE ref LIKE 'tg-post-stuck:%' ORDER BY id").all();

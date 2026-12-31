@@ -25,6 +25,7 @@ export default {
   "post_approve.reason": "Почему нет (обязательно при no), до 300 знаков",
   publishAt:
     "Не раньше, по Вене: ГГГГ-ММ-ДДTЧЧ:ММ (2026-12-20T18:00); от «сейчас» до 180 дней вперёд. Без поля — сразу после «да»",
+  "post_release.id": "id поста из post_drafts, у которого есть edited_in_telegram",
   "post_revoke.id": "id поста из post_drafts со статусом yes",
   "post_revoke.reason": "Причина, одной строкой, до 300 знаков",
   "tg_draft_skip.msg_id": "id из tg_drafts",

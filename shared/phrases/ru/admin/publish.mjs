@@ -66,6 +66,9 @@ export default {
   whyNot: "Почему нет",
   whyNotPlaceholder: "что поправить в тексте",
   rejectPost: "Отклонить пост",
+  release: "Снять пометку",
+  editedInTelegram:
+    "правлен в Telegram, сайт его не трогает; после «Снять пометку» юзербот ведёт пост снова, а следующий отчёт tg-scheduled вернёт пометку, если в Telegram текст отличается от сайта",
 
   // what a row says about itself
   noReason: "причина не названа",

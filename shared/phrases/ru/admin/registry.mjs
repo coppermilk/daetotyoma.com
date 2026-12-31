@@ -120,6 +120,7 @@ export default {
   "post_approve.yes": "{id}: да — юзербот опубликует",
   "post_approve.yesAt": "{id}: да — юзербот опубликует не раньше {at}",
   "post_approve.no": "{id}: нет — {reason}",
+  "post_release.summary": "{id}: признак «правлен в Telegram» снят; юзербот ведёт пост снова",
   "post_revoke.summary": "{id}: «да» отозвано — {reason}; в канал не выйдет",
   "post_text.summary": "{id}: правка принята ({changed}), rev {rev}",
   "post_text.reopened":

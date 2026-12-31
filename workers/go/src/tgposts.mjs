@@ -925,20 +925,60 @@ export async function revoke(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, review: { ...rowOut(saved, now), verdict: "revoked" } };
+  // a marked post stands in Telegram's «Scheduled» under the userbot's hands off: the site cannot see whether its message is gone
+  return {
+    status: 201,
+    review: { ...rowOut(saved, now), verdict: "revoked" },
+    ...(editedAt(row) ? { warning: refuse("tgposts.revoked_left_in_telegram", { id }) } : {}),
+  };
 }
 
-/** Tyoma lets the site write to a post again after his hand edit in Telegram (task 844): only actor_id admin, and only a marked post. */
-export async function releaseTgEdit(env, input) {
-  if (String(input?.actor_id ?? "") !== "admin") return { status: 403, ...refuse("tgposts.release_denied") };
+/** Who lifts the «edited in Telegram» mark: Tyoma and the ceo role (an active one, by kind in the roster). */
+const mayRelease = async (env, by) =>
+  by === "admin" ||
+  Boolean(
+    by &&
+    (await env.DB.prepare(
+      "SELECT 1 AS ok FROM team_roles /* scan: roster is small */ WHERE id = ?1 AND kind = 'ceo' AND state = 'active'",
+    )
+      .bind(by)
+      .first()),
+  );
+
+/**
+ * The site may write to a post again after a hand edit in Telegram (tasks 844, 905, the release_tg_edit command): only Tyoma and the ceo
+ * role, and only a marked post. The journal is a system board note (who, when, which post, what the edit was) with the ref
+ * tg-edit-released:<id>:<time>; it wakes nobody. The userbot leads the post again; the next tg-scheduled report may bring the mark back
+ * if Telegram's text differs from the site's.
+ */
+export async function releaseTgEdit(env, input, o = {}) {
+  const by = String(input?.actor_id ?? "");
+  if (!(await mayRelease(env, by))) return { status: 403, ...refuse("tgposts.release_denied") };
   const id = String(input?.id ?? "");
+  const before = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const saved = await env.DB.prepare(
     "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_edited', '$.tg_change', '$.tg_at') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_edited') IS NOT NULL RETURNING *",
   )
     .bind(id)
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.not_edited_in_telegram", { id }) };
-  return { status: 200, draft: rowOut(saved) };
+  const at = new Date(o.now ?? Date.now()).toISOString();
+  const { change } = telegramChange(before);
+  await insertSystemNote(env, {
+    author: SYSTEM.author,
+    text: say("tgposts.note_released", {
+      title: saved.title,
+      id,
+      by,
+      edited_at: editedAt(before),
+      change: change ?? "—",
+    }),
+    tags: "telegram",
+    voter: SYSTEM.voter,
+    ref: `tg-edit-released:${id}:${at}`,
+    at,
+  });
+  return { status: 200, draft: rowOut(saved), released: { id, by, at } };
 }
 
 /**
@@ -1333,10 +1373,12 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   }
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
-    return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
+    return v.review
+      ? json({ ok: true, review: v.review, ...(v.warning ? { warning: v.warning } : {}) }, v.status)
+      : json(refused(v), v.status);
   }
   if (body?.release_tg_edit === true) {
-    const l = await releaseTgEdit(env, body);
+    const l = await releaseTgEdit(env, body, opts);
     return l.draft ? json({ ok: true, draft: l.draft }, l.status) : json(refused(l), l.status);
   }
   if (body?.skip_draft === true) {

@@ -25,7 +25,7 @@ export default {
   revoke_denied: "отзывает «да» только {first} или {second} (или роль с выданным «post_approve»)",
   edited_in_telegram:
     "пост {id} правлен Тёмой в самом Telegram ({at}): правка на сайте в канал не уходит, пока Тёма сам не снимет признак",
-  release_denied: "признак «правлен в Telegram» снимает только Тёма",
+  release_denied: "признак «правлен в Telegram» снимает только Тёма или ceo",
   not_edited_in_telegram: "у поста {id} нет признака «правлен в Telegram»",
   revoke_reason_required: "reason: почему отзываем — одной строкой",
   not_approved: "поста {id} нет среди согласованных",
@@ -94,6 +94,10 @@ export default {
     "Пост «{title}» (id {id}) не вышел: Тёма убрал его из «Отложенных» в Telegram (замечено {edited_at}), а сайт и юзербот такой пост не возвращают. В снимке канала {fetched_at} его нет.\nЭто не сбой юзербота. Статус в post_drafts — stuck: сними пост командой post_revoke; нужен снова — собери новый (post_own).",
   note_stuck_edited:
     "Пост «{title}» (id {id}) Тёма правил в Telegram (замечено {edited_at}); его время выхода — {hour}, но в снимке канала {fetched_at} рядом с этим временем постов нет (инструмент telegram).\nСайт и юзербот такой пост не трогают: посмотри «Отложенные» канала и сам канал. Статус в post_drafts — stuck.",
+  revoked_left_in_telegram:
+    "пост {id} помечен «правлен в Telegram»: сообщение могло остаться в «Отложенных» Telegram — сайт этого не видит, убрать — руками",
+  note_released:
+    "Признак «правлен в Telegram» снят ({by}) у поста «{title}» (id {id}); замечен {edited_at}, правка — {change}.\nЮзербот ведёт пост снова; следующий отчёт tg-scheduled вернёт признак, если текст в Telegram отличается от сайта.",
   note_revoked:
     "«Да» по посту «{title}» (id {id}) отозвано ({by}): {reason}.\nОн стоял согласованным с {decided_at}; теперь статус no, из /post-approvals.json ушёл — юзербот его не опубликует.",
 };

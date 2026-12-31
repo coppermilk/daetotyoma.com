@@ -264,24 +264,41 @@ export function publications({
       at: d.at || null,
       text: d.plain || "",
     };
+    // a post Tyoma edited in Telegram: the site and the userbot leave it alone until the mark is lifted (task 905)
+    const edited = d.edited_in_telegram ? [["release", d.id]] : [];
+    const editedNote = d.edited_in_telegram ? t("publish.editedInTelegram") : "";
     if (d.status === "pending")
       rows.push({
         ...base,
         status: "approval",
-        note: t("publish.draftPending"),
-        actions: [["approve", d.id, d.rev]],
+        note: [t("publish.draftPending"), editedNote].filter(Boolean).join("; "),
+        actions: [["approve", d.id, d.rev], ...edited],
+      });
+    else if (d.status === "scheduled")
+      rows.push({
+        ...base,
+        status: "queued",
+        at: d.publish_at || d.at,
+        note: [d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved"), editedNote]
+          .filter(Boolean)
+          .join("; "),
+        actions: edited,
       });
     else if (d.status === "yes")
       rows.push({
         ...base,
         status: "queued",
-        note: d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved"),
+        note: [d.by ? t("publish.approvedBy", { by: d.by }) : t("publish.approved"), editedNote]
+          .filter(Boolean)
+          .join("; "),
+        actions: edited,
       });
     else if (d.status === "stuck")
       rows.push({
         ...base,
         status: "error",
-        note: d.by ? t("publish.stuckBy", { by: d.by }) : t("publish.stuck"),
+        note: [d.by ? t("publish.stuckBy", { by: d.by }) : t("publish.stuck"), editedNote].filter(Boolean).join("; "),
+        actions: edited,
       });
     else if (d.status === "published")
       rows.push({
@@ -468,6 +485,11 @@ function actionsHtml(r, { connections = {} } = {}) {
         return `<a class="btn ghost" href="#new" title="${t("publish.retryHint")}">${t("publish.retry")}</a>`;
       if (kind === "connect")
         return `<a class="btn ghost" href="${esc(connections[arg]?.login_url || href("settings.connections"))}">${t("publish.connect")}</a>`;
+      if (kind === "release")
+        return post(
+          "/admin/publish/release",
+          `<input type="hidden" name="id" value="${esc(arg)}"><button type="submit" class="ghost">${t("publish.release")}</button>`,
+        );
       if (kind === "approve")
         return `${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="rev" value="${esc(rev)}"><input type="hidden" name="verdict" value="yes"><button type="submit">${t("publish.approve")}</button>`)}<details class="pb-no"><summary class="btn ghost">${t("publish.reject")}</summary>${post("/admin/publish/approve", `<input type="hidden" name="id" value="${esc(arg)}"><input type="hidden" name="verdict" value="no"><label class="fld"><span>${t("publish.whyNot")} <b>*</b></span><input name="reason" required maxlength="300" placeholder="${t("publish.whyNotPlaceholder")}"></label><button type="submit" class="danger">${t("publish.rejectPost")}</button>`)}</details>`;
       return "";
