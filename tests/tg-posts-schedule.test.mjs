@@ -1183,6 +1183,147 @@ test(
   },
 );
 
+test(
+  "post_release: Tyoma releases the mark with a registry command; a role, the ceo included, is refused; a post without the mark answers 409",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const draft = () => drafts(pages).then((d) => d.decided.find((p) => p.id === id));
+      const { markEditedInTelegram } = await import("../workers/go/src/inbox.mjs");
+      await markEditedInTelegram(
+        env,
+        [{ key: id, kind: "text", detail: "", label: "edited_in_telegram" }],
+        "2026-12-03T10:00:00.000Z",
+      );
+      const { context } = await import("../functions/_lib/commands.mjs");
+      const { problem } = await import("../functions/_lib/commands/errors.mjs");
+      const ceo = context(pages, new Request("https://daetotyoma.com/mcp"), {
+        actor: "mcp",
+        role: { id: "ceo", name: "ceo", kind: "ceo", state: "active" },
+      });
+      for (const who of [await as(pages, "audience-head"), ceo]) {
+        const refused = await run("post_release", who, { id });
+        assert.equal(refused.ok, false);
+        assert.equal(refused.error, problem("post_release_owner_only").error);
+      }
+      assert.equal((await draft()).edited_in_telegram, "2026-12-03T10:00:00.000Z", "a refusal changes nothing");
+      const released = await run("post_release", await as(pages, "admin"), { id });
+      assert.equal(released.ok, true, released.error);
+      assert.equal("edited_in_telegram" in released.data.draft, false);
+      assert.equal("edited_in_telegram" in (await draft()), false);
+      const again = await run("post_release", await as(pages, "admin"), { id });
+      assert.equal(again.code, "tgposts.not_edited_in_telegram");
+      const edit = await run("post_text", await as(pages, "audience-head"), {
+        id,
+        rev: (await draft()).rev,
+        text: "new text\n\nsecond line",
+        basis: BASIS,
+      });
+      assert.equal(edit.ok, true, edit.error);
+    });
+  },
+);
+
+test(
+  "post_revoke of a post Tyoma edited in Telegram: the answer warns and the note says the message stays in the queue; the report keeps the sign",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const row = () => drafts(pages).then((d) => d.decided.find((p) => p.id === id));
+      const { markEditedInTelegram, markLeftInTelegram } = await import("../workers/go/src/inbox.mjs");
+      const drift = { key: id, kind: "text", detail: "", label: "edited_in_telegram" };
+      await markEditedInTelegram(env, [drift], "2026-12-03T10:00:00.000Z");
+      const approvedAt = (await row()).at;
+      const r = await run("post_revoke", await as(pages, "audience-head"), { id, reason: "plan changed" });
+      assert.equal(r.ok, true, r.error);
+      assert.equal(r.data.warning_code, "tgposts.revoked_left_in_telegram");
+      assert.equal(r.data.warning, refusalPhrase("tgposts.revoked_left_in_telegram", { id }));
+      assert.equal(r.data.review.left_in_telegram, new Date(T0 + H).toISOString());
+      const note = env.DB.raw.prepare("SELECT text FROM board_notes WHERE ref = ?").get(`tg-post-revoked:${id}`);
+      assert.equal(
+        note.text,
+        say("tgposts.note_revoked_left", {
+          title: r.data.review.title,
+          id,
+          by: "audience-head",
+          reason: "plan changed",
+          decided_at: approvedAt,
+        }),
+      );
+      // the userbot reports the message still queued: the row learns which message it is, the first moment stays
+      const report = (entry) => ({ items: [{ key: id, msg_id: 816 }], drift: [entry] });
+      await markLeftInTelegram(env, report({ ...drift, withdrawn: true }), "2026-12-03T12:00:00.000Z");
+      assert.deepEqual(
+        [(await row()).left_in_telegram, (await row()).telegram_msg],
+        [new Date(T0 + H).toISOString(), 816],
+      );
+      // Tyoma removed the message: the next report has the post without "withdrawn", the sign goes
+      await markLeftInTelegram(env, report({ key: id, kind: "missing", detail: "" }), "2026-12-03T13:00:00.000Z");
+      assert.equal("left_in_telegram" in (await row()), false);
+    });
+  },
+);
+
+test(
+  "a mark that was the userbot's own edit: the userbot takes the withdrawn message out, and a later report that does not name the post clears the sign",
+  { skip },
+  async () => {
+    const { env, go, pages } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const row = () => drafts(pages).then((d) => d.decided.find((p) => p.id === id));
+      const { markEditedInTelegram, markLeftInTelegram, LEFT_SETTLE_MS } = await import("../workers/go/src/inbox.mjs");
+      await markEditedInTelegram(
+        env,
+        [{ key: id, kind: "text", detail: "", label: "edited_in_telegram" }],
+        "2026-12-02T17:00:00.000Z",
+      );
+      await run("post_revoke", await as(pages, "audience-head"), { id, reason: "plan changed" });
+      const revoked = T0 + H;
+      const silent = (made) => ({ generated_at: new Date(made).toISOString(), items: [], drift: [] });
+      const pass = (made) => markLeftInTelegram(env, silent(made), new Date(made + 1000).toISOString());
+      await pass(revoked + 60_000);
+      assert.ok(
+        (await row()).left_in_telegram,
+        "a report made before the userbot could see the withdrawal proves nothing",
+      );
+      await pass(revoked + LEFT_SETTLE_MS + 60_000);
+      assert.equal("left_in_telegram" in (await row()), false, "the userbot removed the message: nothing is left");
+    });
+  },
+);
+
+test(
+  "post_revoke without Tyoma's edit has no warning; a report may still say the message was left, and never marks a post with «yes»",
+  { skip },
+  async () => {
+    const { env, go, pages, state } = await stack();
+    await withGo(go, async () => {
+      const id = await approvedOwn(pages, "2026-12-05T18:00");
+      const row = () => drafts(pages).then((d) => d.decided.find((p) => p.id === id));
+      const { markLeftInTelegram } = await import("../workers/go/src/inbox.mjs");
+      const report = {
+        items: [{ key: id, msg_id: 807 }],
+        drift: [{ key: id, kind: "text", detail: "", withdrawn: true }],
+      };
+      await markLeftInTelegram(env, report, "2026-12-03T09:00:00.000Z");
+      assert.equal("left_in_telegram" in (await row()), false, "the post still has «yes»: its message is in place");
+      const r = await run("post_revoke", await as(pages, "audience-head"), { id, reason: "plan changed" });
+      assert.equal(r.ok, true, r.error);
+      assert.equal("warning" in r.data, false);
+      assert.equal("left_in_telegram" in r.data.review, false);
+      await markLeftInTelegram(env, report, "2026-12-03T12:00:00.000Z");
+      assert.deepEqual([(await row()).left_in_telegram, (await row()).telegram_msg], ["2026-12-03T12:00:00.000Z", 807]);
+      state.now = Date.parse("2026-12-05T18:00:00Z"); // past its hour the message is out or gone: nothing to warn about
+      assert.equal("left_in_telegram" in (await row()), false);
+    });
+  },
+);
+
 const LABEL = "edited_in_telegram";
 const stuckNotes = (env) =>
   env.DB.raw.prepare("SELECT ref, text FROM board_notes WHERE ref LIKE 'tg-post-stuck:%' ORDER BY id").all();

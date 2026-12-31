@@ -29,6 +29,9 @@ export default {
   file_name_invalid: "body.name: имя файла с расширением, до {max} знаков",
   file_mime_invalid: "body.mime: тип файла строкой (или без поля — тогда по расширению имени)",
   file_content_invalid: "body.content_base64: файл целиком в base64",
+  files_invalid:
+    "body.files: список файлов, от одного до {max}; у каждого msg_id, name, content_base64 и, если есть, mime",
+  file_msg_id_repeated: "body.files: msg_id повторяется — один файл на сообщение",
   drafts_invalid: "body.drafts: список до {max} черновиков",
   draft_id_invalid: "{at}.id: «<id сообщения>-<номер черновика>»",
   draft_id_repeated: "{at}.id: {id} повторяется",
@@ -72,7 +75,7 @@ export default {
   about_tg_drafts:
     "черновики Тёмы из канала @draft_tg (юзербот minion2, outbox/tg-drafts.json): последние сообщения — id, время, текст, есть ли в нём фото или файл, на какое сообщение это ответ, вид, длительность, сжатый raw и расшифровка голосового (transcript); читает команда tg_drafts, фото публикует юзербот по id сообщения",
   about_tg_draft_files:
-    "картинка или файл одного сообщения @draft_tg (юзербот minion2, outbox/tg-draft-files.json): по одному файлу на сообщение, сжатая картинка или кадр видео; файл уходит в хранилище переписки, в базе остаётся, какому сообщению какой файл (file_id) — его показывает tg_drafts и открывает file_get",
+    "картинка или файл одного сообщения @draft_tg (юзербот minion2, outbox/tg-draft-files.json): по одному файлу на сообщение, сжатая картинка или кадр видео, в одном теле — один файл или несколько (files); файл уходит в хранилище переписки, в базе остаётся, какому сообщению какой файл (file_id) — его показывает tg_drafts и открывает file_get",
   about_tg_history:
     "разовая выгрузка прошлых постов канала по файлу-запросу (юзербот minion2, outbox/tg-history-1…6.json): id, время, текст, просмотры, пересылки, комментарии и реакции; без фото и видео",
   history_posts_invalid: "body.posts: список постов не длиннее {max}",

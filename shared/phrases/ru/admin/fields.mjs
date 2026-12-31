@@ -27,12 +27,14 @@ export default {
     "Не раньше, по Вене: ГГГГ-ММ-ДДTЧЧ:ММ (2026-12-20T18:00); от «сейчас» до 180 дней вперёд. Без поля — сразу после «да»",
   "post_revoke.id": "id поста из post_drafts со статусом yes",
   "post_revoke.reason": "Причина, одной строкой, до 300 знаков",
+  "post_release.id": "id поста из post_drafts с edited_in_telegram",
   "tg_draft_skip.msg_id": "id из tg_drafts",
   "tg_draft_skip.reason": "причина до 200 знаков",
   "post_text.rev": "rev поста из post_drafts",
   "post_text.text":
     "Текст поста блоками: первая строка — заголовок, дальше тело, перевод строки — \\n; до 800 знаков и 16 строк; эмодзи — только токены {lb}eN{rb} из docs://tg-emoji («{lb}e63{rb} НОВЫЙ СКЕТЧ»)",
   "post_text.draft_msg_id": "id фото из tg_drafts; 0 — убрать",
+  draft_single: "true — только этот кадр альбома",
   comment: "Первый комментарий, до 1000 знаков",
   comment_draft_msg_id: "msg_id картинки из tg_drafts, 0 — убрать",
   "post_text.basis":

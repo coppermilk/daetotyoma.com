@@ -39,7 +39,7 @@ import {
 } from "../../../shared/tgpoll.mjs";
 import { EDIT_WINDOW_MS, OWN_LEAD_MS, isVideoSlotDay, parsePublishAt, weekdayName } from "../../../shared/schedule.mjs";
 import { viennaDay } from "../../../shared/days.mjs";
-import { draftFiles, messageHistory } from "./inbox.mjs";
+import { TG_DRAFT_FILES_BATCH, draftFiles, messageHistory } from "./inbox.mjs";
 import { dispatch } from "./wake.mjs";
 import { PARSE_MODE, visibleTagsInHtml, visibleTagsInPlain } from "../../../shared/tgmarkup.mjs";
 import { insertSystemNote } from "./board.mjs";
@@ -124,15 +124,57 @@ export function feedPost(p) {
   return { id: p.id, title: oneLine(p.title, 300), links, cover: https(p.cover) ? p.cover : null };
 }
 
-/** Draft photo: a post from @draft_tg carries the message id, the userbot sends the same media and takes the text from the feed. No id — an empty object. */
+/** Draft photo: a post from @draft_tg carries the message id, the userbot sends the same media and takes the text from the feed. No id — an empty object.
+ *  single: true — the post takes this message alone even when it is a frame of an album (picks.draft_single); without it an album goes out whole. */
 export const DRAFT_CHAT = "draft_tg";
+const mediaDraftOf = (picks) =>
+  Number.isSafeInteger(picks.draft_msg_id) && picks.draft_msg_id > 0 && picks.draft_media !== false
+    ? picks.draft_msg_id
+    : 0;
 const draftOf = (r) => {
   const picks = parse(r.picks, {});
   // draft_media === false: the draft is text only (post_own took a message without a photo or file), the userbot has nothing to attach
-  return Number.isSafeInteger(picks.draft_msg_id) && picks.draft_msg_id > 0 && picks.draft_media !== false
-    ? { draft: { chat: DRAFT_CHAT, msg_id: picks.draft_msg_id } }
+  const msgId = mediaDraftOf(picks);
+  return msgId
+    ? { draft: { chat: DRAFT_CHAT, msg_id: msgId, ...(picks.draft_single === true ? { single: true } : {}) } }
     : {};
 };
+
+/**
+ * One frame in one post. Telegram glues photos dropped together into an album, and a post may take one frame of it (draft_single), so frames
+ * of one album can go to different posts — but never the same frame twice. Checked only where a single frame is involved: two posts that
+ * both take a draft whole are judged as before the flag (not here). A post holds its draft while it waits or is approved (published
+ * too); a declined post goes nowhere and frees it. Which messages share an album is read from the latest @draft_tg file; a message that
+ * is not there any more is compared by its id alone. → null when the draft is free, or a coded refusal.
+ */
+async function draftClash(env, { msgId, single, except = null }) {
+  const rows = (
+    await env.DB.prepare(
+      // a post about a video may carry a draft photo too (post_text), so every kind is read, not only the personal posts
+      "SELECT id, picks FROM tg_posts /* scan: a row per video and per personal post; reads the last 500 live ones at most */ WHERE status IN ('pending', 'yes') ORDER BY created_at DESC LIMIT 500",
+    ).all()
+  ).results;
+  const holders = rows
+    .filter((r) => r.id !== except)
+    .map((r) => ({ id: r.id, picks: parse(r.picks, {}) }))
+    .map((h) => ({ id: h.id, msg: mediaDraftOf(h.picks), single: h.picks.draft_single === true }))
+    .filter((h) => h.msg);
+  if (!single && !holders.some((h) => h.single)) return null; // no single frame on either side: the rule of before
+  const last = (await messageHistory(env, "tg-drafts", 1))[0];
+  const album = new Map((last?.body?.messages || []).map((m) => [m.msg_id, m.grouped_id ?? null]));
+  const together = (a, b) => a === b || (album.get(a) != null && album.get(a) === album.get(b));
+  for (const h of holders) {
+    if (single && h.msg === msgId)
+      return { status: 409, ...refuse("tgposts.draft_frame_taken", { id: msgId, post: h.id }) };
+    // the other post takes the whole album this frame sits in
+    if (single && !h.single && together(h.msg, msgId))
+      return { status: 409, ...refuse("tgposts.draft_album_taken", { id: msgId, post: h.id }) };
+    // this post would take the whole album, and one of its frames already goes alone with the other post
+    if (!single && h.single && together(h.msg, msgId))
+      return { status: 409, ...refuse("tgposts.draft_frame_of_album_taken", { id: msgId, frame: h.msg, post: h.id }) };
+  }
+  return null;
+}
 
 /** A post that went out with a tag showing as letters (the publication check, task 693): { markup_error: { posts, tag, at } } in the model, nothing otherwise. */
 const markupErrorOf = (r) => {
@@ -222,6 +264,16 @@ const editedOut = (r) => {
     ...(at ? { telegram_at: at } : {}),
   };
 };
+/** A post the site withdrew whose message still waits in Telegram's "Scheduled" (picks.tg_left — when we learned it: at the withdrawal of a
+ *  post the owner edited there, or from the userbot's report, inbox.mjs markLeftInTelegram): the bot does not delete the owner's message
+ *  (task 844), so a double goes out unless he removes it. Shown only while its hour is ahead. */
+const leftOut = (r, now) => {
+  const { tg_left: since = null, tg_left_msg: msg = null, tg_at: moved = null } = parse(r.picks, {});
+  if (!since || r.status === "yes" || r.published_at) return {};
+  const hour = Date.parse(moved ?? r.publish_at ?? "");
+  if (Number.isFinite(hour) && hour <= now) return {};
+  return { left_in_telegram: since, ...(Number.isSafeInteger(msg) ? { telegram_msg: msg } : {}) };
+};
 const rowOut = (r, now = Date.now()) => {
   const stuck = r.status === "yes" && !r.published_at && Boolean(r.stuck_at);
   const scheduled = r.status === "yes" && !r.published_at && Boolean(r.publish_at) && Date.parse(r.publish_at) > now;
@@ -239,6 +291,7 @@ const rowOut = (r, now = Date.now()) => {
     ...markupErrorOf(r),
     ...commentOf(r),
     ...editedOut(r),
+    ...leftOut(r, now),
     links: parse(r.links, {}),
     cover: r.cover,
     ...(poll ? { question: poll.question, options: poll.options } : {}),
@@ -385,13 +438,15 @@ export async function setText(env, input, now = Date.now()) {
   const draftMsg = draftGiven ? Number(input.draft_msg_id) : null;
   if (draftGiven && !(Number.isSafeInteger(draftMsg) && draftMsg >= 0))
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
+  // "only this frame" of the draft's album: true or false sets it, no field leaves it as is (removing the photo removes it too)
+  const singleGiven = typeof input?.draft_single === "boolean";
   // the first comment under the post (task 711): "" removes it, no field leaves it as is
   const cm = readComment(input);
   if (cm.error) return cm.error;
   const cd = readCommentDraft(input, { zeroOk: true });
   if (cd.error) return cd.error;
   const textGiven = Boolean(line);
-  if (!textGiven && !when.at && !draftGiven && !cm.given && !cd.given)
+  if (!textGiven && !when.at && !draftGiven && !singleGiven && !cm.given && !cd.given)
     return { status: 400, ...refuse("tgposts.text_required") };
   const row = await env.DB.prepare("SELECT * FROM tg_posts WHERE id = ?1").bind(id).first();
   const isOwn = row?.kind === "text";
@@ -442,10 +497,20 @@ export async function setText(env, input, now = Date.now()) {
   const picksNow = parse(row.picks, {});
   const timeChanged = Boolean(when.at) && when.at !== row.publish_at;
   const photoChanged = draftGiven && (draftMsg || null) !== (picksNow.draft_msg_id || null);
+  // the photo as this edit leaves it: a photo set by post_text is a media message, so the text-only mark of post_own does not survive it
+  const photoNext = draftGiven ? draftMsg || 0 : mediaDraftOf(picksNow);
+  const singleNext = photoNext ? (singleGiven ? input.draft_single : picksNow.draft_single === true) : false;
+  if (singleGiven && input.draft_single && !photoNext)
+    return { status: 400, ...refuse("tgposts.draft_single_needs_media") };
+  const singleChanged = singleNext !== (picksNow.draft_single === true);
   const commentChanged = cm.given && cm.value !== (picksNow.comment || null);
   const commentDraftChanged = cd.given && cd.value !== (picksNow.comment_draft_msg_id || null);
-  if (!textGiven && !timeChanged && !photoChanged && !commentChanged && !commentDraftChanged)
+  if (!textGiven && !timeChanged && !photoChanged && !singleChanged && !commentChanged && !commentDraftChanged)
     return { status: 400, ...refuse("posts.edit_nothing", { id }) };
+  if (photoNext && (photoChanged || singleChanged)) {
+    const clash = await draftClash(env, { msgId: photoNext, single: singleNext, except: id });
+    if (clash) return clash;
+  }
   // a personal post moves to a new time by the rules of its creation: the minimum lead, not a video slot day, the day limit without itself
   if (isOwn && timeChanged) {
     const bad = ownLeadRefusal(when.at, now) || slotRefusal(when.at) || (await ownDayRefusal(env, when.at, now, id));
@@ -473,6 +538,8 @@ export async function setText(env, input, now = Date.now()) {
     else delete next.draft_msg_id;
     delete next.draft_media; // a photo set or removed by post_text is a media message (or none): the text-only mark of post_own no longer applies
   }
+  if (singleNext) next.draft_single = true;
+  else delete next.draft_single;
   if (cm.given) {
     if (cm.value) next.comment = cm.value;
     else delete next.comment;
@@ -503,6 +570,7 @@ export async function setText(env, input, now = Date.now()) {
       textGiven && "text",
       timeChanged && "publish_at",
       photoChanged && "draft_msg_id",
+      singleChanged && "draft_single",
       commentChanged && "comment",
       commentDraftChanged && "comment_draft_msg_id",
     ].filter(Boolean),
@@ -539,7 +607,7 @@ const planned = async (env, now) =>
   ).results;
 
 /** Which @draft_tg messages already have their file on the site (inbox kind tg-draft-files), as message ids in ascending order: the
- *  userbot sends the files one at a time and moves on to the next when it sees the id here. Not read — null: "unknown", never "none". */
+ *  userbot sends the files a body at a time and moves on to the next ones when it sees the ids here. Not read — null: "unknown", never "none". */
 async function draftFileIds(env) {
   try {
     return [...(await draftFiles(env)).keys()].sort((a, b) => a - b);
@@ -551,7 +619,8 @@ async function draftFileIds(env) {
 
 /** The public part: approved and not yet published posts in full — exactly what the userbot will publish. A published post leaves the feed:
  *  a userbot that lost its memory of ids repeats only what is not in the channel snapshot. Refusal reasons, authors and waiting posts are not here.
- *  draft_files — the receipt for the userbot's draft files (ids only); the key is absent when the list could not be read. */
+ *  draft_files — the receipt for the userbot's draft files (ids only); the key is absent when the list could not be read.
+ *  draft_files_batch — how many files the inbox takes in one tg-draft-files body. */
 export async function approvedFeed(env, now = Date.now()) {
   const rows = await unpublished(env, now);
   const ahead = await planned(env, now);
@@ -560,6 +629,8 @@ export async function approvedFeed(env, now = Date.now()) {
     version: 2,
     generated_at: new Date(now).toISOString(),
     ...(files ? { draft_files: files } : {}),
+    // how many draft files one inbox body may carry: a userbot that reads it packs several, a site without the key gets one per body
+    draft_files_batch: TG_DRAFT_FILES_BATCH,
     posts: rows.map(feedItem),
     // the plan ahead (task 784): the key is absent when nothing is planned, so the feed stays as it was; an older userbot ignores it
     ...(ahead.length ? { scheduled: ahead.map(feedItem) } : {}),
@@ -640,8 +711,14 @@ const stuckText = (r, fetchedAt) => {
   });
 };
 
-const revokedText = (r, was, by) =>
-  say("tgposts.note_revoked", { title: r.title, id: r.id, by, reason: r.reason, decided_at: was.decided_at });
+const revokedText = (r, was, by, left = false) =>
+  say(left ? "tgposts.note_revoked_left" : "tgposts.note_revoked", {
+    title: r.title,
+    id: r.id,
+    by,
+    reason: r.reason,
+    decided_at: was.decided_at,
+  });
 
 async function notify(env, notes, o) {
   const created = [];
@@ -862,7 +939,8 @@ export async function checkPublished(env, o) {
  * published_at is empty and it is not in the channel snapshot (409: "already out", from then on only an edit via a tgedit batch; snapshot unavailable — 502,
  * no blind withdrawal). The write is UPDATE … WHERE status = 'yes' AND published_at IS NULL: a check that marked publication between read and write
  * is not overwritten (409). The approver gets a "withdrawn" note (ref tg-post-revoked:<id>); if audience-head withdrew it itself — without a wake.
- * Nothing is written to the channel.
+ * Nothing is written to the channel. A post the owner edited in Telegram keeps its message in "Scheduled" (the userbot does not delete his
+ * hand, task 844): the row gets picks.tg_left, the note says so and the answer carries a warning — only the owner can take the message out.
  */
 export async function revoke(env, input, o = {}) {
   const by = String(input?.actor_id ?? "");
@@ -908,13 +986,19 @@ export async function revoke(env, input, o = {}) {
       }),
     };
   const at = new Date(now).toISOString();
+  // the owner's hand edit stays queued in Telegram (unless he took the message out himself, or its hour has passed)
+  const hour = telegramHour(row);
+  const left =
+    Boolean(editedAt(row)) && telegramChange(row).change !== "missing" && !(Number.isFinite(hour) && hour <= now);
   const saved = await env.DB.prepare(
-    "UPDATE tg_posts SET status = 'no', reason = ?2, by = ?3, decided_at = ?4, stuck_at = NULL WHERE id = ?1 AND status = 'yes' AND published_at IS NULL RETURNING *",
+    `UPDATE tg_posts SET status = 'no', reason = ?2, by = ?3, decided_at = ?4, stuck_at = NULL${
+      left ? ", picks = json_set(COALESCE(picks, '{}'), '$.tg_left', ?4)" : ""
+    } WHERE id = ?1 AND status = 'yes' AND published_at IS NULL RETURNING *`,
   )
     .bind(id, reason, by, at)
     .first();
   if (!saved) return { status: 409, ...refuse("tgposts.changed_while_revoking", { id }) };
-  const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by) };
+  const n = { ref: `tg-post-revoked:${id}`, text: revokedText(saved, row, by, left) };
   if (by === SYSTEM.addressee)
     await insertSystemNote(env, {
       author: SYSTEM.author,
@@ -925,7 +1009,11 @@ export async function revoke(env, input, o = {}) {
       at,
     });
   else await notify(env, [n], { now, wake: o.wake || {} });
-  return { status: 201, review: { ...rowOut(saved, now), verdict: "revoked" } };
+  return {
+    status: 201,
+    review: { ...rowOut(saved, now), verdict: "revoked" },
+    ...(left ? { warning: refuse("tgposts.revoked_left_in_telegram", { id }) } : {}),
+  };
 }
 
 /** Tyoma lets the site write to a post again after his hand edit in Telegram (task 844): only actor_id admin, and only a marked post. */
@@ -1072,6 +1160,10 @@ export async function createTextPost(env, input, o = {}) {
   const draftMsg = input?.draft_msg_id == null ? null : Number(input.draft_msg_id);
   if (draftMsg !== null && !(Number.isSafeInteger(draftMsg) && draftMsg > 0))
     return { status: 400, ...refuse("tgposts.draft_msg_invalid") };
+  // "only this frame": the post takes the named message alone, not the album it sits in; it needs a message with a photo or file
+  const single = input?.draft_single === true;
+  const withMedia = Boolean(draftMsg) && input?.draft_media !== false;
+  if (single && !withMedia) return { status: 400, ...refuse("tgposts.draft_single_needs_media") };
   const cm = readComment(input);
   if (cm.error) return cm.error;
   const cd = readCommentDraft(input);
@@ -1093,6 +1185,10 @@ export async function createTextPost(env, input, o = {}) {
     };
   const limit = await ownDayRefusal(env, when.at, now);
   if (limit) return limit;
+  if (withMedia) {
+    const clash = await draftClash(env, { msgId: draftMsg, single });
+    if (clash) return clash;
+  }
   const id = `own-${(o.rand ?? (() => crypto.randomUUID().replace(/-/g, "").slice(0, 8)))()}`;
   const title = oneLine(plainOf(splitAuthorText(text).head), 300);
   const saved = await env.DB.prepare(
@@ -1107,6 +1203,7 @@ export async function createTextPost(env, input, o = {}) {
         by,
         ...(draftMsg ? { draft_msg_id: draftMsg } : {}),
         ...(draftMsg && input?.draft_media === false ? { draft_media: false } : {}),
+        ...(single ? { draft_single: true } : {}),
         ...(cm.value ? { comment: cm.value } : {}),
         ...(cd.value ? { comment_draft_msg_id: cd.value } : {}),
       }),
@@ -1333,7 +1430,9 @@ export async function handleTgPosts(request, env, url, opts = {}) {
   }
   if (body?.revoke === true) {
     const v = await revoke(env, body, opts);
-    return v.review ? json({ ok: true, review: v.review }, v.status) : json(refused(v), v.status);
+    return v.review
+      ? json({ ok: true, review: v.review, ...(v.warning ? { warning: v.warning } : {}) }, v.status)
+      : json(refused(v), v.status);
   }
   if (body?.release_tg_edit === true) {
     const l = await releaseTgEdit(env, body);

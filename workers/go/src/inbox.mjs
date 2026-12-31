@@ -89,7 +89,8 @@ export const INBOX_KINDS = {
     about: refuse("inbox.about_tg_draft_files"),
     history: 60,
     // one file per message, base64 inside the body: a picture of 1280 px is ~300 KB, so ~400 000 characters; nas-update checks the
-    // same number (report.py, OUTBOX_LIMITS). The base64 never reaches the database: the bytes go to R2, the row keeps the file id
+    // same number (report.py, OUTBOX_LIMITS). The base64 never reaches the database: the bytes go to R2, the row keeps the file id.
+    // One body may carry several files (body.files, up to TG_DRAFT_FILES_BATCH) inside the same limit: each becomes its own row
     limit: 600_000,
     clean: tgDraftFile,
     store: storeDraftFile,
@@ -481,13 +482,17 @@ function tgDrafts(body) {
 
 /** A picture or file of one @draft_tg message, so that a role can open what Tyoma attached (task 729): the body is
  *  { v, msg_id, mime, name, content_base64 } — one file per message. The file is not written to the database: clean hands it to store,
- *  the row keeps { v, msg_id, file_id, name, mime, size, sha256 } — which file of the storage (file_get) belongs to which message. */
+ *  the row keeps { v, msg_id, file_id, name, mime, size, sha256 } — which file of the storage (file_get) belongs to which message.
+ *  Several files in one body: { v, files: [{ msg_id, mime, name, content_base64 }, …] }, up to TG_DRAFT_FILES_BATCH of them, each of
+ *  another message, all inside the body limit of the kind. Each file is stored and recorded as if it had come alone, so every reader
+ *  of the kind sees one row per file as before. The feed for the userbot names the number (draft_files_batch, tgposts.mjs). */
 export const TG_DRAFT_FILES_KIND = "tg-draft-files",
   TG_DRAFT_FILE_NAME_MAX = 200,
+  TG_DRAFT_FILES_BATCH = 8,
   /** Whose file it is in the storage: Tyoma put it into his drafts chat, so only he may delete it (file_delete). */
   TG_DRAFT_FILES_AUTHOR = "admin";
-function tgDraftFile(body) {
-  if (!ID_RE.test(String(body.msg_id ?? ""))) return refuse("inbox.file_msg_id_invalid");
+function oneDraftFile(body) {
+  if (!isPlainObject(body) || !ID_RE.test(String(body.msg_id ?? ""))) return refuse("inbox.file_msg_id_invalid");
   if (typeof body.name !== "string" || !body.name.trim() || body.name.length > TG_DRAFT_FILE_NAME_MAX)
     return refuse("inbox.file_name_invalid", { max: TG_DRAFT_FILE_NAME_MAX });
   if (body.mime != null && (typeof body.mime !== "string" || body.mime.length > 100))
@@ -497,6 +502,19 @@ function tgDraftFile(body) {
     body: { v: BODY_VERSION, msg_id: Number(body.msg_id) },
     file: { name: body.name, mime: body.mime ?? "", content_base64: body.content_base64 },
   };
+}
+function tgDraftFile(body) {
+  if (body.files === undefined) return oneDraftFile(body);
+  if (!Array.isArray(body.files) || !body.files.length || body.files.length > TG_DRAFT_FILES_BATCH)
+    return refuse("inbox.files_invalid", { max: TG_DRAFT_FILES_BATCH });
+  const files = [];
+  for (const one of body.files) {
+    const cleaned = oneDraftFile(one);
+    if (cleaned.error) return cleaned;
+    files.push(cleaned);
+  }
+  if (new Set(files.map((f) => f.body.msg_id)).size !== files.length) return refuse("inbox.file_msg_id_repeated");
+  return { body: { v: BODY_VERSION }, files };
 }
 
 /** The latest inbox row with a file of this message (by kind — the inbox_kind index), or null. */
@@ -574,7 +592,10 @@ function scheduleProbe(body) {
 
 /** What stands in the channel's native scheduled queue and where it differs from the site's plan (task 784): the userbot reports the
  *  posts it queued (items), what the owner changed or deleted by hand in Telegram (drift: missing | time | text | caption | media | album, each labelled edited_in_telegram; never silently written
- *  over) and how many queued messages are not ours (foreign). Only these fields are kept; head is the first 60 characters of a public post; 100 entries fit the common body limit. */
+ *  over) and how many queued messages are not ours (foreign). Only these fields are kept. head is the first 60 characters of the post as the
+ *  userbot's register holds it, queue_head — of what Telegram's queue holds now ("" — the message is not there; absent — an older userbot that
+ *  does not say); behind — the queue does not say the site's current text and hour yet. A drift entry with withdrawn is a post the site no
+ *  longer plans whose message is still queued: only the owner can take it out. The userbot cuts the report to the common body limit. */
 export const TG_SCHEDULED_MAX = 100;
 export const TG_SCHEDULED_DRIFT_KINDS = ["missing", "time", "text", "caption", "media", "album"];
 /** The mark the userbot puts on a drifted post (task 844): the owner edited it in Telegram, so Telegram wins over the site. */
@@ -596,7 +617,14 @@ function tgScheduled(body) {
       return refuse("inbox.scheduled_field_invalid", { at });
     const when = isoOrNull(m.at);
     if (!when) return refuse("inbox.scheduled_field_invalid", { at: `${at}.at` });
-    outItems.push({ key: m.key, msg_id: m.msg_id, at: when, head: line(m.head, 60) });
+    outItems.push({
+      key: m.key,
+      msg_id: m.msg_id,
+      at: when,
+      head: line(m.head, 60),
+      ...(typeof m.queue_head === "string" ? { queue_head: line(m.queue_head, 60) ?? "" } : {}),
+      ...(m.behind === true ? { behind: true } : {}),
+    });
   }
   const outDrift = [];
   for (const [i, d] of drift.entries()) {
@@ -608,6 +636,7 @@ function tgScheduled(body) {
       kind: d.kind,
       detail: line(d.detail, 40),
       ...(d.label === EDITED_IN_TELEGRAM ? { label: EDITED_IN_TELEGRAM } : {}),
+      ...(d.withdrawn === true ? { withdrawn: true } : {}),
     });
   }
   return {
@@ -763,6 +792,8 @@ export function validateMessage(input, project, kind, sender = "machine") {
     ok: true,
     // a file the kind carries stays apart from the message: it goes to the storage (INBOX_KINDS[kind].store), not to the database
     ...(cleaned.file ? { file: cleaned.file } : {}),
+    // several files in one body: [{ body, file }], each to be stored and recorded as its own message
+    ...(cleaned.files ? { files: cleaned.files } : {}),
     message: {
       kind,
       project: p,
@@ -864,6 +895,48 @@ export async function latestMessages(env) {
 /** Routes /api/inbox*: GET /api/inbox — kinds and the latest; GET /api/inbox/<kind>?limit= — history; PUT|POST /api/inbox/<project>/<kind> — write.
  *  Access was checked by the caller (the worker's api()). */
 const fileOf = ({ msg_id, file_id }) => ({ msg_id, file_id });
+
+/** Several files of one body (kind.store): each is stored and recorded on its own, exactly as a body with that one file would be —
+ *  the same bytes for the same message again are a repeat and write nothing. One file that the storage refuses does not take the
+ *  others with it: the answer lists every file — { msg_id, file_id } stored, with repeat: true when it was there already, or
+ *  { msg_id, error, params } refused. 201 — something new was written, 200 — repeats only; nothing accepted — the first refusal. */
+async function recordFiles(env, v, kind, clientIp) {
+  const files = [];
+  let written = 0,
+    refused = null;
+  for (const one of v.files) {
+    const stored = await kind.store(env, one.body, one.file);
+    if (stored.error) {
+      refused ??= stored;
+      files.push({ msg_id: one.body.msg_id, ...refuse(stored.error, stored.params) });
+      continue;
+    }
+    if (stored.repeat) {
+      files.push({ ...fileOf(stored.repeat.body), repeat: true });
+      continue;
+    }
+    let message;
+    try {
+      message = await recordMessage(env, { ...v.message, body: JSON.stringify(stored.body) }, clientIp);
+    } catch (e) {
+      // no row — nobody would ever find the file by its message: it leaves the storage the usual way (soft delete, then the purge)
+      await deleteFile(env, stored.file_id, TG_DRAFT_FILES_AUTHOR).catch(() => {});
+      throw e;
+    }
+    if (!message) {
+      await deleteFile(env, stored.file_id, TG_DRAFT_FILES_AUTHOR).catch(() => {});
+      const limited = refuse("inbox.rate_limited", { kind: v.message.kind, max: kind.perHour });
+      refused ??= { status: 429, ...limited };
+      files.push({ msg_id: one.body.msg_id, ...limited });
+      continue;
+    }
+    written++;
+    files.push(fileOf(stored.body));
+  }
+  if (refused && files.every((f) => f.error))
+    return json({ ...refuse(refused.error, refused.params), files }, refused.status || 400);
+  return json({ ok: true, files }, written ? 201 : 200);
+}
 export async function handleInbox(request, env, url, parts) {
   if (request.method === "GET") {
     if (parts.length === 2)
@@ -887,6 +960,7 @@ export async function handleInbox(request, env, url, parts) {
   }
   const before = v.message.kind === "tg-drafts" ? (await messageHistory(env, "tg-drafts", 1))[0]?.body : null;
   const kind = INBOX_KINDS[v.message.kind];
+  if (v.files) return recordFiles(env, v, kind, request.headers.get("cf-connecting-ip"));
   let stored = null;
   if (kind.store) {
     stored = await kind.store(env, JSON.parse(v.message.body), v.file);
@@ -925,8 +999,10 @@ export async function handleInbox(request, env, url, parts) {
   // a brand agent's request: the role that keeps the revenue is woken and Tyoma gets a task (collab.mjs; it never throws)
   if (v.message.kind === "collab-request") await announceRequest(env, message, JSON.parse(v.message.body));
   if (v.message.kind === "tg-scheduled") {
+    const report = JSON.parse(v.message.body);
     try {
-      await markEditedInTelegram(env, JSON.parse(v.message.body).drift, message.received_at);
+      await markEditedInTelegram(env, report.drift, message.received_at);
+      await markLeftInTelegram(env, report, message.received_at);
     } catch (e) {
       console.warn(`go: inbox: edited_in_telegram not marked: ${e?.message || e}`);
     }
@@ -954,3 +1030,44 @@ export async function markEditedInTelegram(env, drift, at) {
       .run();
   }
 }
+
+/** How long after a withdrawal a report may still not know of it: the userbot reads the feed every five minutes, so three passes. */
+export const LEFT_SETTLE_MS = 15 * 60_000;
+
+/** A post the site no longer plans whose message is still in Telegram's queue (a drift entry with withdrawn): the row gets picks.tg_left = when
+ *  we first learned it (a withdrawal may have set it already, tgposts.mjs revoke) and picks.tg_left_msg = the message, so the site can warn of
+ *  a double. The userbot does not delete such a message (task 844), only the owner can. The mark follows the latest report: an entry for the
+ *  post without withdrawn (the owner deleted the message, or the post is planned again) clears it, and so does a report made LEFT_SETTLE_MS
+ *  after the mark that does not name the post at all — the userbot took the message out itself, the edit was its own. A post with "yes" is
+ *  never marked — its message is where it should be. */
+export async function markLeftInTelegram(env, report, at) {
+  const messages = new Map((report.items || []).map((m) => [m.key, m.msg_id]));
+  const drift = report.drift || [];
+  for (const d of drift) {
+    if (d.withdrawn === true)
+      await env.DB.prepare(
+        `UPDATE tg_posts SET picks = json_set(COALESCE(picks, '{}'), '$.tg_left', COALESCE(json_extract(picks, '$.tg_left'), ?2), '$.tg_left_msg', ?3)
+         WHERE id = ?1 AND status != 'yes' AND published_at IS NULL
+           AND (json_extract(COALESCE(picks, '{}'), '$.tg_left') IS NULL OR json_extract(picks, '$.tg_left_msg') IS NOT ?3)`,
+      )
+        .bind(d.key, at, messages.get(d.key) ?? null)
+        .run();
+    else await clearLeft(env, d.key);
+  }
+  if (drift.length >= TG_SCHEDULED_MAX) return; // a full list may have been cut: silence about a post proves nothing
+  const made = Date.parse(report.generated_at ?? at);
+  const named = new Set(drift.map((d) => d.key));
+  const marked = await env.DB.prepare(
+    "SELECT id, json_extract(picks, '$.tg_left') AS since FROM tg_posts WHERE publish_at > ?1 AND json_extract(picks, '$.tg_left') IS NOT NULL",
+  )
+    .bind(at)
+    .all();
+  for (const r of marked.results)
+    if (!named.has(r.id) && made - Date.parse(r.since) > LEFT_SETTLE_MS) await clearLeft(env, r.id);
+}
+const clearLeft = (env, id) =>
+  env.DB.prepare(
+    "UPDATE tg_posts SET picks = json_remove(picks, '$.tg_left', '$.tg_left_msg') WHERE id = ?1 AND json_extract(COALESCE(picks, '{}'), '$.tg_left') IS NOT NULL",
+  )
+    .bind(id)
+    .run();

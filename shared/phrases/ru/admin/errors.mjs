@@ -89,6 +89,7 @@ export default {
   autopost_add_owner_only: "Ставить ролики в автопостинг может только Тёма",
   autocomment_text_denied: "Свой текст автокомментария задают audience-head, smm и Тёма",
   autopost_cancel_owner_only: "Убирать ролики из автопостинга может только Тёма",
+  post_release_owner_only: "Снимать пометку «правлен в Telegram» может только Тёма",
   autopost_check_owner_only: "Проверять Диск по кнопке может только Тёма; сама проверка идёт раз в час",
   autopost_settings_owner_only: "Менять настройки автопостинга может только Тёма",
   start_role_only: "start — старт запуска роли по её токену; Тёма смотрит роль командой catchup (role)",
