@@ -4,13 +4,13 @@ import platformsJson from "../../data/platforms.json";
 import { allSketches, shortName, type Short } from "./shorts";
 import { pinMatcher } from "./top";
 import type { ClusterReport } from "./cluster";
-import { loadInstagram, loadPinterest, loadTikTok } from "./feeds";
+import { loadInstagram, loadPinterest, loadTelegram, loadTikTok } from "./feeds";
 import { cleanTitle } from "./admin";
-import { hashName, sourceKey, SITE_URL } from "./golinks";
+import { hashName, sourceKey, slugOfShort, linksByVideo, SITE_URL } from "./golinks";
 import { readableVideoLink } from "./golinks";
 import { youtubeCover } from "../../shared/video-thumb.mjs";
 import { BUILD_OFFLINE } from "./snapshot.ts";
-import { postReady } from "../../shared/announce-ready.mjs";
+import { postReady, channelSlugs, announcedInChannel } from "../../shared/announce-ready.mjs";
 
 const offlineFetch = (async () => {
   throw new Error("offline");
@@ -36,7 +36,8 @@ export interface Post {
   published: string | null; // earliest upload across networks
   nets: Net[];
   missing: Net[]; // networks from the config where the video is not out (yet)
-  ready: boolean;
+  ready: boolean; // false while `duplicate`
+  duplicate: boolean; // the channel already has a post with a short link of this video (Tyoma posted it himself)
   kind: "short" | "long";
   duration: number | null;
   ids: string[]; // all members (with repeats) — names without the folder
@@ -108,6 +109,8 @@ export async function announceReport(): Promise<{ cluster: ClusterReport; duplic
 async function build(): Promise<Post[]> {
   const [{ sketches }, previous] = await Promise.all([allSketches(), previousIds()]);
   const findPin = pinIndex();
+  const inChannel = channelSlugs(loadTelegram()?.posts ?? [], Date.now(), DEDUPE_DAYS, slugOfShort);
+  const aliases = await linksByVideo();
   const ttCover = new Map((loadTikTok()?.videos ?? []).map((v) => [v.id, v.cover] as const));
   const igCover = new Map((loadInstagram()?.items ?? []).map((i) => [i.id, i.thumbnail ?? null] as const));
   const posts: Post[] = [];
@@ -149,7 +152,14 @@ async function build(): Promise<Post[]> {
       cfg.platforms.map((net) => copies.find((c) => c.platform === net)).find((c): c is Short => !!c) ?? s;
     const nets = cfg.platforms.filter((n) => n in links);
     const missing = cfg.platforms.filter((n) => !(n in links));
-    const ready = postReady({ nets, published, now: Date.now() }, cfg);
+    // By video id and network, not by text: the issued names plus every alias of the same video (custom slugs)
+    const videoSlugs = parts.flatMap((p) => [
+      slugOfShort(links[p.net] ?? "") ?? "",
+      hashName(p.source),
+      ...(aliases.get(p.source) ?? []).map((l) => l.slug),
+    ]);
+    const duplicate = announcedInChannel(videoSlugs.filter(Boolean), inChannel);
+    const ready = !duplicate && postReady({ nets, published, now: Date.now() }, cfg);
     posts.push({
       id: publishedIds[0] ?? ids[0]!, // an already published member (the earliest of them), else the earliest
       title: cleanTitle(primary.title),
@@ -159,6 +169,7 @@ async function build(): Promise<Post[]> {
       nets,
       missing,
       ready,
+      duplicate,
       kind: s.kind,
       duration: s.duration,
       ids,

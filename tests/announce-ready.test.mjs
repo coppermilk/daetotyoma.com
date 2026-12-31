@@ -33,3 +33,31 @@ test("all networks out: ready at once", () => {
 test("no publication date and networks missing: not ready", () => {
   assert.equal(postReady({ nets: ["tiktok"], published: null, now: min(999) }, cfg), false);
 });
+
+// Duplicate of a channel post (task 908): Tyoma announced the video himself, the site must not build a second post.
+import { channelSlugs, announcedInChannel } from "../shared/announce-ready.mjs";
+
+const slugOf = (href) => new URL(href).pathname.replace(/^\/|\/$/g, "") || null;
+const NOW = Date.parse("2026-12-31T13:00:00Z");
+const channel = [
+  {
+    date: "2026-12-31T09:47:48Z",
+    text: "ignored: the text is never read",
+    links: [
+      { href: "https://youtube.daetotyoma.com/hpm4ehm", short: true },
+      { href: "https://example.com/other", short: false },
+    ],
+  },
+  { date: "2026-12-01T09:00:00Z", links: [{ href: "https://tiktok.daetotyoma.com/old1234", short: true }] },
+];
+
+test("channel slugs: only short links of the last 14 days", () => {
+  assert.deepEqual([...channelSlugs(channel, NOW, 14, slugOf)], ["hpm4ehm"]);
+});
+
+test("video _mjKNax8HRw: the issued name or any alias in the channel marks a duplicate", () => {
+  const inChannel = channelSlugs(channel, NOW, 14, slugOf);
+  assert.equal(announcedInChannel(["garri-potter-oshibka", "hpm4ehm"], inChannel), true);
+  assert.equal(announcedInChannel(["zzzzzzz"], inChannel), false);
+  assert.equal(announcedInChannel([], inChannel), false);
+});
