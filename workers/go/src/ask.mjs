@@ -15,6 +15,7 @@ import { eventsFor, dispatch, canWake } from "./wake.mjs";
 import { viennaDay } from "../../../shared/days.mjs";
 import { markRead } from "./catchup.mjs";
 import { refuse, asText } from "../../../shared/refusal.mjs";
+import { nosniffJson as json } from "./json-response.mjs";
 
 /** The ask tag: by it the question is visible on the board and in "who is waiting". */
 export const ASK_TAG = "на-лету";
@@ -24,15 +25,6 @@ export const ASK_TAG = "на-лету";
 export const ASK = { perHour: 3, windowMs: 10 * 60_000, waitMaxS: 540, waitDefaultS: 300, deliverMs: 60_000 };
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 const iso = (ms) => new Date(ms).toISOString();
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
 const like = (tag) => `%,${tag.replace(/[\\%_]/g, "\\$&")},%`;
 /** To whom the question goes: the id from the «для-<id>» tag. */
 export const askedRole = (tags = []) =>

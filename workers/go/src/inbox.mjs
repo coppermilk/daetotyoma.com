@@ -19,6 +19,7 @@ import {
   cleanSubsReady,
   cleanSubsBench,
 } from "../../../shared/nas-subs.mjs";
+import { prettyJson as json } from "./json-response.mjs";
 
 /** How many numbered files a history export may have (one kind each, see historyKinds). */
 export const TG_HISTORY_PARTS = 6;
@@ -745,11 +746,6 @@ export const INBOX_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS inbox_kind ON inbox (kind, id)",
 ];
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const line = (s, n) =>
   String(s ?? "")
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")

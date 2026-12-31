@@ -10,6 +10,7 @@
 import { roleGate } from "./board.mjs";
 import { translit } from "../../../shared/linknames.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { nosniffJson as json } from "./json-response.mjs";
 
 export const COMPETITORS_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS competitors (id TEXT PRIMARY KEY, name TEXT NOT NULL, tiktok TEXT, telegram TEXT, site TEXT, strengths TEXT NOT NULL DEFAULT '[]',
@@ -21,15 +22,6 @@ export const LIMITS = { id: 40, name: 80, address: 200, strengths: 3, strength: 
 /** Who writes cards: Tyoma, ceo and department leads (role kind); everyone reads. */
 export const WRITER_KINDS = ["owner", "ceo", "lead"];
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
 /** One line: control characters and newlines become a space, spaces collapsed, cut to n; empty → null. */
 const line = (s, n) =>
   String(s ?? "")

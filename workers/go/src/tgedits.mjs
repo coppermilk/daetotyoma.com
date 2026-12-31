@@ -27,6 +27,7 @@ import { US, lastWord } from "../../../shared/dm.mjs";
 import { refusal } from "../../../shared/grants.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
 import { say } from "../../../shared/phrases/refusals.mjs";
+import { prettyJson as json } from "./json-response.mjs";
 
 /** How many edits of one post can be set and how long a package stays in the feed. */
 export const EDITS_PER_POST = 10;
@@ -46,11 +47,6 @@ export const TG_EDITS_EXTRA = ["link_to TEXT", "action TEXT"];
 /** Actions that are not text edits: pinning an existing post (pin, new — on|off) and replacing the channel description (about, post 0). Older rows have an empty action — that is edit. */
 export const OTHER_ACTIONS = ["pin", "about", "dm"];
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const parse = (s, fallback) => {
   try {
     return JSON.parse(s) ?? fallback;

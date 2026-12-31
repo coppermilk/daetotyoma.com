@@ -5,6 +5,7 @@
 // sum, its size does not grow with the conversation length (/privacy/ policy: daily sums are kept without a limit).
 import { costUsd, totals } from "../../../shared/tokens.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { compactJson as json } from "./json-response.mjs";
 
 export const TOKENS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS agent_tokens (session_id TEXT PRIMARY KEY, actor TEXT NOT NULL, day TEXT NOT NULL, started_at TEXT, last_at TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '', turns INTEGER NOT NULL DEFAULT 0, ctx_max INTEGER NOT NULL DEFAULT 0, models TEXT NOT NULL)",
@@ -178,12 +179,6 @@ export async function tokenStats(env, days, now = new Date()) {
     truncated: results.length >= MAX_ROWS,
   };
 }
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 
 /** POST /api/tokens — write session totals ({ session_id, actor, models, … }); GET /api/tokens?days=7 — summary. Both under the site password. */
 export async function handleTokens(request, env, url) {

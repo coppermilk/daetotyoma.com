@@ -8,6 +8,7 @@
 // the nightly cron pass (index.mjs, purgeTasks). The module has no cloudflare:workers import: tests check it in Node (tests/mcp-tasks.test.mjs).
 import { SOCIAL_URL, GO_URL } from "../../../shared/site.mjs";
 import { refuse } from "../../../shared/refusal.mjs";
+import { compactJson as json } from "./json-response.mjs";
 
 export const TASK_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const CALL_TIMEOUT_MS = 240_000; // a Workflow step waits longer than a site request (90 s): a step has no wall-time limit, only a CPU one
@@ -211,12 +212,6 @@ export async function purgeTasks(env, now = Date.now()) {
   const r = await env.DB.prepare("DELETE FROM mcp_tasks WHERE expires_at <= ?1").bind(now).run();
   return r.meta?.changes ?? 0;
 }
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 
 /**
  * HTTP (under the password, like all of /api): POST /api/mcp-tasks { who, command, call } → 201 { task }; GET /api/mcp-tasks/<id>?who= → { task }

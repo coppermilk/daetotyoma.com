@@ -17,6 +17,7 @@ import {
   isTextMime,
   sniffMime,
 } from "../../../shared/filemeta.mjs";
+import { prettyJson as json } from "./json-response.mjs";
 
 export const FILES_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
@@ -38,11 +39,6 @@ const PURGE_PER_RUN = 100;
 const ID_RE = /^f[a-z2-7]{10}$/;
 const DAY = 86_400_000;
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data, null, 1), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const sha256 = async (bytes) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 const newId = () => {
