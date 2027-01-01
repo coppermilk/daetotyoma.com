@@ -37,15 +37,25 @@ async function counters(ctx, request, day) {
   ];
 }
 
-/** Takes one request from each of today's limits: null — taken, else the refusal of the first limit that is spent (nothing is taken then). */
+/**
+ * Takes one request from each of today's limits: null — taken, else the refusal of the first limit that is spent.
+ * KV has no atomic increment, so a counter value read and written back lets parallel requests all pass. Instead every request
+ * writes its own marker key under the counter's prefix and then counts the markers: the ones over the maximum withdraw their
+ * markers and are refused (a refused request is not counted). Parallel requests can at worst all withdraw, never all pass.
+ */
 async function takeLimits(ctx, request) {
   const kv = ctx.env.ADMIN_KV;
   const list = await counters(ctx, request, new Date().toISOString().slice(0, 10));
-  const used = await Promise.all(list.map(async (c) => Number(await kv.get(c.key)) || 0));
-  const spent = list.find((c, i) => used[i] >= c.max);
-  if (spent) return problem(spent.code, { max: spent.max });
-  await Promise.all(list.map((c, i) => kv.put(c.key, String(used[i] + 1), { expirationTtl: DAY_TTL_S })));
-  return null;
+  const id = crypto.randomUUID();
+  const markers = list.map((c) => `${c.key}:${id}`);
+  await Promise.all(markers.map((m) => kv.put(m, "1", { expirationTtl: DAY_TTL_S })));
+  const taken = await Promise.all(
+    list.map(async (c) => (await kv.list({ prefix: `${c.key}:`, limit: c.max + 1 })).keys.length),
+  );
+  const spent = list.find((c, i) => taken[i] > c.max);
+  if (!spent) return null;
+  await Promise.all(markers.map((m) => kv.delete(m)));
+  return problem(spent.code, { max: spent.max });
 }
 
 /**
